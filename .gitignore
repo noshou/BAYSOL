@@ -1,0 +1,22 @@
+# Julia
+Manifest.toml
+/test/Manifest.toml
+LocalPreferences.toml
+.CondaPkg/
+/docs/build/
+*.cov
+*.jl.mem
+deps/deps.jl
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Local agent instructions
+CLAUDE.md
+
+# Python (py/FormFact_py.py is the only Python; env is managed by CondaPkg)
+__pycache__/
+*.py[codz]
+.venv/
