@@ -10,12 +10,22 @@ Even point set on the unit sphere, drawn from the
 """
 module PlasticMap
 
-using ....Constants: PLASTIC_RATIO, PLASTIC_RATIO_SQR, _frac
+using Roots: find_zero
 
 export Vec3, plastic_points, PLASTIC_RATIO
 
 "A unit vector on the sphere, `(x, y, z)`."
 const Vec3 = NTuple{3,Float64}
+
+"Cubic `x³ − x − 1`; its real root in `(1, 2)` is the plastic ratio."
+_plastic_poly(x) = x^3 - x - 1
+
+"Plastic ratio ρ ≈ 1.324718, the real root of `x³ = x + 1`."
+const PLASTIC_RATIO     = find_zero(_plastic_poly, (1.0, 2.0))
+const PLASTIC_RATIO_SQR = PLASTIC_RATIO^2
+
+"Fractional part of `x`, i.e. `x - floor(x)`, in `[0, 1)`."
+_frac(x) = x - floor(x)
 
 """
     _plastic_point(i::Int) -> Vec3
@@ -167,46 +177,266 @@ function _classify(
 end
 
 """
-    sasa_atoms(mol; probe, n_occ, n_exp, area_tol) -> Vector{Float64}
+Å² of accessible surface each shell point stands for; sets the cloud's spacing
+at `≈ √SHELL_AREA_PER_POINT ≈ 2 Å`.
 
-Per-atom solvent-accessible surface area of `mol`, via Shrake–Rupley point
-sampling over a plastic-sequence point set. Every atom first goes through 
-[`_classify`](@ref). If there are no neighbours  reaching the surface, it will return 
-`4π(r+probe)²`, and if there exists a single  engulfing neighbour it will return `0` 
-(runs in `O(k)`, where k is # neighbours). Ambigous cases are tested with `n_occ` points, 
-and if there exists a single non-occluded  point (a witness) we calculate its SASA 
-contribution as `4π(r+probe)² × (exposed / n_exp)`. Non-existence of a witness is *not* 
-proof of burial, so by the rule of 3 up to 3/n_occ points could be exposed. Code will keep
-tracking unless 3/n is less than the tolerance.  
+Calibrated against CRYSOL: its default `--fb 17` puts `F(17) = 1597` points on a
+typical globular protein (~6500 Å²), i.e. ~4 Å² each. Budgeting by *area* rather
+than by a fixed count keeps that spacing at every size, and since surface area
+grows as `N^(2/3)`, the point count is sub-linear in atom count rather than flat.
+CRYSOL instead caps `--fb` at `F(18) = 2584` for any structure, which
+under-resolves large complexes; pass `n_target` explicitly to reproduce that.
+"""
+const SHELL_AREA_PER_POINT = 4.0
+
+"Floor on the derived point budget: `F(10)`, the smallest Fibonacci grid CRYSOL's `--fb` accepts."
+const SHELL_MIN_POINTS = 55
+
+"Sample directions per atom, before occlusion and before thinning. Internal: only fine enough to resolve one atom's patch."
+const _SHELL_SAMPLE = 256
+
+"Range (Å) over which [`_bead_class`](@ref) casts escape rays. A void whose wall is further than this in every direction is bulk solvent, not a cavity."
+const _BEAD_RAY_RANGE = 12.0
+
+"Directions sampled by [`_bead_class`](@ref); about half fall in the outward hemisphere and are used."
+const _BEAD_RAY_DIRS = 64
+
+"Escaping fraction at or above which a bead is [`CONVEX`](@ref); below it (but nonzero) [`CONCAVE`](@ref)."
+const _BEAD_CONVEX_ESCAPE = 0.5
+
+"""
+    BeadClass
+
+Where a hydration-shell bead sits, matching CRYSOL 3's three border-layer
+populations (each carries its own fitted contrast; CRYSOL's defaults are
+`1, 1, 0` in units of `0.03 e/Å³`).
+
+- `CONVEX`:  outer surface, open solvent ahead of it.
+- `CONCAVE`: outer surface but recessed.
+- `CAVITY`:  enclosed interior void, unreachable from outside.
+"""
+@enum BeadClass CONVEX CONCAVE CAVITY
+
+"""
+    _ray_blocked(p, d, nb, crds, rads, probe) -> Bool
+
+Does the ray from `p` along unit `d` hit any expanded sphere in `nb`?
+
+Standard ray/sphere test: project each centre onto the ray, reject anything
+behind `p`, and compare the perpendicular offset against `r + probe`. The
+bead's own atom always projects backwards, so it never self-blocks.
+"""
+function _ray_blocked(
+    p::NTuple{3,Float64}, d::Vec3, nb::Vector{Int},
+    crds::Matrix{Float64}, rads::Vector{Float64}, probe::Float64
+)::Bool
+    @inbounds for j in nb
+        wx = crds[1, j] - p[1]; wy = crds[2, j] - p[2]; wz = crds[3, j] - p[3]
+        t = wx * d[1] + wy * d[2] + wz * d[3]
+        t <= 0.0 && continue
+        ρ = rads[j] + probe
+        (wx * wx + wy * wy + wz * wz) - t * t < ρ * ρ && return true
+    end
+    return false
+end
+
+"""
+    _bead_class(p, n̂, nb, dirs, crds, rads, probe) -> BeadClass
+
+Classify one shell bead by what fraction of its outward hemisphere escapes the
+molecule. Rays are cast only over [`_BEAD_RAY_RANGE`](@ref), and the outward normal is
+tried first so open surfaces, which is the common case, costs one ray.
+"""
+function _bead_class(
+    p::NTuple{3,Float64}, n̂::NTuple{3,Float64}, nb::Vector{Int},
+    dirs::Vector{Vec3}, crds::Matrix{Float64}, rads::Vector{Float64},
+    probe::Float64
+)::BeadClass
+    isempty(nb) && return CONVEX
+    _ray_blocked(p, n̂, nb, crds, rads, probe) || return CONVEX
+
+    esc = 0; tot = 0
+    @inbounds for d in dirs
+        d[1] * n̂[1] + d[2] * n̂[2] + d[3] * n̂[3] > 0.0 || continue
+        tot += 1
+        _ray_blocked(p, d, nb, crds, rads, probe) || (esc += 1)
+    end
+    tot == 0 && return CONVEX
+
+    esc == 0 && return CAVITY
+    return esc / tot >= _BEAD_CONVEX_ESCAPE ? CONVEX : CONCAVE
+end
+
+"""
+    _prefix_thin(counts, m, budget) -> Vector{Int}
+
+Indices selecting a prefix of each atom's block, sized in proportion to that
+block, totalling exactly `budget` out of `m` points.
+
+Allocation is cumulative-floor (Bresenham): atom `i` gets
+`floor(C_i·budget/m) - floor(C_{i-1}·budget/m)` where `C_i` is the running
+accepted count. The differences sum to `budget` with no rounding drift, and each
+is within one point of the proportional share.
+"""
+function _prefix_thin(counts::Vector{Int}, m::Int, budget::Int)::Vector{Int}
+    idx = Vector{Int}(undef, 0); sizehint!(idx, budget)
+    base = 0; prev = 0
+    @inbounds for c in counts
+        c == 0 && continue
+        cum = base + c
+        take = (cum * budget) ÷ m - prev
+        for t in 1:take
+            push!(idx, base + t)          # prefix of this atom's block
+        end
+        base = cum; prev = (cum * budget) ÷ m
+    end
+    return idx
+end
+
+"""
+    _class_loop(tree, pts, nrm, crds, rads, probe, dirs) -> Vector{BeadClass}
+
+Classification pass behind [`shell_points`](@ref). A second function barrier for
+the same reason [`_shell_loop`](@ref) is one: the `inrange` query per bead would
+otherwise dispatch dynamically on the non-concrete tree type, once per bead.
+"""
+function _class_loop(
+    tree::T, pts::Matrix{Float64}, nrm::Matrix{Float64}, crds::Matrix{Float64},
+    rads::Vector{Float64}, probe::Float64, dirs::Vector{Vec3}
+)::Vector{BeadClass} where {T}
+    out = Vector{BeadClass}(undef, size(pts, 2))
+    @inbounds for k in axes(pts, 2)
+        nb = inrange(tree, view(pts, :, k), _BEAD_RAY_RANGE)
+        out[k] = _bead_class(
+            (pts[1, k], pts[2, k], pts[3, k]), (nrm[1, k], nrm[2, k], nrm[3, k]),
+            nb, dirs, crds, rads, probe)
+    end
+    return out
+end
+
+"""
+    shell_points(mol; probe, n_target) -> (pts, areas, class)
+
+The solvent-accessible surface of `mol` as a point cloud: the area each point
+stands for, and which CRYSOL border-layer population it belongs to.
+
+Each atom is sampled at [`_SHELL_SAMPLE`](@ref) directions and the cloud is then
+thinned to `n_target` points for the whole molecule, by keeping a prefix of
+each atom's accepted points sized in proportion to that atom's count. Every survivor 
+then carries an equal `sum(area)/M`, so `sum(areas)` still matches `sum(sasa(mol)[1])`.
 
 # Arguments
-- `mol`: molecule to score.
+- `mol`: molecule whose surface to sample.
 
 # Keywords
-- `probe`:      solvent probe radius; `probe >= 0`. Default 1.4 Å is the radius of a 
-                water molecule and is the convention for SASA calculations.
-- `n_occ`:      points for the witness pass; `n_occ > 0`. 512 is the smallest round count
-                measured to lose no area on a dense lattice. Catches any atom exposed by more 
-                than ~1/512 of its sphere, about 0.2 Å²
-- `n_exp`:      Points per atom for the exposed-fraction pass. Default measured relative error 
-                against the analytic two-sphere cap: 1.3 % at 64 points, 0.36 % at 1024, **0.065 %
-                at 4096**, 0.02 % at 16384. Costs ~0.09 ms/atom.
-- `area_tol`:   if no exposed point is found in `n_occ` samples, the atom might still
-                have a tiny exposed patch (≤ 3/n_occ of its sphere). If that worst‑case area is
-                below `area_tol`, we skip the full `n_exp` pass and treat it as buried.
-                Default `0.8` Å² (safe for most uses); set `0.0` for exact (slower).
-# Returns
-Area per atom, indexed like `coords_cartesian(mol)`'s columns.
-"""
-function sasa_atoms(
-    mol::Molecule;                        
-    probe::Float64    = 1.4,    
-    n_occ::Int        = 512,              
-    n_exp::Int        = 4096,             
-    area_tol::Float64 = 0.8
-)::Vector{Float64}
+- `probe`: solvent probe radius in Å; `probe >= 0`. Default `1.4` (water).
+- `n_target`: total points to keep; `> 0`. Default `nothing`, deriving it from
+the accessible area via [`SHELL_AREA_PER_POINT`](@ref) so spacing stays fixed
+as the molecule grows. A cloud already smaller than the budget is kept whole.
 
-    # Assertion checks
+# Returns
+-   `pts::Matrix{Float64}`, `(3, M)`: accessible points in `mol`'s centred
+    cartesian frame, sharing the origin `coords_cartesian` uses.
+-   `areas::Vector{Float64}`, `(M,)`: Å² per point, equal across all `M`.
+-   `class::Vector{BeadClass}`, `(M,)`: per-point [`BeadClass`](@ref). Cavity
+    detection is exact for voids up to [`_BEAD_RAY_RANGE`](@ref) across;
+    anything larger classifies as open surface.
+
+`M` is `0` for a molecule with no accessible surface; `pts` is then `(3, 0)`.
+"""
+function shell_points(
+    mol::Molecule;
+    probe::Float64                  = 1.4,
+    n_target::Union{Nothing,Int}    = nothing
+)::Tuple{Matrix{Float64},Vector{Float64},Vector{BeadClass}}
+    n_target === nothing || n_target > 0 ||
+        throw(DomainError(n_target, "n_target must be > 0"))
+    probe >= 0.0 || throw(DomainError(probe, "probe must be >= 0"))
+
+    pmap = PlasticMap.plastic_points(_SHELL_SAMPLE)
+    rads = Molecules.radii(mol)
+    rmax = Molecules.r_max(mol)
+    crds = Molecules.coords_cartesian(mol)
+    tree = KDTree(crds)
+    pts, areas, nrm, counts =
+        _shell_loop(tree, crds, rads, rmax, pmap, probe, _SHELL_SAMPLE)
+
+    total = sum(areas)
+    m = length(areas)
+    budget = n_target === nothing ?
+        max(SHELL_MIN_POINTS, round(Int, total / SHELL_AREA_PER_POINT)) : n_target
+
+    if m > budget
+        idx = _prefix_thin(counts, m, budget)
+        pts, nrm = pts[:, idx], nrm[:, idx]
+        areas = fill(total / length(idx), length(idx))
+    end
+
+    class = _class_loop(tree, pts, nrm, crds, rads, probe,
+                        PlasticMap.plastic_points(_BEAD_RAY_DIRS))
+    return pts, areas, class
+end
+
+"""
+    _shell_loop(tree, crds, rads, rmax, pmap, probe, n_pts) -> (pts, areas, nrm)
+
+Per-atom loop behind [`shell_points`](@ref), split out for the same reason
+[`_sasa_loop!`](@ref) is: `KDTree` over a bare `Matrix` has no concrete type at
+the call site, so the barrier lets Julia specialize.
+"""
+function _shell_loop(
+    tree::T,
+    crds::Matrix{Float64},
+    rads::Vector{Float64},
+    rmax::Float64,
+    pmap::Vector{Vec3},
+    probe::Float64,
+    n_pts::Int
+)::Tuple{Matrix{Float64},Vector{Float64},Matrix{Float64},Vector{Int}} where {T}
+
+    xs = Float64[]; ys = Float64[]; zs = Float64[]; areas = Float64[]
+    nx = Float64[]; ny = Float64[]; nz = Float64[]
+    counts = zeros(Int, size(crds, 2))
+
+    for i in axes(crds, 2)
+        x = crds[1, i]; y = crds[2, i]; z = crds[3, i]
+        ρ = rads[i] + probe
+        per_pt = 4 * π * ρ^2 / n_pts   # every direction stands for this much
+
+        candidates = inrange(tree, @view(crds[:, i]), ρ + rmax + probe)
+        status = _classify(i, candidates, crds, rads, probe)
+        status == ALL_BURIED && continue
+        keep_all = status == ALL_EXPOSED
+
+        got = 0
+        @inbounds for j in 1:n_pts
+            ux, uy, uz = pmap[j]
+            p = (x + ρ * ux, y + ρ * uy, z + ρ * uz)
+            (keep_all || !_occluded(p, candidates, crds, rads, probe, i)) || continue
+            push!(xs, p[1]); push!(ys, p[2]); push!(zs, p[3])
+            push!(nx, ux); push!(ny, uy); push!(nz, uz)
+            push!(areas, per_pt)
+            got += 1
+        end
+        counts[i] = got
+    end
+
+    pts = Matrix{Float64}(undef, 3, length(areas))
+    nrm = Matrix{Float64}(undef, 3, length(areas))
+    @inbounds for k in eachindex(areas)
+        pts[1, k] = xs[k]; pts[2, k] = ys[k]; pts[3, k] = zs[k]
+        nrm[1, k] = nx[k]; nrm[2, k] = ny[k]; nrm[3, k] = nz[k]
+    end
+    return pts, areas, nrm, counts
+end
+
+"""
+    _check_sasa_args(probe, n_occ, n_exp, area_tol) -> Nothing
+
+Shared argument contract for [`sasa`](@ref); throws `DomainError` on the
+first violated constraint.
+"""
+function _check_sasa_args(probe::Float64, n_occ::Int, n_exp::Int, area_tol::Float64)::Nothing
     if (n_occ <= 0)
         throw(DomainError(n_occ, "n_occ must be > 0"))
     elseif (n_exp <= 0)
@@ -218,35 +448,83 @@ function sasa_atoms(
     elseif (area_tol < 0.0)
         throw(DomainError(area_tol, "area_tol must be >= 0"))
     end
+    return nothing
+end
 
-    # Calculate set of mappings for plastic points
+"""
+    sasa(mol; probe, n_occ, n_exp, area_tol) -> (area, exposed)
+
+Per-atom solvent-accessible surface area of `mol`, via Shrake–Rupley point
+sampling over a plastic-sequence point set.
+
+If there are no neighbours reaching the surface, area is exactly `4π(r+probe)²`; 
+if a single neighbour engulfs it, area is exactly `0`; either way this costs 
+`O(k)` (`k` = # of neighbours) with no sampling and, for the free-exposed case,
+Only the ambiguous case must, tested with `n_occ` points first, and if there exists
+a single non-occluded point (a witness) or the worst-case remaining exposure exceeds
+`area_tol`, it is confirmed against the full `n_exp` set. Non-existence of a
+witness is *not* proof of burial, so by the rule of three up to `3/n_occ` of
+the sphere could still be exposed.
+
+# Arguments
+- `mol`: molecule to score.
+
+# Keywords
+- `probe`:      solvent probe radius; `probe >= 0`. Default 1.4 Å is the radius of a
+                water molecule and is the convention for SASA calculations.
+- `n_occ`:      points for the witness pass; `n_occ > 0`. 512 is the smallest round count
+                measured to lose no area on a dense lattice. Catches any atom exposed by more
+                than ~1/512 of its sphere, about 0.2 Å²
+- `n_exp`:      Points per atom for the exposed-fraction pass. Default measured relative error
+                against the analytic two-sphere cap: 1.3 % at 64 points, 0.36 % at 1024, **0.065 %
+                at 4096**, 0.02 % at 16384. Costs ~0.09 ms/atom.
+- `area_tol`:   if no exposed point is found in `n_occ` samples, the atom might still
+                have a tiny exposed patch (≤ 3/n_occ of its sphere). If that worst‑case area is
+                below `area_tol`, we skip the full `n_exp` pass and treat it as buried.
+                Default `2.0` Å².
+
+# Returns
+-   `area`: `(n,)`, indexed like `coords_cartesian(mol)`'s columns.
+-   `exposed`: `(n,)`, `true` where the atom has at least one accessible point.
+"""
+function sasa(
+    mol::Molecule;
+    probe::Float64    = 1.4,
+    n_occ::Int        = 512,
+    n_exp::Int        = 4096,
+    area_tol::Float64 = 2.0
+)::Tuple{Vector{Float64},Vector{Bool}}
+
+    _check_sasa_args(probe, n_occ, n_exp, area_tol)
+
     pmap = PlasticMap.plastic_points(n_exp)
-
-    # Radii, coords, and maximum radius
     rads = Molecules.radii(mol)
     rmax = Molecules.r_max(mol)
     crds = Molecules.coords_cartesian(mol)
 
     tree = KDTree(crds)
+    n = size(crds, 2)
 
-    # SASA_i = 4π(rᵢ + probe)² × (n_exposed / n_exp)
-    areas = zeros(Float64, size(crds, 2))
+    areas   = zeros(Float64, n)
+    exposed = falses(n)
 
-    # `tree` is not concretely typed, `KDTree(crds)` cannot infer from a Matrix, because NearestNeighbors 
-    # keys the tree type on the point dimension, which is a runtime property of the array. Calling out to 
-    # a separate function lets Julia specialise on the concrete tree  type at the call, so the `inrange` 
-    # insidethe per-atom loop is statically dispatched instead of once per atom.
-    return _sasa_loop!( areas, tree, crds, rads, rmax, pmap, probe, n_occ, n_exp, area_tol)
+    return _sasa_loop!(
+        areas, exposed, tree, crds, rads, rmax, pmap, probe, n_occ, n_exp, area_tol
+    )
 end
 
 """
-    _sasa_loop!(areas, tree, crds, rads, rmax, pmap, probe, n_occ, n_exp, area_tol) -> areas
+    _sasa_loop!(areas, exposed, tree, crds, rads, rmax, pmap, probe,
+                n_occ, n_exp, area_tol) -> (areas, exposed)
 
-Per-atom scoring loop behind [`sasa_atoms`](@ref)'s function barrier; `tree` is
-specialised to its concrete type here. Fills and returns `areas`.
+Per-atom loop behind [`sasa`](@ref). `KDTree(crds)` can't infer a concrete tree 
+type from a bare `Matrix` (NearestNeighbors keys the tree type on point dimension, 
+a runtime property of the array), so calling out to a separate function lets Julia
+specialize the whole loop on it once instead of dispatching `inrange` per atom.
 """
 function _sasa_loop!(
     areas::Vector{Float64},
+    exposed::BitVector,
     tree::T,
     crds::Matrix{Float64},
     rads::Vector{Float64},
@@ -256,85 +534,48 @@ function _sasa_loop!(
     n_occ::Int,
     n_exp::Int,
     area_tol::Float64
-)::Vector{Float64} where {T}
-
-    pts = Vector{Vec3}(undef, n_exp)
+)::Tuple{Vector{Float64},Vector{Bool}} where {T}
 
     for i in axes(crds, 2)
-
-        # expanded radius of atom_i plus probe
+        x = crds[1, i]; y = crds[2, i]; z = crds[3, i]
         ρ = rads[i] + probe
         full = 4 * π * ρ^2
 
-        # Do coarse filter to filter out atoms which are too far away to ever
-        # occlude atom_i. Since  we don't know every radius at first, by treating
-        # the closest  possible relevant neighbor as if it could be as large as the
-        # single biggest atom in the molecule. Therefore, after this coarse filter we
-        # have an upper bound of all atoms which could be *potentially* occluding atom_i
-        # (a superset of occulding atoms).
-        candidates = inrange(tree, @view(crds[:,i]), ρ + rmax + probe)
-
-        # Settle the two exactly-decidable regimes straight from the neighbour
-        # list, before spending a single point on them.
+        candidates = inrange(tree, @view(crds[:, i]), ρ + rmax + probe)
         status = _classify(i, candidates, crds, rads, probe)
+
         if status == ALL_BURIED
-            continue                    # areas[i] stays 0.0, exactly
+            continue                                # areas/exposed stay 0/false
         elseif status == ALL_EXPOSED
-            areas[i] = full             # exactly 4π(r+probe)²
+            areas[i] = full
+            exposed[i] = true
             continue
         end
 
-        # surface_pt = (cᵢ[1] + ρᵢ * p[1], cᵢ[2] + ρᵢ * p[2], cᵢ[3] + ρᵢ * p[3])
-        # map minimum num of points onto surface of i
-        x = crds[1, i]; y = crds[2, i]; z = crds[3, i]
+        # AMBIGUOUS: only point sampling can settle the fraction. Count the
+        # first n_occ points, and bail early if even the worst case they leave
+        # open is negligible.
+        cnt = 0
         @inbounds for j in 1:n_occ
             ux, uy, uz = pmap[j]
-            pts[j] = Vec3((x + ρ*ux, y + ρ*uy, z + ρ*uz))
+            p = (x + ρ * ux, y + ρ * uy, z + ρ * uz)
+            _occluded(p, candidates, crds, rads, probe, i) || (cnt += 1)
         end
 
-        # Hunt for a single unoccluded witness; one is enough to prove exposure,
-        # so the coarse pass stops at the first rather than counting them.
-        first_exp = 0
-        @inbounds for j in 1:n_occ
-            if !_occluded(pts[j], candidates, crds, rads, probe, i)
-                first_exp = j
-                break
-            end
-        end
+        # No witness among n_occ, which can still admit a true fraction up to 
+        # ~3/n_occ, so only give up on it when even that much area is negligible.
+        cnt == 0 && 3.0 / n_occ * full < area_tol && continue
 
-        # No witness, rule of three: 0 exposed of n_occ still admits a true fraction up to 
-        # ~3/n_occ, so only write the atom off when even that much area is negligible. Otherwise
-        # fall through and confirm against the full n_exp set.
-        if first_exp == 0 && 3.0 / n_occ * full < area_tol
-            continue
-        end
-
-        # extend to the higher-res mesh, reusing the prefix already built
         @inbounds for j in n_occ+1:n_exp
             ux, uy, uz = pmap[j]
-            pts[j] = Vec3((x + ρ*ux, y + ρ*uy, z + ρ*uz))
+            p = (x + ρ * ux, y + ρ * uy, z + ρ * uz)
+            _occluded(p, candidates, crds, rads, probe, i) || (cnt += 1)
         end
 
-        # Carry the coarse pass's verdicts forward instead of re-testing them.
-        # Either it stopped at a witness or it ran to n_occ with every point occluded.
-        p_exp, from = first_exp == 0 ? (0, n_occ) : (1, first_exp)
-        @inbounds for j in from+1:n_exp
-            if !_occluded(pts[j], candidates, crds, rads, probe, i)
-                p_exp += 1
-            end
-        end
-        areas[i] = full * (p_exp / n_exp)
+        areas[i] = full * (cnt / n_exp)
+        cnt > 0 && (exposed[i] = true)
     end
-    return areas
+    return areas, exposed
 end
-
-"""
-    sasa(mol; probe, n_occ, n_exp, area_tol) -> Float64
-
-Total solvent-accessible surface area of `mol`: the sum of
-[`sasa_atoms`](@ref). See that function for the sampling scheme and the
-argument contract.
-"""
-sasa(mol::Molecule; kwargs...)::Float64 = sum(sasa_atoms(mol; kwargs...))
 
 end # module SASA

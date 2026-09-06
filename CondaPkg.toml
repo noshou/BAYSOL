@@ -1,6 +1,5 @@
 # PythonCall/CondaPkg auto-provisions an isolated Python for the xraydb bridge.
-# No system Python, no manual venv, no pyml/libpython juggling. The env builds
-# on the first `pyimport`; force it with `using CondaPkg; CondaPkg.resolve()`.
+
 # aarch64: conda-forge and pip both have arm64 builds for these.
 channels = ["conda-forge"]
 

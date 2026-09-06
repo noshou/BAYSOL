@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 """
-Thin aggregator. Two grouped submodules — `Molecule` (`Molecules`,
-`SASA.PlasticMap`) and `Scattering` (`SphFuncs`, `FormFactorXrayDB`) — over the
-shared `Interfaces` markers and `Constants` (numeric tolerances).
+Thin aggregator. `Interfaces` is the swappable-backend facade: it declares the
+`RadiiSource`/`FormFactorSource` markers plus their generic functions and
+encapsulates the bundled backends as its own submodules.
 """
 module ScatterNet
 
-include("Constants.jl")
-include("Interfaces.jl")
+include("ABSOLUTE_TOLERANCE.jl")
+include("Interfaces/Interfaces.jl")
 include("Molecule/Molecule.jl")
 include("Scattering/Scattering.jl")
 
-using .Constants: Constants
+using .ABSOLUTE_TOLERANCE: ABSOLUTE_TOLERANCE
 using .Interfaces: Interfaces
 using .Molecule: Molecule
 using .Scattering: Scattering
