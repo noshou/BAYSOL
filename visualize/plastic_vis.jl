@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
+
 # Optional visual check for PlasticMap. Kept out of the module so the geometry
 # core depends only on Roots; GLMakie lives in visualize/Project.toml.
 #
 # Run with:
 #   julia --project=visualize -e 'include("visualize/plastic_vis.jl"); vis_plastic_points(2000)'
 
-using ScatterNet.Molecule.SASA: PlasticMap
+using BayeSol.Solvation.SASA: PlasticMap
 using .PlasticMap: plastic_points
 using GLMakie
 

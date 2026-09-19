@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
+
 # Per-species partial-wave terms: one function per scatterer species in
 # `A_total(q) = A_vac(q) - dns*A_ex(q) + Σ_k dro_k*A_sh_k(q)` (see the
 # `Scattering` docstring). Each builds that species' `(N, Q)` amplitude, hands it
 # to the shared `compute_B_lm`, and returns just that species' multipoles. The
 # `S_ab` reduction -- diagonals and cross terms alike -- is assembled downstream
 # from the per-species `B_lm`, so nothing here calls `self_scatter`.
-using ..Interfaces: Interfaces, FormFactorSource
-using ..Molecule.SASA: SASA
-using ..Molecule.Molecules: Molecules, Molecule
+using ..FormFactor: FormFactor, FormFactorSource
+using ..Solvation.SASA: SASA
+using ..MolecularStructure: Molecule, coords_spherical, vols, to_spherical
 
 # `SHELL_THICKNESS`, `PROBE_RADIUS`, `SHELL_N_TARGET`, `SHELL_CLASSES` and
 # `FORM_FACTOR_SOURCE` are defined at the `Scattering` module level (see
@@ -45,7 +46,7 @@ end
 Vacuum term: the real atoms of `mol` with no solvent at all.
 
 `B_vac`, the `(C, K, Q)` multipoles feeding `S_vac,·` downstream. The amplitude
-is the true X-ray form factor per atom, pulled through the `Interfaces` facade
+is the true X-ray form factor per atom, pulled through the `FormFactor` module
 at photon energy `energy`; near an absorption edge it is complex
 (`f0 + f' + i*f''`), so `compute_B_lm` returns two channels here where the dummy
 species return one.
@@ -60,7 +61,7 @@ species return one.
 
 # Keywords
 -   `form_factor_source::FormFactorSource = FORM_FACTOR_SOURCE`: the
-    form-factor backend, mirroring `Molecule.create`'s `radii_source`. The
+    form-factor backend, mirroring `MolecularStructure.create`'s `radii_source`. The
     default reads the bundled tables; a stub subtype lets this be exercised
     without them.
 
@@ -76,9 +77,9 @@ function vacuo(
     _CHUNK::UInt64;
     form_factor_source::FormFactorSource = FORM_FACTOR_SOURCE,
 )::AbstractArray{<:Complex,3}
-    crd = Molecules.coords_spherical(mol)
-    tbl = Interfaces.form_factor_table(form_factor_source, energy, ions, qvals)
-    amp = Interfaces.form_factors(tbl, ions, qvals)
+    crd = coords_spherical(mol)
+    tbl = FormFactor.form_factor_table(form_factor_source, energy, ions, qvals)
+    amp = FormFactor.form_factors(tbl, ions, qvals)
     return compute_B_lm(crd, qvals, amp, lMax, _CHUNK)
 end
 
@@ -107,8 +108,8 @@ function excluded(
     lMax::Integer,
     _CHUNK::UInt64,
 )::AbstractArray{<:Complex,3}
-    crd = Molecules.coords_spherical(mol)
-    amp = _gaussian_dummy(Molecules.vols(mol), qvals)
+    crd = coords_spherical(mol)
+    amp = _gaussian_dummy(vols(mol), qvals)
     return compute_B_lm(crd, qvals, amp, lMax, _CHUNK)
 end
 
@@ -125,7 +126,7 @@ it stands for, so the cloud tiles the layer rather than approximating it with an
 envelope. The three arrays are the `sh_convex` / `sh_concave` / `sh_cavity`
 species of the five-species expansion
     `A_total = A_vac - dns·A_ex + Σ_k dro_k·A_sh_k`; each takes its own fitted
-contrast `dro_k` downstream (CRYSOL's `ρ = (1, 1, 0)` defaults).
+contrast `dro_k` downstream (CRYSOL's `δρ = (1, 1, 0)` defaults).
 
 # Arguments
 - `mol`: the molecule; its accessible surface is used, not its atom positions.
@@ -167,7 +168,7 @@ function hydration(
 
     _shell(want) = begin
         sel = want in classes ? findall(==(want), class) : Int[]
-        crd = Molecules.to_spherical(pts[:, sel])
+        crd = to_spherical(pts[:, sel])
         amp = _gaussian_dummy(area[sel] .* thickness, qvals)
         compute_B_lm(crd, qvals, amp, lMax, _CHUNK)
     end

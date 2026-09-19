@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
+
 # Folds the per-species multipoles `B_lm` # (from `vacuo` / `excluded` / `hydration`) 
 # into the orientationally-averaged `I(q)` via the species Gram matrix.
 #
@@ -129,6 +130,63 @@ function intensity(G::AbstractArray{<:Real,3}, V::AbstractMatrix{<:Real})
 end
 
 """
+    _fused_intensity_calc(G, v, m, c) -> Vector
+    _fused_intensity_calc(G, V, m, c) -> Vector
+
+Internal, non-exported. Same result as `intensity_calc(intensity(G, v), m, c)`
+(or the `V` variant), but computes `m * acc + c` directly inside `intensity`'s
+own accumulation loop instead of chaining two separate `Q`-length
+allocations. Exists purely for [`forward`](@ref), which sits on the
+NUTS/HMC hot path (every likelihood/gradient evaluation) — `intensity` and
+`intensity_calc` themselves are left untouched for their other callers.
+"""
+function _fused_intensity_calc(
+    G::AbstractArray{<:Real,3}, v::AbstractVector{<:Real}, m::Real, c::Real
+)
+    n = length(v)
+    (size(G, 1) == n && size(G, 2) == n) || throw(DimensionMismatch(
+        "_fused_intensity_calc: G is $(size(G, 1))×$(size(G, 2)) in its species axes but v has length $n"))
+    Q = size(G, 3)
+    T = promote_type(eltype(G), eltype(v), typeof(m), typeof(c))
+    out = Vector{T}(undef, Q)
+    @inbounds for k in 1:Q
+        acc = zero(T)
+        for b in 1:n
+            vb = v[b]
+            for a in 1:n
+                acc += v[a] * G[a, b, k] * vb
+            end
+        end
+        out[k] = m * acc + c
+    end
+    return out
+end
+
+function _fused_intensity_calc(
+    G::AbstractArray{<:Real,3}, V::AbstractMatrix{<:Real}, m::Real, c::Real
+)
+    n = size(V, 1)
+    (size(G, 1) == n && size(G, 2) == n) || throw(DimensionMismatch(
+        "_fused_intensity_calc: G is $(size(G, 1))×$(size(G, 2)) in its species axes but V has $n rows"))
+    Q = size(G, 3)
+    size(V, 2) == Q || throw(DimensionMismatch(
+        "_fused_intensity_calc: V has $(size(V, 2)) columns but G has Q=$Q"))
+    T = promote_type(eltype(G), eltype(V), typeof(m), typeof(c))
+    out = Vector{T}(undef, Q)
+    @inbounds for k in 1:Q
+        acc = zero(T)
+        for b in 1:n
+            vb = V[b, k]
+            for a in 1:n
+                acc += V[a, k] * G[a, b, k] * vb
+            end
+        end
+        out[k] = m * acc + c
+    end
+    return out
+end
+
+"""
     intensity_calc(I, m, c) -> Vector{Float64}
 
 Put the absolute model intensity `I` (from [`intensity`](@ref)) onto the
@@ -147,38 +205,43 @@ a flat background left by imperfect buffer subtraction.
 intensity_calc(I::AbstractVector{<:Real}, m::Real, c::Real) = m .* I .+ c
 
 """
-    contrast_vector(dns, ρ::NTuple{3,<:Real}) -> Vector{Float64}
-    contrast_vector(dns, ρ::Real)             -> Vector{Float64}
+    contrast_vector(dns, δρ::NTuple{3,<:Real}) -> SVector{5}
+    contrast_vector(dns, δρ::Real)             -> SVector{3}
 
 The species contrast vector `v` that [`intensity`](@ref) contracts a [`gram`](@ref)
 against. Species order matches the file header:
 
-    3-species:  v = [1, -dns, dro]                    dro   = DRO_UNIT * ρ
-    5-species:  v = [1, -dns, dro_1, dro_2, dro_3]    dro_k = DRO_UNIT * ρ_k
+    3-species:  v = [1, -dns, dro]                    dro   = DRO_UNIT * δρ
+    5-species:  v = [1, -dns, dro_1, dro_2, dro_3]    dro_k = DRO_UNIT * δρ_k
 
 `dns` rescales the excluded-volume term to the true mean electron density of
 the displaced bulk solvent. To supply a shell contrast in raw e·Å⁻³ instead,
-build `[1.0, -dns, dro]` directly rather than routing through `ρ`.
+build `[1.0, -dns, dro]` directly rather than routing through `δρ`.
+
+Returns a stack-allocated `SVector` (fixed length, known at compile time):
+this sits on `forward`'s hot path (every HMC likelihood/gradient
+evaluation), so avoiding a heap allocation here matters. `SVector` is an
+`AbstractVector`, so it's a drop-in for `intensity`/`contrast_matrix`.
 
 # Arguments
     - `dns::Real`:  excluded-volume density scale.
-    - `ρ`:          dimensionless shell contrast(s).
+    - `δρ`:          dimensionless shell contrast(s).
 
 # Returns
-- `Vector{Float64}` of length 3 or 5.
+- `SVector{5}` or `SVector{3}`, `eltype` promoted from `dns`, `δρ`, `DRO_UNIT`.
 """
-function contrast_vector(dns::Real, ρ::NTuple{3,<:Real})
-    T = promote_type(typeof(dns), eltype(ρ), typeof(DRO_UNIT))
-    return T[one(T), -dns, DRO_UNIT * ρ[1], DRO_UNIT * ρ[2], DRO_UNIT * ρ[3]]
+function contrast_vector(dns::Real, δρ::NTuple{3,<:Real})
+    T = promote_type(typeof(dns), eltype(δρ), typeof(DRO_UNIT))
+    return SVector{5,T}(one(T), -dns, DRO_UNIT * δρ[1], DRO_UNIT * δρ[2], DRO_UNIT * δρ[3])
 end
 
-function contrast_vector(dns::Real, ρ::Real)
-    T = promote_type(typeof(dns), typeof(ρ), typeof(DRO_UNIT))
-    return T[one(T), -dns, DRO_UNIT * ρ]
+function contrast_vector(dns::Real, δρ::Real)
+    T = promote_type(typeof(dns), typeof(δρ), typeof(DRO_UNIT))
+    return SVector{3,T}(one(T), -dns, DRO_UNIT * δρ)
 end
 
 # ---------------------------------------------------------------------------
-# CRYSOL's r₀: the fitted excluded-volume radius
+# CRYSOL's c₁: the excluded-volume correction factor
 # ---------------------------------------------------------------------------
 
 """
@@ -186,46 +249,44 @@ Exponent coefficient of [`excluded_volume_factor`](@ref): `(4π/3)^(2/3) / 4π`.
 
 Converts CRYSOL's *radius* parameterisation into the *volume* parameterisation
 [`_gaussian_dummy`](@ref) is written in, via `V = (4π/3) r³` (which is exactly
-`Molecules.sphere_volume`, so `r_m` and the dummy volumes stay consistent).
+`MolecularStructure.sphere_volume`, so `r_m` and the dummy volumes stay consistent).
 """
 const _EV_EXP_COEFF = (4π / 3)^(2 / 3) / (4π)
 
 """
-    excluded_volume_factor(qvals, r_m, r0) -> Vector
+    excluded_volume_factor(qvals, r_m, c_1) -> Vector
 
 CRYSOL's excluded-volume envelope `G(q)`: the factor multiplying the `ex`
 species when every dummy atom's radius is expanded from the structure's mean
-`r_m` to the fitted `r₀`.
+`r_m` by the correction factor `c₁`.
 
-    c₁ = r₀ / r_m
     G(q) = c₁³ · exp(−q² (c₁² − 1) (4π/3)^(2/3) r_m² / 4π)
 
 The approximation is exact for an atom of radius `r_m` and degrades with the
-spread of radii about it. Absorbs systemic biases introduced by atomic radii table. 
+spread of radii about it. Absorbs systemic biases introduced by atomic radii table.
 
-`r₀ == r_m` returns exactly `1.0` at every `q`, i.e. the uncorrected model.
+`c_1 == 1` returns exactly `1.0` at every `q`, i.e. the uncorrected model.
 
 # Arguments
 - `qvals::AbstractVector{<:Real}`, length `Q`: momentum transfer in Å⁻¹.
 - `r_m::Real`: the structure's mean atomic radius in Å; `> 0`.
-- `r0::Real`: the fitted excluded-volume radius in Å; `> 0`. CRYSOL's `r₀`.
+- `c_1::Real`: the excluded-volume correction factor (CRYSOL's `r₀/r_m`), dimensionless; `> 0`.
 
 # Returns
 - `Vector` of length `Q`, `eltype` promoted from the arguments.
 """
-function excluded_volume_factor(qvals::AbstractVector{<:Real}, r_m::Real, r0::Real)
+function excluded_volume_factor(qvals::AbstractVector{<:Real}, r_m::Real, c_1::Real)
     r_m > 0 || throw(DomainError(r_m, "excluded_volume_factor: r_m must be > 0"))
-    r0 > 0 || throw(DomainError(r0, "excluded_volume_factor: r0 must be > 0"))
-    c1 = r0 / r_m
-    k = (c1^2 - 1) * _EV_EXP_COEFF * r_m^2
-    return @. c1^3 * exp(-(qvals^2) * k)
+    c_1 > 0 || throw(DomainError(c_1, "excluded_volume_factor: c_1 must be > 0"))
+    k = (c_1^2 - 1) * _EV_EXP_COEFF * r_m^2
+    return @. c_1^3 * exp(-(qvals^2) * k)
 end
 
 """
-    contrast_matrix(dns, ρ, g_ex) -> Matrix
+    contrast_matrix(dns, δρ, g_ex) -> Matrix
 
 The `q`-dependent contrast that [`intensity`](@ref) contracts a [`gram`](@ref)
-against once `r₀` is fitted: [`contrast_vector`](@ref)`(dns, ρ)` with the `ex`
+against once `c_1` is fitted: [`contrast_vector`](@ref)`(dns, δρ)` with the `ex`
 entry scaled by the [`excluded_volume_factor`](@ref) envelope `g_ex`.
 
 Column `k` is the contrast vector at `qvals[k]`:
@@ -236,14 +297,14 @@ Only species 2 (`ex`) carries the envelope .
 
 # Arguments
 - `dns::Real`: bulk solvent electron density in e·Å⁻³ (CRYSOL fixes `0.334`).
-- `ρ`: dimensionless shell contrast(s), as [`contrast_vector`](@ref).
+- `δρ`: dimensionless shell contrast(s), as [`contrast_vector`](@ref).
 - `g_ex::AbstractVector{<:Real}`, length `Q`: from [`excluded_volume_factor`](@ref).
 
 # Returns
 - `Matrix` of size `(n, Q)`, `n` = 3 or 5.
 """
-function contrast_matrix(dns::Real, ρ, g_ex::AbstractVector{<:Real})
-    v = contrast_vector(dns, ρ)
+function contrast_matrix(dns::Real, δρ, g_ex::AbstractVector{<:Real})
+    v = contrast_vector(dns, δρ)
     T = promote_type(eltype(v), eltype(g_ex))
     V = Matrix{T}(undef, length(v), length(g_ex))
     @inbounds for k in eachindex(g_ex), a in eachindex(v)
