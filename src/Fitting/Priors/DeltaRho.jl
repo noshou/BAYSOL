@@ -15,7 +15,7 @@
 # CRYSOL's default is the typical convex bead, and the empirical "15% denser" finding is explained as the mean
 # being pulled up by the right tail (a few very dense convex patches)
 #
-# - δρ2: can be positive or negative, but mostly positive. A normal distribution centered at 1 is chosen.
+# - δρ2: can be positive or negative, but mostly positive. A normal distribution centred at 1 is chosen.
 #
 # - δρ3: Cavity water beads can be denser *or* sparser than surrounding water bulk density, depending
 #        on the net charge of the cavity.
@@ -41,8 +41,8 @@ Protein variant.
 # Keywords
 - `μ_χ`=0.0: mean, over cavity beads, of the screened-electrostatic potential χ
     (Debye-Hückel, aggregated from nearby phosphate / ionizable-side-chain charge
-    sites — see [`Electrostatics.nucleic_acid_cavity_electrostatics`](@ref) /
-    [`Electrostatics.protein_cavity_electrostatics`](@ref)), feeding δρ3's
+    sites — see [`BayeSol.Solvation.Electrostatics.nucleic_acid_cavity_electrostatics`](@ref) /
+    [`BayeSol.Solvation.Electrostatics.protein_cavity_electrostatics`](@ref)), feeding δρ3's
     cavity-water contrast.
 - `σ_χ`=0.0: standard deviation, over cavity beads, of χ, feeding δρ3's
     cavity-water contrast.
