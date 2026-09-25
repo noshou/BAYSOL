@@ -18,6 +18,7 @@ module FormFactor
 using  SQLite: SQLite
 using  DBInterface: DBInterface
 using  LinearAlgebra: LinearAlgebra
+using  FastClosures: @closure
 
 export  FormFactorSource, form_factor_table, form_factors, form_factor_log,
         FF, FormFactorError, FormFactorSourceTables
@@ -45,7 +46,7 @@ Per-ion form-factor rows from a container `t` previously built by
 [`form_factor_table`](@ref), as a `(length(ions), length(qvals))` matrix: row
 `i` is the row for `ions[i]`, columns aligned to `qvals` in input order. Pass
 the per-atom ion vector and the result is exactly the `f_atoms` matrix
-[`BayeSol.Scattering.compute_B_lm`](@ref) takes — no mapping step in between.
+[`BAYSOL.Scattering.compute_B_lm`](@ref) takes — no mapping step in between.
 
 The queried `qvals` must be grid points of `t`, and every `ions[i]` must be
 present in `t`; either violation throws [`FormFactorError`](@ref).
@@ -337,7 +338,7 @@ function compute_form_factors(
         end
 
         if anomalous
-            a, b = get!(() -> f1f2(el, E), f1f2_cache, el)
+            a, b = get!(@closure(() -> f1f2(el, E)), f1f2_cache, el)
             tbl[species] = ComplexF64[f0(key, s) + a + b * im for s in ss]
         else
             push!(log, "F0-ONLY " * species)
