@@ -2,7 +2,6 @@
 LocalPreferences.toml
 .CondaPkg/
 docs/build/
-docs/src/guides/
 *.cov
 *.jl.mem
 deps/deps.jl
@@ -23,9 +22,6 @@ __pycache__/
 
 # non-open source papers
 sources/
-
-# test results
-res*
 
 # cache
 _cache/

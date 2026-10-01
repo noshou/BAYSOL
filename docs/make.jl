@@ -20,7 +20,7 @@ const README_PAGES = [
     "MolecularStructure"    => "MolecularStructure",
     "PartialMolarVolumes"   => "PartialMolarVolumes",
     "Scattering"            => "Scattering",
-    "Solvation"              => "Solvation",
+    "SASA"                    => "SASA",
 ]
 
 const GUIDES_DIR = joinpath(@__DIR__, "src", "guides")
@@ -36,18 +36,12 @@ makedocs(
     sitename = "BAYSOL.jl",
     # No `format` override needed: the "academic" theme (academic.scss)
     # compiles directly to docs/src/assets/themes/documenter-light.css,
-    # overwriting Documenter's own built-in light theme file in place --
-    # Documenter copies any file the user already has over its own bundled
-    # default of the same name, so this is picked up automatically with no
-    # make.jl wiring. It's also therefore the *default* theme for free
-    # (documenter-light is what's shown with no stored preference), and
-    # dark/catppuccin-* are untouched in the picker. See academic.scss's
-    # header comment for why this route was needed (Documenter's theme
-    # picker is a hardcoded 6-name list with no way to register a 7th).
+    # overwriting Documenter's own built-in light theme file in place.
     modules  = [
         BAYSOL,
         BAYSOL.Constants,
         BAYSOL.Cache,
+        BAYSOL.Timing,
         BAYSOL.Geometry,
         BAYSOL.Geometry.PlasticSequence,
         BAYSOL.Geometry.Metrics,
@@ -57,8 +51,7 @@ makedocs(
         BAYSOL.MolecularStructure,
         BAYSOL.Scattering,
         BAYSOL.Scattering.SphFuncs,
-        BAYSOL.Solvation.SASA,
-        BAYSOL.Solvation.Electrostatics,
+        BAYSOL.SASA,
         BAYSOL.Fitting,
     ],
     pages    = [
@@ -75,7 +68,7 @@ makedocs(
             "PartialMolarVolumes" => "api/partialmolarvolumes.md",
             "MolecularStructure" => "api/molecularstructure.md",
             "Scattering" => "api/scattering.md",
-            "Solvation" => "api/solvation.md",
+            "SASA" => "api/sasa.md",
             "Fitting" => "api/fitting.md",
         ],
     ],
@@ -87,13 +80,16 @@ makedocs(
     # Left un-strict (`:none`) until there's a reason to enforce an explicit
     # public API surface.
     checkdocs = :none,
-    # Now that every submodule has its own api/*.md page, `@ref` links like
-    # [`run_fitting`](@ref)/[`_logπ`](@ref)/[`_ll`](@ref) in docstrings
-    # should resolve for real; kept as a warn-not-fail safety net rather than
-    # removed outright, since a doc `@ref` typo shouldn't block the build.
-    warnonly = [:cross_references],
+    # Strict: every `@ref` resolves as of 2026-10-01, so a broken
+    # cross-reference now fails the build (and the deploy) instead of
+    # shipping a dead link.
 )
 
+# Deploys only from CI (.github/workflows/docs.yml): a push to master builds
+# the "dev" docs, a pushed version tag builds that version and "stable".
+# Locally this prints "could not auto-detect the building environment" and
+# skips, which is expected.
 deploydocs(
     repo = "github.com/noshou/BAYSOL.git",
+    devbranch = "master",
 )

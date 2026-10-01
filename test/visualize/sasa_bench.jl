@@ -25,7 +25,7 @@
 using BAYSOL
 using BAYSOL.Interfaces: Interfaces, RadiiSource
 using BAYSOL.MolecularStructure: MolecularStructure, Molecule
-using BAYSOL.Solvation.SASA: SASA
+using BAYSOL.SASA: SASA
 using BAYSOL.Geometry.Metrics: Metrics, ALL_EXPOSED, ALL_BURIED, AMBIGUOUS, classify
 using Random, Printf, Statistics, DelimitedFiles
 
@@ -176,7 +176,7 @@ end
 function metal_cluster(n, a, el)
     pts = fcc_lattice(n, a)
     ctr = ntuple(t -> sum(p[t] for p in pts)/length(pts), 3)
-    keep = [p for p in pts if sqrt(sum((p[t]-ctr[t])^2 for t in 1:3)) <= a*n*0.45]
+    keep = [p for p in pts if sqrt(sum((p[t]-ctr[t])^2 for t in 1:3)) ≤ a*n*0.45]
     keep, fill(el, length(keep))
 end
 

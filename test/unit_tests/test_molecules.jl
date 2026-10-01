@@ -10,7 +10,7 @@
 # volume, exactness for a genuinely isolated atom) rather than pinned to
 # hardcoded numbers. Also includes one real-fixture check against CRYSOL's own
 # reported total excluded volume, which needs real subprocess access for
-# PROPKA/PDB2PQR (same assumption as test_pipeline.jl/test_pdb2pqr.jl) but no
+# PROPKA/Pdb2pqr (same assumption as test_pipeline.jl/test_pdb2pqr.jl) but no
 # network access.
 include(joinpath(@__DIR__, "testsetup.jl"))
 
@@ -20,7 +20,7 @@ using BAYSOL.MolecularStructure:   Molecule, create, coords_cartesian, coords_sp
                     LocalPathSource, resolve_structure, propka_pKas, resolve_hydrogens,
                     load_molecule, _store_dir
 using BAYSOL.Scattering: mean_atomic_radius
-using BAYSOL.Solvation: SASA
+using BAYSOL: SASA
 
 # row 1 = r, row 2 = theta, row 3 = phi
 r_(m)     = coords_spherical(m)[1, :]
@@ -89,8 +89,8 @@ BAYSOL.AtomicRadii.lookup(::NeverResolves, ions::AbstractVector{<:AbstractString
             x, y, z = c[1, j], c[2, j], c[3, j]
             r, θ, φ = s[1, j], s[2, j], s[3, j]
             @test check_float(r, sqrt(x^2 + y^2 + z^2))
-            @test 0.0 <= θ <= π
-            @test -π <= φ <= π
+            @test 0.0 ≤ θ ≤ π
+            @test -π ≤ φ ≤ π
             # round-trip back to cartesian
             @test check_float(r * sin(θ) * cos(φ), x)
             @test check_float(r * sin(θ) * sin(φ), y)
@@ -141,8 +141,8 @@ BAYSOL.AtomicRadii.lookup(::NeverResolves, ions::AbstractVector{<:AbstractString
             [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (2.0, 0.0, 0.0)]
         )
         @test length(vols(m)) == 3
-        @test all(>=(0.0), vols(m))
-        @test all(i -> vols(m)[i] <= sphere_volume(radii(m)[i]) + 1e-9, eachindex(vols(m)))
+        @test all(≥(0.0), vols(m))
+        @test all(i -> vols(m)[i] ≤ sphere_volume(radii(m)[i]) + 1e-9, eachindex(vols(m)))
     end
 
     @testset "excluded volume of a genuinely isolated atom is its full vdW sphere" begin
@@ -249,7 +249,7 @@ BAYSOL.AtomicRadii.lookup(::NeverResolves, ions::AbstractVector{<:AbstractString
         m = create("test", ["rn", "xe", "kr"], pts; radii_source = ConstantRadii(2.5))
         @test radii(m) == [2.5, 2.5, 2.5]
         @test check_float(r_max(m), 2.5)
-        @test all(v -> v >= 0.0 && v <= sphere_volume(2.5) + 1e-9, vols(m))
+        @test all(v -> v ≥ 0.0 && v ≤ sphere_volume(2.5) + 1e-9, vols(m))
         # the same elements through the default source give something else entirely
         @test radii(create("test", ["rn", "xe", "kr"], pts)) != radii(m)
         # a source that resolves nothing raises through the same MoleculeError path
@@ -315,13 +315,13 @@ BAYSOL.AtomicRadii.lookup(::NeverResolves, ions::AbstractVector{<:AbstractString
         end
 
         # the clamp is floor-only: it must not disturb ordinary positive radii.
-        # `vols` only gets `>=(0.0)` here, not `>(0.0)`: these atoms are packed
+        # `vols` only gets `≥(0.0)` here, not `>(0.0)`: these atoms are packed
         # 1 Å apart, tight enough that the geometric method can legitimately
         # claim an interior atom's entire vdW sphere for its neighbours (its
         # positive radius still contributes to those neighbours' own vols).
         m = create("normal", ["fe", "o", "rn"], [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (2.0, 0.0, 0.0)])
         @test all(>(0.0), radii(m))
-        @test all(>=(0.0), vols(m))
+        @test all(≥(0.0), vols(m))
 
         # a clamped ion alongside normal atoms leaves the others untouched
         m = create("mixed", ["h1+", "fe"], [(0.0, 0.0, 0.0), (3.0, 0.0, 0.0)])
@@ -342,7 +342,7 @@ BAYSOL.AtomicRadii.lookup(::NeverResolves, ions::AbstractVector{<:AbstractString
     #  CRYSOL-parity check: total excluded volume on the SASDMJ9 fixture
     #-------------------------------------------------------------------------
     #
-    # Needs real subprocess access for PROPKA/PDB2PQR (same assumption as
+    # Needs real subprocess access for PROPKA/Pdb2pqr (same assumption as
     # test_pipeline.jl/test_pdb2pqr.jl); no network access, since the PDB is a
     # local fixture. Composes the pipeline primitives exactly as
     # `BAYSOL.run_model` does (`src/BAYSOL.jl`): resolve_structure ->
@@ -361,7 +361,7 @@ BAYSOL.AtomicRadii.lookup(::NeverResolves, ions::AbstractVector{<:AbstractString
         @test m !== nothing
         crysol_vol = parse(Float64, m.captures[1])
 
-        # Clear any stale cache entries so PROPKA/PDB2PQR genuinely run fresh.
+        # Clear any stale cache entries so PROPKA/Pdb2pqr genuinely run fresh.
         stem = "SASDMJ9_fit1_model1"
         rm(joinpath(_store_dir(), "$(stem).pka"); force = true)
         rm(joinpath(_store_dir(), "$(stem)_pH7.5.pdb"); force = true)
@@ -375,13 +375,12 @@ BAYSOL.AtomicRadii.lookup(::NeverResolves, ions::AbstractVector{<:AbstractString
         @test any(e -> e == "h", elms(mol))   # explicit hydrogens really were added
 
         total_vol = sum(vols(mol))
-        # NEEDS A REAL RUN TO RE-BASELINE: the geometric (radical-plane/
-        # power-diagram) method's deviation from CRYSOL's own reported total
-        # has never been measured against this fixture, so there is no tight
-        # tolerance to assert yet. Only a loose sanity check (positive, finite,
-        # same order of magnitude) until that baseline is established.
+        # vols sums to the vdW-union volume, which leaves out the packing
+        # voids between atoms. Measured 2026-09-29 with hydrogens: 0.66 of
+        # CRYSOL's fitted Vol on SASDA52 (0.73 of the sequence partial molar
+        # volume); the profiled c1 absorbs the difference (c1³ ≈ 1.5-1.6).
         @test isfinite(total_vol) && total_vol > 0.0
-        @test 0.1 * crysol_vol < total_vol < 10.0 * crysol_vol
+        @test 0.5 * crysol_vol < total_vol < 0.9 * crysol_vol
 
         # mean_atomic_radius must be smaller than the plain vdW-sphere radius:
         # bonded/packed atoms displace less than a full isolated vdW sphere.

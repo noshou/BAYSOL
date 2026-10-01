@@ -8,8 +8,8 @@ using   ..AtomicRadii: RadiiSource, lookup, AtomicRadiiSource
 using   ..BAYSOL_Utils.Cache: Lazy, force
 using   ..Geometry: sphere_volume
 using   BioStructures:  BioStructures, PDBFormat, standardselector,
-                        collectatoms, atomname, element, resname, resnumber,
-                        chainid, coords
+                        collectatoms, collectmodels, atomname, element, resname, resnumber,
+                        chainid, coords, ishetero
 using   NearestNeighbors: KDTree
 using   FastClosures: @closure
 
@@ -17,19 +17,49 @@ using   FastClosures: @closure
 struct MoleculeError <: Exception; msg::String end
 Base.showerror(io::IO, e::MoleculeError) = print(io, "MoleculeError: ", e.msg)
 
+"Two-letter element symbols an atom name can plausibly spell out in full (HETATM ions/metals only)."
+const _TWO_LETTER_ELEMENTS = Set([
+    "FE", "ZN", "MG", "NA", "CL", "CA", "MN", "NI", "CU", "CO", "CD", "HG",
+    "BR", "SE", "AL", "SI", "AS", "LI", "BE", "NE", "AR", "KR", "SR", "MO",
+    "AG", "SN", "SB", "TE", "XE", "CS", "BA", "PT", "AU", "PB",
+])
+
 """
-Per-atom centred coordinates in both frames, with lazy `radii`/`vols`/`r_max`.
+$(TYPEDSIGNATURES)
 
-Both coordinate frames are `(3, n)` matrices sharing a column index (the atom),
-so a single atom's data is one contiguous column in either frame; the spherical
-rows are `r`, `theta`, `phi` in that order. `_n` is the atom count, captured once
-at construction from the coordinate pass rather than recomputed on demand.
+Fallback element guess from an atom name, for legacy-format PDB files whose
+element column (columns 77-78) is blank -- some pre-remediation-era files
+predate that column. Digits/whitespace are stripped first (e.g. "1HB2" ->
+"HB"). For an ATOM record (standard protein/nucleic-acid naming), only the
+first letter is trusted: "CA" is always the alpha carbon (Carbon), never
+calcium, under that naming convention. For a HETATM record, a name that
+spells out a full two-letter element symbol (e.g. an ion literally named
+"FE"/"ZN"/"NA") is trusted in full; anything else falls back to one letter.
+"""
+function _infer_element(name::AbstractString, is_hetatm::Bool)::String
+    stripped = filter(isletter, name)
+    isempty(stripped) && return ""
+    if is_hetatm && length(stripped) ≥ 2
+        two = uppercase(stripped[1:2])
+        two in _TWO_LETTER_ELEMENTS && return two
+    end
+    return string(stripped[1])
+end
 
-`radii` is always the isolated van der Waals radius (`AtomicRadii`); `vols` is
-the smaller, geometrically-computed excluded (displaced-solvent) volume from
-`ExcludedVolumes.excluded_volume`, exact only when hydrogens are explicit.
-
-`_tree` is a `KDTree` over `_cart`.
+"""
+# Fields
+- `_name::String`: structure identifier (e.g. PDB ID or file stem).
+- `_elms::Vector{String}`: per-atom element symbol, length n.
+- `_n::Int`: atom count; set at construction, never recomputed.
+- `_cart::Matrix{Float64}, (3, n)`: centred Cartesian coordinates (x, y, z).
+- `_sph::Matrix{Float64}, (3, n)`: spherical coordinates (r, theta, phi),
+    sharing _cart's column index.
+- `_radii::Lazy{Vector{Float64}}`: per-atom isolated van der Waals radius
+    (AtomicRadii), length n.
+- `_vols::Lazy{Vector{Float64}}`: per-atom geometrically-computed excluded
+    volume from [`excluded_volume`](@ref), length n.
+- `_r_max::Lazy{Float64}`: largest per-atom radius in _radii.
+- `_tree::Lazy{KDTree}`: KDTree over _cart, shared across neighbour queries.
 """
 struct Molecule
     _name   :: String
@@ -44,12 +74,12 @@ struct Molecule
 end
 
 """
-    _center(cs::Vector{NTuple{3,Float64}}) -> Matrix{Float64}
+$(TYPEDSIGNATURES)
 
-Stack coordinates into a `(3, n)` matrix translated to the centroid.
+Stack coordinates into a (3, n) matrix translated to the centroid.
 
 # Arguments
-- `cs`: per-atom `(x, y, z)` tuples; must be non-empty.
+- `cs`: per-atom (x, y, z) tuples; must be non-empty.
 """
 function _center(cs::Vector{NTuple{3,Float64}})::Matrix{Float64}
     n = length(cs)
@@ -69,17 +99,17 @@ function _center(cs::Vector{NTuple{3,Float64}})::Matrix{Float64}
 end
 
 """
-    to_spherical(c::AbstractMatrix{<:Real}) -> Matrix{Float64}
+$(TYPEDSIGNATURES)
 
-Spherical `(r, theta, phi)` per column of the `(3, n)` cartesian matrix `c`,
-returned as a `(3, n)` matrix sharing `c`'s column index (the atom/point).
-`theta = acos(z/r)` lies in `[0, π]` and `phi = atan(y, x)` in `(-π, π]`.
+Spherical (r, theta, phi) per column of the (3, n) cartesian matrix c,
+returned as a (3, n) matrix sharing c's column index (the atom/point).
+theta = acos(z/r) lies in [0, π] and phi = atan(y, x) in (-π, π].
 
-`r = 0` would make `theta` a `0/0`; it is handled without one. The angle is arbitrary there
-and unobservable downstream, since `j_l(0) = 0` for every `l > 0`.
+r = 0 would make theta a 0/0; it is handled without one. The angle is arbitrary there
+and unobservable downstream, since j_l(0) = 0 for every l > 0.
 
 # Arguments
-- `c`: `(3, n)` cartesian coordinates; rows are `x`, `y`, `z`.
+- `c`: (3, n) cartesian coordinates; rows are x, y, z.
 """
 function to_spherical(c::AbstractMatrix{<:Real})::Matrix{Float64}
     size(c, 1) == 3 || throw(MoleculeError(
@@ -98,13 +128,13 @@ function to_spherical(c::AbstractMatrix{<:Real})::Matrix{Float64}
 end
 
 """
-    _compute_radii(src::RadiiSource, es::Vector{String}) -> Vector{Float64}
+$(TYPEDSIGNATURES)
 
-Resolve per-element radii through `src`; throws `MoleculeError` on an empty list
+Resolve per-element radii through src; throws MoleculeError on an empty list
 or any element with no radius data.
 
-A negative radius is clamped to `0.0`. Shannon's tables carry a handful of
-these (`h1+`, `c4+`, `n5+`) as extrapolation artifacts of fitting to
+A negative radius is clamped to 0.0. Shannon's tables carry a handful of
+these (h1+, c4+, n5+) as extrapolation artifacts of fitting to
 coordination-number trends, not as physical sizes.
 
 # Arguments
@@ -126,8 +156,8 @@ end
 """
     _to_tuples(cs) -> Vector{NTuple{3,Float64}}
 
-Normalize any iterable of 3-component coordinates to `Float64` tuples (identity
-when already `Vector{NTuple{3,Float64}}`). Throws `MoleculeError` if an entry
+Normalize any iterable of 3-component coordinates to Float64 tuples (identity
+when already Vector{NTuple{3,Float64}}). Throws MoleculeError if an entry
 lacks 3 components.
 
 # Arguments
@@ -144,20 +174,20 @@ function _to_tuples(cs)
 end
 
 """
-    create(name, elms, coords; radii_source::RadiiSource = AtomicRadiiSource()) -> Molecule
+$(TYPEDSIGNATURES)
 
-Build a `Molecule`: `coords` are centred at the centroid, both coordinate
-frames computed now, `radii`/`vols`/`r_max` on first access.
+Build a Molecule: coords are centred at the centroid, both coordinate
+frames computed now, radii/vols/r_max on first access.
 
 # Arguments
 - `name`: molecule label.
-- `elms`: element/ion string per atom, e.g. `"c"`, `"Fe"`, `"o2-"`. Case is
+- `elms`: element/ion string per atom, e.g. "c", "Fe", "o2-". Case is
         normalized to lowercase (the radii and form-factor tables are lowercase-keyed),
-        so `elms(m)` returns the lowercased strings.
-- `coords`: per-atom `(x, y, z)` in any frame; length must match `elms`.
+        so elms(m) returns the lowercased strings.
+- `coords`: per-atom (x, y, z) in any frame; length must match elms.
 
 # Keywords
-- `radii_source`: radii backend (defaults to `AtomicRadiiSource()`).
+- `radii_source`: radii backend (defaults to AtomicRadiiSource()).
 """
 function create(name::AbstractString, elms::AbstractVector{<:AbstractString}, coords;
                 radii_source::RadiiSource = AtomicRadiiSource())
@@ -172,8 +202,8 @@ function create(name::AbstractString, elms::AbstractVector{<:AbstractString}, co
     tree = Lazy{KDTree}(@closure(() -> KDTree(cart)))
 
     # Per-atom displaced-solvent volume (see ExcludedVolumes.excluded_volume).
-    # Recomputes the max radius locally instead of `force(rmax)`, so that forcing
-    # `vols` does not also mark `r_max` as forced.
+    # Recomputes the max radius locally instead of force(rmax), so that forcing
+    # vols does not also mark r_max as forced.
     vol  = Lazy{Vector{Float64}}(@closure(() -> begin
         rv = force(rad)
         excluded_volume(cart, rv, force(tree), maximum(rv))
@@ -181,10 +211,10 @@ function create(name::AbstractString, elms::AbstractVector{<:AbstractString}, co
     return Molecule(String(name), es, n, cart, sph, rad, vol, rmax, tree)
 end
 
-"`(3, n)` centroid-centred cartesian coordinates; rows are `x`, `y`, `z`."
+"(3, n) centroid-centred cartesian coordinates; rows are x, y, z."
 coords_cartesian(m::Molecule)::Matrix{Float64} = m._cart
 
-"`(3, n)` spherical coordinates about the centroid; rows are `r`, `theta`, `phi`."
+"(3, n) spherical coordinates about the centroid; rows are r, theta, phi."
 coords_spherical(m::Molecule)::Matrix{Float64} = m._sph
 
 "Number of atoms."
@@ -194,13 +224,17 @@ n_atoms(m::Molecule)::Int = m._n
 radii(m::Molecule)::Vector{Float64}  = force(m._radii)
 
 """
+$(TYPEDSIGNATURES)
+
 Per-atom excluded (displaced-solvent) volume. This is not the isolated van der Waals
 volume; use [`BAYSOL.Geometry.sphere_volume`](@ref) on the radii.
 """
 vols(m::Molecule)::Vector{Float64}   = force(m._vols)
 
 """
-Largest per-atom radius in the molecule; forces (and caches) `radii`.
+$(TYPEDSIGNATURES)
+
+Largest per-atom radius in the molecule; forces (and caches) radii.
 
 SASA's coarse neighbour filter needs this to bound how far away an atom can
 still occlude another, before any individual radius is known.
@@ -208,9 +242,9 @@ still occlude another, before any individual radius is known.
 r_max(m::Molecule)::Float64          = force(m._r_max)
 
 """
-    neighbour_tree(m::Molecule) -> KDTree
+$(TYPEDSIGNATURES)
 
-A `KDTree` over `coords_cartesian(m)`.
+A KDTree over coords_cartesian(m).
 """
 neighbour_tree(m::Molecule)::KDTree   = force(m._tree)
 
@@ -221,13 +255,11 @@ elms(m::Molecule)::Vector{String}    = m._elms
 name(m::Molecule)::String            = m._name
 
 """
-Per-atom residue identity for a protein `Molecule`: resname, atom name,
+Per-atom residue identity for a protein Molecule: resname, atom name,
 residue number, and chain ID (standard PDB identity), one entry per atom.
 
-`resnum`/`chain` distinguish different *instances* of the same residue type
-(e.g. two separate `"ASP"` residues at different sequence positions) — needed
-because per-residue-instance data (such as a PROPKA pKa prediction) is keyed
-by `(resname, resnum, chain)`, not by `resname` alone.
+resnum/chain distinguish different *instances* of the same residue type
+(e.g. two separate "ASP" residues at different sequence positions).
 """
 struct Residues
     resname  :: Vector{String}
@@ -237,21 +269,21 @@ struct Residues
 end
 
 """
-    load_molecule(pdb_path::AbstractString) -> Tuple{Molecule, Residues}
+$(TYPEDSIGNATURES)
 
-Parse whatever `.pdb` is at `pdb_path` into a `Molecule`/`Residues` pair.
-Works identically whether `pdb_path` is heavy-atom-only or hydrogenated:
-atoms are collected via `standardselector` alone (no `heavyatomselector`), so
+Parse whatever .pdb is at pdb_path into a Molecule/Residues pair.
+Works identically whether pdb_path is heavy-atom-only or hydrogenated:
+atoms are collected via standardselector alone (no heavyatomselector), so
 a heavy-only file naturally yields just its heavy atoms, and a hydrogenated
 file keeps its hydrogens too.
 
 # Arguments
-- `pdb_path`: path to any parseable `.pdb`, e.g. from `resolve_structure` or
-    `resolve_hydrogens`.
+- `pdb_path`: path to any parseable .pdb, e.g. from [`resolve_structure`](@ref) or
+    [`resolve_hydrogens`](@ref).
 
 # Returns
-- `Tuple{Molecule, Residues}`: `Molecule` built from each atom's element and
-    coordinates; `Residues` built from each atom's resname, PDB atom name,
+- `Tuple{Molecule, Residues}`: Molecule built from each atom's element and
+    coordinates; Residues built from each atom's resname, PDB atom name,
     residue number, and chain ID.
 """
 function load_molecule(pdb_path::AbstractString)::Tuple{Molecule, Residues}
@@ -264,7 +296,8 @@ function load_molecule(pdb_path::AbstractString)::Tuple{Molecule, Residues}
     catch e
         throw(MoleculeError("failed parsing .pdb \"$pdb_path\": $(sprint(showerror, e))"))
     end
-    atoms = collectatoms(struc[1], standardselector)
+    # first model whatever its number (an ensemble member extracted to its own file keeps e.g. MODEL 63)
+    atoms = collectatoms(first(collectmodels(struc)), standardselector)
 
     n = length(atoms)
     elms_v     = Vector{String}(undef, n)
@@ -275,7 +308,8 @@ function load_molecule(pdb_path::AbstractString)::Tuple{Molecule, Residues}
     chain_v    = Vector{String}(undef, n)
 
     @inbounds for (i, at) in enumerate(atoms)
-        elms_v[i]     = element(at)
+        el            = element(at)
+        elms_v[i]     = isempty(el) ? _infer_element(atomname(at), ishetero(at)) : el
         c             = coords(at)
         coords_v[i]   = (Float64(c[1]), Float64(c[2]), Float64(c[3]))
         resname_v[i]  = resname(at)
