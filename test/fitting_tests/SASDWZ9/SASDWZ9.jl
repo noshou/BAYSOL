@@ -1,10 +1,10 @@
 using DelimitedFiles
 using Statistics
 using Random
-using GLMakie
 using BAYSOL
 using BAYSOL.MolecularStructure: LocalPathSource
-using BAYSOL.Fitting: Solute, Protein, NonBiological, PROFILE
+using BAYSOL.Inference: Solute, Protein, NonBiological, PROFILE
+include(joinpath(@__DIR__, "..", "common.jl"))   # shared constants and helpers
 
 const _FIXTURE_DIR = joinpath(@__DIR__, "..", "..", "fixtures", "experiments", "SASDWZ9")
 const _PDB_PATH     = joinpath(_FIXTURE_DIR, "SASDWZ9_fit1_model1.pdb")
@@ -53,9 +53,9 @@ I_pepsi_fit = Float64.(raw[:, 4])   # Pepsi-SAXS's own fitted curve, for the com
 # (Shih et al. 2022, J. Appl. Crystallogr. 55:340-352, cited as ref. 62 in
 # the paper for the beamline itself).
 
-const PH, σ_PH = 6.8, 0.1   # ±0.1 is a typical benchtop pH-meter precision
+const PH, σ_PH = 6.8, PH_METER_SIGMA
 
-const ENERGY_EV       = 12398.42 / 0.8266   # ≈ 15000 eV, from SASBDB's stated 0.08266 nm wavelength
+const ENERGY_EV       = HC_EV_ANGSTROM / 0.8266   # ≈ 15000 eV, from SASBDB's stated 0.08266 nm wavelength
 const TEMPERATURE_C    = 10.0   # 10°C, SASBDB
 const IONIC_STRENGTH_M = 0.0545 # unused by the fit; derived from the old pKa2 = 7.2 split (see below)
 
@@ -71,7 +71,7 @@ const SERF1A_SEQ = "MARGNQRELARQKNMKKTQEISKGKRKEDSLTASQRKQRDSEIMQEKQKAANEKKSMQTR
 const SERF1A_MW = 7336.37   # g/mol
 const SERF1A_CONC_MG_ML = 15.00   # SASBDB metadata (not stated in the bundled main-text PDF)
 const SERF1A_MOLARITY   = SERF1A_CONC_MG_ML / SERF1A_MW   # ≈ 2.045 mM
-const SERF1A_MOLARITY_σ = 0.05 * SERF1A_MOLARITY          # 5% relative: typical A280/mg-ml, not stated
+const SERF1A_MOLARITY_σ = MOLARITY_REL_SIGMA * SERF1A_MOLARITY   # σ not stated
 
 # Buffer components.
 #
@@ -93,7 +93,7 @@ const SERF1A_MOLARITY_σ = 0.05 * SERF1A_MOLARITY          # 5% relative: typica
 #     I = ½·[0.04877·1 + 0.020·1 + 0.01431·1 + 0.00569·4 + 0.00308·1] ≈ 0.0545 M
 const SOLUTES = Solute[
     # The measured macromolecule is deliberately NOT listed: ρₑ is the buffer's
-    # electron density (see Fitting.Solute).
+    # electron density (see Inference.Solute).
     NonBiological(0.020,      0.0002,   "sodium chloride"),             # 20 mM NaCl, ±1%
     NonBiological(0.011494, 0.001491, "sodium dihydrogen phosphate"),   # 20 mM NaPi, H2PO4⁻ part
     NonBiological(0.008506, 0.001483, "disodium hydrogen phosphate"),   # 20 mM NaPi, HPO4²⁻ part
@@ -106,20 +106,9 @@ const SOLUTES = Solute[
 
 const Q_MAX_FIT = 0.35   # the .fit file's own full q-range (≈0.0083-0.3501 Å⁻¹)
 
-# No GNOM pddf was bundled for this case (pddf/ is empty), so there is no
-# fitted D_max to read off. Instead, D_max is estimated directly from the
-# only structure we have: the maximum pairwise distance between any two
-# heavy (non-hydrogen) atoms in SASDWZ9_fit1_model1.pdb (a single filtered
-# NMR/TAiBP-CYANA conformer of this intrinsically disordered protein,
-# MODEL 37) ≈101.2 Å (the Cα-only max pairwise distance is close,
-# ≈94.7 Å; heavy atoms including side chains extend it a bit further).
-# This is necessarily just this one conformer's own extent, not an
-# ensemble-averaged D_max for the IDP as a whole, but it's the only
-# structural information this fixture provides.
-#
-# lMax follows the same q·D_max multipole-resolution rule of thumb used in
-# SASDMJ9: Q_MAX_FIT * D_max ≈ 0.35 * 101.2 ≈ 35.4.
-const LMAX = 35
+# The spherical-harmonic band limit lMax is not set here: `seed_model` takes it from the diameter of the
+# scatterer cloud and the largest fitted q (ceil(q_max * D)), and bins the curve to the Shannon channels
+# that diameter allows (see `rebin` there).
 
 const ADD_HYDROGENS = true  # runs Pdb2pqr at PH; the NMR structure already carries
                             # modelled hydrogens, but Pdb2pqr recomputes pH-consistent
@@ -128,23 +117,32 @@ const ADD_HYDROGENS = true  # runs Pdb2pqr at PH; the NMR structure already carr
 """
     fit_subset() -> (q, I, σ)
 
-`qvals`/`I_exp`/`σ_exp` restricted to `q ≤ Q_MAX_FIT` and `I_exp > 0`.
+`qvals`/`I_exp`/`σ_exp` restricted to `q ≤ Q_MAX_FIT` and `σ_exp > 0`. (`seed_model` bins the curve and drops the bins
+with non-positive intensity.)
 """
 function fit_subset()
-    keep = findall(i -> qvals[i] ≤ Q_MAX_FIT && I_exp[i] > 0, eachindex(qvals))
+    keep = findall(i -> qvals[i] ≤ Q_MAX_FIT && σ_exp[i] > 0, eachindex(qvals))
     return qvals[keep], I_exp[keep], σ_exp[keep]
 end
 
-function run_sasdwz9(; n_samples::Int = 2000, n_adapt::Int = 1000, seed::Integer = 0)
+# Builds the Seed that `run_sasdwz9` samples. It is separate only because the developer tools in test/utils/ build
+# a fit's Seed without running the fit; if you are reading this script as an example you can skip it:
+# `run_sasdwz9` below is the whole story (build the seed, then sample it).
+function seed_sasdwz9(; seed::Integer = SAMPLER_SEED)
     q_fit, I_fit, σ_fit = fit_subset()
 
     Random.seed!(seed)
     s = BAYSOL.seed_model(
-        LocalPathSource(_PDB_PATH), LMAX, ENERGY_EV, q_fit, I_fit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, q_fit, I_fit, σ_fit, PH, σ_PH, SOLUTES;
         add_hydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
+    return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw
+end
+
+function run_sasdwz9(; n_samples::Int = N_SAMPLES, n_adapt::Int = N_ADAPT, seed::Integer = SAMPLER_SEED)
+    s, data = seed_sasdwz9(; seed)
     res = BAYSOL.run_model(s, n_samples, n_adapt; l = PROFILE())
-    return res, s.fw.form_factor_log, s.fw.n_atoms, (q_fit, I_fit, σ_fit)
+    return res, s.fw.form_factor_log, s.fw.n_atoms, data
 end
 
 result, form_factor_log, n_atoms, (q_fit, I_fit, σ_fit) = run_sasdwz9()
@@ -155,6 +153,10 @@ fit, divergence_rate, map_result, quantile_result = result
 open(joinpath(@__DIR__, "res.txt"), "w") do io
     BAYSOL.write_report(io, result; form_factor_log = form_factor_log, n_atoms = n_atoms)
 end
+
+# Plotting is loaded after the fits: loading GLMakie first invalidates compiled BAYSOL methods, which every fit would
+# then recompile (about 40 % of a fit's wall clock).
+using GLMakie
 
 """
     sasdwz9_figure(result, data) -> Figure
@@ -171,7 +173,7 @@ function sasdwz9_figure(result, data)
     pos = I_fit .> 0
     q_fit, I_fit, σ_fit = q_fit[pos], I_fit[pos], σ_fit[pos]
 
-    fig = Figure(size = (700, 500))
+    fig = Figure(size = FIG_SIZE_CURVE)
     ax = Axis(
         fig[1, 1],
         xlabel = "q (Å⁻¹)",
@@ -181,14 +183,7 @@ function sasdwz9_figure(result, data)
         yscale = log10,
     )
 
-    # Floor for the quantile/bounds curve's lower edge on this log10 y-axis.
-    # The model curve is always > 0 in principle, but can numerically
-    # graze 0 near the high-q noise floor, and log10 of a non-positive value
-    # errors. Tied to I_fit's own smallest value (halved) rather than an
-    # arbitrary tiny constant: clamping down to, say, 1e-6 would plot it
-    # many decades below the data's real range, which on a log axis renders
-    # as a huge, misleading spike.
-    y_floor = minimum(I_fit) / 2
+    y_floor = log_axis_floor(I_fit)   # see log_axis_floor in common.jl
 
     if quantile_result !== nothing
         _, curves = quantile_result
@@ -197,15 +192,15 @@ function sasdwz9_figure(result, data)
 
         band!(
             ax, bounds[:, 1], max.(bounds[:, 2], y_floor), max.(bounds[:, 3], y_floor);
-            color = (:darkorange, 0.15), label = "bounds",
+            color = COLOR_BAND, label = "bounds",
         )
         lines!(
             ax, quantiles[:, 1], max.(quantiles[:, 2], y_floor);
-            linestyle = :dot, color = :darkorange, linewidth = 1.5, label = "quantiles",
+            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE, label = "quantiles",
         )
         lines!(
             ax, quantiles[:, 1], max.(quantiles[:, 3], y_floor);
-            linestyle = :dot, color = :darkorange, linewidth = 1.5,
+            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE,
         )
     end
 
@@ -223,13 +218,13 @@ function sasdwz9_figure(result, data)
     log_σ = σ_fit ./ (I_fit .* log(10))
     rangebars!(
         ax, q_fit, exp10.(log_I .- log_σ), exp10.(log_I .+ log_σ);
-        whiskerwidth = 4, color = (:gray40, 0.6),
+        whiskerwidth = WHISKERWIDTH, color = COLOR_ERRORBAR,
     )
-    scatter!(ax, q_fit, I_fit; markersize = 4, color = :gray20, label = "data")
+    scatter!(ax, q_fit, I_fit; markersize = MARKERSIZE, color = COLOR_DATA, label = "data")
 
     if map_result !== nothing
         _, map_curve = map_result
-        lines!(ax, map_curve[:, 1], map(v -> v > 0 ? v : NaN, map_curve[:, 2]); color = :crimson, linewidth = 2, label = "MAP")
+        lines!(ax, map_curve[:, 1], map(v -> v > 0 ? v : NaN, map_curve[:, 2]); color = COLOR_MAP, linewidth = LW_MAP, label = "MAP")
     end
 
     axislegend(ax; position = :lb, framevisible = false)
@@ -237,7 +232,7 @@ function sasdwz9_figure(result, data)
     # Centre the view on the actual data (I_fit), not on however far the
     # errorbar whiskers/bounds band happen to extend
     lo, hi = extrema(I_fit)
-    ylims!(ax, lo * 0.7, hi * 1.3)
+    ylims!(ax, lo * YLIM_LOG_LO, hi * YLIM_LOG_HI)
 
     return fig
 end
@@ -252,7 +247,7 @@ function sasdwz9_residuals_figure(result, data)
     _, _, map_result, quantile_result = result
     q_fit, I_fit, σ_fit = data
 
-    fig = Figure(size = (700, 400))
+    fig = Figure(size = FIG_SIZE_RESIDUALS)
     ax = Axis(fig[1, 1], xlabel = "q (Å⁻¹)", ylabel = "I(q) - I_MAP(q)")
 
     map_curve = map_result === nothing ? nothing : map_result[2]
@@ -265,25 +260,25 @@ function sasdwz9_residuals_figure(result, data)
 
         band!(
             ax, bounds[:, 1], bounds[:, 2] .- I_map, bounds[:, 3] .- I_map;
-            color = (:darkorange, 1), label = "bounds",
+            color = COLOR_BAND_RESID, label = "bounds",
         )
         lines!(
             ax, quantiles[:, 1], quantiles[:, 2] .- I_map;
-            linestyle = :dot, color = :darkorange, linewidth = 2.5, label = "quantiles",
+            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE_RESID, label = "quantiles",
         )
         lines!(
             ax, quantiles[:, 1], quantiles[:, 3] .- I_map;
-            linestyle = :dot, color = :darkorange, linewidth = 2.5,
+            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE_RESID,
         )
     end
 
     if map_curve !== nothing
         resid = I_fit .- map_curve[:, 2]
-        errorbars!(ax, q_fit, resid, σ_fit; whiskerwidth = 4, color = (:gray40, 0.6))
-        scatter!(ax, q_fit, resid; markersize = 4, color = :gray20, label = "data - MAP")
-        hlines!(ax, [0.0]; color = :crimson, linewidth = 1.5)
+        errorbars!(ax, q_fit, resid, σ_fit; whiskerwidth = WHISKERWIDTH, color = COLOR_ERRORBAR)
+        scatter!(ax, q_fit, resid; markersize = MARKERSIZE, color = COLOR_DATA, label = "data - MAP")
+        hlines!(ax, [0.0]; color = COLOR_MAP, linewidth = LW_ZERO_LINE)
         lo, hi = extrema(resid)
-        pad = 0.3 * (hi - lo)
+        pad = YLIM_LIN_PAD_FRAC * (hi - lo)
         ylims!(ax, lo - pad, hi + pad)
     end
 
@@ -293,13 +288,6 @@ function sasdwz9_residuals_figure(result, data)
 end
 
 # ξ = (ρₑ, δρ₁, δρ₂, δρ₃)
-const _HIST_PARAMS = [
-    ("ρₑ", "slvnt_e_dns"), ("δρ₁", "delta_rho_1"), ("δρ₂", "delta_rho_2"),
-    ("δρ₃", "delta_rho_3"),
-    ("scale", "scale"), ("bkgrnd_corr", "bkgrnd_corr"),
-    ("c1", "excl_vol_corr"),
-]
-
 """
     sasdwz9_hist(result) -> Figure
 """
@@ -312,8 +300,8 @@ function sasdwz9_hist(result)
     bkgrnd_draws = fit.bkgrnd_corr[ok]
     map_params = map_result === nothing ? nothing : map_result[1]
 
-    fig = Figure(size = (900, 550))
-    for (i, (label, map_key)) in enumerate(_HIST_PARAMS)
+    fig = Figure(size = FIG_SIZE_HIST)
+    for (i, (label, map_key)) in enumerate(HIST_PARAMS)
         row, col = fldmod1(i, 3)
         ax = Axis(
             fig[row, col], xlabel = label, ylabel = "count",
@@ -328,9 +316,9 @@ function sasdwz9_hist(result)
         else
             getindex.(samples, i)
         end
-        hist!(ax, draws; bins = 40, color = (:darkorange, 0.6))
+        hist!(ax, draws; bins = HIST_BINS, color = COLOR_HIST)
         if map_params !== nothing
-            vlines!(ax, [map_params[map_key]]; color = :crimson, linewidth = 2)
+            vlines!(ax, [map_params[map_key]]; color = COLOR_MAP, linewidth = LW_MAP)
         end
     end
 
@@ -352,7 +340,7 @@ function sasdwz9_comparison_figure(result, data)
 
     keep = (qvals .> 0) .& (qvals .≤ Q_MAX_FIT) .& (I_pepsi_fit .> 0)
 
-    fig = Figure(size = (700, 500))
+    fig = Figure(size = FIG_SIZE_CURVE)
     ax = Axis(
         fig[1, 1],
         xlabel = "q (Å⁻¹)",
@@ -367,39 +355,39 @@ function sasdwz9_comparison_figure(result, data)
     log_σ = σ_fit ./ (I_fit .* log(10))
     rangebars!(
         ax, q_fit, exp10.(log_I .- log_σ), exp10.(log_I .+ log_σ);
-        whiskerwidth = 4, color = (:gray40, 0.6),
+        whiskerwidth = WHISKERWIDTH, color = COLOR_ERRORBAR,
     )
-    scatter!(ax, q_fit, I_fit; markersize = 4, color = :gray20, label = "data")
+    scatter!(ax, q_fit, I_fit; markersize = MARKERSIZE, color = COLOR_DATA, label = "data")
 
     lines!(
         ax, qvals[keep], I_pepsi_fit[keep];
-        color = :mediumturquoise, linewidth = 2, linestyle = :dash, label = "Pepsi-SAXS fit1",
+        color = COLOR_REFERENCE, linewidth = LW_REFERENCE, linestyle = :dash, label = "Pepsi-SAXS fit1",
     )
 
     if map_result !== nothing
         _, map_curve = map_result
-        lines!(ax, map_curve[:, 1], map(v -> v > 0 ? v : NaN, map_curve[:, 2]); color = :crimson, linewidth = 2, label = "BAYSOL MAP")
+        lines!(ax, map_curve[:, 1], map(v -> v > 0 ? v : NaN, map_curve[:, 2]); color = COLOR_MAP, linewidth = LW_MAP, label = "BAYSOL MAP")
     end
 
     axislegend(ax; position = :lb, framevisible = false)
 
     lo, hi = extrema(I_fit)
-    ylims!(ax, lo * 0.7, hi * 1.3)
+    ylims!(ax, lo * YLIM_LOG_LO, hi * YLIM_LOG_HI)
 
     return fig
 end
 
 fig = sasdwz9_figure(result, (q_fit, I_fit, σ_fit))
-save(joinpath(@__DIR__, "res.png"), fig; px_per_unit = 3.5)
+save(joinpath(@__DIR__, "res.png"), fig; px_per_unit = PX_PER_UNIT)
 
 fig_residuals = sasdwz9_residuals_figure(result, (q_fit, I_fit, σ_fit))
-save(joinpath(@__DIR__, "res_residuals.png"), fig_residuals; px_per_unit = 3.5)
+save(joinpath(@__DIR__, "res_residuals.png"), fig_residuals; px_per_unit = PX_PER_UNIT)
 
 fig_hist = sasdwz9_hist(result)
-save(joinpath(@__DIR__, "res_hist.png"), fig_hist; px_per_unit = 3.5)
+save(joinpath(@__DIR__, "res_hist.png"), fig_hist; px_per_unit = PX_PER_UNIT)
 
 fig_pepsi = sasdwz9_comparison_figure(result, (q_fit, I_fit, σ_fit))
-save(joinpath(@__DIR__, "res_comparison.png"), fig_pepsi; px_per_unit = 3.5)
+save(joinpath(@__DIR__, "res_comparison.png"), fig_pepsi; px_per_unit = PX_PER_UNIT)
 
 "Display the SASDWZ9 fit figure. Blocks until the window is closed."
 vis_sasdwz9() = wait(display(fig))

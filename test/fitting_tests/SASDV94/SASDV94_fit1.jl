@@ -1,10 +1,10 @@
 using DelimitedFiles
 using Statistics
 using Random
-using GLMakie
 using BAYSOL
 using BAYSOL.MolecularStructure: LocalPathSource
-using BAYSOL.Fitting: Solute, Protein, NonBiological, PROFILE
+using BAYSOL.Inference: Solute, Protein, NonBiological, PROFILE
+include(joinpath(@__DIR__, "..", "common.jl"))   # shared constants and helpers
 
 const _FIXTURE_DIR = joinpath(@__DIR__, "..", "..", "fixtures", "experiments", "SASDV94")
 const _FIT_PATH     = joinpath(_FIXTURE_DIR, "SASDV94_fit1.fit")
@@ -68,9 +68,9 @@ I_exp   = Float64.(raw[:, 2])
 # same curve fit against two ab initio DAMMIF/DAMAVER dummy-atom bead
 # reconstructions.
 
-const PH, σ_PH = 7.5, 0.1   # buffer pH stated directly by SASBDB metadata
+const PH, σ_PH = 7.5, PH_METER_SIGMA   # buffer pH stated directly by SASBDB metadata
 
-const ENERGY_EV        = 12398.42 / 1.2398  # = 10000.0 eV, from λ=0.12398 nm (P12's standard 10 keV setting)
+const ENERGY_EV        = HC_EV_ANGSTROM / 1.2398  # = 10000.0 eV, from λ=0.12398 nm (P12's standard 10 keV setting)
 const TEMPERATURE_C    = 20.0               # 20°C, SASBDB
 const IONIC_STRENGTH_M = 0.100              # 100 mM NaCl; Tris (near-neutral free base at pH 7.5) and
                                             # 2-mercaptoethanol (neutral thiol-alcohol) are treated as
@@ -134,7 +134,7 @@ const COMPLEX_MOLARITY_σ = 0.20 * COMPLEX_MOLARITY           # 20% relative
 # histidine), NaOH for Good's buffers.
 const SOLUTES = Solute[
     # The measured macromolecule is deliberately NOT listed: ρₑ is the buffer's
-    # electron density (see Fitting.Solute).
+    # electron density (see Inference.Solute).
     NonBiological(0.100, 0.001,   "sodium chloride"),      # 100 mM NaCl, ±1%
     NonBiological(0.025, 0.0005,  "tris"),                 # 25 mM Tris pH 7.5, ±2%
     NonBiological(0.003, 0.00006, "2-mercaptoethanol"),    # 3 mM β-mercaptoethanol, ±2%
@@ -147,37 +147,41 @@ const SOLUTES = Solute[
 
 const Q_MAX_FIT = 0.434   # SASDV94_fit1.fit's own q_max (≈0.434015 Å⁻¹); no truncation needed
 
-# No GNOM pddf was bundled for this fixture (pddf/ is empty). lMax is
-# sized off Dmax estimated from the PDB coordinates: the
-# maximum pairwise Cα-Cα distance over SASDV94_fit1_model1_PLCH_R2.pdb's 847
-# resolved Cα atoms (chains B+D only, dummy bead chains excluded,
-# since including the dummy chains inflates this to ≈115 Å), computed
-# via a convex hull to keep the pairwise search tractable, is ≈88.82 Å.
-# Q_MAX_FIT * Dmax ≈ 0.434 * 88.82 ≈ 38.55.
-const LMAX = 39
+# The spherical-harmonic band limit lMax is not set here: `seed_model` takes it from the diameter of the
+# scatterer cloud and the largest fitted q (ceil(q_max * D)), and bins the curve to the Shannon channels
+# that diameter allows (see `rebin` there).
 
 const ADD_HYDROGENS = true   # real atomistic structure (chains B/D only); runs Pdb2pqr at PH
 
 """
     fit_subset() -> (q, I, σ)
 
-`qvals`/`I_exp`/`σ_exp` restricted to `q ≤ Q_MAX_FIT` and `I_exp > 0`.
+`qvals`/`I_exp`/`σ_exp` restricted to `q ≤ Q_MAX_FIT` and `σ_exp > 0`. (`seed_model` bins the curve and drops the bins
+with non-positive intensity.)
 """
 function fit_subset()
-    keep = findall(i -> qvals[i] ≤ Q_MAX_FIT && I_exp[i] > 0, eachindex(qvals))
+    keep = findall(i -> qvals[i] ≤ Q_MAX_FIT && σ_exp[i] > 0, eachindex(qvals))
     return qvals[keep], I_exp[keep], σ_exp[keep]
 end
 
-function run_sasdv94_fit1(; n_samples::Int = 2000, n_adapt::Int = 1000, seed::Integer = 0)
+# Builds the Seed that `run_sasdv94_fit1` samples. It is separate only because the developer tools in test/utils/ build
+# a fit's Seed without running the fit; if you are reading this script as an example you can skip it:
+# `run_sasdv94_fit1` below is the whole story (build the seed, then sample it).
+function seed_sasdv94_fit1(; seed::Integer = SAMPLER_SEED)
     q_fit, I_fit, σ_fit = fit_subset()
 
     Random.seed!(seed)
     s = BAYSOL.seed_model(
-        LocalPathSource(_PDB_PATH), LMAX, ENERGY_EV, q_fit, I_fit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, q_fit, I_fit, σ_fit, PH, σ_PH, SOLUTES;
         add_hydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
+    return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw
+end
+
+function run_sasdv94_fit1(; n_samples::Int = N_SAMPLES, n_adapt::Int = N_ADAPT, seed::Integer = SAMPLER_SEED)
+    s, data = seed_sasdv94_fit1(; seed)
     res = BAYSOL.run_model(s, n_samples, n_adapt; l = PROFILE())
-    return res, s.fw.form_factor_log, s.fw.n_atoms, (q_fit, I_fit, σ_fit)
+    return res, s.fw.form_factor_log, s.fw.n_atoms, data
 end
 
 result, form_factor_log, n_atoms, (q_fit, I_fit, σ_fit) = run_sasdv94_fit1()
@@ -188,6 +192,10 @@ fit, divergence_rate, map_result, quantile_result = result
 open(joinpath(@__DIR__, "res_fit1.txt"), "w") do io
     BAYSOL.write_report(io, result; form_factor_log = form_factor_log, n_atoms = n_atoms)
 end
+
+# Plotting is loaded after the fits: loading GLMakie first invalidates compiled BAYSOL methods, which every fit would
+# then recompile (about 40 % of a fit's wall clock).
+using GLMakie
 
 """
     sasdv94_fit1_figure(result, data) -> Figure
@@ -204,7 +212,7 @@ function sasdv94_fit1_figure(result, data)
     pos = I_fit .> 0
     q_fit, I_fit, σ_fit = q_fit[pos], I_fit[pos], σ_fit[pos]
 
-    fig = Figure(size = (700, 500))
+    fig = Figure(size = FIG_SIZE_CURVE)
     ax = Axis(
         fig[1, 1],
         xlabel = "q (Å⁻¹)",
@@ -213,9 +221,7 @@ function sasdv94_fit1_figure(result, data)
         yscale = log10,
     )
 
-    # Floor for the quantile/bounds curve's lower edge on this log10 y-axis
-    # (see SASDMJ9_figure's comment for the rationale).
-    y_floor = minimum(I_fit) / 2
+    y_floor = log_axis_floor(I_fit)   # see log_axis_floor in common.jl
 
     if quantile_result !== nothing
         _, curves = quantile_result
@@ -224,15 +230,15 @@ function sasdv94_fit1_figure(result, data)
 
         band!(
             ax, bounds[:, 1], max.(bounds[:, 2], y_floor), max.(bounds[:, 3], y_floor);
-            color = (:darkorange, 0.15), label = "bounds",
+            color = COLOR_BAND, label = "bounds",
         )
         lines!(
             ax, quantiles[:, 1], max.(quantiles[:, 2], y_floor);
-            linestyle = :dot, color = :darkorange, linewidth = 1.5, label = "quantiles",
+            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE, label = "quantiles",
         )
         lines!(
             ax, quantiles[:, 1], max.(quantiles[:, 3], y_floor);
-            linestyle = :dot, color = :darkorange, linewidth = 1.5,
+            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE,
         )
     end
 
@@ -242,19 +248,19 @@ function sasdv94_fit1_figure(result, data)
     log_σ = σ_fit ./ (I_fit .* log(10))
     rangebars!(
         ax, q_fit, exp10.(log_I .- log_σ), exp10.(log_I .+ log_σ);
-        whiskerwidth = 4, color = (:gray40, 0.6),
+        whiskerwidth = WHISKERWIDTH, color = COLOR_ERRORBAR,
     )
-    scatter!(ax, q_fit, I_fit; markersize = 4, color = :gray20, label = "data")
+    scatter!(ax, q_fit, I_fit; markersize = MARKERSIZE, color = COLOR_DATA, label = "data")
 
     if map_result !== nothing
         _, map_curve = map_result
-        lines!(ax, map_curve[:, 1], map(v -> v > 0 ? v : NaN, map_curve[:, 2]); color = :crimson, linewidth = 2, label = "MAP")
+        lines!(ax, map_curve[:, 1], map(v -> v > 0 ? v : NaN, map_curve[:, 2]); color = COLOR_MAP, linewidth = LW_MAP, label = "MAP")
     end
 
     axislegend(ax; position = :lb, framevisible = false)
 
     lo, hi = extrema(I_fit)
-    ylims!(ax, lo * 0.7, hi * 1.3)
+    ylims!(ax, lo * YLIM_LOG_LO, hi * YLIM_LOG_HI)
 
     return fig
 end
@@ -269,7 +275,7 @@ function sasdv94_fit1_residuals_figure(result, data)
     _, _, map_result, quantile_result = result
     q_fit, I_fit, σ_fit = data
 
-    fig = Figure(size = (700, 400))
+    fig = Figure(size = FIG_SIZE_RESIDUALS)
     ax = Axis(fig[1, 1], xlabel = "q (Å⁻¹)", ylabel = "I(q) - I_MAP(q)")
 
     map_curve = map_result === nothing ? nothing : map_result[2]
@@ -282,25 +288,25 @@ function sasdv94_fit1_residuals_figure(result, data)
 
         band!(
             ax, bounds[:, 1], bounds[:, 2] .- I_map, bounds[:, 3] .- I_map;
-            color = (:darkorange, 1), label = "bounds",
+            color = COLOR_BAND_RESID, label = "bounds",
         )
         lines!(
             ax, quantiles[:, 1], quantiles[:, 2] .- I_map;
-            linestyle = :dot, color = :darkorange, linewidth = 2.5, label = "quantiles",
+            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE_RESID, label = "quantiles",
         )
         lines!(
             ax, quantiles[:, 1], quantiles[:, 3] .- I_map;
-            linestyle = :dot, color = :darkorange, linewidth = 2.5,
+            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE_RESID,
         )
     end
 
     if map_curve !== nothing
         resid = I_fit .- map_curve[:, 2]
-        errorbars!(ax, q_fit, resid, σ_fit; whiskerwidth = 4, color = (:gray40, 0.6))
-        scatter!(ax, q_fit, resid; markersize = 4, color = :gray20, label = "data - MAP")
-        hlines!(ax, [0.0]; color = :crimson, linewidth = 1.5)
+        errorbars!(ax, q_fit, resid, σ_fit; whiskerwidth = WHISKERWIDTH, color = COLOR_ERRORBAR)
+        scatter!(ax, q_fit, resid; markersize = MARKERSIZE, color = COLOR_DATA, label = "data - MAP")
+        hlines!(ax, [0.0]; color = COLOR_MAP, linewidth = LW_ZERO_LINE)
         lo, hi = extrema(resid)
-        pad = 0.3 * (hi - lo)
+        pad = YLIM_LIN_PAD_FRAC * (hi - lo)
         ylims!(ax, lo - pad, hi + pad)
     end
 
@@ -308,13 +314,6 @@ function sasdv94_fit1_residuals_figure(result, data)
 
     return fig
 end
-
-const _HIST_PARAMS = [
-    ("ρₑ", "slvnt_e_dns"), ("δρ₁", "delta_rho_1"), ("δρ₂", "delta_rho_2"),
-    ("δρ₃", "delta_rho_3"),
-    ("scale", "scale"), ("bkgrnd_corr", "bkgrnd_corr"),
-    ("c1", "excl_vol_corr"),
-]
 
 """
     sasdv94_fit1_hist(result) -> Figure
@@ -328,8 +327,8 @@ function sasdv94_fit1_hist(result)
     bkgrnd_draws = fit.bkgrnd_corr[ok]
     map_params = map_result === nothing ? nothing : map_result[1]
 
-    fig = Figure(size = (900, 550))
-    for (i, (label, map_key)) in enumerate(_HIST_PARAMS)
+    fig = Figure(size = FIG_SIZE_HIST)
+    for (i, (label, map_key)) in enumerate(HIST_PARAMS)
         row, col = fldmod1(i, 3)
         ax = Axis(
             fig[row, col], xlabel = label, ylabel = "count",
@@ -344,9 +343,9 @@ function sasdv94_fit1_hist(result)
         else
             getindex.(samples, i)
         end
-        hist!(ax, draws; bins = 40, color = (:darkorange, 0.6))
+        hist!(ax, draws; bins = HIST_BINS, color = COLOR_HIST)
         if map_params !== nothing
-            vlines!(ax, [map_params[map_key]]; color = :crimson, linewidth = 2)
+            vlines!(ax, [map_params[map_key]]; color = COLOR_MAP, linewidth = LW_MAP)
         end
     end
 
@@ -369,7 +368,7 @@ function sasdv94_fit1_comparison_figure(result, data)
     I_crysol = Float64.(crysol[:, 4])
     keep   = (q_crysol .> 0) .& (q_crysol .≤ Q_MAX_FIT) .& (I_crysol .> 0)
 
-    fig = Figure(size = (700, 500))
+    fig = Figure(size = FIG_SIZE_CURVE)
     ax = Axis(
         fig[1, 1],
         xlabel = "q (Å⁻¹)",
@@ -382,39 +381,39 @@ function sasdv94_fit1_comparison_figure(result, data)
     log_σ = σ_fit ./ (I_fit .* log(10))
     rangebars!(
         ax, q_fit, exp10.(log_I .- log_σ), exp10.(log_I .+ log_σ);
-        whiskerwidth = 4, color = (:gray40, 0.6),
+        whiskerwidth = WHISKERWIDTH, color = COLOR_ERRORBAR,
     )
-    scatter!(ax, q_fit, I_fit; markersize = 4, color = :gray20, label = "data")
+    scatter!(ax, q_fit, I_fit; markersize = MARKERSIZE, color = COLOR_DATA, label = "data")
 
     lines!(
         ax, q_crysol[keep], I_crysol[keep];
-        color = :mediumturquoise, linewidth = 2, linestyle = :dash, label = "CRYSOL fit1",
+        color = COLOR_REFERENCE, linewidth = LW_REFERENCE, linestyle = :dash, label = "CRYSOL fit1",
     )
 
     if map_result !== nothing
         _, map_curve = map_result
-        lines!(ax, map_curve[:, 1], map(v -> v > 0 ? v : NaN, map_curve[:, 2]); color = :crimson, linewidth = 2, label = "BAYSOL MAP")
+        lines!(ax, map_curve[:, 1], map(v -> v > 0 ? v : NaN, map_curve[:, 2]); color = COLOR_MAP, linewidth = LW_MAP, label = "BAYSOL MAP")
     end
 
     axislegend(ax; position = :lt, framevisible = false)
 
     lo, hi = extrema(I_fit)
-    ylims!(ax, lo * 0.7, hi * 1.3)
+    ylims!(ax, lo * YLIM_LOG_LO, hi * YLIM_LOG_HI)
 
     return fig
 end
 
 fig_fit1 = sasdv94_fit1_figure(result, (q_fit, I_fit, σ_fit))
-save(joinpath(@__DIR__, "res_fit1.png"), fig_fit1; px_per_unit = 3.5)
+save(joinpath(@__DIR__, "res_fit1.png"), fig_fit1; px_per_unit = PX_PER_UNIT)
 
 fig_fit1_residuals = sasdv94_fit1_residuals_figure(result, (q_fit, I_fit, σ_fit))
-save(joinpath(@__DIR__, "res_fit1_residuals.png"), fig_fit1_residuals; px_per_unit = 3.5)
+save(joinpath(@__DIR__, "res_fit1_residuals.png"), fig_fit1_residuals; px_per_unit = PX_PER_UNIT)
 
 fig_fit1_hist = sasdv94_fit1_hist(result)
-save(joinpath(@__DIR__, "res_fit1_hist.png"), fig_fit1_hist; px_per_unit = 3.5)
+save(joinpath(@__DIR__, "res_fit1_hist.png"), fig_fit1_hist; px_per_unit = PX_PER_UNIT)
 
 fig_fit1_crysol = sasdv94_fit1_comparison_figure(result, (q_fit, I_fit, σ_fit))
-save(joinpath(@__DIR__, "res_fit1_comparison.png"), fig_fit1_crysol; px_per_unit = 3.5)
+save(joinpath(@__DIR__, "res_fit1_comparison.png"), fig_fit1_crysol; px_per_unit = PX_PER_UNIT)
 
 "Display the SASDV94 fit1 figure. Blocks until the window is closed."
 vis_sasdv94_fit1() = wait(display(fig_fit1))

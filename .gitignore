@@ -25,3 +25,9 @@ sources/
 
 # cache
 _cache/
+
+# manuscript
+manuscript/
+
+# benchmark runs that are not baselines (test/baselines/README.md)
+test/baselines/results/

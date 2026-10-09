@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Visual check for the hydration-shell dummy cloud `SASA.shell_points`
+# Visual check for the hydration-shell dummy cloud `SASA.sasa`
 # builds; every solvent-accessible sample point becomes one dummy, so the
 # shell is a resolved layer over the molecular surface rather than one marker
 # per exposed atom. 
@@ -12,11 +12,11 @@
 #   julia --project=test/visualize -e 'include("test/visualize/sasa_hydro_vis.jl"); sasa_hydro_report()'
 
 using BAYSOL
-using BAYSOL.Interfaces: Interfaces, RadiiSource
 using BAYSOL.MolecularStructure: MolecularStructure, Molecule
 using BAYSOL.SASA: SASA
-using BAYSOL.Geometry.PlasticSequence: plastic_points
-using BAYSOL.Geometry.Metrics: blocked
+using BAYSOL.SASA: PROBE_RADIUS
+using BAYSOL.PlasticSequence: plastic_points
+using BAYSOL.SASA: blocked
 using Printf: @printf, @sprintf
 using GLMakie
 
@@ -25,26 +25,22 @@ using GLMakie
 # --------------------------------------------------------------------------
 
 """
-Test-only [`RadiiSource`](@ref) mapping element labels to hand-picked radii,
+Test-only table mapping element labels to hand-picked radii,
 so the packed-sphere scene has exact, reproducible geometry instead of
 whatever the atomic-radii database happens to hold.
 """
-struct HydroRadii <: RadiiSource
+struct HydroRadii
     table::Dict{String,Float64}
 end
 
 """
-    lookup(src::HydroRadii, ions) -> Vector{Tuple{String,Union{Float64,Nothing}}}
-
-Resolve each label against `src.table`, `nothing` for anything absent.
+Build a molecule whose per-atom radii come from `src.table` (element label -> Å),
+through `MolecularStructure._build`, the lazy-radii constructor `create` itself
+uses. Labels are lowercased as `create` does.
 """
-function Interfaces.lookup(src::HydroRadii, ions)
-    out = Vector{Tuple{String,Union{Float64,Nothing}}}(undef, length(ions))
-    for (i, ion) in enumerate(ions)
-        s = String(ion)
-        out[i] = (s, get(src.table, s, nothing))
-    end
-    return out
+function radii_mol(name, elms, crds, src)
+    es = String[lowercase(e) for e in elms]
+    return MolecularStructure._build(name, es, crds, () -> Float64[src.table[e] for e in es])
 end
 
 # --------------------------------------------------------------------------
@@ -70,19 +66,18 @@ function fcc_lattice(n::Int, a::Float64)
 end
 
 """
-    packed_cluster_scene(; probe = 1.4, r = 1.5, n = 4, a = 2.2, frac = 0.42) -> NamedTuple
+    packed_cluster_scene(; probe = PROBE_RADIUS, r = 1.5, n = 4, a = 2.2, frac = 0.42) -> NamedTuple
 
 A real packed object: `n³` FCC conventional cells of equal spheres (`r = 1.5`
 by default), trimmed to the sites within `a*n*frac` of the centroid 
 At the defaults this is 80 atoms, ~2/3 exposed and ~1/3 buried.
 """
-function packed_cluster_scene(; probe::Float64 = 1.4, r::Float64 = 1.5, n::Int = 4, a::Float64 = 2.2, frac::Float64 = 0.42)
+function packed_cluster_scene(; probe::Float64 = PROBE_RADIUS, r::Float64 = 1.5, n::Int = 4, a::Float64 = 2.2, frac::Float64 = 0.42)
     pts = fcc_lattice(n, a)
     ctr = ntuple(t -> sum(p[t] for p in pts) / length(pts), 3)
     keep = [p for p in pts if sqrt(sum((p[t] - ctr[t])^2 for t in 1:3)) ≤ a * n * frac]
-    src = HydroRadii(Dict("A" => r))
-    mol = MolecularStructure.create("packed cluster", fill("A", length(keep)), keep;
-                            radii_source = src)
+    src = HydroRadii(Dict("a" => r))
+    mol = radii_mol("packed cluster", fill("A", length(keep)), keep, src)
     return (; mol, probe, title = "Packed cluster ($(length(keep)) spheres, FCC)")
 end
 
@@ -128,21 +123,39 @@ function atom_sample_points(mol::Molecule, i::Int, n::Int, probe::Float64)
     return (; pts, exposed)
 end
 
+"""
+    atom_accessibility(mol, probe; n = 1024) -> NamedTuple
+
+Per-atom accessible area (Å²) and exposed flag, by sampling each atom's expanded
+sphere at `n` plastic-sequence directions ([`atom_sample_points`](@ref)): area =
+4π(r+probe)² × exposed fraction, exposed = at least one accessible point.
+"""
+function atom_accessibility(mol::Molecule, probe::Float64; n::Int = 1024)
+    rads = MolecularStructure.radii(mol)
+    na = length(rads)
+    area = Vector{Float64}(undef, na)
+    for i in 1:na
+        frac = count(atom_sample_points(mol, i, n, probe).exposed) / n
+        area[i] = 4π * (rads[i] + probe)^2 * frac
+    end
+    return (; area, exposed = area .> 0)
+end
+
 # --------------------------------------------------------------------------
 # headless report
 # --------------------------------------------------------------------------
 
 """
-    sasa_hydro_report(; probe = 1.4, n_target = nothing) -> Nothing
+    sasa_hydro_report(; probe = PROBE_RADIUS, n_target = nothing) -> Nothing
 
 Print the hydration-shell dummy cloud on [`packed_cluster_scene`](@ref): buried
 vs exposed atoms, and how the cloud behaves as the global budget varies. The
 area column should stay flat Budgets shown bracket CRYSOL's `--fb` range (`F(10) = 55` to
 `F(18) = 2584`, default `F(17) = 1597`).
 """
-function sasa_hydro_report(; probe::Float64 = 1.4, n_target::Union{Nothing,Int} = nothing)
+function sasa_hydro_report(; probe::Float64 = PROBE_RADIUS, n_target::Union{Nothing,Int} = nothing)
     sc = packed_cluster_scene(; probe)
-    area, exposed = SASA.sasa(sc.mol; probe)
+    (; area, exposed) = atom_accessibility(sc.mol, probe)
     println(sc.title, "  (probe = ", probe, ")")
     @printf("  %d atoms: %d exposed, %d buried\n",
             length(area), count(exposed), count(!, exposed))
@@ -151,13 +164,13 @@ function sasa_hydro_report(; probe::Float64 = 1.4, n_target::Union{Nothing,Int} 
     @printf("  %-10s %-9s %-14s %-8s %-8s %-8s\n",
             "n_target", "dummies", "shell area A^2", "convex", "concave", "cavity")
     for n in (55, 233, 610, 1597, 2584)
-        pts, pa, cl = SASA.shell_points(sc.mol; probe, n_target = n)
+        pts, pa, cl = SASA.sasa(sc.mol; probe, n_target = n)
         @printf("  %-10d %-9d %-14.3f %-8d %-8d %-8d\n", n, size(pts, 2), sum(pa),
                 count(==(SASA.CONVEX), cl), count(==(SASA.CONCAVE), cl),
                 count(==(SASA.CAVITY), cl))
     end
 
-    pts, pa, _ = SASA.shell_points(sc.mol; probe, n_target)
+    pts, pa, _ = SASA.sasa(sc.mol; probe, n_target)
     @printf("\n  auto budget: %d dummies, %.4f A^2 each\n",
             size(pts, 2), isempty(pa) ? 0.0 : first(pa))
     return nothing
@@ -168,11 +181,11 @@ end
 # --------------------------------------------------------------------------
 
 """
-    sasa_hydro_figure(; n_target = nothing, n_show = 400, probe = 1.4) -> Figure
+    sasa_hydro_figure(; n_target = nothing, n_show = 400, probe = PROBE_RADIUS) -> Figure
 
 The hydration-shell dummy cloud on a real packed object
 ([`packed_cluster_scene`](@ref), ~80 atoms): every accessible sample point from
-`SASA.shell_points` is drawn as one dummy, so the shell reads as a layer
+`SASA.sasa` is drawn as one dummy, so the shell reads as a layer
 coating the cluster's outside with its buried core visibly left uncoated.
 
 Raw sample points for one exposed and one buried atom are overlaid in the
@@ -182,13 +195,13 @@ test rather than being asserted alongside it.
 Split out from [`vis_sasa_hydro`](@ref) so the plot can be assembled, saved
 or inspected without a window.
 """
-function sasa_hydro_figure(; n_target::Union{Nothing,Int} = nothing, n_show::Int = 400, probe::Float64 = 1.4)
+function sasa_hydro_figure(; n_target::Union{Nothing,Int} = nothing, n_show::Int = 400, probe::Float64 = PROBE_RADIUS)
     sc = packed_cluster_scene(; probe)
     crds = MolecularStructure.coords_cartesian(sc.mol)
     rads = MolecularStructure.radii(sc.mol)
     natoms = size(crds, 2)
-    area, exposed = SASA.sasa(sc.mol; probe)
-    shell, shell_area, shell_cls = SASA.shell_points(sc.mol; probe, n_target)
+    (; area, exposed) = atom_accessibility(sc.mol, probe)
+    shell, shell_area, shell_cls = SASA.sasa(sc.mol; probe, n_target)
 
     exp_idx = findall(exposed)
     bur_idx = findall(!, exposed)
@@ -249,7 +262,7 @@ function sasa_hydro_figure(; n_target::Union{Nothing,Int} = nothing, n_show::Int
 end
 
 """
-    vis_sasa_hydro(; n_target = SASA.SHELL_POINTS, n_show = 400, probe = 1.4) -> Nothing
+    vis_sasa_hydro(; n_target = nothing, n_show = 400, probe = PROBE_RADIUS) -> Nothing
 
 Display [`sasa_hydro_figure`](@ref): the whole hydration-shell dummy cloud on a
 real ~80-atom packed cluster, plus the raw sample points on one buried and one
@@ -262,5 +275,5 @@ closed.
 -   `n_show`:   sample points drawn for the two highlighted atoms only.
 -   `probe`:    solvent probe radius.
 """
-vis_sasa_hydro(; n_target::Union{Nothing,Int} = nothing, n_show::Int = 400, probe::Float64 = 1.4) =
+vis_sasa_hydro(; n_target::Union{Nothing,Int} = nothing, n_show::Int = 400, probe::Float64 = PROBE_RADIUS) =
     wait(display(sasa_hydro_figure(; n_target, n_show, probe)))

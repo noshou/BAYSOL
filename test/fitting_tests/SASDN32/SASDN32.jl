@@ -1,10 +1,10 @@
 using DelimitedFiles
 using Statistics
 using Random
-using GLMakie
 using BAYSOL
 using BAYSOL.MolecularStructure: LocalPathSource
-using BAYSOL.Fitting: Solute, Protein, NonBiological, PROFILE
+using BAYSOL.Inference: Solute, Protein, NonBiological, PROFILE
+include(joinpath(@__DIR__, "..", "common.jl"))   # shared constants and helpers
 
 const _FIXTURE_DIR = joinpath(@__DIR__, "..", "..", "fixtures", "experiments", "SASDN32")
 const _DATA_PATH   = joinpath(_FIXTURE_DIR, "SASDN32_fit1.dat")
@@ -12,7 +12,7 @@ const _PDB_PATH    = joinpath(_FIXTURE_DIR, "SASDN32_fit1_model1.pdb")
 
 # As with SASDMZ9, `experimental_data/` and `pddf/` are EMPTY for this case;
 # the experimental curve ships directly as `SASDN32_fit1.dat` in the case
-# root, and no GNOM .out pddf file is bundled (see LMAX discussion below).
+# root, and no GNOM .out pddf file is bundled.
 #
 # `SASDN32_fit1.dat` header:
 #   # SAXS profile: number of points = 1211, q_min = 0.00297234626486897, q_max = 0.345499873161316, ...
@@ -46,9 +46,9 @@ I_exp   = Float64.(raw[:, 2])
 # kept; the phosphate is re-split at pH 7.0 (HPO4²⁻ fraction 0.592): pK2 from Goldberg, Kishore & Lennen
 # 2002 (DOI 10.1063/1.1416902; 7.198, ΔH 3.6 kJ/mol, ΔCp −230 J/K/mol) at 22 °C, Davies-corrected at I ≈
 # 0.166 M (pK2' ≈ 6.84). The 1.8 mM KH2PO4 is kept as the K⁺ carrier and the rest is sodium phosphate.
-const PH, σ_PH = 7.0, 0.1   # SASBDB; ±0.1 is a typical benchtop pH-meter precision
+const PH, σ_PH = 7.0, PH_METER_SIGMA   # SASBDB
 
-const ENERGY_EV       = 12398.42 / 1.033 # ≈ 12001 eV, from SASBDB's stated λ = 0.1033 nm = 1.033 Å
+const ENERGY_EV       = HC_EV_ANGSTROM / 1.033 # ≈ 12001 eV, from SASBDB's stated λ = 0.1033 nm = 1.033 Å
 const TEMPERATURE_C    = 23.0            # 23°C, SASBDB
 const IONIC_STRENGTH_M = 0.171           # PBS ionic strength, identical buffer recipe to SASDMZ9 
 
@@ -67,7 +67,7 @@ const SAS20D2_SEQ =
 const SAS20D2_MW = 26319.06   # g/mol
 const SAS20D2_CONC_MG_ML = 10.0   # SASBDB: 10.00 mg/ml
 const SAS20D2_MOLARITY   = SAS20D2_CONC_MG_ML / SAS20D2_MW   # ≈ 3.80e-4 M ≈ 0.380 mM
-const SAS20D2_MOLARITY_σ = 0.05 * SAS20D2_MOLARITY           # 5% relative: typical A280/mg-ml
+const SAS20D2_MOLARITY_σ = MOLARITY_REL_SIGMA * SAS20D2_MOLARITY
 
 # Buffer components: PBS + 1 mM TCEP (identical recipe to SASDMZ9, see
 # solution-conditions discussion above) plus the 5 mM maltoheptaose ligand
@@ -80,7 +80,7 @@ const SAS20D2_MOLARITY_σ = 0.05 * SAS20D2_MOLARITY           # 5% relative: typ
 # components, so it is included (previously omitted because no entry existed).
 const SOLUTES = Solute[
     # The measured macromolecule is deliberately NOT listed: ρₑ is the buffer's
-    # electron density (see Fitting.Solute).
+    # electron density (see Inference.Solute).
     NonBiological(0.137,  0.00137,   "sodium chloride"),               # 137 mM NaCl, ±1%
     NonBiological(0.0027, 0.000027,  "potassium chloride"),            # 2.7 mM KCl, ±1%
     NonBiological(0.001800, 0.000036, "potassium dihydrogen phosphate"),   # PBS phosphate at pH 7.0, H2PO4⁻ part
@@ -96,39 +96,41 @@ const SOLUTES = Solute[
 
 const Q_MAX_FIT    = 0.3
 
-# lMax follows the usual q·D_max multipole-resolution rule of thumb. No GNOM
-# pddf is bundled for this case (pddf/ is empty), so D_max is instead
-# estimated directly from this PDB's own coordinate extent: the maximum
-# pairwise heavy-atom (all-ATOM, no waters/HETATM present) distance in
-# SASDN32_fit1_model1.pdb is ≈ 74.1 Å (computed once offline over its 1854
-# atoms) -- in close agreement with both the paper's own Table 4 D_max
-# (solution) = 74 Å and SASBDB's own stated D_max = 7.4 nm for this entry
-# (see solution-conditions discussion above). Q_MAX_FIT * D_max ≈
-# 0.3 * 74.1 ≈ 22.2.
-const LMAX = 22
+# The spherical-harmonic band limit lMax is not set here: `seed_model` takes it from the diameter of the
+# scatterer cloud and the largest fitted q (ceil(q_max * D)), and bins the curve to the Shannon channels
+# that diameter allows (see `rebin` there).
 
 const ADD_HYDROGENS = true   # runs Pdb2pqr at PH
 
 """
     fit_subset() -> (q, I, σ)
 
-`qvals`/`I_exp`/`σ_exp` restricted to `q ≤ Q_MAX_FIT` and `I_exp > 0`.
+`qvals`/`I_exp`/`σ_exp` restricted to `q ≤ Q_MAX_FIT` and `σ_exp > 0`. (`seed_model` bins the curve and drops the bins
+with non-positive intensity.)
 """
 function fit_subset()
-    keep = findall(i -> qvals[i] ≤ Q_MAX_FIT && I_exp[i] > 0, eachindex(qvals))
+    keep = findall(i -> qvals[i] ≤ Q_MAX_FIT && σ_exp[i] > 0, eachindex(qvals))
     return qvals[keep], I_exp[keep], σ_exp[keep]
 end
 
-function run_sasdn32(; n_samples::Int = 2000, n_adapt::Int = 1000, seed::Integer = 0)
+# Builds the Seed that `run_sasdn32` samples. It is separate only because the developer tools in test/utils/ build
+# a fit's Seed without running the fit; if you are reading this script as an example you can skip it:
+# `run_sasdn32` below is the whole story (build the seed, then sample it).
+function seed_sasdn32(; seed::Integer = SAMPLER_SEED)
     q_fit, I_fit, σ_fit = fit_subset()
 
     Random.seed!(seed)
     s = BAYSOL.seed_model(
-        LocalPathSource(_PDB_PATH), LMAX, ENERGY_EV, q_fit, I_fit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, q_fit, I_fit, σ_fit, PH, σ_PH, SOLUTES;
         add_hydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
+    return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw
+end
+
+function run_sasdn32(; n_samples::Int = N_SAMPLES, n_adapt::Int = N_ADAPT, seed::Integer = SAMPLER_SEED)
+    s, data = seed_sasdn32(; seed)
     res = BAYSOL.run_model(s, n_samples, n_adapt; l = PROFILE())
-    return res, s.fw.form_factor_log, s.fw.n_atoms, (q_fit, I_fit, σ_fit)
+    return res, s.fw.form_factor_log, s.fw.n_atoms, data
 end
 
 result, form_factor_log, n_atoms, (q_fit, I_fit, σ_fit) = run_sasdn32()
@@ -139,6 +141,10 @@ fit, divergence_rate, map_result, quantile_result = result
 open(joinpath(@__DIR__, "res.txt"), "w") do io
     BAYSOL.write_report(io, result; form_factor_log = form_factor_log, n_atoms = n_atoms)
 end
+
+# Plotting is loaded after the fits: loading GLMakie first invalidates compiled BAYSOL methods, which every fit would
+# then recompile (about 40 % of a fit's wall clock).
+using GLMakie
 
 """
     sasdn32_figure(result, data) -> Figure
@@ -155,7 +161,7 @@ function sasdn32_figure(result, data)
     pos = I_fit .> 0
     q_fit, I_fit, σ_fit = q_fit[pos], I_fit[pos], σ_fit[pos]
 
-    fig = Figure(size = (700, 500))
+    fig = Figure(size = FIG_SIZE_CURVE)
     ax = Axis(
         fig[1, 1],
         xlabel = "q (Å⁻¹)",
@@ -165,14 +171,7 @@ function sasdn32_figure(result, data)
         yscale = log10,
     )
 
-    # Floor for the quantile/bounds curve's lower edge on this log10 y-axis.
-    # The model curve is always > 0 in principle, but can numerically
-    # graze 0 near the high-q noise floor, and log10 of a non-positive value
-    # errors. Tied to I_fit's own smallest value (halved) rather than an
-    # arbitrary tiny constant: clamping down to, say, 1e-6 would plot it
-    # many decades below the data's real range, which on a log axis renders
-    # as a huge, misleading spike.
-    y_floor = minimum(I_fit) / 2
+    y_floor = log_axis_floor(I_fit)   # see log_axis_floor in common.jl
 
     if quantile_result !== nothing
         _, curves = quantile_result
@@ -181,15 +180,15 @@ function sasdn32_figure(result, data)
 
         band!(
             ax, bounds[:, 1], max.(bounds[:, 2], y_floor), max.(bounds[:, 3], y_floor);
-            color = (:darkorange, 0.15), label = "bounds",
+            color = COLOR_BAND, label = "bounds",
         )
         lines!(
             ax, quantiles[:, 1], max.(quantiles[:, 2], y_floor);
-            linestyle = :dot, color = :darkorange, linewidth = 1.5, label = "quantiles",
+            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE, label = "quantiles",
         )
         lines!(
             ax, quantiles[:, 1], max.(quantiles[:, 3], y_floor);
-            linestyle = :dot, color = :darkorange, linewidth = 1.5,
+            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE,
         )
     end
 
@@ -207,13 +206,13 @@ function sasdn32_figure(result, data)
     log_σ = σ_fit ./ (I_fit .* log(10))
     rangebars!(
         ax, q_fit, exp10.(log_I .- log_σ), exp10.(log_I .+ log_σ);
-        whiskerwidth = 4, color = (:gray40, 0.6),
+        whiskerwidth = WHISKERWIDTH, color = COLOR_ERRORBAR,
     )
-    scatter!(ax, q_fit, I_fit; markersize = 4, color = :gray20, label = "data")
+    scatter!(ax, q_fit, I_fit; markersize = MARKERSIZE, color = COLOR_DATA, label = "data")
 
     if map_result !== nothing
         _, map_curve = map_result
-        lines!(ax, map_curve[:, 1], map(v -> v > 0 ? v : NaN, map_curve[:, 2]); color = :crimson, linewidth = 2, label = "MAP")
+        lines!(ax, map_curve[:, 1], map(v -> v > 0 ? v : NaN, map_curve[:, 2]); color = COLOR_MAP, linewidth = LW_MAP, label = "MAP")
     end
 
     axislegend(ax; position = :lb, framevisible = false)
@@ -221,7 +220,7 @@ function sasdn32_figure(result, data)
     # Centre the view on the actual data (I_fit), not on however far the
     # errorbar whiskers/bounds band happen to extend
     lo, hi = extrema(I_fit)
-    ylims!(ax, lo * 0.7, hi * 1.3)
+    ylims!(ax, lo * YLIM_LOG_LO, hi * YLIM_LOG_HI)
 
     return fig
 end
@@ -236,7 +235,7 @@ function sasdn32_residuals_figure(result, data)
     _, _, map_result, quantile_result = result
     q_fit, I_fit, σ_fit = data
 
-    fig = Figure(size = (700, 400))
+    fig = Figure(size = FIG_SIZE_RESIDUALS)
     ax = Axis(fig[1, 1], xlabel = "q (Å⁻¹)", ylabel = "I(q) - I_MAP(q)")
 
     map_curve = map_result === nothing ? nothing : map_result[2]
@@ -249,25 +248,25 @@ function sasdn32_residuals_figure(result, data)
 
         band!(
             ax, bounds[:, 1], bounds[:, 2] .- I_map, bounds[:, 3] .- I_map;
-            color = (:darkorange, 1), label = "bounds",
+            color = COLOR_BAND_RESID, label = "bounds",
         )
         lines!(
             ax, quantiles[:, 1], quantiles[:, 2] .- I_map;
-            linestyle = :dot, color = :darkorange, linewidth = 2.5, label = "quantiles",
+            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE_RESID, label = "quantiles",
         )
         lines!(
             ax, quantiles[:, 1], quantiles[:, 3] .- I_map;
-            linestyle = :dot, color = :darkorange, linewidth = 2.5,
+            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE_RESID,
         )
     end
 
     if map_curve !== nothing
         resid = I_fit .- map_curve[:, 2]
-        errorbars!(ax, q_fit, resid, σ_fit; whiskerwidth = 4, color = (:gray40, 0.6))
-        scatter!(ax, q_fit, resid; markersize = 4, color = :gray20, label = "data - MAP")
-        hlines!(ax, [0.0]; color = :crimson, linewidth = 1.5)
+        errorbars!(ax, q_fit, resid, σ_fit; whiskerwidth = WHISKERWIDTH, color = COLOR_ERRORBAR)
+        scatter!(ax, q_fit, resid; markersize = MARKERSIZE, color = COLOR_DATA, label = "data - MAP")
+        hlines!(ax, [0.0]; color = COLOR_MAP, linewidth = LW_ZERO_LINE)
         lo, hi = extrema(resid)
-        pad = 0.3 * (hi - lo)
+        pad = YLIM_LIN_PAD_FRAC * (hi - lo)
         ylims!(ax, lo - pad, hi + pad)
     end
 
@@ -275,13 +274,6 @@ function sasdn32_residuals_figure(result, data)
 
     return fig
 end
-
-const _HIST_PARAMS = [
-    ("ρₑ", "slvnt_e_dns"), ("δρ₁", "delta_rho_1"), ("δρ₂", "delta_rho_2"),
-    ("δρ₃", "delta_rho_3"),
-    ("scale", "scale"), ("bkgrnd_corr", "bkgrnd_corr"),
-    ("c1", "excl_vol_corr"),
-]
 
 """
     sasdn32_hist(result) -> Figure
@@ -295,8 +287,8 @@ function sasdn32_hist(result)
     bkgrnd_draws = fit.bkgrnd_corr[ok]
     map_params = map_result === nothing ? nothing : map_result[1]
 
-    fig = Figure(size = (900, 550))
-    for (i, (label, map_key)) in enumerate(_HIST_PARAMS)
+    fig = Figure(size = FIG_SIZE_HIST)
+    for (i, (label, map_key)) in enumerate(HIST_PARAMS)
         row, col = fldmod1(i, 3)
         ax = Axis(
             fig[row, col], xlabel = label, ylabel = "count",
@@ -311,9 +303,9 @@ function sasdn32_hist(result)
         else
             getindex.(samples, i)
         end
-        hist!(ax, draws; bins = 40, color = (:darkorange, 0.6))
+        hist!(ax, draws; bins = HIST_BINS, color = COLOR_HIST)
         if map_params !== nothing
-            vlines!(ax, [map_params[map_key]]; color = :crimson, linewidth = 2)
+            vlines!(ax, [map_params[map_key]]; color = COLOR_MAP, linewidth = LW_MAP)
         end
     end
 
@@ -327,13 +319,13 @@ end
 # overlay), so `sasdn32_comparison_figure` is intentionally omitted.
 
 fig = sasdn32_figure(result, (q_fit, I_fit, σ_fit))
-save(joinpath(@__DIR__, "res.png"), fig; px_per_unit = 3.5)
+save(joinpath(@__DIR__, "res.png"), fig; px_per_unit = PX_PER_UNIT)
 
 fig_residuals = sasdn32_residuals_figure(result, (q_fit, I_fit, σ_fit))
-save(joinpath(@__DIR__, "res_residuals.png"), fig_residuals; px_per_unit = 3.5)
+save(joinpath(@__DIR__, "res_residuals.png"), fig_residuals; px_per_unit = PX_PER_UNIT)
 
 fig_hist = sasdn32_hist(result)
-save(joinpath(@__DIR__, "res_hist.png"), fig_hist; px_per_unit = 3.5)
+save(joinpath(@__DIR__, "res_hist.png"), fig_hist; px_per_unit = PX_PER_UNIT)
 
 "Display the SASDN32 fit figure. Blocks until the window is closed."
 vis_sasdn32() = wait(display(fig))

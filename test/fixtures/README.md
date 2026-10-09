@@ -1,12 +1,11 @@
 # Test fixtures
 
-Fixtures are grouped by kind, one directory per kind:
+Data fixtures are grouped by kind, one directory per kind:
 
 
 | directory                                                    | contents                                                                   |
 | -------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | [`form-factors/`](#form-factor-oracle-fixtures-form-factors) | X-ray form-factor oracle data (`f0.csv`, `f1f2.csv`) from `xraydb`         |
-| [`functions/`](#shared-test-helpers-functions)               | Shared test helper `.jl` files (`include`d directly)                                                        |
 | [`molecules/`](#structure-fixtures-molecules)                | Real RCSB PDB/mmCIF structures, used by`StructureSource`/pipeline tests    |
 | [`experiments/`](#sasbdb-experiment-fixtures-experiments)    | Real SASBDB entries (curve + fit + model + source paper), one dir per case; 27 entries, all protein-only (no nucleic-acid fixture yet) |
 
@@ -22,16 +21,16 @@ Reference values from xraydb (Python/sqlite3 db).
 
 Used by `test_formfactor.jl`.
 
-## Shared test helpers (`functions/`)
+## Shared test helpers
 
-Shared test-geometry/data helpers (`.jl`, `include`d directly).
+The unit tests `include` three shared helpers. `geometry.jl` and `floatcompare.jl` are code, not data, so they live in `test/utils/`; `sequences.jl` is a data corpus and lives in `molecules/`.
 
 
 | file              | contents                                                                                                                                                                                                  |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `geometry.jl`     | `sph(R, n)` — Fibonacci-sphere point set, used by `test_sasa.jl` to build a sealed shell of atoms around an enclosed void                                                   |
-| `floatcompare.jl` | `close_(a, b; atol = 1.0e-9)`; tolerance float compare, used by `test_dns.jl`, `test_pmv.jl`, `test_deltarho.jl`, `test_paramtransform.jl`, `test_sampler.jl`, `test_profiledcorrs.jl`, `test_protonation.jl`, `test_integration.jl` and `test_structuresource.jl` wherever `check_float`'s fixed `DEFAULT_ATOL` is too tight |
-| `sequences.jl`    | Protein/DNA/RNA sequences, used by `test_dns.jl` and `test_pmv.jl`.                                                                                                                                                                                |
+| `utils/geometry.jl`     | `sph(R, n)` — Fibonacci-sphere point set, used by `test_sasa.jl` to build a sealed shell of atoms around an enclosed void                                                   |
+| `utils/floatcompare.jl` | `close_(a, b; atol = 1.0e-9)`; tolerance float compare, used by `test_dns.jl`, `test_pmv.jl`, `test_deltarho.jl`, `test_paramtransform.jl`, `test_sampler.jl`, `test_profiledcorrs.jl`, `test_protonation.jl`, `test_integration.jl` and `test_structuresource.jl` |
+| `molecules/sequences.jl`    | Protein/DNA/RNA sequences, used by `test_dns.jl` and `test_pmv.jl`.                                                                                                                                                                                |
 
 ### `sequences.jl` provenance
 
