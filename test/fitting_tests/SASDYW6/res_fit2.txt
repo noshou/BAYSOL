@@ -1,0 +1,69 @@
+divergence_rate = 0.0000
+
+=== Run ===
+n_atoms    = 10912
+lMax       = 24
+n_q        = 1532
+n_samples  = 2000
+n_adapt    = 1000
+
+=== MAP ===
+log_density    = +10573.4
+ρₑ             = +0.342667
+δρ₁            = +1.91543
+δρ₂            = +1.18735
+δρ₃            = +2.79851
+scale          = +2.697e-10
+bkgrnd_corr    = +2.24606e-05
+excl_vol_corr  = +1.20616
+χ²             = +3.59123
+
+=== Quantiles (16-84) ===
+param               quantile_lo      quantile_hi         bound_lo         bound_hi
+log_density            +10569.9         +10572.6         +10569.9         +10572.6
+ρₑ                    +0.342305         +0.34295        +0.342305         +0.34295
+δρ₁                    +1.87136         +1.96735         +1.87141         +1.96734
+δρ₂                   +0.822402         +1.57112        +0.822523         +1.57074
+δρ₃                    +2.74959         +2.84092          +2.7497         +2.84092
+scale              +2.49935e-10      +2.8659e-10     +2.49935e-10     +2.86578e-10
+bkgrnd_corr        +2.08242e-05     +2.41169e-05     +2.08246e-05     +2.41165e-05
+excl_vol_corr          +1.20561         +1.20682         +1.20561         +1.20682
+χ²                     +3.58946         +3.59362         +3.58946         +3.59362
+
+=== Standard deviations from prior (θ-space z-score) ===
+param                     z_MAP    z_quantile_lo    z_quantile_hi
+ρₑ                    +0.113589        -0.974415        +0.961084
+δρ₁                    +3.55141         +3.03011         +4.72925
+δρ₂                   +0.685945        +0.188079         +1.51492
+δρ₃                    +3.59071         +3.13009         +4.60715
+
+=== Diagnostics ===
+iterations     = 1000
+mean_accept    = 0.9115
+tree_depth     = 2.67 (max 3)
+mean_n_steps   = 6.23
+EBFMI          = 1.0164
+cavity_frac    = 0.0349
+excl_vol_sat   = false
+
+=== Timing ===                                       seconds    % wall    (JIT)
+wall clock  (seed_model → end of report)               96.91     100.0    (3.0)
+  static build                                         71.10      73.4    (0.8)
+    resolve_structure                                   0.10
+    propka                [cache hit]                   0.00
+    pdb2pqr               [cache hit]                   0.00
+    load_molecule                                       0.15
+    forward_cache                                      70.76
+      vacuum B_lm                                      29.68
+      excluded volume (vols + B_lm)                    25.44
+      hydration (SASA + B_lm)                          15.62
+      Gram + r_m                                        0.02
+    seed_fitting (priors, WLS)                          0.10
+  sampling                                             25.01      25.8    (1.5)
+    NUTS setup (Hamiltonian, step-size init)            0.72
+    NUTS  (2k iters, 13.5k leapfrog, 1.6 ms/step)      21.57
+    per-draw c1 re-profile + curves (2000 draws)        2.63
+    MAP + quantiles                                     0.08
+  report write                                          0.10
+  unaccounted                                           0.70    (0.7)
+GC: 10.0 s
