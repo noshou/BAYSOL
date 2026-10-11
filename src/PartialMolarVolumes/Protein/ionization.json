@@ -1,0 +1,8 @@
+{
+ "D": [[4.0,  "D-acidic"], "D-neutral"],
+ "E": [[4.4,  "E-acidic"], "E-neutral"],
+ "H": [[6.3,  "H-basic" ], "H-neutral"],
+ "K": [[10.6, "K-basic" ], "K-neutral"],
+ "R": [[12.6, "R-basic" ], "R-neutral"],
+ "U": [[5.24, "U-acidic"], "U-neutral"]
+}
