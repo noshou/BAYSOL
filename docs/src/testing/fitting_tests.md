@@ -1,6 +1,6 @@
 # Fitting tests
 
-**Note:** Entries in `BAYSOL.PartialMolarVolumes` without uncertainties use an uncertainty estimated from the mean of the available experimental uncertainties. As the table grows, this estimate may change slightly, so fit results may change.
+**Note:** Entries in `BAYSOL.BulkElectronDensity` without uncertainties use an uncertainty estimated from the mean of the available experimental uncertainties. As the table grows, this estimate may change slightly, so fit results may change.
 
 End-to-end BAYSOL fits of 27 SASBDB entries (protein-only structures): load a structure, build its buffer, find the mode with a multi-start L-BFGS search and whiten around it, run the NUTS sampler over `ξ = (ρₑ, δρ₁, δρ₂, δρ₃)` with the excluded-volume correction `c1` profiled at every evaluation (to `EXCL_VOL_CORR_TOL` = 1e-8; see the Inference README for why that tight), and write the MAP/posterior report and figures
 next to the script. The fitted curve is the deposited SASBDB curve (q in Å⁻¹, truncated at each script's `Q_MAX_FIT`), which `seed_model` bins to at least 12 bins per Shannon channel π/D (D: the diameter of the structure and its hydration shell; a precise curve gets finer bins, up to the point of being fitted as measured, so that the binning's worst-case bias stays under 0.3 of its smallest error bar) and from which it takes `lMax = ceil(q_max·D)`; the lMax and point counts below are those of the latest run, and each report's `=== Run ===` block lists `Dₘₐₓ`, the channels, the `rebin` used and the points before and after binning. χ² is reported on the measured q grid (the binned fit's model interpolated onto it, over all measured points), the convention of FoXS's own χ², and so of the depositors' numbers (a reduced χ² with N − 3 degrees of freedom: scale, background and c1).
@@ -9,14 +9,13 @@ next to the script. The fitted curve is the deposited SASBDB curve (q in Å⁻¹
 julia --project=test/fitting_tests test/fitting_tests/<ID>/<script>.jl
 ```
 
-All fits use 1000 NUTS iterations (`BAYSOL.Pipeline.DEFAULT_N_SAMPLES`): the first 300 are warmup (step-size and mass-matrix adaptation) and are discarded, leaving 700
-posterior draws. The seed is 0. Each script defines `run_<id>(; n_samples, n_adapt, seed)` if you want to change these values; `n_samples` is the *total* iteration count, including the `n_adapt` warmup, and the scripts use these defaults. Each script also has a `seed_<id>(...)` that builds the `Seed` its `run_<id>` then samples. It only for the tools in `test/utils/`, which inspect a fit without running it; if you don't need extra tooling skip `seed_<id>`. The temperature is each entry's stated sample temperature (25 °C when none is given). Hydrogens are added with Pdb2pqr at the stated pH unless noted.
+All fits use the `run_model` defaults: eight NUTS chains (more when the optima search starts chains at an optimum that carries mass), each of 1000 iterations (`BAYSOL.Pipeline.DEFAULT_N_SAMPLES`), the first 300 of them warm-up (step-size and mass-matrix adaptation) and discarded, leaving 700 draws per chain; a target acceptance of 95 %; and one longer rerun (2000 warm-up and 2000 draws, seeds derived from the run's own) when the worst within-mode R̂ is above 1.01. The report of each fit prints R̂, the effective sample sizes, the modes and, when it happened, the retry. The seed is 0. Each script defines `run_<id>(; n_samples, n_adapt, seed)` if you want to change these values; `n_samples` is the *total* iteration count, including the `n_adapt` warmup, and the scripts use these defaults. Each script also has a `seed_<id>(...)` that builds the `Seed` its `run_<id>` then samples. It only for the tools in `test/utils/`, which inspect a fit without running it; if you don't need extra tooling skip `seed_<id>`. The temperature is each entry's stated sample temperature (25 °C when none is given). Hydrogens are added with Pdb2pqr at the stated pH unless noted.
 
 Settings shared by every script live in `common.jl`, which each script includes: the sampler defaults (`N_SAMPLES`, `N_ADAPT`, `SAMPLER_SEED`), the default pH σ (`PH_METER_SIGMA` = 0.1) and macromolecule-molarity σ (`MOLARITY_REL_SIGMA` = 5 %), the nm⁻¹ → Å⁻¹ conversion and q-unit sanity check, the `.dat`/fit-file readers, and the plot styling (sizes, colours, line widths). Change them there, not in individual scripts. A script that deliberately differs keeps its own value inline, with a comment.
 
 ## Results
 
- The table is generated from the reports (`tclsh test/utils/results_table.tcl --update`); only the depositor column is  kept by hand, in `depositor_chi2.tsv`. Bold marks a parameter at a hard prior bound (δρ₁, δρ₂ ≤ 2; δρ₃ ∈ [−ρ̄ₑ/0.03, (φ_max − 1)·ρ̄ₑ/0.03] ≈ [−11.1, 2.8]), `c1` profiling saturation, or a chain with >5% divergent transitions. ″ repeats the line above: the members of one deposited multi-model fit share a single depositor χ², which belongs to their **weighted mixture**, not to any one member (see "Ensemble and multi-model entries" below).
+ The table is generated from the reports (`bb results-table --update`); only the depositor column is  kept by hand, in `depositor_chi2.tsv`. Bold marks a parameter at a hard prior bound (δρ₁, δρ₂ ≤ 2; δρ₃ ∈ [−ρ̄ₑ/0.03, (φ_max − 1)·ρ̄ₑ/0.03] ≈ [−11.1, 2.8]), `c1` profiling saturation, or a chain with >5% divergent transitions. ″ repeats the line above: the members of one deposited multi-model fit share a single depositor χ², which belongs to their **weighted mixture**, not to any one member (see "Ensemble and multi-model entries" below).
 
 | Run | χ² (MAP) | depositor's χ² (method) | δρ₁ | δρ₂ | δρ₃ | c1 | divergences |
 |---|---|---|---|---|---|---|---|
@@ -25,70 +24,70 @@ Settings shared by every script live in `common.jl`, which each script includes:
 | SASDBS6 fit2_model2 | 89.3 | ″ | −0.37 | **2.00** | **2.83** | 1.241 | 0 |
 | SASDBS6 fit2_model3 | 21.5 | ″ | 0.04 | 1.67 | **2.82** | 1.201 | 0 |
 | SASDBS6 fit2_model4 | 23.9 | ″ | 0.09 | 1.12 | **2.82** | 1.196 | 0 |
-| SASDBS6 fit2_model5 | 51.8 | ″ | −0.25 | **2.00** | 0.82 | 1.233 | 0 |
-| SASDCQ2 fit2_model1 | 0.821 | MultiFoXS 1-state 0.85 | 0.53 | −0.62 | −6.69 | 1.161 | 0 |
-| SASDCQ2 fit3_model1 | 1.23 | MultiFoXS 2-state 0.79 | −0.19 | −0.84 | −8.12 | 1.242 | 0 |
-| SASDCQ2 fit3_model2 | 51.2 | ″ | 0.36 | −1.52 | 2.70 | 1.129 | 0 |
-| SASDD88 fit2_model1 | 0.989 | FoXS 4.50 | −0.08 | 1.35 | 0.07 | 1.229 | 0 |
-| SASDD88 fit3_model1 | 0.912 | FoXS 2.79 | 0.32 | −2.74 | −6.28 | 1.216 | 0 |
-| SASDEP6 fit1_model1 | 2.4 | OLIGOMER 2-state 8.31 (w 0.59) | −0.78 | 1.88 | −9.52 | 1.235 | 0.1 % |
-| SASDEP6 fit1_model2 | 2.88 | ″ (w 0.41) | −0.44 | 1.89 | −6.37 | 1.221 | 0.1 % |
-| SASDF42 — | 1.36 | 2.10 | −0.69 | 0.94 | −5.70 | 1.242 | 0 |
-| SASDJ62 model1 | 3.39 | — | 0.23 | 0.88 | **−11.22** | 1.194 | 0 |
+| SASDBS6 fit2_model5 | 51.8 | ″ | −0.25 | **2.00** | 0.81 | 1.233 | 0 |
+| SASDCQ2 fit2_model1 | 0.821 | MultiFoXS 1-state 0.85 | 0.51 | −0.61 | −6.50 | 1.163 | 0 |
+| SASDCQ2 fit3_model1 | 1.23 | MultiFoXS 2-state 0.79 | −0.18 | −0.84 | −7.33 | 1.242 | 0 |
+| SASDCQ2 fit3_model2 | 51.2 | ″ | 0.36 | −1.52 | 2.69 | 1.129 | 0 |
+| SASDD88 fit2_model1 | 0.988 | FoXS 4.50 | −0.08 | 1.44 | −0.31 | 1.230 | 0 |
+| SASDD88 fit3_model1 | 0.912 | FoXS 2.79 | 0.32 | −2.80 | −5.93 | 1.215 | 0 |
+| SASDEP6 fit1_model1 | 2.4 | OLIGOMER 2-state 8.31 (w 0.59) | −0.78 | 1.87 | −9.53 | 1.235 | 0.0 % |
+| SASDEP6 fit1_model2 | 2.88 | ″ (w 0.41) | −0.44 | 1.89 | −6.41 | 1.221 | 0 |
+| SASDF42 — | 1.37 | 2.10 | −0.69 | 0.92 | −5.65 | 1.242 | 0 |
+| SASDJ62 model1 | 3.39 | — | 0.23 | 0.88 | **−11.21** | 1.194 | 0 |
 | SASDJ72 model1 | 51.4 | MultiFoXS 2-state 2.91 | 0.19 | **1.98** | **2.87** | 1.197 | 0 |
-| SASDJ72 model2 | 2.38 | ″ | −0.26 | 0.99 | −7.48 | 1.215 | 0 |
-| SASDJY2 — | 0.635 | CRYSOL 4.68 | 0.81 | −7.12 | −1.44 | 1.162 | 0 |
-| SASDKQ8 — | 1.51 | CRYSOL 14.3 | 0.77 | −6.48 | −3.72 | 1.171 | 0 |
-| SASDLP4 fit1_model1 | 3.46 | OLIGOMER 3-state 1.09 | 0.78 | −3.57 | **2.78** | 1.205 | 0 |
-| SASDLP4 fit1_model2 | 1.21 | ″ | 0.15 | −2.05 | −0.91 | 1.256 | 0 |
-| SASDLP4 fit1_model3 | 7.84 | ″ | 0.52 | −0.96 | **2.79** | 1.226 | 0 |
-| SASDLP4 fit2_model1 | 1.21 | CRYSOL 1.06 | 0.15 | −2.05 | −0.91 | 1.256 | 0 |
-| SASDMJ9 — | 0.874 | CRYSOL 1.37 | −1.07 | **1.96** | −5.99 | 1.248 | 0 |
+| SASDJ72 model2 | 2.38 | ″ | −0.26 | 1.01 | −7.57 | 1.215 | 0 |
+| SASDJY2 — | 0.636 | CRYSOL 4.68 | 0.80 | −7.06 | −1.42 | 1.163 | 0 |
+| SASDKQ8 — | 1.51 | CRYSOL 14.3 | 0.77 | −6.49 | −4.03 | 1.171 | 0 |
+| SASDLP4 fit1_model1 | 3.46 | OLIGOMER 3-state 1.09 | 0.78 | −3.58 | **2.78** | 1.205 | 0 |
+| SASDLP4 fit1_model2 | 1.21 | ″ | 0.15 | −2.04 | −0.91 | 1.255 | 0.0 % |
+| SASDLP4 fit1_model3 | 7.84 | ″ | 0.52 | −0.97 | **2.79** | 1.226 | 0 |
+| SASDLP4 fit2_model1 | 1.21 | CRYSOL 1.06 | 0.15 | −2.04 | −0.91 | 1.255 | 0.0 % |
+| SASDMJ9 — | 0.874 | CRYSOL 1.37 | −1.08 | **1.96** | −6.23 | 1.248 | 0 |
 | SASDMZ9 model1 | 7 | MultiFoXS 3-state 2.65 | −0.04 | −1.18 | −1.27 | 1.185 | 0 |
-| SASDMZ9 model2 | 6.49 | ″ | −0.28 | −1.14 | −0.40 | 1.203 | 0 |
+| SASDMZ9 model2 | 6.49 | ″ | −0.28 | −1.14 | −0.41 | 1.203 | 0 |
 | SASDMZ9 model3 | 55 | ″ | 0.23 | −2.51 | **2.79** | 1.181 | 0 |
-| SASDN32 — | 0.975 | FoXS 1.01 | 0.41 | −2.46 | 1.74 | 1.187 | 0 |
+| SASDN32 — | 0.975 | FoXS 1.01 | 0.40 | −2.51 | 1.59 | 1.187 | 0 |
 | SASDP48 — | 15.9 | CRYSOL 59.5 | −0.05 | 0.38 | **2.77** | 1.214 | 0 |
-| SASDR99 — | 14.5 | 29.6 (MDFF model) | 0.15 | −1.99 | −8.68 | 1.179 | 0 |
-| SASDRN5 fit2_model1 | 2.85 | SREFLEX 3.04 | 0.31 | 1.29 | 0.70 | 1.189 | 0 |
-| SASDRN5 fit3_model1 | 7.18 | CRYSOL 12.0 | −0.01 | −0.23 | −9.02 | 1.210 | 0 |
-| SASDRW2 — | 2.02 | CRYSOL 3.03 | −0.22 | −7.27 | −2.66 | **0.780 (saturated)** | 0 |
-| SASDTK5 fit2_model1 | 0.942 | CRYSOL 1.14 | −0.91 | −5.54 | −1.90 | 1.256 | 0 |
-| SASDTK5 fit3_model1 | 1.2 | CRYSOL 1.17 | 0.54 | 1.58 | 2.40 | 1.186 | 0 |
-| SASDTK5 fit4_model1 | 1.6 | CRYSOL 5.22 | −0.11 | −3.86 | **−11.25** | 1.216 | 0 |
-| SASDTK5 fit5_model1 | 0.931 | CRYSOL 1.81 | −0.13 | −5.06 | 1.38 | 1.227 | 0.6 % |
-| SASDTK5 fit6_model1 | 0.926 | CRYSOL 1.03 | 0.62 | 1.76 | 2.18 | 1.177 | 0 |
-| SASDTK5 fit7_model1 | 1.82 | CRYSOL 6.09 | −0.02 | −3.13 | **−11.26** | 1.216 | 0 |
-| SASDUN5 fit1_model1 | 1.87 | OLIGOMER 2-state 2.21 | −0.36 | −1.51 | −1.56 | 1.213 | 0 |
-| SASDUN5 fit1_model2 | 11.4 | ″ | −0.55 | −2.77 | **−11.26** | 1.177 | 0 |
-| SASDV94 fit1 | 1.87 | CRYSOL 1.28 | **1.98** | −8.00 | 2.62 | 1.134 | 0 |
-| SASDVG2 fit1_model1 | 2.44 | MultiFoXS 1-state 2.10 | 0.01 | 0.67 | −2.47 | 1.177 | 0 |
-| SASDVG2 fit2_model1 | 2.3 | MultiFoXS 2-state 1.27 | −0.28 | 1.69 | −0.76 | 1.171 | 0.4 % |
-| SASDVG2 fit2_model2 | 4 | ″ | 0.91 | −2.47 | 2.13 | 1.167 | 0 |
-| SASDVG2 fit3_model1 | 3.98 | MultiFoXS 3-state 1.29 | 1.40 | −9.10 | −10.27 | 1.261 | 0 |
+| SASDR99 — | 14.5 | 29.6 (MDFF model) | 0.15 | −1.99 | −8.70 | 1.179 | 0 |
+| SASDRN5 fit2_model1 | 2.85 | SREFLEX 3.04 | 0.31 | 1.29 | 0.59 | 1.189 | 0 |
+| SASDRN5 fit3_model1 | 7.18 | CRYSOL 12.0 | −0.01 | −0.24 | −8.89 | 1.210 | 0 |
+| SASDRW2 — | 2.02 | CRYSOL 3.03 | −0.21 | −7.54 | −2.59 | **0.780 (saturated)** | 0 |
+| SASDTK5 fit2_model1 | 0.94 | CRYSOL 1.14 | −0.93 | −5.70 | −1.72 | 1.257 | 0 |
+| SASDTK5 fit3_model1 | 1.2 | CRYSOL 1.17 | 0.53 | 1.55 | 2.31 | 1.186 | 0 |
+| SASDTK5 fit4_model1 | 1.61 | CRYSOL 5.22 | −0.11 | −3.79 | **−11.23** | 1.216 | 0 |
+| SASDTK5 fit5_model1 | 0.926 | CRYSOL 1.81 | −0.18 | −5.65 | 1.06 | 1.228 | 0 |
+| SASDTK5 fit6_model1 | 0.926 | CRYSOL 1.03 | 0.63 | 1.78 | 2.04 | 1.177 | 0 |
+| SASDTK5 fit7_model1 | 1.82 | CRYSOL 6.09 | −0.02 | −3.11 | **−11.27** | 1.216 | 0 |
+| SASDUN5 fit1_model1 | 1.87 | OLIGOMER 2-state 2.21 | −0.35 | −1.50 | −1.45 | 1.213 | 0 |
+| SASDUN5 fit1_model2 | 11.4 | ″ | −0.55 | −2.76 | **−11.26** | 1.177 | 0 |
+| SASDV94 fit1 | 1.87 | CRYSOL 1.28 | **1.98** | −8.00 | 2.62 | 1.134 | 0.0 % |
+| SASDVG2 fit1_model1 | 2.44 | MultiFoXS 1-state 2.10 | 0.00 | 0.69 | −2.55 | 1.176 | 0 |
+| SASDVG2 fit2_model1 | 2.3 | MultiFoXS 2-state 1.27 | −0.28 | 1.70 | −0.73 | 1.171 | 0.0 % |
+| SASDVG2 fit2_model2 | 4 | ″ | 0.91 | −2.44 | 2.13 | 1.167 | 0.0 % |
+| SASDVG2 fit3_model1 | 3.98 | MultiFoXS 3-state 1.29 | 1.39 | −9.09 | −10.33 | 1.261 | 0 |
 | SASDVG2 fit3_model2 | 5.83 | ″ | 0.44 | −1.29 | −3.00 | 1.199 | 0 |
 | SASDVG2 fit3_model3 | 21.4 | ″ | 0.24 | −0.63 | −2.91 | 1.203 | 0 |
-| SASDWZ9 — | 0.578 | Pepsi-SAXS 0.62 | 0.26 | 1.56 | −0.08 | 1.278 | 0.3 % |
-| SASDX52 — | 0.306 | 0.70 (method unconfirmed) | −0.23 | −3.36 | 1.10 | 1.234 | 0 |
-| SASDYW6 fit2 | 2.88 | CRYSOL 3.74 | −0.11 | −1.55 | −6.36 | 1.198 | 0 |
-| SASDZC6 — | 1.66 | FoXS 1.68 | −0.71 | −0.12 | 0.73 | 1.107 | 0.7 % |
-| SASDZZ9 fit1 | 14.6 | CRYSOL ≈ 34.5 | −0.48 | **1.99** | −5.51 | 1.231 | 0 |
+| SASDWZ9 — | 0.58 | Pepsi-SAXS 0.62 | 0.25 | 1.52 | −0.21 | 1.278 | 0 |
+| SASDX52 — | 0.306 | 0.70 (method unconfirmed) | −0.21 | −3.27 | 1.19 | 1.234 | 0.1 % |
+| SASDYW6 fit2 | 2.88 | CRYSOL 3.74 | −0.11 | −1.54 | −6.40 | 1.198 | 0 |
+| SASDZC6 — | 1.66 | FoXS 1.68 | −0.71 | −0.19 | 0.32 | 1.109 | 0.0 % |
+| SASDZZ9 fit1 | 14.6 | CRYSOL ≈ 34.5 | −0.47 | **1.99** | −5.50 | 1.231 | 0 |
 
 **How to read these MAPs.**
 
-- **The reported MAP is the best NUTS draw**, not the L-BFGS mode that seeds the sampler (their χ² agrees to 4-5 digits, e.g. 60.2652 vs 60.2657 for SASDBS6 model1). Parameters the data barely constrain (δρ₃ on fits with almost no cavity beads, for one) move between reruns because the best of 700 draws moves, with the χ² unchanged; judge those from the quantile table in each `res*.txt`, not from this table.
-- **No chain fails.** The two failed chains of v0.2.0 (SASDMZ9 model1, 96.8 % divergent; SASDJY2, 81 %) sample cleanly. Three runs have 1-5 % divergent transitions and are not bold: SASDEP6 `fit1_model1` (3.0 %) and SASDLP4 `fit1_model2` / `fit2_model1` (1.4 %, the same structure and curve). The divergences are geometric, not numerical error in the gradient (they persist at c1 tolerance 1e-10) and they disappear at a target acceptance of 0.9 (SASDLP4 `fit1_model2`: 6-61 per 1000 draws at 0.8, 0-3 at 0.9, for 1.5× the NUTS time); the default stays 0.8 so timings remain comparable. In both fits the δρ₃ posterior is 2-4× wider than the Laplace whitening predicts, because δρ₃ is barely constrained.
-- **Other optima are not competing modes.** The MAP search often reports 2-5 "modes", but every one besides the best is at least 260 nats lower in log density (usually thousands), so it carries no posterior mass; the count is a number of distinct local optima, not of modes of the posterior.
+- **The reported MAP is the best NUTS draw**, not the L-BFGS mode that seeds the sampler (their χ² agrees to 4-5 digits, e.g. 60.2652 vs 60.2657 for SASDBS6 model1). Parameters the data barely constrain (δρ₃ on fits with almost no cavity beads, for one) move between reruns because the best of the several thousand pooled draws moves, with the χ² unchanged; judge those from the quantile table in each `res*.txt`, not from this table.
+- **No chain fails, no fit has more than 1 % divergent transitions, and all 53 fits reach R̂ ≤ 1.01** (worst 1.0063; the retry fires on eight fits, SASDEP6 ×2, SASDLP4 ×2, SASDN32, SASDRN5, SASDVG2 and SASDWZ9, and every rerun is kept). The two failed chains of v0.2.0 (SASDMZ9 model1, 96.8 % divergent; SASDJY2, 81 %) sample cleanly, and the target acceptance of 95 % removed the 1-3 % divergences that SASDEP6 `fit1_model1` (3.0 %) and SASDLP4 `fit1_model2` / `fit2_model1` (1.4 %, the same structure and curve) had at 80 %. Eight fits still have a few divergent draws (1 to 2 out of several thousand, and 7 for SASDX52, the largest). The divergences are geometric, not numerical error in the gradient (they persisted at c1 tolerance 1e-10), and on the barely constrained fits the δρ₃ posterior is 2-4× wider than the Laplace whitening predicts.
+- **Most other optima carry no mass, but not all.** The MAP search often reports 2-5 "modes", which is a count of distinct local optima, not of modes of the posterior. In most fits every optimum besides the best is tens to thousands of nats lower in log density and carries no mass (seven reports list a second mode with a share below 1e-4 that keeps no draws). Five fits are different: SASDKQ8 (0.96 / 0.04), SASDN32 (0.95 / 0.05), SASDWZ9 (0.84 / 0.16) and SASDZC6 (0.81 / 0.19) have a second mode with real mass that is weighted in by bridge sampling, and SASDX52 has a third optimum with about 4 % of the Laplace mass that no random start reaches (the optima search finds it from the chains' draws; see `test/validation/optima_recall/`). The report lists every mode and the optima that carry mass.
 - **Many fits put δρ₃ at its upper bound** (~+2.8, i.e. φ ≈ φ_max): SASDA52, SASDBS6 model2-4, SASDJ72 model1, SASDLP4 `fit1_model1`/3, SASDMZ9 model3, SASDP48. At its **lower** bound (−11.1, empty cavities): SASDBS6 model1, SASDJ62, SASDTK5 fit4/7 and SASDUN5 model2. The bound is usually reached together with a poor or mediocre χ²: the cavity contrast is absorbing model-data mismatch (wrong conformer, missing ensemble members) rather than representing physical cavity hydration.
-- **What buys the low χ² on poorly fitting single conformers is the split of the first two contrasts.** Refitting with one shared shell contrast (δρ₁ = δρ₂ = δρ₃, c1, scale and background still profiled; `tclsh test/run/diagnose.tcl --ablate`) gives:
+- **What buys the low χ² on poorly fitting single conformers is the split of the first two contrasts.** Refitting with one shared shell contrast (δρ₁ = δρ₂ = δρ₃, c1, scale and background still profiled; `bb diagnose --ablate`) gives:
 
 
   | fit                             | one shared contrast     | δρ₁ = δρ₂, δρ₃ free | full model (this table)   |
   | --------------------------------- | ------------------------- | ------------------------------ | --------------------------- |
   | SASDMJ9                         | 1.07                    | 1.07                         | 0.87                      |
   | SASDEP6 fit1_model1 / model2    | 3.43 / 15.6             | 2.81 / 15.1                  | 2.40 / 2.88               |
-  | SASDLP4 fit1_model3             | 96.0                    | 95.4                         | 7.73                      |
-  | SASDBS6 fit2_model1 / 2 / 3 / 5 | 69.8 / 137 / 38.5 / 125 | 61.7 / 121 / 34.2 / 115      | 60.3 / 89.1 / 21.5 / 51.7 |
+  | SASDLP4 fit1_model3             | 96.0                    | 95.4                         | 7.84                      |
+  | SASDBS6 fit2_model1 / 2 / 3 / 5 | 69.8 / 137 / 38.5 / 125 | 61.7 / 121 / 34.2 / 115      | 60.4 / 89.3 / 21.5 / 51.8 |
   | SASDMZ9 model3                  | 72.9                    | 72.5                         | 55.0                      |
 
   A single contrast (as in CRYSOL) already reaches 1.07 on SASDMJ9, below CRYSOL's 1.37 on the same points, so most of that advantage is not the extra contrasts. On the poor fits the independent concave-shell contrast δρ₂ does the work, and it sits at its +2 bound in most of them. That is a sign of model misspecification, not a measurement of the hydration shell. A BAYSOL χ² below a deposited *mixture* χ² (SASDEP6) therefore says little about the structure.
@@ -122,22 +121,22 @@ Three scripts work on the results without rerunning a fit:
 
 ```
 # sampler diagnostics on any fit: MAP starts, Hessian, step size and tree depth, gradient error, modes
-tclsh test/run/diagnose.tcl --report SASDBS6:fit2_model3
+bb diagnose --report SASDBS6:fit2_model3
 #   other commands: `tolerance --tols 1e-5,1e-8 --seeds 1,2,3` (NUTS vs the c1 tolerance), `ablate` (shell-contrast nesting)
 
 # compare results between git revisions / tags and the working tree (timing totals, χ² and parameter distributions)
-tclsh test/utils/compare.tcl v0.2.0-soukouratou HEAD          # any revisions; the working tree is added last
+bb compare v0.2.0-soukouratou HEAD          # any revisions; the working tree is added last
 
 # the Results table above: regenerate it, or check that it is current (exit 1 if not)
-tclsh test/utils/results_table.tcl --update
-tclsh test/utils/results_table.tcl --check
+bb results-table --update
+bb results-table --check
 ```
 
 Cold-start and steady-state benchmarks (compile and precompile time reported apart from algorithmic time, measured from a
-wiped cache state) live in `test/utils/` (see `test/utils/README.md`); `tclsh test/utils/compare.tcl --bench new.json`
+wiped cache state) live in `test/utils/` (see `test/utils/README.md`); `bb compare --bench new.json`
 compares a run with the latest release's baseline in `test/baselines/` (or name two files). Benchmarks are only run with the repository owner's approval (`--approved`), because they need a quiet machine and AI agents tend not to check for one; see `test/utils/README.md`.
 
-`test/run/diagnose.tcl` (through `test/utils/diagnose.tcl`) builds the `Seed` a script would sample without fitting it (through the script's `seed_<id>()`, above); the diagnostics themselves are generic functions in `test/utils/seed_diagnostics.jl`, tested in `test/unit_tests/units/test_seed_diagnostics.jl`. `compare.tcl` reads the committed `res*.txt` of each revision with `git show`, so no checkout is needed; the wall clock excludes PROPKA/pdb2pqr.
+`dev/diagnose.clj` builds the `Seed` a script would sample without fitting it (through the script's `seed_<id>()`, above); the diagnostics themselves are generic functions in `test/utils/seed_diagnostics.jl`, tested in `test/unit_tests/units/test_seed_diagnostics.jl`. `compare.clj` reads the committed `res*.txt` of each revision with `git show`, so no checkout is needed; the wall clock excludes PROPKA/pdb2pqr.
 
 ## Entry summary
 
