@@ -1,280 +1,79 @@
 # MolecularStructure
 
-## Overview
+Converts a PDB ID, a local `.pdb`/`.cif` file or a URL into a parsed structure suitable for the forward model (`Scattering.forward_cache`).
 
-MolecularStructure converts a PDB ID, a local .pdb/.cif file, or an arbitrary URL into a parsed, protonated structure suitable for the forward-scattering model (`Scattering.forward_cache`).
-
-The workflow is:
-
-1. **Resolve** a structure source to a canonical local .pdb (StructureSource.jl).
-2. **Predict** per-residue-instance pKa values using external PROPKA (Pdb2pqr.jl).
-3. **Add hydrogens** for a target pH using Pdb2pqr, with pKa predictions used to resolve free-terminal protonation states (Pdb2pqr.jl).
-4. **Parse** the structure into the internal Molecule representation (Mols.jl).
-
-Steps 2 and 3 are optional. PROPKA's pKas have exactly one consumer, the terminus protonation in step 3. So `BAYSOL.seed_model(...; add_hydrogens=false)` skips both and runs the forward model on the structure exactly as given. Use that for pre-hydrogenated models, which pdb2pqr refuses (e.g. SASDP48). Both steps cache their output in `_store_dir()`: `<stem>.pka` (`_pka_path`) and `<stem>_pH<pH>.pdb` (`_hydrogens_path`). The run report marks each one `[cache hit]`/`[cache miss]` in its timing section.
+1. **Resolve** a source to a canonical local `.pdb` (`StructureSource.jl`): the first model, heavy atoms of the polymer (protein, DNA/RNA, modified residues written as HETATM included), no waters, ions or ligands.
+2. **Add hydrogens** (optional) with [`Hydrogenator`](@ref BAYSOL.Hydrogenator), which has its own README. `seed_model(...; add_hydrogens=false)` skips it, for pre-hydrogenated models (which pdb2pqr refuses, e.g. SASDP48). The hydrogenator caches in `_store_dir()`, the `_cache/` path this module provides; the report marks each step `[cache hit]`/`[cache miss]`.
+3. **Parse** into a `Molecule` (`Mols.jl`).
 
 ```julia
-using BAYSOL.MolecularStructure: LocalPathSource, resolve_structure, load_molecule,
- propka_pKas, resolve_hydrogens
+using BAYSOL.MolecularStructure: LocalPathSource, resolve_structure, load_molecule
+using BAYSOL.Hydrogenator: propka_pKas, resolve_hydrogens, Propka
 
-path = resolve_structure(LocalPathSource(pdb_path))
-pKa_records = propka_pKas(path)
-hpath = resolve_hydrogens(path, pKa_records, pH)
-mol = load_molecule(hpath)
+path  = resolve_structure(LocalPathSource(pdb_path))
+hpath = resolve_hydrogens(path, pH; titration = Propka(propka_pKas(path)))
+mol   = load_molecule(hpath)
 ```
 
-## Module components
+Files: `AtomicRadii.jl` (element/ion → radius), `Components.jl` (what a residue name is), `Checks.jl` (repairs and dummy-model detection), `StructureSource.jl`, `Mols.jl`. The per-atom excluded volumes behind `vols(mol)` and the surface sampling are in [`Geometry`](@ref BAYSOL.Geometry); `Molecule` is a `Geometry.SphereCloud`.
 
-- AtomicRadii.jl: element/ion string → radius lookup over the bundled `atomic_radii.sqlite3` (`lookup_radii`), the radii `Mols.jl` builds `radii(mol)` from.
-- StructureSource.jl: resolves local files, PDB IDs, and URLs.
-- Mols.jl: defines the internal molecule and residue representations.
-- Pdb2pqr.jl: predicts per-residue-instance pKa values with PROPKA (`propka_pKas`; its only consumer is the terminus protonation, there is no other ionization/charge model; the former `Ionization.jl` and the cavity electrostatics were removed) and adds hydrogens at a target pH with pdb2pqr (with the Henderson-Hasselbalch helpers that pick each chain's terminus protonation).
-
-The per-atom excluded volumes that `vols(mol)` returns, and the surface sampling, are computed by [`Geometry`](@ref BAYSOL.Geometry); `Molecule` is a `Geometry.SphereCloud`.
-
-## StructureSource.jl
-
-`resolve_structure(source::StructureSource)` -> String resolves any of three input shapes to an absolute path to a canonical .pdb in `_store_dir()` (first model only, whatever its MODEL number; standardselector/heavyatomselector-filtered: no HETATM/ waters, no hydrogens).
-
-- **LocalPathSource(path)**: a structure already on local disk; if a file already exists under that name, the freshly-converted result is byte-compared against it. Identical content reuses the existing file, different content under the same name raises StructureSourceError.
-- **PDBIDSource(id)**: a structure identified by its 4-character RCSB PDB ID (e.g. "1CRN"), fetched via BioStructures.retrievepdb and stored under the uppercased ID. A repeat request for the same ID trusts an existing file's presence and skips fetching.
-- **URLSource(url, id)**: a structure at an arbitrary url, in either legacy .pdb or mmCIF format (sniffed from the downloaded content via the literal `loop_` keyword, not the URL), stored under the caller-supplied id. Every call re-downloads and re-converts, unlike PDBIDSource, and the result is then byte-compared against any existing file under id with the same collision policy. Constructing a URLSource with an empty id raises StructureSourceError.
+## Molecule
 
 ```julia
-using BAYSOL.MolecularStructure: LocalPathSource, PDBIDSource, URLSource, resolve_structure
-
-path1 = resolve_structure(LocalPathSource("structure.cif"))
-path2 = resolve_structure(PDBIDSource("1CRN"))
-path3 = resolve_structure(URLSource("https://files.rcsb.org/download/1CRN.pdb", "1CRN-mirror"))
+mol = create("my-mol", elements, coords)   # coords: any iterable of 3-vectors
+coords_cartesian(mol)   # (3, n) centred (x, y, z)
+coords_spherical(mol)   # (3, n) (r, θ, φ), θ = acos(z/r) ∈ [0, π], φ = atan(y, x) ∈ (-π, π]
+radii(mol)              # van der Waals radii, lazy, via `lookup_radii`
+vols(mol)               # per-atom excluded volume (Geometry); NOT (4/3)π·radii³
+r_max(mol)              # largest radius (neighbour-filter bound of `Geometry.sasa`)
 ```
 
-## Mols.jl
+`create` translates the coordinates to the **centroid**, `c_i ← c_i − (1/n)Σ c_k`, and computes both frames eagerly; radii, volumes and `r_max` are `Runtime.Lazy` values resolved on first use. The intensity is independent of the origin but the multipole truncation is not: at the centroid the radii `r_i` are smallest, so fewer degrees `l` are needed (Scattering) and the radius-sorted tiling is tighter. `r = 0` is handled explicitly (the angle is unobservable, `j_l(0) = 0` for `l > 0`).
 
-### Molecule
+`load_molecule(pdb_path)` reads the first model whatever its MODEL number (so an ensemble member extracted to its own file loads), the ATOM records and the HETATM records of nucleotides and amino acids (`polymer_selector`; waters, ions, ligands, saccharides and `UNK` are left out, one `@info` per structure names the modified amino acids kept). A file with no atom records raises `MoleculeError`; reused chain ids and duplicate atoms are repaired first (Checks).
 
-Per-atom centred coordinates in both cartesian and spherical frames, with lazily computed radii/vols/`r_max`. Both coordinate frames are (3, n) matrices sharing a column index (the atom); the spherical rows are r, theta, phi in that order (theta = acos(z/r) ∈ [0, π], phi = atan(y, x) ∈ (-π, π]). r = 0 is handled explicitly rather than producing a 0/0, since the angle is unobservable downstream anyway (`j_l(0)` = 0 for every l > 0).
+## Components
+
+`component(id)` returns what the wwPDB Chemical Component Dictionary says (case-insensitive): `(id, class, type, parent, formula, n_hydrogens, source)`. `class` is `:dna`, `:rna` or `:other`; `n_hydrogens` is read from the formula of the free monomer (deuterium counts as hydrogen); `parent` is the standard residue a modified one derives from, normalised on reading (a list `DT, DT` becomes `DT`, a non-standard parent such as `TTD` is followed up to a standard id), `nothing` if none. `is_nucleotide(id)` is true for DNA and RNA components, standard or modified; water names (`HOH WAT DOD H2O`) are false without a lookup. A nucleotide is *modified* when its id is not one of the 14 `STANDARD_NUCLEOTIDES` (`A C G U DA DC DG DT DU DI I N DN T`) nor an Amber name (829 of the 843 DNA/RNA components). Nothing in loading, force-field choice or classification depends on `parent` or `base`; they are used only by the hydrogenation.
+
+The bundled table `components.tsv` has seven columns, `id class type parent formula base base_source` (a five-column table is read too), for all 51,437 components (843 DNA/RNA; `#` lines are comments, `-` is none). `base` is the natural base (`A C G U T`) a component stands for, declared or inferred, and `base_source` says how: `parent` (562), `self` (10), `letter` (8, the dictionary's one-letter code), `ring` (52, ring chemistry; it cannot tell U from T), `name` (41), `-` none (170). The inference is offline, in `dev/extract_components.clj` (`bb extract-components`), validated against the 562 declared parents (letter 100 %, ring 99.2 %, name 97.8 %; combined 99.4 % precision at 91.1 % coverage). A component read from a cached or downloaded file has the base of its declared parent, else none.
+
+Special cases: the legacy ids `ADE GUA CYT URI THY` (`LEGACY_NUCLEOTIDE_NAMES`) are free bases in the dictionary and stay `:other`; they count as nucleotides only with the sugar-phosphate backbone, which needs atoms and lives in the content scan (rule in the Hydrogenator README); the loader keeps such HETATM residues. The Amber/pdb2pqr names (`RA RC RG`, `DA5 DT3 DAN`, … in `AMBER_NUCLEIC_NAMES`) are nucleotides, answered before the table (which also uses some for unrelated ligands; `RU` stays ruthenium). The free-base ids `ADE CYT GUA THY URA` are not nucleotides.
+
+`is_amino_acid(id)` (not exported) is true for a `peptide linking` component (L, D and plain) or a peptide amino/carboxy terminus, not `peptide-like`; `UNK` is false. `amino_parent(id)` (not exported) is the standard amino acid among the twenty a modified one derives from (`MSE` → `MET`, `SEP` → `SER`, `PTR` → `TYR`; 1138 of 1861), resolved like the nucleotides'. `polymer_selector` (not exported) is the loader's atom selector (ATOM records plus HETATM of nucleotides and peptide-linking amino acids); `nucleotide_selector` is kept for its own sake.
 
 ```julia
-using BAYSOL.MolecularStructure: create, coords_cartesian, coords_spherical,
- radii, vols, r_max, elms, name, n_atoms
-
-mol = create("my-mol", elements, coords) # coords: any iterable of 3-tuples/vectors
-coords_cartesian(mol) # (3, n) centred (x, y, z)
-coords_spherical(mol) # (3, n) (r, theta, phi)
-radii(mol) # per-atom van der Waals radius, lazy/memoized, via `lookup_radii` (AtomicRadii.jl) by default
-vols(mol) # per-atom excluded volume; see the Geometry README
-r_max(mol) # largest per-atom radius; `Geometry.sasa`'s neighbour-filter bound
+using BAYSOL.MolecularStructure: component, is_nucleotide, ComponentError
+component("psu")        # (id = "PSU", class = :rna, parent = "U", n_hydrogens = 13, source = :builtin, ...)
+is_nucleotide("5MC")    # true
 ```
 
-vols is **not** (4/3)π·radii(mol)³ (see the Geometry README).
+**Lookup order:** (1) the bundled table, read once lazily (`source = :builtin`); (2) the cache `_cache/components/<ID>.cif` (`:cache`); (3) a download from `https://files.rcsb.org/ligands/download/<ID>.cif` into the cache, for a residue newer than the table (`:download`; checked to be a component file before it is moved into place). A file lacking `_chem_comp.id`, `.type` or `.formula`, or with another residue's id, is rejected: a downloaded one raises `ComponentError`, an invalid cached one is removed and fetched once more. Offline, a residue in neither table nor cache raises `ComponentError`. A name that cannot be a wwPDB id (other characters than letters and digits such as the ion `K+`, longer than five characters, empty) is an unknown non-nucleotide at once, with no network access (a lower-case `k` is the ion `K`); an HTTP 404 (a custom ligand, an Amber-style name such as `HIE`) is also an unknown non-nucleotide, nothing cached or raised. The download goes through the hook `_COMPONENT_DOWNLOAD[]` (`(url, dest)`), which tests replace. Constants: `COMPONENT_CACHE_DIR`, `COMPONENT_URL`, `COMPONENT_TIMEOUT_S`, `WATER_NAMES` in `MolecularStructure.jl`. `seed_model` records the `components` stage (names found in the table, cache and by download).
 
-`create(name, elms, coords)` centres coords at the centroid and computes both coordinate frames eagerly; radii/vols/`r_max` are resolved (and cached) only on first  access, through `AtomicRadii.lookup`.
+## Checks
 
-### `load_molecule`
+- **Reused chain ids** (`sanitized_copy`): a TER-separated block reusing an id **and** a residue number of an earlier block (SASDAC9: two 186-nt RNAs both labelled `A`) gets the next unused id of `CHAIN_LETTERS` (`A-Z a-z 0-9`; `MoleculeError` if they run out). A chain that merely continues after a TER (ligand or waters under the protein's id, other residue numbers) is left alone. Chain letters never reach the scattering model.
+- **True duplicate atoms** (same chain after relabelling, residue number, atom name and altloc), which BioStructures refuses and which would count twice, are dropped (the later copies; logged).
+- `load_molecule` and the pdb2pqr run apply both to a temporary copy only when the file needs it; `structure_issues(path)` counts without writing; `seed_model` reports them in the `structure checks` stage.
+- **Dummy-atom and fragment models** (`dummy_like_residues`, `log_dummy_like`): BAYSOL's behaviour on CORAL/EOM linker residues, `UNK` dummies, bead models or split-off phosphates is **undefined**. The detector flags and logs one `@warn` per structure, changing nothing: an ATOM-record `UNK/DUM/DUMMY/UNL` residue; an ATOM-record residue of at most 2 heavy atoms that is not a water, ion or component that small; a protein residue lacking `N`, `CA` or `C`; a nucleotide with fewer than four backbone atoms and no base atom; duplicate atoms; more than 5 % (but not all) of the atoms with `B = 0.00` and occupancy 0. Constants `DUMMY_*`. Tested on six real dummy-atom models from SASBDB (all flagged) and the clean fixtures (only genuinely incomplete residues in a few: 6PTI, SASDA52, SASDF42, SASDV94). **B-factors and occupancy are never read** for the model, so an all-zero B column (MD and modelled structures) is not a defect; occupancy 0 on atoms stays flagged because they would count as full atoms.
 
-```julia
-mol = load_molecule(pdb_path)
-```
+## Structure Source
 
-Parses whatever .pdb is at `pdb_path` into a Molecule. Only the first model is read, whatever its MODEL number, so an ensemble member extracted to its own file (e.g. `MODEL 63`) loads correctly.
+`resolve_structure(source)` → absolute path to a canonical `.pdb` in `_store_dir()` (first model, heavy atoms of the standard residues and of every nucleotide and amino acid, modified ones such as `PSU`, `5MC`, `MSE`, `SEP` included; no waters, ions, ligands, saccharides or hydrogens).
 
-## PROPKA (`propka_pKas`, in Pdb2pqr.jl)
+- `LocalPathSource(path)`: a file on disk; if one already exists under that name the converted result is byte-compared, identical content is reused and different content raises `StructureSourceError`.
+- `PDBIDSource(id)`: a 4-character RCSB ID, fetched with `BioStructures.retrievepdb`, stored under the uppercased ID; a repeat request trusts an existing file.
+- `URLSource(url, id)`: legacy `.pdb` or mmCIF (sniffed from the content via the literal `loop_`, not the URL), stored under `id` (empty raises `StructureSourceError`); every call re-downloads and re-converts and byte-compares as above.
 
-A free amino acid's textbook pKa is valid only in isolation. Inside a folded protein, a titratable side chain's actual pKa is shifted by its local electrostatic and desolvation environment: burial away from solvent, hydrogen bonding, and proximity to other charged groups all perturb it.
+## Atomic Radii
 
-```julia
-using BAYSOL.MolecularStructure: propka_pKas, PropkaError
-
-records = propka_pKas(pdb_path)
-# Vector{<:NamedTuple}, one per standard titratable group:
-# (resname::String, resnum::Int, chain::String, pKa::Float64)
-```
-
-## pdb2pqr (`resolve_hydrogens`, in Pdb2pqr.jl)
-
- A structure resolved from RCSB or a bare crystallographic .cif/.pdb  typically carries heavy atoms only. The forward-model geometry step needs an explicit, pH-consistent set of atoms (hydrogens included) to compute scattering correctly, and *which hydrogens a titratable group carries depends on its protonation state at the solution pH being fit against (e.g. a free amine's three vs. two hydrogens, a carboxylate's presence/absence of an "HO"). Pdb2pqr.jl runs the external pdb2pqr tool to add hydrogens consistent with a target pH and force field, so the geometry passed downstream matches the physical/chemical state the fit assumes.
-
-```julia
-using BAYSOL.MolecularStructure: resolve_hydrogens, Pdb2pqrError
-
-hpath = resolve_hydrogens(pdb_path, pKa_records, pH)
-```
-
-`resolve_hydrogens(pdb_path, pKa_records, pH)` runs pdb2pqr --ff PARSE --titration-state-method propka --with-ph <pH></ph> on the heavy-atom .pdb at `pdb_path` and returns the path to a hydrogen-included .pdb stored in `_store_dir()` under `"<stem>_pH<pH>.pdb"`. A repeat call for the same (stem, pH) is a cache hit and not re-run.
-
-`pKa_records` must be the records [`propka_pKas`](@ref BAYSOL.MolecularStructure.propka_pKas) produced **on this same structure**. PARSE has no nucleotide parameters, so this path is protein-only (see CLAUDE.md, "Nucleotide support").
-
-### Terminus protonation
-
-pdb2pqr's  terminus handling is not pH-driven (it defaults to a fixed charged state). `_terminus_groups(pKa_records, pH, chains)` overrides this from the "N+"/"C-" records, producing, per chain, pdb2pqr's --neutraln/--neutralc CLI flags. A free N-terminus gets --neutraln when it's deprotonated (neutral), a free C-terminus gets --neutralc when it's protonated (neutral). These flags are global to a single pdb2pqr call not per-chain, so a structure whose free N-termini (or C-termini) round to different protonation states at the same pH can't be represented by one run. `resolve_hydrogens` handles this by partitioning chains into groups that share a flag, running pdb2pqr once per group, and merging each run's chains back into one hydrogenated structure. Pdb2pqrError is raised when pdb2pqr cannot be run or produces no usable output (bad input path, non-zero exit, missing expected output file).
-
-```
-			  ┌───────────────────────────────────┐
-              │ 	PROPKA pKa records            │
-              │ propka_pKas(full_structure)       │
- 			  │ computed once on the full complex │
-			  └───────────────┬───────────────────┘
-                              │
-                              │ 
-                              ▼
-        ┌─────────────────────┴─────────────────────┐
-        │ _terminus_groups(pKa_records, pH, chains) │
-        │											│ 
-        │	determine, for each chain:				│
-        │ 		--neutraln?   --neutralc?		    │
-        └─────────────────────┬─────────────────────┘
-                              │   
-                              │
-                              ▼
-                  ┌───────────┴─────────────┐
-                  │group chains by identical│
-                  │terminal-flag combination│
-                  └───────────┬─────────────┘ 
-                              │
-                ┌─────────────┴────────────────┐
-                ▼    						   ▼
-      ┌─────────┴──────────┐	    ┌──────────┴─────────┐
-	  │ single flag group  │		│multiple flag groups│
-      └─────────┬──────────┘        └────────────┬───────┘
-                │							     │
-                ▼                                ▼
-      ┌─────────┴───────────┐     ┌──────────────┴───────────────┐
-      │ Run Pdb2pqr once    │     │ For each distinct flag       │
-      │ on the full         │     │ combination:                 │
-      │ structure with      │     │                              │
-      │ that group's flags. │     │  1. Run Pdb2pqr on the full  │
-      └──────────┬──────────┘     │     original structure with  │
-                 │                │     this group's flags       │
-                 │                │                              │
-                 │                │  2. Keep only atoms from     │
-                 │                │     this group's chains      │
-                 │                │                              │
-                 │                │  3. Discard atoms from       │
-                 │                │     all other chains         │
-                 │                └──────────────┬───────────────┘
-                 │                               │
-                 │                               │ 
-                 │                               ▼
-                 │                ┌──────────────┴────────────┐
-                 │                │ Merge the retained atoms  │
-                 │                │ from all groups           │
-                 │                └─────────────┬─────────────┘
-                 │                				│
-                 └───────────────┬──────────────┘
-                                 │
-                                 ▼
-                  ┌──────────────┴─────────────┐
-                  │ Write one hydrogenated PDB │
-				  └──────────────┬─────────────┘ 
-			                     │
-                                 ▼
-				  ┌──────────────┴─────────────┐
-                  │ cache "<stem>_pH<pH>.pdb"  │
-				  └────────────────────────────┘
-```
-
-## Terminus protonation (Henderson-Hasselbalch, in Pdb2pqr.jl)
-
-For a **base** group (charged when protonated, e.g. the free N-terminus), the protonated fraction at solution pH is
-
-```
-f = 1 / (1 + 10^(pH - pKa))
-```
-
-and for an **acid** group (charged when deprotonated, e.g. the free C-terminus) the deprotonated fraction is
-
-```
-f = 1 / (1 + 10^(pKa - pH))
-```
-
-`_group_protonated` reduces both to the same rule, charged ⟺ f > 0.5, so a group sitting exactly at its own pKa rounds to its *uncharged* state. `_terminus_groups` applies it to each chain's PROPKA N+/C- records to decide pdb2pqr's --neutraln/--neutralc flags, per chain.
-
-## AtomicRadii.jl
-
-Element/ion string → radius lookup (`lookup_radii(ions)`; `atomic_radii.sqlite3` beside it, loaded once at module load), independent of residue identity. `MolecularStructure.create` uses it for `radii(mol)`, the isolated van der Waals radii that SASA, hydration-shell generation and the power-diagram excluded volumes are all built on.
-
-### `atomic_radii.sqlite3`
-
-`atomic_radii.sqlite3` holds three tables: empirical **ionic** radii (charged species only), a bare-**element** fallback radius for every element in the periodic table, and a cache of which charge states each element actually has data for.
-
-### `ionic_radii`
-
-```sql
-CREATE TABLE ionic_radii (
-    ion    TEXT PRIMARY KEY,  -- lowercase element symbol + |charge| + sign, e.g. 'fe3+', 'cl1-'
-    radius REAL NOT NULL      -- empirical ionic radius, picometers
-)
-```
-
-#### Negative radii: h1+ (-38.0 pm), n5+ (-10.4 pm), c4+ (-8.0 pm)
-
-Three rows have a negative radius. These are genuine Shannon (1976) values,  Shannon's scale is anchored to a reference O^2- radius (140 pm), not an absolute physical size, so a cation with little or no electron cloud of its own (a bare proton, or a small, highly-stripped cation like C4+/N5+) can land below that baseline arithmetically.  Any code that turns radius into a physical  volume/sphere must treat radius ≤ 0.0 the same as "no entry found" and fall through to `atomic_radii`.
-
-#### Sources
+`lookup_radii(ions)` over the bundled `atomic_radii.sqlite3` (loaded once), independent of residue identity: the isolated radii that SASA, the hydration shell and the power-diagram excluded volumes are built on. Lookup order: the exact ion in `ionic_radii`; else the nearest charge state for that element from `element_charges`; else the bare-element `atomic_radii` value. A radius ≤ 0 counts as "no entry".
 
 
-| Citation                                                                                                                                                      | DOI / identifier          | Ions     |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ---------- |
-| Shannon, R.D. (1976). Revised effective ionic radii and systematic studies of interatomic distances in halides and chalcogenides.*Acta Cryst.* A32, 751–767. | 10.1107/S0567739476001551 | 210 ions |
-| Feldmann, C. (1995). Zur kristallchemischen Ähnlichkeit von Aurid- und Halogenid-Ionen.*Z. Anorg. Allg. Chem.* 621, 1907–1912.                              | 10.1002/zaac.19956211113  | au1-     |
-| Pauling, L. (1960).*The Nature of the Chemical Bond*, 3rd ed. Cornell University Press.                                                                       | ISBN 0-8014-0333-2        | h1-      |
+| table                                                      | contents                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ionic_radii(ion PK, radius pm)`                           | 210 Shannon (1976) ions (10.1107/S0567739476001551) plus Au⁻ (Feldmann 1995, 10.1002/zaac.19956211113) and H⁻ (Pauling 1960); `ion` = lowercase symbol + \|charge\| + sign (`fe3+`, `cl1-`). Three radii are negative (H⁺ −38.0, N⁵⁺ −10.4, C⁴⁺ −8.0 pm): genuine, since the scale is anchored to O²⁻ = 140 pm    |
+| `atomic_radii(element PK, radius Å, radius_type, source)` | 118 elements: `vdw` for 98 (Alvarez 2013, 10.1039/c3dt50599e, H–Es minus Po/At/Fr/Ra; Po/At/Fr/Ra from Mantina 2009, 10.1021/jp8111556), `metallic` for Pm (Teatum 1968, no Alvarez data), `covalent` for Fm–Lr and Rf–Og (Pyykkö & Atsumi 2009, 10.1002/chem.200800987; covalent radii run 30–70 % below van der Waals) |
+| `element_charges(element, charge, ion → ionic_radii)`     | 212 rows, one per ionic radius: which charge states have data, nearest to a target with one query; rebuild it if `ionic_radii` is regenerated                                                                                                                                                                                 |
 
-### `atomic_radii`
-
-```sql
-CREATE TABLE atomic_radii (
-    element     TEXT PRIMARY KEY,  -- lowercase element symbol, no charge, e.g. 'fe', 'rn'
-    radius      REAL NOT NULL,     -- Angstrom
-    radius_type TEXT NOT NULL,     -- 'vdw' | 'metallic' | 'covalent'
-    source      TEXT NOT NULL      -- full citation for this row
-)
-```
-
-118 rows: every ground state element, Z=1 through Z=118.
-
-`radius_type`: van der Waals, metallic, and covalent radii  are three different physical quantities (covalent radii in particular run  30–70% smaller than van der Waals radii for the same element).
-
-
-| `radius_type` | Elements                                                                        | Count |
-| --------------- | --------------------------------------------------------------------------------- | ------- |
-| vdw           | Alvarez-covered elements (H–Es, minus Po/At/Fr/Ra), plus Po/At/Fr/Ra (Mantina) | 98    |
-| metallic      | Pm (no Alvarez data; Teatum 1968 fallback)                                      | 1     |
-| covalent      | Fm–Lr, transactinides/superheavies Rf–Og (no Alvarez data)                    | 19    |
-
-#### Sources
-
-
-| Citation                                                                                                                                                                                                                 | DOI / identifier       | `radius_type` | Elements                                                                                                |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | --------------- | --------------------------------------------------------------------------------------------------------- |
-| Alvarez, S. (2013). A cartography of the van der Waals territories.*Dalton Trans.* 42, 8617–8636.                                                                                                                       | 10.1039/c3dt50599e     | vdw           | 94 elements: main group, transition metals, and lanthanides/actinides through Es (minus Po, At, Fr, Ra) |
-| Mantina, M.; Chamberlin, A.C.; Valero, R.; Cramer, C.J.; Truhlar, D.G. (2009). Consistent van der Waals Radii for the Whole Main Group.*J. Phys. Chem. A* 113, 5806–5812.                                               | 10.1021/jp8111556      | vdw           | Po, At, Fr, Ra — no Alvarez data                                                                       |
-| Teatum, E.T.; Gschneidner, K.A. Jr.; Waber, J.T. (1968). Compilation of Calculated Data Useful in Predicting Metallurgical Behavior of the Elements in Binary Alloy Systems.*LA-4003*, Los Alamos Scientific Laboratory. | (LASL report; no DOI)  | metallic      | Pm                                                                                                      |
-| Pyykkö, P.; Atsumi, M. (2009). Molecular Single-Bond Covalent Radii for Elements 1–118.*Chem. Eur. J.* 15, 186–197.                                                                                                   | 10.1002/chem.200800987 | covalent      | 19 elements: Fm–Lr and transactinides/superheavies Rf–Og                                              |
-
-### **`element_charges`**
-
-```sql
-CREATE TABLE element_charges (
-    element TEXT NOT NULL,
-    charge  INTEGER NOT NULL,             -- signed, e.g. 3 for 'fe3+', -1 for 'cl1-'
-    ion     TEXT NOT NULL REFERENCES ionic_radii(ion),
-    PRIMARY KEY (element, charge)
-)
-```
-
-212 rows, one per `ionic_radii` row. Exists to answer "what charge states does this element actually have data  for" or "which charge state is closest to the one I want" with one query instead of re-parsing every `ionic_radii.ion` string on every lookup:
-
-```sql
--- nearest available charge state for element 'fe', target charge +5
-SELECT ion, charge FROM element_charges
-WHERE element = 'fe' ORDER BY ABS(charge - 5) LIMIT 1;
-```
-
-1. Try `ionic_radii` for the exact ion first
-2. If that misses, use `element_charges` to find the nearest charge state for that  element
-3. Fall back to `atomic_radii`'s bare-element value.
-4. If `element_charges` regenerated from scratch, it must be rebuilt from `ionic_radii`
-
-## MolecularStructure.jl
-
-Includes AtomicRadii.jl, Mols.jl, StructureSource.jl and Pdb2pqr.jl in dependency order and provides `_store_dir()`, the shared `_cache/` path used throughout the module. The geometry constants (`N_VOL_SHELL`, `ATOM_BLOCK`, `ATOM_PARALLEL_MIN`) are in `Geometry`.
+`MolecularStructure.jl` includes these files in dependency order and provides `_store_dir()`. The geometry constants (`N_VOL_SHELL`, `ATOM_BLOCK`, `ATOM_PARALLEL_MIN`) are in `Geometry`.

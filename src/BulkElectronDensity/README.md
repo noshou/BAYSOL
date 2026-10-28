@@ -1,140 +1,125 @@
 # BulkElectronDensity
 
-The bulk electron density ρₑ of the **buffer**, with its standard uncertainty. The measured macromolecule itself is never a solute here. The module owns the buffer solute types and has one exit point.
+The bulk electron density `ρₑ` of the **buffer**, with its standard uncertainty. The measured macromolecule is never a solute here: buffer subtraction has removed it, and listing it would double count. The module owns the buffer solute types and has one exit point.
 
 ## Public API
 
-- `Solute` (abstract) with the concrete `Protein`, `NonBiological`, `DNA` and `RNA`, each carrying `molarity`, `molarity_uncertainty` and an `arg` (sequence or name); defined in `BulkElectronDensity.jl`. Protein, DNA and RNA solutes are buffer components (for example a carrier protein), not the measured species.
-- `DEFAULT_TEMPERATURE_C`: the default sample temperature (25 °C).
-- `ρₑ(pH, σ_pH, solutes; t = DEFAULT_TEMPERATURE_C) -> (ρₑ, σρₑ)`: the bulk electron density in e·Å⁻³ and its first-order propagated uncertainty. The formula is in its docstring. `Inference.ρₑ_prior` wraps this result in a LogNormal and nothing else of the module is used outside it.
+- `Solute` (abstract) with `NonBiological`, `Polymer`, `Protein`, `DNA`, `RNA`, each carrying `molarity`, `molarity_uncertainty` and an `arg` (a name, a chain description or a sequence). Protein, DNA and RNA solutes are buffer components (a carrier protein, a nuclease), not the measured species.
+- `DEFAULT_TEMPERATURE_C` (25 °C) and `ρₑ(pH, σ_pH, solutes; t = DEFAULT_TEMPERATURE_C) -> (ρₑ, σρₑ)` in e·Å⁻³. `Inference.ρₑ_prior` wraps the result in a LogNormal; nothing else of the module is used outside it.
 
-Everything below (the partial molar volume ϕ° backends, their tables and the water density `_ρₑ_w`) is internal: the data and provenance sections document where the numbers come from.
+Everything below (the `ϕ°` backends, their tables, the water density `_ρₑ_w`) is internal.
 
-## Internals: partial molar volumes
+## The Model
 
-Partial molar volume (V0, cm3/mol) data for solutes and solvent, per solute class (`Protein/`, `DNA/`, `RNA/`, `NonBiological/`), combined with the Kell water density to give ρₑ.
+### Water and the Kell Density
 
-## General assumptions
+`CalcDensity.jl` takes the mass density of pure water at 1 atm from Kell (1975), `0 ≤ t ≤ 150 °C` (else `DomainError`):
 
-- At typical buffer  concentrations (~10-150 mM) a few cm3/mol of V0 error moves the electron density by a fraction of a percent. Exact protonation state, temperature correction, etc. are only worth  chasing for solutes pushed to molar concentration (ex: 6 M urea, 50% w/w glycerol), where V0 error propagates enough to bias the fit. Users must input custum arguments to make it work.
-- **Additivity / dilute-limit assumption.** Solution volume is taken as V(solution) ≈ V0(water) + Σ nᵢ·V0(soluteᵢ) at infinite dilution. Young's rule / ideal-mixing hold that the rules for low concentrations, and assume zero interactions between solutes.
-- **Units**: V0 in cm3/mol, at 298.15 K and ~0.1 MPa unless a source states otherwise. `uncertainty_cm3_per_mol` is the source's own reported standard error, not a subjective error bar; left blank where a source doesn't report one. At lookup (`ϕ°(name)`), a blank uncertainty is replaced by the **mean of every stated uncertainty in nonbiological.json**, so adding rows can shift it slightly (and with it the fits). Away from 25 °C, `BulkElectronDensity.ρₑ` widens each ϕ° uncertainty by `PMV_FRACTIONAL_EXPANSIBILITY · ϕ° · |t − 25|` (3.0 × 10⁻³ K⁻¹; derived from the multi-temperature sugar/urea/glycoluril/nucleobase series in these tables, and exceeded by some electrolytes, e.g. NaH2PO4 ≈ 5.3 × 10⁻³ K⁻¹).
-
-## NonBiological/
-
-pH-dependent protonation has to be applied at read time.
-
-### nonbiological.tsv
-
-Columns: `common_name`, `iupac_name`, formula, charge, `v0_cm3_per_mol`, `uncertainty_cm3_per_mol`, basis, doi. IUPAC names have not been verified yet.
-
-Caveats:
-
-- Many rows cite Krumgalz/Pogorelsky/Pitzer 10.1063/1.555981 or Millero 10.1021/cr60270a001 which are compilations. Where they disagree, one was picked arbitrarily.
-- KH2PO4/K2HPO4/K3PO4/Na3PO4/NaH2PO4/LiH2PO4/Na2HPO4 (DOI 10.1016/j.jct.2013.01.012) were back-calculated from raw density data via Masson-equation extrapolation (Vφ = V0 + Sv·√m), since the source only reports density/sound velocity. Since 2026-10 none of them is selected: the sodium salts are superseded by Lo Surdo 1979 measurements, and KH2PO4/K2HPO4 are `rejected` (see "2026-10 potassium phosphate fix" below). K3PO4 25.2 and LiH2PO4 34.9 are still unchecked.
-- trisodium citrate has two independent, disagreeing sources: 57.1 (10.1016/j.molliq.2004.07.014) vs. Apelblat & Manzurola's 69.32 (10.1016/0378-3812(90)85049-G). Cross-checks (agreement with an independent disodium hydrogen citrate measurement, and Apelblat's dissociation-step volume changes) favour 69.32.
-- **N-methylimidazole (1-methylimidazole)**: no paper reports a partial molar volume directly; Hou et al. 2018 (*J. Mol. Liquids* **257**, 100–111, DOI 10.1016/j.molliq.2018.02.098) measured density/sound-velocity/etc. across the full N-mim + water composition range and fitted a Redlich-Kister excess-volume polynomial (their Eq. 7/Table 7), but never evaluated it at infinite dilution. basis=derived: V0 = V*(pure N-mim, from their Table 1 density) + `ΔV_N`-mim(x→0) = ΣAᵢ (their Eq. 8 reduces to the coefficient sum at x=0) = 79.66 + (−1.238) ≈ 78.4 cm³/mol at 298.15 K.
-- **Unstable solutes with no measurable or estimable aqueous V0**
-
-  - **PMSF**: no aqueous partial molar volume has ever been published, and PMSF hydrolyzes in water with a half-life of 35–110 min (pH-dependent, faster at higher pH), which is incompatible with the slow densitometry these measurements require. It is why PMSF stocks are prepared in anhydrous ethanol/isopropanol rather than water. Cabani's and Gianni's group schemes have zero coverage of the sulfonyl fluoride (-SO2F) group, so no classical group-additivity value is possible. The table row for `phenylmethanesulfonyl fluoride` (127.2 ± 5.0, basis=predicted) is therefore **our own geometric estimate for the intact molecule** (see "Adding a missing solute" below), added so the SAXS fixtures can include the 1 mM PMSF in SASDYW6; it is not a measurement and should never be treated as one.
-  - **Benzamidine, AEBSF**: no aqueous volumetric literature found; no attempt made to estimate either.
-  - **Practically**: V0 error only matters for solutes pushed toward molar concentration. PMSF is used at 0.1–1 mM specifically because it's unstable/toxic at higher concentration, so an exact V0 for it would not meaningfully affect the fit even if one existed.
-- **Gianni & Lepori 1996** ("Group Contributions to the Partial Molar Volume of Ionic Organic Solutes in Aqueous Solution," *J. Solution Chem.* **25**, 1–22, DOI 10.1007/BF00972756) has a large appendix of ~300 charged-solute values. Of these, **95 monofunctional ions** were reconstructed from Gianni's abbreviated notation (e.g. MeNH3+ → methylammonium) into real names, resolved via PubChem, and merged.
-- **2-Mercaptoethanol (BME) and its close analogs**  No aqueous partial molar volume has ever been experimentally measured for any simple aliphatic thiol (confirmed independently by Cabani 1981, Schulte & Rogers 2004 10.1016/j.gca.2003.06.001, and Plyasunova/Plyasunov/Shock 2005 10.1021/je0497045, the last of these states outright that "data leading to the evaluation of the partial molar volumes of S-containing organic compounds are virtually nonexistent"). Every aliphatic-thiol V0 value in this file, including the whole methanethiol–dodecanethiol series, traces back to **one single unverified assumption**: Schulte & Rogers' substitution of the cysteine−serine partial-molar-volume difference (12.87 cm³/mol, from Millero, Lo Surdo & Shin 1978) as a stand-in for the missing aliphatic -SH vs. -OH group contribution, since Cabani's own group-contribution scheme only tabulates an aromatic SH(φ) value (thiophenol-type, 15.13 cm³/mol) and not an aliphatic one.
-
-  - 2-Mercaptoethanol (69.0 ± 3.5), Cysteamine (72.2 ± 3.5), 1,2-Ethanedithiol (81.9 ± 5.0), and 2,2'-Thiodiethanol (101.4 ± 5.0) are *our own* estimates built from Cabani's Az/CH2/OH/NH2/S group values plus the derived aliphatic-SH increment (≈19.6 cm³/mol = Cabani's OH + the 12.87 cysteine-serine transfer) and a proxy OH–Y interaction correction (−2.3 cm³/mol, averaged from Cabani's other known n=2 bifunctional pairs, since no OH–SH pair correction exists). Cross-checked two independent ways (building up from Az+groups vs. adjusting Schulte's own ethanethiol estimate) that agreed to within 0.2 cm³/mol. 1,2-Ethanedithiol's uncertainty is wider because it uses the unverified SH estimate *twice*.
-  - Methanethiol through 1-Dodecanethiol (except propanethiol) are Schulte & Rogers' values.
-  - 1-Propanethiol uses Plyasunova/Plyasunov/Shock's refined "accepted" value (83.6 ± 1.0) instead of Schulte's original (83.57, no stated uncertainty) since it's the same underlying estimate with a properly quantified uncertainty.
-
-### nonbiological.json
-
-`iupac_name` -> [`electron_count`, `v0_cm3_per_mol`, `uncertainty_cm3_per_mol`]. `electron_count` (sum of atomic numbers − charge). Where multiple source rows share one `iupac_name`, basis=measured is taken over derived/predicted; ties are broken by lower `uncertainty_cm3_per_mol`; finally if nothing breaks tie they are picked arbitrarily.
-
-**Selection rule as actually implemented** (verified: the JSON matches this rule for every species; every value equals one TSV row): rank rows by `basis` (measured < derived < predicted < any other value), drop `rejected` rows, then take the lowest stated uncertainty (a blank uncertainty ranks *last*), then ties are arbitrary (85 species had such ties before the 2026-09 audit; a JSON value must always equal one of the tied rows).
-
-**Extra `basis` values** (added in the audit; they rank below `predicted`, so they only win when a species has nothing else):
-- `rejected`: row is known to be wrong and never selected. Reason is recorded in the 2026-09 audit list below.
-- `other-T`: valid measurement but at 18/40/55 °C of an 18/25/40/55 °C series (Chalikian et al., 10.1016/S0301-4622(01)00200-9); the 25 °C row of the series keeps `measured`.
-- `unverified-T`: series (10.1016/j.molliq.2020.115210, 10.1007/s10953-008-9302-2, 10.1016/j.jct.2014.10.015, 10.1016/j.jct.2017.04.005) whose temperature/medium is not recorded in the TSV and whose values disagree with 25 °C water sources (e.g. adenine ~80-86 vs ~90). Recover the temperature/medium from the papers before using.
-
-**2026-09 audit fixes.** The compilation 10.1007/978-3-642-71114-`5_2` contains an off-by-one row shift around lines 1382-1407 (e.g. its 2,2'-bipyridine value 94.49 is the benzotriazole value of 10.1007/BF00646936; its benzotriazole value 98.53 is the benzimidazole value). Rows marked `rejected`: L1382 1,3,5-triazine, L1383 benzimidazole, L1384 benzotriazole, L1385 2,2'-bipyridine, L1387 ethylenediamine, L1398 diethylenetriamine, L1406 4-methylmorpholine, L1407 3-methoxy-1-propanamine, L1432 succinamide, L1328 glycolic acid (all contradicted by an independent source *and* a chemical-consistency check); L61 guanidinium acetate 54.94 (ion additivity gives ~90, matching 10.1246/bcsj.51.2508); L92 trisodium citrate 57.1 (see the citrate note above, which already favoured 69.32). All 56 other compilation rows in that segment were compared with an independent source and 55 agree within 1.5 cm³/mol.
-
-**2026-09 additions from the papers in `sources/`** (25 °C, aqueous, anhydrous basis; existing values for compounds already in the table were deliberately *not* overridden, only aliases were added): lactulose 208.65 ± 0.07 (Banipal 1997; the DOI 10.1039/A604656H was inferred from the PDF filename, please verify); methyl-α-/β-D-xylopyranoside 116.89 / 117.45 (Banipal 2009; their ±0.01 is a fit SD, optimistic against the ~0.3-0.5 cross-paper scatter); maltotetraose…maltoheptaose 400.6, 500.6, 596.5, 694.8 (Hourston 1967 PhD thesis, Table 6.1; uncertainty = stated specific-volume error × MW; DP5's 0.604 mL/g breaks the thesis's own monotone trend); maltooctaose/-nonaose/-decaose 814.7, 889.9, 997.8 (**derived** by us from Hoover et al. 1965 density fits, ±3 %, 10.1111/j.1365-2621.1965.tb00297.x; the octaose point sits 2.7 % above the linear trend); 2,4-/2,8-dimethylglycoluril 124.67 / 123.94 (Ivanov 2020); five fluorinated alcohols (Silva 2025; trifluoroethanol is quoted there from a literature source; no uncertainty reported); 3-(dimethylamino)propan-1-ol 107.3 ± 1.1 (Li 2023: midpoint of two extrapolation methods that differ by ~2, each interpolated 293.15/303.15 → 298.15 K); nicotinic acid 80.21 ± 0.05 (Pandit 2016, pure-water series; mostly zwitterionic at the pH of its aqueous solution). Nicotinate (anion) is intentionally absent: the only value in the sources (Tyunina 2025, PBS pH 7.4, 105.2) comes from a steep extrapolation (`b_v` ≈ −430 cm³·kg·mol⁻²) and exceeds even the uncharged-acid estimate (~93), so it is not credible.
-
-**2026-10 additions from 24 PDFs in `sources/`** (243 TSV rows, 15 new species, 5 JSON values changed; every number was checked against the rendered page, and where a paper prints densities *and* `V_phi` the `V_phi` was recomputed from the densities). Conventions: rows are 25 °C aqueous, anhydrous basis (hydration water is treated as bulk water; the hydrate-basis columns of lactose·H2O, maltose·H2O and raffinose·5H2O were ignored and the authors' anhydrous-basis values used). `basis=other-T` rows (the rows with a `[T=… K]` suffix in the doi column; `; derived` marks values we computed) are the same solutes at other temperatures from the same papers. `derived` rows were computed by us from the paper's own `density/V_phi` data (Masson sqrt(m) or linear fit; an amine/ammonium extrapolation from 1-9 mol/kg is marked in the row); the uncertainty is the fit SE, or max(SE, |sqrt - linear intercept|) for the co-solutes isolated from ternary-system solvent densities. Printed ± values are copied as printed: Brinzei 2021 and Ciocirlan 2024 print **95 % confidence half-widths** (≈3.2 × SE), Kaur-type "SD of the regression" values are optimistic. New species: [Emim]Br 137.68 (Zafarani-Moattar 2010), diglycolamine 96.17 (derived, Concepción 2023), rhamnose = Banipal's "6-deoxy-D-mannose" 128.69 (aliases rhamnose, l-rhamnose, rhamnose monohydrate: CAS 6155-35-7 lists the monohydrate; enantiomers have identical V0), D-glucosamine 130.6 (Moses 2021; measured as the hydrochloride, and the HCl counter-ion is ignored just like water of hydration; aliases 'glucosamine hydrochloride' etc. map to it), L-lysine·HCl 124.8 (Moses 2021), N-acetyl-D-glucosamine 149.15 (Ciocirlan 2024; Swenson 2006's regression gives 145.24 ± 1.9, and Ciocirlan's table attributes 152.49 to Swenson, which the Swenson equation does not reproduce), phosphoric acid 47.71 (Lo Surdo 1979, quoted in Millero 2010), sarcosine 62.51, theophylline 129.91 and theobromine 129.31 (derived from Banipal 2017's printed `V_phi`, linear fit), sodium dimethyl/diethyl/dibutyl phosphate 76.64/105.95/170.10 (Tamaki 1987, scanned page), triammonium citrate 130.47 ± 1.16 (derived, Kumar 2019, 3 points), potassium sorbate 104.7 ± 1.2 (derived from Dhal 2022's solvent densities, 1.5-2.5 mol/kg, very low confidence). JSON values that changed: trisodium phosphate −12.2 → −34.12 and disodium hydrogen phosphate 14.2 → 3.13 (Lo Surdo 1979 measurements, 10.1021/j100473a005, replace the density back-calculations), sodium dihydrogen phosphate 24.124 → 30.21 (three independent sources, Lo Surdo 1979 30.21, Larson 1982 30.1, Sadeghi 2008 29.17, agree; 24.124 is a back-calculation; this was an exact tie broken by agreement of sources), D-glucose 111.7 → 111.6 ± 0.11 (Gheorghe 2016) and L-valine 90.75 → 90.65 ± 0.04 (Brinzei 2021, whose ± is a 95 % CI). **Not merged (kept in `sources/extraction/`, with reasons):** Kaur 2023's 2-butoxyethanol 116.34 and 2-phenoxyethanol 133.60 (their pure-water density columns do not reproduce their own `V_phi` by up to 59 cm³/mol, and 116.34 contradicts the existing 122.95 ± 0.05; the 2-butoxyethanol row would otherwise win on its small ± ), maltitol (Kaur's `V_phi` varies by ~100 cm³/mol over 0.02 mol/kg), CuSO4 in Nadeem 2025 (stated density uncertainty 2e-3 g/cm³ makes `V_phi` meaningless; the V0 of 120-176 cm³/mol is implausible), sodium cholate/deoxycholate (Kumari 2022: `V_phi` rises steeply through the pre-micellar region and the table unit 10⁻⁴ m³/mol is really 10⁻⁵), the non-aqueous ionic-liquid data (Losetty 2016, Marcinkowski 2014), all co-solute-solution V0 of *other* solutes, elevated-pressure V0, quoted-literature values (the papers' citations of earlier work), and the Millero 2010 non-phosphate ion values (derived from other papers already in the table). Notable disagreements with existing rows that were *not* acted on because the existing row has a lower uncertainty or higher rank: melezitose 319.90 (Banipal, no ±) vs 308 ± 2; 2-deoxy-D-glucose 112.71 vs 110.4 ± 0.5; the derived K3PO4 8.6 ± 9.8, K2HPO4 21.0 and KH2PO4 33.1 (isolated from [Emim]Br + salt solvent densities) vs the table's 25.2, 34.4, 43.5; L-glutamic acid 86.3 ± 0.1 (Dhal 2022, whose Table 1 prints 0.1331 kg/mol as the molar mass, the aspartic-acid value, but whose `V_phi` reproduce with the glutamic-acid 147.13) vs 89.85 ± 0.1; Millero 2010's Table 2 and Table 3 disagree for Na2HPO4 in 0.725 m NaCl (15.31 vs 17.76).
-
-**2026-10 potassium phosphate fix.** The rows 10.1016/j.jct.2013.01.012 for KH2PO4 (43.5 ± 1.8) and K2HPO4 (34.4 ± 0.7) are now `rejected`: that source's own sodium salts sit +3.8 (NaH2PO4 34.0), +11.1 (Na2HPO4 14.2) and +22 (Na3PO4 −12.2) cm³/mol above the Lo Surdo 1979 measurements (30.21, 3.13, −34.12), so its potassium values are not credible. Ion additivity holds on the measured sodium salts (Na⁺ −1.21 + H2PO4⁻ 31.45 = 30.24 vs 30.21), so the potassium salts are derived from the measured sodium salts plus the Na→K swap V(KCl) − V(NaCl) = 26.81 − 16.61 = 10.20 per cation: KH2PO4 **40.41 ± 0.5** (± = spread of the three NaH2PO4 measurements), K2HPO4 **23.53 ± 1.0** (Millero 2010's Na2HPO4 tables disagree by ~2). The other low rows (Millero 10.1063/1.555981 KH2PO4 34.36, whose NaH2PO4 partner 24.124 is the known back-calculation, and the [Emim]Br co-solute isolations 33.1 / 21.0) remain in the TSV but no longer win. Still unchecked from the same jct.2013 source: K3PO4 25.2 and LiH2PO4 34.9.
-
-**Known unresolved disagreements** (left as-is on purpose): compiled ion volumes from different conventions (Krumgalz vs Millero: chlorate, nitrite, cadmium(2+), nickel(2+), cobalt(2+), zinc(2+), perchlorate, nitrate, sulfate, carbonate, thiocyanate); tetrabutylammonium iodide 312.4 vs 298.65; calcium diacetate 72.32 vs 56.74/62.79; guanosine 178.2 (measured) vs 171.68 (derived); tetraalkylammonium bromides. A consistent single-source policy for ions matters more than any single pick.
-
-
-### `common_to_iupac.json`
-
-Lowercase alias -> lowercase `iupac_name` key of nonbiological.json (common names, abbreviations such as `pmsf`, and a self-mapping for long IUPAC names). `ϕ°(name)` resolves through it first, then falls back to the name as given. Both JSON tables are registered with `include_dependency` in PMV.jl, so editing them invalidates the precompile cache.
-
-## Protein
-
-### Protein.tsv
-
-Columns: Group, Name, `Temperature_C`, Uncertainty, V0, basis, doi. doi/basis were added as per-row columns (previously one fixed source, 10.1039/9781782627043-00542, for the whole file) to accommodate Sec/Pyl below, which are derived rather than measured.
-
-### ionization.tsv
-
-Columns: Group, Name, Reaction, `Temperature_C`, pKa, `pKa_Uncertainty`, dV (cm³/mol), `dV_Uncertainty`, dKS (adiabatic compressibility change, ×10⁻⁴ cm³ mol⁻¹ bar⁻¹), `dKS_Uncertainty`, basis, doi.
-
-Source for all rows except Sec: Lee, Tikhomirova, Shalvardjian & Chalikian, *Biophys. Chem.*, 2008, 134, 185–199 (DOI 10.1016/j.bpc.2008.02.009). doi/basis were added as per-row columns (rather than one fixed source for the whole file) specifically to accommodate Sec, which comes from elsewhere.
-
-**R-basic's `dV_Uncertainty` in Protein.json** (0.1) is a manually-inserted standard placeholder, not a value reported by Lee et al. since they left it blank.
-
-**Sec (selenocysteine)**, row basis=derived (mixed-provenance row), doi = Huber & Criddle:
-
-- pKa = 5.24, a real titration measurement (Huber & Criddle, *Arch. Biochem. Biophys.*, 1967, 122, 164–173, DOI 10.1016/0003-9861(67)90136-1). A frequently-cited companion number, pKa=5.47 (Byun & Kang, *Biopolymers*, 2011, 95, 345–353, DOI 10.1002/bip.21581), is a **computational** DFT/implicit-solvation prediction, not a measurement.
-- dV = 4 ± 4 cm³/mol is **not from either of those papers**  and is our own estimate: buffer-ionization ΔV° values for large, "soft" ionizing groups (MOPS/HEPES/Tris-type, sulfonate/amine) run ~5-7 cm³/mol, versus ~12 cm³/mol for Asp/Glu's compact, charge-dense carboxylate. Se⁻ is larger and more polarizable than any of those, so the central estimate sits below that 5-7 range; the ±4 uncertainty is wide enough to admit the true value could be near zero, since the sign itself isn't fully certain for an anion this soft.
-
-**basic** groups (His, Lys, Arg side chains; the -NH2 N-terminus) are neutral at high pH and gain volume on protonation at low pH:
-
-```
-V(pH) = V0 + dV / (1 + 10^(pH - pKa))
+```math
+\rho(t)=\frac{a_0+a_1t+\dots+a_5t^5}{1+bt}\ \mathrm{kg\,m^{-3}},\qquad
+\rho_w(t)=\frac{N_A\,Z_{H_2O}}{10^{27}\,v},\quad v=\frac{M_{H_2O}}{\rho}\ \mathrm{L\,mol^{-1}}
 ```
 
-**acidic** groups (Asp, Glu side chains; the -COOH C-terminus) are  neutral (protonated) at low pH and lose volume on deprotonation at high pH:
+with `Z_H2O = 10` and `10²⁷ Å³` per litre; `σ_w = ρ_w σ_ρ/ρ` with `σ_ρ = 0.02 kg m⁻³` (≈ 20 ppm). At 25 °C: ρ = 997.045 kg m⁻³, `ρ_w = 0.333292 e·Å⁻³`; water moves by 0.12 % between 25 and 20 °C and 0.29 % at 4 °C, as much as a salt. Memoised per temperature (rounded to 10⁻³ °C).
 
-```LaTeX
-V(pH) = V0 - dV / (1 + 10^(pKa - pH))
+### Linear Mixing and its Uncertainty
+
+The central assumption is additivity at the dilute limit, `V_solution ≈ V_water + Σ nⱼ ϕ°ⱼ` (the error is the excess volume of mixing, of order 1 cm³ mol⁻¹ at ~0.1 M; at molar concentrations such as 6 M urea or 50 % glycerol it can fail by more and users must supply their own values). In one litre the solutes contribute `N_A Cⱼ Zⱼ` electrons and displace `Σ Cⱼ ϕ°ⱼ/10³` of the water volume:
+
+```math
+\rho_e=\rho_w(t)+\sum_j C_j k_j,\qquad k_j=\frac{N_AZ_j}{10^{27}}-\rho_w(t)\frac{\phi^\circ_j}{10^{3}}
 ```
 
-### Adding a missing solute (worked examples: maltoheptaose, udenafil, PMSF)
+(`C` in mol L⁻¹, `ϕ°` in cm³ mol⁻¹; the first term of `kⱼ` is what the solute would add if it displaced nothing, the second the electrons removed with the water.) A solute with `Z/ϕ° = 0.553` is electron-density matched to water; NaCl has 1.7, glycerol 0.70, urea 0.72. The model is linear in the molarities, so the delta-method uncertainty is exact to first order for independent inputs:
 
-The SAXS fixtures (`test/fitting_tests/`) flagged three buffer/ligand components as `MISSING FROM PMV LOOKUP`; `ϕ°` throws `ArgumentError("unknown solute")` for a name that resolves to nothing, so a missing solute cannot simply be listed. All three are now in the tables. To add a solute yourself:
+```math
+\sigma_{\rho_e}^2=\Big(1-\sum_j\frac{C_j\phi^\circ_j}{10^3}\Big)^2\sigma_w^2+\sum_jk_j^2\sigma_{C_j}^2+\sum_j\Big(\frac{C_j\rho_w}{10^3}\Big)^2\big(\sigma_{\phi_j}^2+\sigma_{\phi,T,j}^2\big)
+```
 
-1. **Find a value.** Prefer a measured aqueous V0 at 25 °C (anhydrous basis; subtract `n·18.07` for an `n`-hydrate). *Maltoheptaose*: 694.8 cm³/mol from Hourston (1967, PhD thesis, Table 6.1; partial specific volume 0.600 ± 0.005 mL/g × 1153.0 g/mol → ±5.8), basis=measured. If nothing is measured, estimate (step 1b).
-   1b. **Estimate, and validate the estimate on molecules whose answer you know.** Our recipe (used for udenafil and PMSF): `V0 = 1.466·V_vdW − 2.881·(NumHDonors + NumHAcceptors) + 9.352` [cm³/mol], with `V_vdW` = RDKit `AllChem.ComputeMolVolume` (ETKDG + MMFF geometry, Å³) × 0.60221 and the polar-site count from `rdkit.Chem.Lipinski`, fitted to 50 measured neutral (non-zwitterionic) solutes in this table (alcohols, amides, ureas, N-heterocycles, sugars, nucleosides, nucleobases). Leave-one-out RMSE 3.3 cm³/mol (median 2.1 %). The training set tops out at ~210 cm³/mol, so extrapolation was checked directly on the measured maltodextrins: error −0.6 % (DP2), −2.0 % (DP3), −1.9 % (DP4), −2.4 % (DP5), −2.6 % (DP6), −2.9 % (DP7, 674 vs 695 cm³/mol), i.e. it underestimates slightly at large size. We therefore quote **±4 %** and basis=predicted: udenafil (C25H36N6O4S, est. 399.6 → **399.6 ± 16.0**), PMSF (C7H7FO2S, est. 127.2 → **127.2 ± 5.0**). Sanity check: 0.77 and 0.73 mL/g, inside the usual 0.70–0.80 mL/g range. Never quote an uncertainty tighter than the validation error of the method that produced the number.
-2. **Pick names.** `iupac_name` (lowercased for the JSON key), a `common_name`, and any aliases people actually write (`pmsf`, `phenylmethylsulfonyl fluoride`, ...). Check none collides with an existing key first.
-3. **Add the TSV row** to `nonbiological.tsv`: `common_name`, `iupac_name`, formula, charge, v0, uncertainty, basis, doi (a DOI, or a citation/method string when there is none).
-4. **Add the JSON entry** to `nonbiological.json`: `"<lowercased iupac name>": [electron_count, v0, uncertainty]`, where `electron_count` = Σ atomic numbers − charge (udenafil 276, PMSF 90). The key **must be entirely lowercase** because `PMV.jl` lowercases every lookup; a mixed-case key can never be found.
-5. **Add aliases** to `common_to_iupac.json` (lowercase alias → lowercase iupac key that exists in the JSON). Include a self-mapping for a long IUPAC name.
-6. **Check.** Every JSON value must equal one of that species' non-`rejected` TSV rows chosen by the selection rule above, all JSON keys lowercase, every alias target present in the JSON. Then add the solute to the fixture's `SOLUTES` with a realistic concentration σ, and remove its `MISSING FROM PMV LOOKUP` note.
+At buffer concentrations the recipe term (pipetting error) dominates; for a 6 M solute the table term does. Magnitudes at 25 °C: 150 mM NaCl +0.51 %, + 20 mM Tris +0.57 %, 5 % v/v glycerol (0.6846 M) +1.84 %, 6 M urea +8.15 %; an error of 2 cm³ mol⁻¹ in `ϕ°` of 6 M urea moves `ρₑ` by 1.1 %, the same error for a 20 mM buffer by ~10⁻⁴ of that: be careful with molar solutes, do not agonise over millimolar ones. Inputs are validated (`DomainError` for a non-positive molarity or a negative uncertainty, `ArgumentError` for an empty name or sequence).
 
-Changing a fixture's `SOLUTES` changes its ρₑ prior, so that fixture's stored `res*.txt`/`.png` outputs are stale until it is re-run. All 27 fixtures were re-run after the 2026-10 table merge and buffer audit (see `test/fitting_tests/README.md`).
+**Temperature.** The tables are at 25 °C and ~0.1 MPa. The drift of `ϕ°` is not modelled but widened into the uncertainty with a bound on the fractional expansibility, `σ_{φ,T,j} = β|ϕ°ⱼ||t − 25 °C|`, `β = PMV_FRACTIONAL_EXPANSIBILITY = 3·10⁻³ K⁻¹` (derived from the multi-temperature sugar/urea/glycoluril/nucleobase series; some electrolytes exceed it, e.g. NaH2PO4 ≈ 5.3·10⁻³), added in quadrature to the tabulated `σ_φ`. A blank tabulated uncertainty is replaced at lookup by the **mean of every stated uncertainty** in `nonbiological.json` (a missing error bar is not zero; adding rows can shift it slightly).
 
-**IMP disodium salt (2026-10, for SASDUN5's 10 mM IMP buffer):** no aqueous V0 for any inosine/guanosine nucleotide was found, so `inosine 5'-monophosphate disodium salt` (**179.9 ± 6.0**, basis=predicted) is built with the same additivity the RNA/DNA backends use: inosine 166.1 (the JSON's pick, 10.1021/je500458e) + the phosphate increment AMP·Na − adenosine = 17.7 (Kishore & Ahluwalia 1990, 10.1007/BF00650644; it already contains one Na⁺) + a second Na⁺ (−1.21) + 0.96 × the AMP phosphate pKa2 ionization ΔV (−2.85, Krausz 1972, 10.1021/ja00781a034; 0.96 = dianion fraction at pH 7.5 with pKa2 ≈ 6.1). It inherits the base-independence assumption of the increment and is only valid near neutral pH (dianion). ±6 (≈3 %) is a judgement covering the single-source increment and the 30 °C / 0.1 M KCl conditions of the ΔV, not a validation error.
+**What is not claimed.** The recipe is assumed complete: missing acids, bases or counter-ions are not guessed, and our scripts say so (a `BUFFER_OMISSIONS` block and a warning; see the fitting-test README). Common errors (all volumes of one source shifted together) are not modelled. The prior is narrow because the inputs are good (a fraction of a percent); if the real buffer differs more, the data pull `ρₑ` away and the reported z-score shows it. Ion pairing (10 mM Mg²⁺ with ATP, EDTA or phosphate, Ca²⁺ with sulfate) is a known limitation: it needs a speciation step upstream, and no pair rows are stored.
 
-## RNA / DNA
+### Proteins and Nucleic Acids
 
-V0(residue) = V0(free nucleoside) + V0(phosphate group increment). The phosphate increment (17.7 cm³/mol) is estimated from the *only* base with both a measured free-nucleoside and free-nucleotide value in one internally-consistent source (Kishore & Ahluwalia 1990, 10.1007/BF00650644): AMP·Na (189.1) − adenosine (171.4) = 17.7 cm³/mol. (Kishore 1990's own adenosine value is itself a secondhand reproduction of Kishore, Bhat & Ahluwalia, *Biophys. Chem.* 33 (1989) 227–236. The AMP/adenosine pair is the basis for the whole per-letter table  extrapolation  for the phosphate-group increments,  applied uniformly to G/C/U/T's nucleoside values under a base-independenceassumption.
+A buffer protein or nucleic acid has `ϕ° = Σ_r (ϕ_bb + ϕ_r(pH))` and `Z = Z_water + Σ_r (Z_bb + Z_r)`: a shared peptide-backbone unit (`BACKBONE_PMV = (37.4, 0.1)` cm³ mol⁻¹, `BACKBONE_ELECTRONS = 30`) plus a side-chain increment relative to glycine; one water's worth of electrons (10) is added once per chain; placeholders (`X`, `*`) are skipped, variances add. Ambiguity codes average their members (B = ½(D+N), J = ½(L+I), Z = ½(E+Q); the eleven IUPAC nucleotide codes), with variance `Σσᵢ²/N²`. An ionizable residue's volume follows its protonated (basic) or deprotonated (acidic) fraction, from the Henderson–Hasselbalch rule:
 
-### Ionization
+```math
+V_{basic}=V_0+\Delta V\,f,\ \ f=\frac1{1+10^{\,pH-pK_a}};\qquad
+V_{acidic}=V_0-\Delta V\,f,\ \ f=\frac1{1+10^{\,pK_a-pH}}
+```
 
-- ionization.tsv (duplicated in both RNA/ and DNA/ per the phosphate chemistry being shared) has pKa values for adenine/adenosine/guanosine ring protonation-deprotonation equilibria from Christensen, Rytting & Izatt  1970 (10.1021/bi00827a012 .
-- ionization.json is populated using the same single physical anchor.
-- **ΔV = 2.85 cm³/mol for all eight letters**; Krausz's AMP-only.
-- **pKa is per-base and real**.
-- adenine/adenosine/guanosine ring  ionizations are not covered. (pKa exists, from Christensen/Alberty/Lowe, but no ΔV for any of them.
-- Phosphate pKa2/ΔV: Krausz, Fitzig & Gabbay, *J. Am. Chem. Soc.* 1972, 94(26), 9194–9197 (dilatometry, 30°C, 0.1 M KCl) reports AMP's phosphate-group deprotonation at pKa≈6.0 with  ΔV=−2.85 mL/mol.
+(basic: His, Lys, Arg, the amine terminus; acidic: Asp, Glu, the carboxyl terminus; `(pKa, ΔV)` from Lee et al. 2008, 10.1016/j.bpc.2008.02.009; a bare proton carries no electron, so `Z` is unchanged). With `σ_pH`:
+
+```math
+\sigma_V^2=\sigma_{V_0}^2+(f\,\sigma_{\Delta V})^2+\big(\Delta V\ln 10\,f(1-f)\,\sigma_{pH}\big)^2
+```
+
+largest at `pH = pKa` and falling like `10^{−|pH−pKa|}`. Results are memoised per `(sequence, pH, σ_pH)`.
+
+For DNA/RNA, `ϕ°(residue) = ϕ°(nucleoside) + 17.7 cm³ mol⁻¹` (AMP·Na 189.1 minus adenosine 171.4, the only base with both measured in one consistent source, Kishore & Ahluwalia 1990, 10.1007/BF00650644, applied to all bases under a base-independence assumption), with one `ΔV = 2.85 cm³ mol⁻¹` for the phosphate deprotonation (Krausz, Fitzig & Gabbay 1972, AMP, `pKa ≈ 6.0`) and per-base `pKa`s (Christensen, Rytting & Izatt 1970, 10.1021/bi00827a012). Ring ionizations have a `pKa` but no `ΔV`. Nucleotides are taken as supplied: no pH-dependent protonation beyond this table.
+
+## Data Layout
+
+Each solute class keeps its code and data together:
+
+
+| Folder           | Code                                                     | Data                                                                    |
+| ------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `NonBiological/` | `NonBiological.jl`: `ϕ°(name)`, alias resolution       | `nonbiological.{tsv,json}`, `nonbio_lookup.json`, `ion_scale_shift.tsv`  |
+| `Nucleotide/`    | `Nucleotide.jl`: `ϕ°` of a DNA/RNA sequence            | `DNA/`, `RNA/`, each `dna`/`rna.{tsv,json}` and `ionization.{tsv,json}` |
+| `Protein/`       | `Protein.jl`: `ϕ°(pH, seq)`                            | `protein.{tsv,json}`, `ionization.{tsv,json}`                           |
+| `Polymers/`      | `Polymers.jl`: group-contribution families, fixed grades | `polymers.{tsv,json}`, `polymers_lookup.json`                           |
+
+`BulkElectronDensity.jl` holds the solute types, the constants (`PMV_REFERENCE_TEMPERATURE_C`, `PMV_FRACTIONAL_EXPANSIBILITY`, `BACKBONE_*`), the water density and the generic `ϕ°`, and includes these in dependency order; `Titration.jl` the helpers `Protein.jl` and `Nucleotide.jl` share; `CalcDensity.jl` combines everything into `ρₑ`.
+
+### NonBiological
+
+The **TSV is the provenance, the JSON the selection.** `nonbiological.tsv` has every literature row (`common_name`, `iupac_name`, formula, charge, `v0_cm3_per_mol`, `uncertainty_cm3_per_mol`, `basis`, doi); `nonbiological.json` maps `iupac_name` (lowercase) to `[electron_count, v0, uncertainty]`, `electron_count = Σ Z − charge`. Values are 25 °C, aqueous, anhydrous basis (hydration water and counter-ions such as HCl are bulk solvent); uncertainties are the source's own standard error.
+
+**Selection rule** (a unit test, `test_pmvtables.jl`, checks every JSON value equals one tied TSV row): rank by `basis`, drop `rejected`, take the lowest stated uncertainty (blank ranks last), ties keep the previous pick. Basis labels, best first:
+
+- `measured`: reported by a source for this solute. `derived`: computed here from a paper's own density or apparent-molar-volume data (Masson `Vφ = V₀ + S_v√m` or a linear fit; uncertainty the fit's standard error, or the larger of it and the √m-vs-linear intercept difference).
+- `predicted`: group-contribution or analogy. `estimated`: 3D-RISM (AmberTools, cSPC/E, KH closure), used only through *differences* between species of the same charge state anchored on a measured analogue, since absolute 3D-RISM volumes of anions are erratic (+13 to −22 cm³ mol⁻¹ against measurement); each charge state is corrected group by group with a model fitted to 72 measured solutes (leave-one-out RMS 3.5). Never label an estimate measured, and do not estimate what a paper reports.
+- `obigt-unverified` (461 OBIGT species, lowest), `other-T` (valid, but another temperature), `unverified-T` (medium or temperature not recorded; values disagree with 25 °C water sources), `cited-unverified` (quoted from a source not read), `rejected` (known wrong, never selected; the reason is in the row history).
+
+When no measurement exists, the fallback regression is `ϕ° = 1.466 V_vdW − 2.881(N_HBD + N_HBA) + 9.352` (`V_vdW` from an RDKit conformer in cm³ mol⁻¹, fitted to 50 measured neutral solutes; leave-one-out RMSE 3.3, slight underestimate at large size, so quote ±4 %). Never quote an uncertainty tighter than the validation error of the method that produced the number.
+
+**Dissociation and the ion scale.** Strong electrolytes are stored as dissociated ions, weak acids and bases as individual protonation forms (molarities follow from the pH), no ion pairs (OBIGT's neutral NaCl, KCl, CaSO4 are pairs ≈ 11.7 cm³ mol⁻¹ above the dissociated salts and must not be mixed in). A single ion's volume is not measurable alone, so the tables use the **conventional scale `V(H⁺) = 0`**, each ion following from additivity of measured salt volumes. The absolute scale differs by `V_abs = V_conv + z·V_abs(H⁺)`, `V_abs(H⁺) = −5.41 cm³ mol⁻¹` at 25 °C, so a source on the absolute scale (TATB, Ph₄As⁺/BPh₄⁻, "single-ion", `V(H⁺) ≈ −5.4`) is converted by `V_conv = V_abs + 5.41 z` (cations up, anions down; 77 rows were converted, recorded in `ion_scale_shift.tsv` with evidence and confidence; nothing reads that file). **To check a new ion row:** `V(salt) − Σνᵢ V(ionᵢ)` should be within ≈ ±1; a residual of ±5.4 per charge flags the wrong scale (Na⁺ −1.21 + Cl⁻ 17.83 = 16.62 against 16.61 for NaCl). Never add an absolute-scale ion without the shift.
+
+**Names.** Every common, trade, older or abbreviated name is an alias of one **preferred IUPAC name**, non-stereospecific (no R/S, E/Z, D/L, cis/trans, α/β unless the isomers' volumes differ by more than 1 cm³ mol⁻¹ with grade A/B evidence on both sides; maleate/fumarate and distinct diastereomers such as hexitols stay separate), in the flat `nonbio_lookup.json` (lowercase alias → target; one block per target, the self-mapping first, aliases sorted). The resolver decides (OPSIN, PubChem, RDKit); names no tool parses (NAD family, polymers, many sugars) stay and are marked unverified. Every alias met anywhere must be added there, **never as its own JSON key**; `ϕ°(name)` lowercases and resolves through the lookup first. An unknown name raises `ArgumentError("unknown solute")`.
+
+**Adding a solute.** (1) Find a value: a measured 25 °C `V₀` (subtract `n·18.07` for an n-hydrate), else estimate and validate on molecules whose answer you know. (2) Pick the IUPAC name, a `common_name` and the aliases people write; check for collisions. (3) Add the TSV row. (4) Add the JSON entry with a lowercase key and `electron_count`. (5) Add the aliases to `nonbio_lookup.json`. (6) Check that every JSON value equals a non-rejected tied TSV row, keys are lowercase and alias targets exist; then add the solute to the fixture's `SOLUTES`. Changing a fixture's `SOLUTES` changes its `ρₑ` prior, so its stored run log, workbook and figures are stale until it is re-run.
+
+**Open data doubts** (history of every pick is in git and `~/pmv_work`): PMSF (127.2 ± 5.0) is our own geometric estimate, never a measurement; every aliphatic thiol (including 2-mercaptoethanol and the Schulte & Rogers series) rests on one unverified assumption (the cysteine−serine difference 12.87 as the SH−OH increment); nitrite and thiocyanate are still flagged; spermidine/spermine are probably on the absolute scale (unshifted); the GTP (290 ± 22) and GDPNP (288.8 ± 22) rows disagree by 60–70 with the ATP-based chain; 3D-RISM cations of guanidinium/amidinium groups come out above their neutral forms and were not added; tetrabutylammonium iodide 312.4 vs 298.65, calcium diacetate 72.32 vs 56.74/62.79 and compiled ion volumes of Krumgalz vs Millero remain unresolved (Millero's nitrate, perchlorate, thiocyanate, carbonate, sulfate and Cd/Co/Ni/Zn/Pb offsets are not multiples of 5.41 z, so they are old-data disagreement, not scale). A consistent single-source policy for ions matters more than any single pick. Tris convention: "Tris-HCl" is Tris plus HCl as separate solutes; chelates (NTA, DTPA complexes) are stored as fixed species, so a buffer must name the one it contains.
+
+### Protein
+
+`protein.tsv` (Group, Name, `Temperature_C`, Uncertainty, V0, basis, doi) and `ionization.tsv` (Group, Name, Reaction, `Temperature_C`, pKa, `pKa_Uncertainty`, dV, `dV_Uncertainty`, dKS, `dKS_Uncertainty`, basis, doi); source Lee et al. 2008 for all rows except Sec. R-basic's `dV_Uncertainty` (0.1) is a placeholder, not reported by Lee et al. **Sec** (selenocysteine, basis `derived`): `pKa = 5.24` (Huber & Criddle 1967, 10.1016/0003-9861(67)90136-1, a titration; 5.47 from Byun & Kang 2011 is a DFT prediction) and `dV = 4 ± 4` our own estimate by analogy with large soft ionizing groups (MOPS/HEPES/Tris-type ~5–7 cm³ mol⁻¹, against ~12 for Asp/Glu).
+
+### Polymers
+
+`Polymer(molarity, σ, arg)` is its own solute type (`NonBiological("PEG-3350")` is an error): polymers, polydisperse surfactants and short oligomers, whose `ϕ°` and `Z` scale with the chain. `arg` is a grade name or a chain description; the volume comes from a group-contribution family where one exists (`Polymers.jl`) and from `polymers.json` through `polymers_lookup.json` otherwise (a name a family recognises uses the family; a grade whose row states no uncertainty gets 2 % of `ϕ°`; molarity is per mole of chains, except dextran, amphipol, PVP, PVA (per average monomer unit) and Ficoll (per 1000 Da, 540 electrons per 1000 Da is our estimate)). With `m` the number of monomer units:
+
+
+| Input                                                | ϕ° (cm³ mol⁻¹)                                                                                            | Z                         | Basis                                                                                                    |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `PEG-400`, `PEG 3350` (Mn) or `PEG n=22`             | `19.24 + 36.73 m`, σ 1 %                                                                                      | `24m + 10`                | ten PEGs 200–10 000 (Ayranci & Sahin 2008) and di- to pentaethylene glycol; `m = (Mn − 18.015)/44.053` |
+| `Pluronic nEO=150 nPO=30`                            | `36.92 nEO + 53.13 nPO + 9`, σ 1 % + 8                                                                        | `24nEO + 32nPO + 10`      | Senkow 2002 (10.1039/b204404h); totals over both PEO blocks                                              |
+| `PPG-2000`, `PPG n=10`                               | `18.10 + 53.20 m`, σ 1 %                                                                                      | `32m + 10`                | di- to pentapropylene glycol                                                                             |
+| `UCON 3930` (Mn)                                     | `86.6 + 36.92 nEO + 53.13 nPO`, σ 1 % + 3                                                                     | `24nEO + 32nPO + 42`      | 1-butanol starter plus the Pluronic increments; random sequence assumed to add like blocks               |
+| `dextran 40` (< 1000 means kDa), `dextran n=250`     | `16.6 + 102.2 m`, σ 2 %                                                                                       | `86m + 10`                | measured, 0.630 mL/g × 162.14 (Migliorini 2026)                                                         |
+| `pullulan 100000`, `glucan n=250`                    | `16.6 + 96.7 m`, σ 4 %                                                                                        | `86m + 10`                | glucose to maltoheptaose (0.60 mL/g)                                                                     |
+| `cyclodextrin n=7`                                   | `100.7 n`, σ 1 %                                                                                              | `86n`                     | α, β, γ                                                                                               |
+| `Triton nEO=9.5`                                     | `239.7 + 36.92 n`, σ 2 %                                                                                      | `114 + 24n`               | Triton X-114 micelle (Szymczyk & Taraba 2016)                                                            |
+| `C12E23`, `Brij nC=12 nEO=23`                        | `22.38 + 15.93 nC + 36.92 nEO`, σ 2 %                                                                         | `8nC + 24nEO + 10`        | 2-methoxy-/ethoxy-/butoxyethanol and the EO increment                                                    |
+| `maltoside nC=10`, `LMNG nC=10`                      | `214.0 + 15.93 nC`; `464.3 + 31.86 nC`                                                                         | `8nC + 182`; `16nC + 386` | 3D-RISM with fitted corrections; **monomer**, not micellar                                               |
+| `peptide GAG`, `tetraalanine` (two or more residues) | the protein scheme plus terminus titration (COOH pKa 3.3, +10.5; NH₂ pKa 8.0, +4.8; σ + 2 for ≤ 8 residues) | protein scheme            | reproduces Gly₃–Gly₅ to 0.1                                                                           |
+
+(Electron counts: ethylene-oxide unit C₂H₄O 2·6+4+8 = 24, PPG unit 32, glucose residue C₆H₁₀O₅ 86, plus 10 for the end groups.) Fixed grades in `polymers.json`: measured PEG and Pluronic grades, Tween 20/80, Brij 35/58, NP-40, Triton X-100, amphipol A8-35 (100.3 per monomer), the detergent monomers (decyl and dodecyl maltoside, LMNG, digitonin, DPC; `estimated`), dextran, PVP (89.4 ± 0.6), PVA (33.2 ± 0.5), Ficoll 400 (680 ± 10 per 1000 Da) and Ficoll 70 (`cited-unverified`), 36 peptides, the cyclodextrins, maltotriose to maltodecaose, and di- to penta-ethylene/propylene glycol. Single amino acids, ethylene glycol, propylene glycol, glucose and maltose stay in `NonBiological/`. Tests check each family reproduces the rows it was fitted to.
 
 ## Constants
 
-Defined at module level in `BulkElectronDensity.jl`.
-
-
-`PMV_REFERENCE_TEMPERATURE_C` (25.0 °C, the temperature the partial-molar-volume tables are tabulated at), `PMV_FRACTIONAL_EXPANSIBILITY` (3.0 × 10⁻³ K⁻¹, the bound used to widen a solute's 25 °C ϕ° uncertainty away from 25 °C; derivation in its docstring), and the peptide backbone unit added once per residue: `BACKBONE_PMV = (37.4, 0.1)` cm³·mol⁻¹ (value, uncertainty), `BACKBONE_ELECTRONS = 30` Inference's `DensityOfSolvent` imports `PMV_REFERENCE_TEMPERATURE_C` and `PMV_FRACTIONAL_EXPANSIBILITY` from here.
+Module level in `BulkElectronDensity.jl`: `PMV_REFERENCE_TEMPERATURE_C` (25.0), `PMV_FRACTIONAL_EXPANSIBILITY` (3.0 × 10⁻³ K⁻¹), `BACKBONE_PMV`, `BACKBONE_ELECTRONS`. `Inference` imports the first two.

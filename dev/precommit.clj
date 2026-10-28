@@ -51,8 +51,7 @@
         [babashka.process :as p]
         [clojure.string :as str]))
 
-(add-classpath (str
-        (fs/path (fs/parent (fs/absolutize *file*)) ".." "test" "utils")))
+(add-classpath (str (fs/parent (fs/absolutize *file*))))
 
 (require '[common :as c])
 
@@ -63,22 +62,26 @@
 
 ;; --- the whitespace step
 
-(defn- strip-lines
+(defn ^:private strip-lines
     "Strips the trailing blanks (spaces and tabs) from the lines of file `path` listed
     in `only` (a set of 1-based line numbers, or :all), leaving everything else, line
-    endings included, untouched. Returns how many lines changed."
+    endings included, untouched. Returns how many lines changed. A .tsv file is left
+    alone: a trailing tab there is an empty last field, not whitespace."
     [path only]
-    (let [lines (str/split (c/slurp8 path) #"\n" -1)
-            stripped (map-indexed (fn [i line]
-                    (if (or (= only :all) (contains? only (inc i)))
-                        (str/replace line #"[ \t]+(\r?)$" "$1")
-                        line))
-                lines)
-            n (count (filter true? (map not= lines stripped)))]
-        (when (pos? n) (c/spit8 path (str/join "\n" stripped)))
-        n))
+    (if (= "tsv" (fs/extension path))
+        0
+        (let [lines (str/split (c/slurp8 path) #"\n" -1)
+                stripped (map-indexed (fn [i line]
+                        (if (or (= only :all)
+                                (contains? only (inc i)))
+                            (str/replace line #"[ \t]+(\r?)$" "$1")
+                            line))
+                    lines)
+                n (count (filter true? (map not= lines stripped)))]
+            (when (pos? n) (c/spit8 path (str/join "\n" stripped)))
+            n)))
 
-(defn- git-check-output
+(defn ^:private git-check-output
     "The output of `git diff --check HEAD`: the lines of tracked files with trailing
     whitespace, and other problems such as leftover conflict markers. The command
     exits non-zero when it finds any, which is not an error here."
@@ -89,7 +92,7 @@
                 "--check" "HEAD")]
         (slurp (:out git-proc) :encoding "UTF-8")))
 
-(defn- summary-lines
+(defn ^:private summary-lines
     "The report of what was stripped (at most 12 files) and of the problems (at most
     12), as printed lines."
     [stripped problems]
@@ -146,7 +149,7 @@
 
 ;; --- the steps
 
-(defn- steps
+(defn ^:private steps
     "The checks, in order: {:name :quick? :cmd}. `:cmd` is a command vector, whose
     first element :julia stands for the Julia executable, or :whitespace for the
     step done in this process."
@@ -165,20 +168,18 @@
             :cmd ["bb" (c/in-root "dev" "format.clj") "--check" "--clj"]}
         {:name "julia-format",
             :cmd ["bb" (c/in-root "dev" "format.clj") "--check" "--julia"]}
-        {:name "clj-lint",
-            :quick? true,
-            :cmd ["clj-kondo" "--lint" (c/in-root "dev") (c/in-root "test" "utils")]}
+        {:name "clj-lint", :quick? true, :cmd ["clj-kondo" "--lint" (c/in-root "dev")]}
         {:name "line-length",
             :quick? true,
             :cmd ["bb" (c/in-root "dev" "linelen.clj") "--check"]}
         {:name "results-table",
             :quick? true,
-            :cmd ["bb" (c/in-root "test" "utils" "results_table.clj") "--check"]}
+            :cmd ["bb" (c/in-root "dev" "results_table.clj") "--check"]}
         {:name "docs-build",
             :cmd [:julia "--startup-file=no" (str "--project=" (c/in-root "docs"))
                 (c/in-root "docs" "make.jl")]}])
 
-(defn- run-step
+(defn ^:private run-step
     "Runs one step; [state seconds] with state \"ok\" or \"FAILED\"."
     [{:keys [cmd]} julia]
     (let [t0 (System/currentTimeMillis)

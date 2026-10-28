@@ -9,14 +9,16 @@
 ;; indentation is a multiple of 4 and inherits from its parent line (zprint alone aligns
 ;; arguments under the first one, which depends on where the bracket sits). A string or a
 ;; symbol longer than the limit cannot be wrapped: `bb linelen --check` finds those.
+;; After the formatters, the prose of both languages is re-wrapped (dev/reflow.clj): the
+;; comment blocks and docstring paragraphs that contain a line over the limit, balanced.
 ;;
 ;;     bb fmt [--julia|--clj] [PATH ...]
 ;;     bb fmt-check [--julia|--clj] [PATH ...]
 ;;
 ;;   bb fmt        rewrites the Julia and Babashka files under PATH (default: the whole
-;;                 repository)
-;;   bb fmt-check  changes nothing; lists the files that are not formatted and exits 1
-;;                 if there are any
+;;                 repository), then re-wraps their long comments and docstrings
+;;   bb fmt-check  changes nothing; lists the files that are not formatted or whose
+;;                 prose would be re-wrapped, and exits 1 if there are any
 ;;   --julia, --clj   only that language (the precommit runs the two checks as
 ;;                 separate steps)
 ;;
@@ -32,10 +34,9 @@
         [babashka.fs :as fs]
         [clojure.string :as str]))
 
-(add-classpath (str
-        (fs/path (fs/parent (fs/absolutize *file*)) ".." "test" "utils")))
+(add-classpath (str (fs/parent (fs/absolutize *file*))))
 
-(require '[common :as c])
+(require '[common :as c] '[reflow])
 
 (def ^:private who "bb fmt")
 
@@ -44,9 +45,22 @@
 (def ^:private zprint-options
     {:style :community, :width 84, :list {:indent 4}, :comment {:wrap? false}})
 
+(def ^:private edn-options
+    "What an .edn file adds to `zprint-options`: a map keeps its line breaks, so the blank
+    lines the author puts before a comment (bb.edn) survive. zprint removes every blank
+    line inside a form otherwise."
+    {:map {:respect-nl? true}})
+
+(defn options-for
+    "zprint's options for the file at `path`."
+    [path]
+    (if (str/ends-with? path ".edn")
+        (merge zprint-options edn-options)
+        zprint-options))
+
 (def ^:private zprint-version "1.3.0")
 
-(defn- zprint-file-str
+(defn ^:private zprint-file-str
     "zprint's whole-file formatter. The library is loaded on first use, so a Julia-only
     run never waits for it. Once downloaded (into the local Maven repository) its jar goes
     straight on the classpath, which takes a fraction of a second; resolving it through
@@ -152,26 +166,39 @@
                             :else (recur (dec i) next-indent (cons line acc))))))]
         (str/join "\n" result)))
 
+(defn private-defns
+    "`text` with every top-level `(defn- name` written as `(defn ^:private name`, the way
+    a private `def` is written. Only a form that starts a line at column 0 is touched, so
+    prose and docstrings that mention `defn-` indented stay as they are. Done before zprint,
+    which then wraps the longer line, so formatting twice changes nothing."
+    [text]
+    (str/replace text #"(?m)^\(defn- " "(defn ^:private "))
+
 (defn format-text
     "`text` of a .clj file as zprint (`zprint-fn`, from `zprint-file-str`) and `reindent`
     leave it."
     [zprint-fn text path]
-    (reindent (zprint-fn text path zprint-options)))
+    (reindent (zprint-fn (private-defns text) path (options-for path))))
 
-(defn- formatted-key
+(defn ^:private formatted-key
     "The name of the cache entry for a text that zprint leaves unchanged: a hash of the
     text, the options and the zprint version, so any of them changing invalidates it."
     [text]
     (let [digest (java.security.MessageDigest/getInstance "SHA-1")
             bytes* (.digest digest
-                (.getBytes
-                    (pr-str zprint-version zprint-options :reindent-1 text)
+                (.getBytes (pr-str zprint-version
+                        zprint-options
+                        edn-options
+                        :reindent-1
+                        :private-defn
+                        text)
                     "UTF-8"))]
         (apply str (map #(format "%02x" (bit-and % 0xff)) bytes*))))
 
-(defn- format-clj
-    "Formats (`apply?`) or checks the .clj files under `paths`; true when none needed
-    changing. Lists the files that were (or would be) changed. zprint is slow under
+(defn ^:private format-clj
+    "Formats (`apply?`) or checks the .clj files under `paths`; true on success: when
+    formatting always, when checking if none would change. Lists the files that were (or
+    would be) changed. zprint is slow under
     Babashka (about half a second a file), so a text it has once left unchanged is
     remembered in `_cache/format-clj/` and skipped the next time."
     [apply? paths]
@@ -193,16 +220,24 @@
                     :when (if (= old fresh) (do (remember! old) false) true)]
                 (do (when apply? (c/spit8 path fresh) (remember! fresh)) f))]
         (doseq [f changed] (println (if apply? "formatted" "not formatted:") f))
-        (empty? changed)))
+        (or apply? (empty? changed))))
 
-(defn- format-julia
+(defn ^:private format-julia
     "Formats (`apply?`) or checks the Julia files under `paths` with JuliaFormatter, in
     its own environment; true on success."
     [apply? paths]
     (c/run-cmd [(c/find-julia) "--startup-file=no"
             (str "--project=" (c/in-root "test" "format"))
-            (c/in-root "test" "utils" "format.jl")
-            (if apply? "--apply" "--check") paths]))
+            (c/in-root "dev" "format.jl") (if apply? "--apply" "--check")
+            paths]))
+
+(defn ^:private reflow-prose
+    "Re-wraps (`apply?`) or checks the prose of the `language` files under `paths`;
+    true on success."
+    [apply? language paths]
+    (let [changed (reflow/reflow-files apply? language paths)]
+        (doseq [f changed] (println (if apply? "re-wrapped" "prose to re-wrap:") f))
+        (or apply? (empty? changed))))
 
 (defn run
     "The tool's main program for the argument list `argv`; returns the exit status."
@@ -214,16 +249,30 @@
                     (c/fail
                         who
                         (str "unknown option " mode " (one of: --apply, --check)")))
+                ;; a typo such as `bb fmt --check` (the task passes --apply) must not reach
+                ;; the formatters as a path
+                _ (when-let [bad (first (filter #(and (str/starts-with? % "--")
+                                    (not (#{"--julia" "--clj"} %)))
+                                rest-args))]
+                    (c/fail who
+                        (str "unknown option " bad
+                            " (use `bb fmt-check` to only check, "
+                            "`bb fmt` to rewrite; options: --julia, --clj)")))
                 apply? (= mode "--apply")
                 languages (set (filter #{"--julia" "--clj"} rest-args))
                 ;; no language flag: both
                 both? (empty? languages)
                 paths (or (seq (remove #{"--julia" "--clj"} rest-args)) [c/*root*])
                 ;; each language is run even if the other failed
+                ;; the formatter first, then the prose; both run even if one fails
+                both-ok (fn [language format-fn]
+                    (let [formatted (format-fn apply? paths)
+                            prose (reflow-prose apply? language paths)]
+                        (and formatted prose)))
                 julia-ok (or (not (or both? (languages "--julia")))
-                    (format-julia apply? paths))
+                    (both-ok :julia format-julia))
                 clj-ok (or (not (or both? (languages "--clj")))
-                    (format-clj apply? paths))]
+                    (both-ok :clj format-clj))]
             (when-not (and julia-ok clj-ok) 1))))
 
 ;; Run only when executed as a script, so the functions can be loaded for testing.

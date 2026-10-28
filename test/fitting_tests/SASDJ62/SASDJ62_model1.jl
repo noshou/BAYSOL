@@ -4,7 +4,6 @@ using Random
 using BAYSOL
 using BAYSOL.MolecularStructure: LocalPathSource
 using BAYSOL.BulkElectronDensity: Solute, Protein, NonBiological
-using BAYSOL.Inference: PROFILE
 include(joinpath(@__DIR__, "..", "common.jl"))   # shared constants and helpers
 
 const _FIXTURE_DIR = joinpath(@__DIR__, "..", "..", "fixtures", "experiments", "SASDJ62")
@@ -166,7 +165,7 @@ function run_sasdj62_model1(;
     seed::Integer = SAMPLER_SEED,
 )
     s, data = seed_sasdj62_model1(; seed)
-    res = BAYSOL.run_model(s, n_samples, n_adapt; l = PROFILE())
+    res = BAYSOL.run_model(s, n_samples, n_adapt)
     return res, s.fw.form_factor_log, s.fw.n_atoms, data
 end
 
@@ -174,199 +173,16 @@ result, form_factor_log, n_atoms, (q_fit, I_fit, σ_fit) = run_sasdj62_model1()
 
 fit, divergence_rate, map_result, quantile_result = result
 
-# `@__DIR__` (this SASDJ62/ folder), not the caller's cwd.
-open(joinpath(@__DIR__, "res_model1.txt"), "w") do io
-    BAYSOL.write_report(io, result; form_factor_log = form_factor_log, n_atoms = n_atoms)
-end
+# `results` writes the figures (terminal plots, pgfplots .tex), the workbook and this
 
-# Plotting is loaded after the fits: loading GLMakie first invalidates compiled BAYSOL
-# methods, which every fit would then recompile (about 40 % of a fit's wall clock).
-using GLMakie
-
-"""
-    sasdj62_model1_figure(result, data) -> Figure
-"""
-function sasdj62_model1_figure(result, data)
-    _, _, map_result, quantile_result = result
-    q_fit, I_fit, σ_fit = data
-    # Log axes: non-positive intensities (high-q noise around zero)
-    # are left out of the plot only; the fit itself uses every point.
-    pos = I_fit .> 0
-    q_fit, I_fit, σ_fit = q_fit[pos], I_fit[pos], σ_fit[pos]
-
-    fig = Figure(size = FIG_SIZE_CURVE)
-    ax = Axis(
-        fig[1, 1],
-        xlabel = "q (Å⁻¹)",
-        ylabel = "I(q)",
-        xscale = log10,
-        yscale = log10,
-    )
-
-    y_floor = log_axis_floor(I_fit)   # see log_axis_floor in common.jl
-
-    if quantile_result !== nothing
-        _, curves = quantile_result
-        bounds    = curves["bounds"]
-        quantiles = curves["quantiles"]
-
-        band!(
-            ax, bounds[:, 1], max.(bounds[:, 2], y_floor), max.(bounds[:, 3], y_floor);
-            color = COLOR_BAND, label = "bounds",
-        )
-        lines!(
-            ax, quantiles[:, 1], max.(quantiles[:, 2], y_floor);
-            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE,
-            label = "quantiles",
-        )
-        lines!(
-            ax, quantiles[:, 1], max.(quantiles[:, 3], y_floor);
-            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE,
-        )
-    end
-
-    log_I = log10.(I_fit)
-    log_σ = σ_fit ./ (I_fit .* log(10))
-    rangebars!(
-        ax, q_fit, exp10.(log_I .- log_σ), exp10.(log_I .+ log_σ);
-        whiskerwidth = WHISKERWIDTH, color = COLOR_ERRORBAR,
-    )
-    scatter!(ax, q_fit, I_fit; markersize = MARKERSIZE, color = COLOR_DATA, label = "data")
-
-    if map_result !== nothing
-        _, map_curve = map_result
-        lines!(
-            ax,
-            map_curve[:, 1],
-            map(v -> v > 0 ? v : NaN, map_curve[:, 2]);
-            color = COLOR_MAP,
-            linewidth = LW_MAP,
-            label = "MAP",
-        )
-    end
-
-    axislegend(ax; position = :lb, framevisible = false)
-
-    lo, hi = extrema(I_fit)
-    ylims!(ax, lo * YLIM_LOG_LO, hi * YLIM_LOG_HI)
-
-    return fig
-end
-
-"""
-    sasdj62_model1_residuals_figure(result, data) -> Figure
-
-Data-minus-MAP residuals against q, with the quantile-curve envelope
-similarly re-centred on the MAP curve.
-"""
-function sasdj62_model1_residuals_figure(result, data)
-    _, _, map_result, quantile_result = result
-    q_fit, I_fit, σ_fit = data
-
-    fig = Figure(size = FIG_SIZE_RESIDUALS)
-    ax = Axis(fig[1, 1], xlabel = "q (Å⁻¹)", ylabel = "I(q) - I_MAP(q)")
-
-    map_curve = map_result === nothing ? nothing : map_result[2]
-
-    if quantile_result !== nothing && map_curve !== nothing
-        _, curves = quantile_result
-        bounds    = curves["bounds"]
-        quantiles = curves["quantiles"]
-        I_map     = map_curve[:, 2]
-        band!(
-            ax, bounds[:, 1], bounds[:, 2] .- I_map, bounds[:, 3] .- I_map;
-            color = COLOR_BAND_RESID, label = "bounds",
-        )
-        lines!(
-            ax, quantiles[:, 1], quantiles[:, 2] .- I_map;
-            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE_RESID,
-            label = "quantiles",
-        )
-        lines!(
-            ax, quantiles[:, 1], quantiles[:, 3] .- I_map;
-            linestyle = :dot, color = COLOR_POSTERIOR, linewidth = LW_QUANTILE_RESID,
-        )
-    end
-
-    if map_curve !== nothing
-        resid = I_fit .- map_curve[:, 2]
-        errorbars!(
-            ax,
-            q_fit,
-            resid,
-            σ_fit;
-            whiskerwidth = WHISKERWIDTH,
-            color = COLOR_ERRORBAR,
-        )
-        scatter!(
-            ax,
-            q_fit,
-            resid;
-            markersize = MARKERSIZE,
-            color = COLOR_DATA,
-            label = "data - MAP",
-        )
-        hlines!(ax, [0.0]; color = COLOR_MAP, linewidth = LW_ZERO_LINE)
-        lo, hi = extrema(resid)
-        pad = YLIM_LIN_PAD_FRAC * (hi - lo)
-        ylims!(ax, lo - pad, hi + pad)
-    end
-
-    axislegend(ax; position = :rt, framevisible = false)
-
-    return fig
-end
-
-"""
-    sasdj62_model1_hist(result) -> Figure
-"""
-function sasdj62_model1_hist(result)
-    fit, _, map_result, _ = result
-    ok = .!getproperty.(fit.stats, :numerical_error)
-    samples = fit.samples[ok]
-    c1_draws = fit.c1[ok]
-    scale_draws = fit.scale[ok]
-    bkgrnd_draws = fit.bkgrnd_corr[ok]
-    map_params = map_result === nothing ? nothing : map_result[1]
-
-    fig = Figure(size = FIG_SIZE_HIST)
-    for (i, (label, map_key)) in enumerate(HIST_PARAMS)
-        row, col = fldmod1(i, 3)
-        ax = Axis(
-            fig[row, col], xlabel = label, ylabel = "count",
-            xticklabelrotation = π/2,
-        )
-        draws = if label == "c1"
-            c1_draws
-        elseif label == "scale"
-            scale_draws
-        elseif label == "bkgrnd_corr"
-            bkgrnd_draws
-        else
-            getindex.(samples, i)
-        end
-        hist!(ax, draws; bins = HIST_BINS, color = COLOR_HIST)
-        if map_params !== nothing
-            vlines!(ax, [map_params[map_key]]; color = COLOR_MAP, linewidth = LW_MAP)
-        end
-    end
-
-    return fig
-end
-
-# No CRYSOL .fit/.fir reference file is bundled for SASDJ62 -- the
-# CRYSOL-comparison figure/function from the SASDMJ9.jl template is
-# intentionally omitted here.
-
-fig = sasdj62_model1_figure(result, (q_fit, I_fit, σ_fit))
-save(joinpath(@__DIR__, "res_model1.png"), fig; px_per_unit = PX_PER_UNIT)
-
-fig_residuals = sasdj62_model1_residuals_figure(result, (q_fit, I_fit, σ_fit))
-save(
-    joinpath(@__DIR__, "res_model1_residuals.png"),
-    fig_residuals;
-    px_per_unit = PX_PER_UNIT,
+# run's section of the folder's run log; `ref_chi2` is the depositor's χ² for the log.
+BAYSOL.results(
+    result, (q_fit, I_fit, σ_fit);
+    dir = @__DIR__, name = "res_model1",
+    form_factor_log = form_factor_log, n_atoms = n_atoms,
+    ref_chi2 = "—",
+    run_log = true,
 )
 
-fig_hist = sasdj62_model1_hist(result)
-save(joinpath(@__DIR__, "res_model1_hist.png"), fig_hist; px_per_unit = PX_PER_UNIT)
+# `@__DIR__` (this SASDJ62/ folder), not the caller's cwd.
+BAYSOL.print_summary(result)
