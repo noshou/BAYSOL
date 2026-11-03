@@ -36,6 +36,12 @@ const API_PAGE_OVERRIDES = Dict(
         "Model and priors" => "api/inference.md",
         "Sampler" => "api/inference_sampler.md",
     ],
+    "Pipeline" => [
+        "Entry points" => "api/pipeline.md",
+        "Results and figures" => "api/pipeline_results.md",
+        "Run log and tables" => "api/pipeline_outputs.md",
+        "Settings" => "api/pipeline_settings.md",
+    ],
 )
 
 api_pages(name) = get(API_PAGE_OVERRIDES, name, "api/" * lowercase(name) * ".md")
@@ -80,6 +86,9 @@ for (name, _) in DOC_MODULES
     )
 end
 
+# The terminal interface's README (tui/README.md), copied the same way, as its own page.
+cp(joinpath(REPO_ROOT, "tui", "README.md"), joinpath(GUIDES_DIR, "tui.md"); force = true)
+
 # The test READMEs, with their relative links to each other pointed at the copied pages
 # (the READMEs link to one another as files, which would be dead links on the site).
 const TESTING_DIR = joinpath(@__DIR__, "src", "testing")
@@ -118,7 +127,8 @@ readme = replace(readme, r"<!--.*?-->[ \t]*\n?"s => "")
 readme = replace(
     readme,
     r"\]\(src/([A-Za-z]+)/README\.md\)" =>
-        m -> "](guides/" * lowercase(match(r"src/([A-Za-z]+)/", m).captures[1]) * ".md)",
+        m ->
+            "](guides/" * lowercase(match(r"src/([A-Za-z]+)/", m).captures[1]) * ".md)",
 )
 for (_, path) in vcat(DEV_GUIDES, TEST_GUIDES)
     page = "](testing/" * test_page(path) * ")"
@@ -131,12 +141,13 @@ write(
 
 makedocs(
     sitename = "BAYSOL.jl",
-    # The default HTML format, except for the size warning (see below): the "academic" theme
-    # (academic.scss) compiles directly to docs/src/assets/themes/documenter-light.css,
-    # overwriting Documenter's own built-in light theme file in place.
+    # The default HTML format, except for the size warning (see below). The themes are ours:
+    # docs/src/assets/themes/<name>.scss, compiled to <name>.css by compile_themes.jl and
+    # linked in place of Documenter's own by register_themes.jl after the build.
     modules = [BAYSOL; last.(DOC_MODULES); DOC_SUBMODULES],
     pages   = [
     "Home" => "index.md",
+    "Terminal UI" => "guides/tui.md",
     "Guides" => [
     name => joinpath("guides", lowercase(name) * ".md") for (name, _) in DOC_MODULES
     ],
@@ -156,12 +167,13 @@ makedocs(
     # Left un-strict (`:none`) until there's a reason to enforce an explicit
     # public API surface.
     checkdocs = :none,
-    # The Scattering API page is a bit over Documenter's default 100 KiB warning size and
-    # the search index over 500 KiB. The Scattering page is one coherent module, so the
-    # warning levels are raised (the error levels stay).
+    # The Scattering API page is a bit over Documenter's default 100 KiB
+    # warning size and the search index (now about 760 KiB, as the READMEs
+    # grew) over the default 500 KiB. The Scattering page is one coherent
+    # module, so the warning levels are raised (the error levels stay).
     format = Documenter.HTML(;
         size_threshold_warn = 150 * 1024,
-        search_size_threshold_warn = 750 * 1024,
+        search_size_threshold_warn = 1024 * 1024,
     ),
     # Strict: every `@ref` resolves as of 2026-10-01, so a broken
     # cross-reference now fails the build (and the deploy) instead of
@@ -174,11 +186,11 @@ makedocs(
 include(joinpath(@__DIR__, "release_label.jl"))
 stamp_release_label(joinpath(@__DIR__, "build"), release_label(REPO_ROOT))
 
-# Only the light and dark themes stay in the settings menu (see prune_themes.jl).
-include(joinpath(@__DIR__, "prune_themes.jl"))
-prune_themes(joinpath(@__DIR__, "build"))
+# The four themes replace Documenter's own six (see register_themes.jl).
+include(joinpath(@__DIR__, "register_themes.jl"))
+register_themes(joinpath(@__DIR__, "build"))
 
-# The sun/moon button that toggles light and dark (see theme_toggle.jl).
+# The sun/moon button that cycles through the themes (see theme_toggle.jl).
 include(joinpath(@__DIR__, "theme_toggle.jl"))
 add_theme_toggle(joinpath(@__DIR__, "build"))
 
