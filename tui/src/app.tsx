@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+import { Box, Text, useApp, useWindowSize } from "ink"
+import { type ReactNode, useState } from "react"
+import { appDir } from "./core/environment.js"
+import { MainMenu } from "./screens/menus.js"
+import { quitAll } from "./store/run.js"
+import { readThemeName, writeThemeName } from "./store/settings-store.js"
+import { ThemePicker } from "./ui/input.js"
+import { keys, minColumns, minRows, NavProvider, useKeys } from "./ui/interaction.js"
+import {
+    defaultTheme,
+    Logo,
+    type Theme,
+    ThemeContext,
+    themeByName,
+    themes,
+} from "./ui/theme.js"
+
+/**
+ * The theme the user left the program in last time: the saved name looked up in the
+ * registry, the default theme on a first start or when that theme no longer exists.
+ *
+ * @returns the theme to start with.
+ */
+function savedTheme(): Theme {
+    const known = themes.map((theme) => theme.nm)
+    const name = readThemeName(appDir(), known, defaultTheme.nm)
+    return themeByName(name) ?? defaultTheme
+}
+
+/**
+ * The program: the theme, the size check, and the navigation with the main menu as
+ * its first screen. The terminal is filled with the background colour whatever its
+ * size; a terminal below the minimum gets a message in place of the screens, which
+ * stay mounted (hidden, taking no keys), so growing the terminal again returns to the
+ * screen the user was on. `^t`, on any screen, opens the theme picker over it; the
+ * theme picked is remembered for the next start.
+ *
+ * @returns the app.
+ */
+export function App(): ReactNode {
+    const [theme, setTheme] = useState<Theme>(savedTheme)
+    const [picking, setPicking] = useState(false)
+    const { exit } = useApp()
+    const { columns, rows } = useWindowSize()
+    const tooSmall = columns < minColumns || rows < minRows
+
+    // `^t` opens the picker; while it is open the picker is the only thing that listens
+    useKeys((press) => {
+        if (press.is(keys.theme)) setPicking(true)
+    }, !picking)
+
+    // Ctrl-C and Ctrl-D end the program from anywhere (with `q` in the main menu they are
+    // the only exits; Esc never quits). One handler, always on: a run that is going is
+    // aborted first (its Julia stopped, its status written, its logs packed), then the
+    // program leaves; a second press while that happens asks for the same thing again.
+    useKeys((press) => {
+        if (press.is(keys.interrupt) || press.is(keys.eof))
+            void quitAll(press.label)
+                .catch(() => {})
+                .finally(exit)
+    })
+
+    /** Uses a theme from now on, and remembers it. */
+    const pick = (picked: Theme) => {
+        setTheme(picked)
+        writeThemeName(appDir(), picked.nm)
+        setPicking(false)
+    }
+
+    return (
+        <ThemeContext.Provider value={theme}>
+            <Box
+                width={columns}
+                height={rows}
+                backgroundColor={theme.bg}
+                flexDirection="column"
+            >
+                {tooSmall ? (
+                    <Text color={theme.fg}>
+                        the terminal is {columns} x {rows}; BAYSOL needs at least
+                        {" "}{minColumns} x {minRows}
+                    </Text>
+                ) : null}
+                <Box flexGrow={1} display={tooSmall ? "none" : "flex"}>
+                    <NavProvider
+                        root={<MainMenu />}
+                        suspended={tooSmall || picking}
+                    />
+                </Box>
+                <Box
+                    justifyContent="flex-end"
+                    columnGap={1}
+                    display={tooSmall ? "none" : "flex"}
+                >
+                    <Text color={theme.mt}>theme ({keys.theme.label}): {theme.nm}</Text>
+                    <Logo theme={theme} />
+                </Box>
+                {picking && !tooSmall ? (
+                    <Box
+                        position="absolute"
+                        width={columns}
+                        height={rows}
+                        alignItems="center"
+                        justifyContent="center"
+                    >
+                        <ThemePicker
+                            current={theme}
+                            onPick={pick}
+                            onClose={() => setPicking(false)}
+                        />
+                    </Box>
+                ) : null}
+            </Box>
+        </ThemeContext.Provider>
+    )
+}
