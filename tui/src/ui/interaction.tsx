@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 // Interaction: how a screen listens and keeps its place: the navigation stack, the keys,
-// the layout rules, the one-line text input and the lists with a cursor.
+// the layout rules and the lists with a cursor.
 //
 // Contents:
 //   1. Navigation: the screen stack and which screen listens
 //   2. Key values: `KeyInput`, `keys`, `ctrlKey`/`plainKey`/`shiftKey`, matching, labels
 //   3. `useKeys`: the one handler hook, gated by the nav stack
 //   4. Layout: the terminal size and the room the screens get
-//   5. `TextBuffer`: the text and cursor of an input as an immutable value
-//   6. `useTextBuffer`: the buffer as state, with paste and key handling
-//   7. `TextField`: draws a buffer with its cursor
-//   8. Scroll window: which rows of a long list are drawn (pure)
-//   9. `useListCursor`: the cursor and offset of a list as state
-//   10. `CursorList` and `ListText`: a list drawn with a `>` cursor
-//   11. `Swatch`: the colour cell pair of a list row
+//   5. Scroll window: which rows of a long list are drawn (pure)
+//   6. `useListCursor`: the cursor and offset of a list as state
+//   7. `CursorList` and `ListText`: a list drawn with a `>` cursor
+//   8. `Swatch`: the colour cell pair of a list row
+//   9. `ChoiceTabs`: a one-line row of on/off tabs
 
 import {
     Box,
@@ -22,7 +20,6 @@ import {
     Text,
     useApp,
     useInput,
-    usePaste,
     useWindowSize,
 } from "ink"
 import {
@@ -34,7 +31,7 @@ import {
     useMemo,
     useState,
 } from "react"
-import { displayWidth, truncateStart } from "../core/terminal.js"
+import { clampIndex } from "../core/terminal.js"
 import { useTheme } from "./theme.js"
 
 // ========================================================================================
@@ -58,6 +55,7 @@ export type Nav = {
 }
 
 const NavContext = createContext<Nav | null>(null)
+
 
 /**
  * Whether the screen that reads this is the one on top. Every screen stays mounted
@@ -97,6 +95,10 @@ export function NavProvider(
     { root, suspended = false }: { root: ReactElement; suspended?: boolean }
 ): ReactNode {
     const { exit } = useApp()
+    // ONE resize listener for every screen: each `useWindowSize` of Ink adds its own, and
+    // the screens of the stack stay mounted (more than ten hit Node's leak warning)
+    const { columns, rows } = useWindowSize()
+    const size = useMemo(() => ({ columns, rows }), [columns, rows])
     const [stack, setStack] = useState<ReactElement[]>([root])
 
     const push = useCallback((screen: ReactElement) => setStack((s) => [...s, screen]), [])
@@ -111,6 +113,7 @@ export function NavProvider(
     )
 
     return (
+        <SizeContext.Provider value={size}>
         <NavContext.Provider value={nav}>
             {stack.map((screen, i) => (
                 <ActiveContext.Provider
@@ -128,6 +131,7 @@ export function NavProvider(
                 </ActiveContext.Provider>
             ))}
         </NavContext.Provider>
+        </SizeContext.Provider>
     )
 }
 
@@ -151,6 +155,7 @@ const namedLabels: Record<string, string> = {
     home:      "home",
     end:       "end",
     " ":       "␣",
+    "+":       "shift++",
 }
 
 /**
@@ -200,7 +205,8 @@ export class KeyInput {
      * letter for a Ctrl key, `shift+` and the letter for a Shift key.
      */
     get label(): string {
-        if (this.key_ in namedLabels) return namedLabels[this.key_]
+        if (this.key_ in namedLabels)
+            return `${this.shift ? "shift+" : ""}${namedLabels[this.key_]}`
         if (this.ctrl) return `^${this.key_}`
         return this.shift ? `shift+${this.key_}` : this.key_
     }
@@ -243,6 +249,23 @@ export const plainKey = (letter: string): KeyInput => new KeyInput(letter)
  */
 export const shiftKey = (letter: string): KeyInput =>
     new KeyInput(letter, false, "", true)
+
+/** A key only the capital letter matches; a legend shows the capital (`N`). */
+class CapitalKey extends KeyInput {
+    override get label(): string {
+        return this.key_.toUpperCase()
+    }
+}
+
+/**
+ * A capital-letter hotkey: only the capital matches it, and the legend shows `N`, not
+ * `shift+n` (shorter, so a legend with many keys keeps its width).
+ *
+ * @param letter - the letter, lower case.
+ * @returns the key.
+ */
+const capitalKey = (letter: string): KeyInput =>
+    new CapitalKey(letter, false, "", true)
 
 /**
  * What a legend shows for one or more keys, so a legend never spells a key itself.
@@ -317,8 +340,37 @@ export const keys = {
     /** Add a nucleotide (DNA or RNA) from a sequence file; also the custom landing. */
     addNucleotide: ctrlKey("e"),
 
+    /** Rename the highlighted note (the notes list; on the buffer's solutes table the
+     * same key adds a nucleotide: a different screen). */
+    notes:         ctrlKey("e"),
+
+    /** Open the notes list of the project (project menu), of the highlighted recipe
+     * (recipes table), of the buffer or of one recipe (their solutes table). */
+    notesList:     shiftKey("n"),
+
+    /** Add the rows of a standard buffer (Tris, HEPES, PBS ...) on the solutes table. */
+    bufferTemplate: shiftKey("b"),
+
+    /** Make a template: a recipe (recipes table) or rows (solutes table) that follow the
+     * pH and the temperature, from a shipped buffer, a custom one or a table. */
+    newTemplate:   shiftKey("t"),
+
+    /** Turn the rows of the solutes table into a template: a table of amounts that starts
+     * from them at the pH of the table. */
+    convertTemplate: shiftKey("v"),
+
+    /** Edit the definition of the template recipe under the cursor (recipes table). */
+    editTemplate:  shiftKey("e"),
+
+    /** The third answer of a question that has one besides Enter and Esc (`save as a
+     * template?`: the plain recipe). */
+    otherAnswer:   plainKey("n"),
+
     /** Edit the pH of a buffer (and its σ) on the solutes table. */
     editPh:        ctrlKey("g"),
+
+    /** Change the family the colour picker narrows to (all, red, orange, ...). */
+    family:        ctrlKey("g"),
 
     /** Turn the unit of the concentrations of the buffer table (mM, M, µM). */
     units:         ctrlKey("k"),
@@ -329,6 +381,9 @@ export const keys = {
     /** Open the settings of the highlighted model (the models list). */
     modelSettings: ctrlKey("o"),
 
+    /** Open the reference fit of the highlighted model (the models list). */
+    modelReference: ctrlKey("f"),
+
     /** Pick files with the desktop file picker (an empty field). */
     pickFiles: plainKey("o"),
 
@@ -338,7 +393,7 @@ export const keys = {
     /** Reset an unusable file (a landing page). */
     reset:     plainKey("r"),
 
-    // The file viewer (`screens/logs-viewer.tsx`).
+    // The file viewer (`screens/viewer.tsx`).
 
     /** The pager's page down (with Enter and PgDn). */
     space:      new KeyInput(" "),
@@ -350,12 +405,37 @@ export const keys = {
     /** The previous and the next sheet (tab). */
     shiftTab:   shiftKey("tab"),
     zoomIn:     plainKey("+"),
+    zoomInAlt:  plainKey("="),
     zoomOut:    plainKey("-"),
     prevSheet:  plainKey("["),
     nextSheet:  plainKey("]"),
 
+    /** Search (`/`), the next and previous match, jump to a cell, copy, formulas. In a
+     * table of named rows `/` finds a row and `s` puts the rows in alphabetical order. */
+    find:       plainKey("/"),
+    sort:       plainKey("s"),
+    nextMatch:  plainKey("n"),
+    prevMatch:  capitalKey("n"),
+    jump:       plainKey("g"),
+    copy:       plainKey("c"),
+    copyRow:    plainKey("r"),
+    copyColumn: plainKey("l"),
+    formulas:   plainKey("f"),
+
     /** Read the `run.LOG` of a run (`open runs`). */
     showLog:    ctrlKey("l"),
+
+    /** Move (copy) the `.tex` plots of a run to the plot folder (`open runs`): a dropdown
+     * asks for the whole run or one model. */
+    moveTex:         shiftKey("t"),
+
+    /** Move (copy) the data of a run, the workbooks and the comparison table, to the data
+     * folder: the same dropdown. */
+    moveData:        shiftKey("d"),
+
+    /** Compile the plots of the highlighted model or comparison with LaTeX into the
+     * plot folder. */
+    compilePlots:    shiftKey("c"),
 
     // The `run.LOG` pager also takes `enter`, `space`, `pageDown`, `pageUp`, the arrows
     // and `home`/`end`.
@@ -409,7 +489,10 @@ export function keyPress(input: string, key: InkKey): KeyInput {
  * A screen passes an item to the menu only when it applies (see `GridMenu`), so the
  * label and the key are written here once.
  */
-export const taskbarKeys = {run: {label: "run", key: keys.runKey }} as const
+export const taskbarKeys = {
+    run: { label: "run", key: keys.runKey },
+    notes: { label: "notes", key: keys.notesList },
+} as const
 
 // ========================================================================================
 // 3. The key hook
@@ -446,6 +529,21 @@ export const minColumns = 80
 /** The shortest terminal the screens are laid out for, in rows. */
 export const minRows = 24
 
+/** The terminal's size, read once by [[NavProvider]] and shared by every screen. */
+const SizeContext = createContext<{ columns: number; rows: number }>({
+    columns: minColumns,
+    rows: minRows,
+})
+
+/**
+ * The terminal's columns and rows (one shared listener, see [[NavProvider]]).
+ *
+ * @returns the size; the smallest supported one outside a provider.
+ */
+export function useTerminalSize(): { columns: number; rows: number } {
+    return useContext(SizeContext)
+}
+
 /**
  * The rows that every screen keeps for itself: its title, the keys at the bottom
  * (the logo's three lines and a note line) and the theme line, with a little to spare.
@@ -459,7 +557,7 @@ const frameRows = 10
  * @returns the rows left, at least 3 so a list never vanishes.
  */
 export function useBodyRows(extra: number = 0): number {
-    const { rows } = useWindowSize()
+    const { rows } = useTerminalSize()
     return Math.max(3, rows - frameRows - extra)
 }
 
@@ -470,236 +568,23 @@ export function useBodyRows(extra: number = 0): number {
  *     `minColumns - 2`.
  */
 export function useBodyColumns(): number {
-    const { columns } = useWindowSize()
-    return Math.max(minColumns, columns) - 2
+    const { columns } = useTerminalSize()
+    const narrowed = useContext(NarrowWidth)
+    return narrowed ?? Math.max(minColumns, columns) - 2
 }
+
+/**
+ * The width a box inside the body really has, when it is narrower than the body (the
+ * panel of an open dropdown is half as wide): [[useBodyColumns]] answers with it, so a
+ * list pads and truncates its rows to the panel and never wraps them.
+ */
+export const NarrowWidth = createContext<number | undefined>(undefined)
 
 /** The rows the app keeps under every screen for the theme line (`theme (^t): ...`). */
 export const themeLineRows = 1
 
 // ========================================================================================
-// 5. TextBuffer
-// ========================================================================================
-
-/**
- * The text of a one-line input and the place of its cursor, as a value: every edit
- * gives a new buffer, so the state of a component is just "a `TextBuffer`" and the
- * editing rules can be tested without a terminal.
- *
- * The cursor counts UTF-16 code units; it only ever stands between characters that
- * the user sees as one, because every edit moves it by whole graphemes.
- *
- * @param text - what is typed so far.
- * @param cursor - where the next character goes, `text.length` when left out.
- * @param maxLength - the most characters (graphemes) the input takes; `Infinity`
- *     when left out. Typing more is cut, and [[TextBuffer.full]] says it happened so
- *     the screen can tell the user (a limit that caps typing is never silent).
- */
-export class TextBuffer {
-    readonly cursor: number
-
-    constructor(
-        readonly text: string = "",
-        cursor?: number,
-        readonly maxLength: number = Number.POSITIVE_INFINITY
-    ) {
-        this.cursor = Math.min(Math.max(cursor ?? text.length, 0), text.length)
-    }
-
-    /** The characters (graphemes) the user sees. */
-    private get units(): string[] {
-        return [...new Intl.Segmenter().segment(this.text)].map((s) => s.segment)
-    }
-
-    /** The number of characters the user sees. */
-    get length(): number {
-        return this.units.length
-    }
-
-    /** `true` when the buffer holds `maxLength` characters, so typing is refused. */
-    get full(): boolean {
-        return this.length >= this.maxLength
-    }
-
-    /** A copy with another text and cursor, same limit. */
-    private with(text: string, cursor?: number): TextBuffer {
-        return new TextBuffer(text, cursor, this.maxLength)
-    }
-
-    /**
-     * Types text at the cursor (a pasted text may be many characters, newlines
-     * become nothing).
-     *
-     * @param typed - the text to insert.
-     * @returns the new buffer; characters beyond `maxLength` are dropped.
-     */
-    insert(typed: string): TextBuffer {
-        const clean = typed.replace(/[\r\n]+/g, "")
-        const room = this.maxLength - this.length
-        const take = [...new Intl.Segmenter().segment(clean)].slice(0, Math.max(0, room))
-        const add = take.map((s) => s.segment).join("")
-        const text = this.text.slice(0, this.cursor) + add + this.text.slice(this.cursor)
-        return this.with(text, this.cursor + add.length)
-    }
-
-    /** Deletes the character before the cursor. */
-    backspace(): TextBuffer {
-        if (this.cursor === 0) return this
-        const before = this.text.slice(0, this.cursor)
-        const last = [...new Intl.Segmenter().segment(before)].pop()?.segment ?? ""
-        const start = this.cursor - last.length
-        return this.with(this.text.slice(0, start) + this.text.slice(this.cursor), start)
-    }
-
-    /** Deletes the character at the cursor. */
-    delete(): TextBuffer {
-        const after = this.text.slice(this.cursor)
-        const first = [...new Intl.Segmenter().segment(after)][0]?.segment ?? ""
-        const text = this.text.slice(0, this.cursor) + after.slice(first.length)
-        return this.with(text, this.cursor)
-    }
-
-    /** Moves the cursor one character left. */
-    left(): TextBuffer {
-        if (this.cursor === 0) return this
-        const before = this.text.slice(0, this.cursor)
-        const last = [...new Intl.Segmenter().segment(before)].pop()?.segment ?? ""
-        return this.with(this.text, this.cursor - last.length)
-    }
-
-    /** Moves the cursor one character right. */
-    right(): TextBuffer {
-        const after = this.text.slice(this.cursor)
-        const first = [...new Intl.Segmenter().segment(after)][0]?.segment ?? ""
-        return this.with(this.text, this.cursor + first.length)
-    }
-
-    /** Moves the cursor to the start. */
-    home(): TextBuffer {
-        return this.with(this.text, 0)
-    }
-
-    /** Moves the cursor to the end. */
-    end(): TextBuffer {
-        return this.with(this.text, this.text.length)
-    }
-
-    /** Replaces the whole text (a completion), the cursor goes to its end. */
-    replace(text: string): TextBuffer {
-        return this.with(text).end()
-    }
-}
-
-// ========================================================================================
-// 6. useTextBuffer
-// ========================================================================================
-
-/**
- * The state of a one-line text input and the one function that feeds it key presses.
- *
- * @property buffer - the text and the cursor.
- * @property edit - applies a key press to the buffer if it is an editing key (a typed
- *     character, backspace, delete, left, right, home, end); returns `true` if the
- *     key was one, so the caller can go on with its own keys otherwise.
- * @property set - replaces the whole buffer (a completion, a reset).
- */
-export type TextInput = {
-    buffer: TextBuffer
-    edit:   (press: KeyInput) => boolean
-    set:    (buffer: TextBuffer) => void
-}
-
-/**
- * Keeps the text of an input. The caller still owns the keys that end the input
- * (Enter, Esc, Tab, arrows of a list): it calls `edit` first and handles the press
- * itself when `edit` says it is not an editing key.
- *
- * Pasted text (the terminal's bracketed paste) is inserted whole, newlines dropped,
- * unless `onPaste` takes it.
- *
- * @param initial - the starting text, empty when left out.
- * @param maxLength - the most characters taken, unlimited when left out.
- * @param active - whether this input listens to pastes, `true` when left out.
- * @param onPaste - sees the pasted text first (line breaks kept); `true` means it took
- *     it and nothing is inserted (a sequence prompt takes a multi-line paste whole).
- * @returns the [[TextInput]].
- */
-export function useTextBuffer(
-    initial: string = "",
-    maxLength: number = Number.POSITIVE_INFINITY,
-    active: boolean = true,
-    onPaste?: (text: string, room: number) => boolean,
-): TextInput {
-    const onTop = useScreenActive()
-    const [buffer, set] = useState(() => new TextBuffer(initial, undefined, maxLength))
-
-    usePaste(
-        (pasted) => {
-            if (onPaste?.(pasted, maxLength - buffer.length)) return
-            set((b) => b.insert(pasted.trim()))
-        },
-        { isActive: active && onTop },
-    )
-
-    const edit = useCallback((press: KeyInput): boolean => {
-        if (press.typed) set((b) => b.insert(press.text))
-        else if (press.is(keys.backspace)) set((b) => b.backspace())
-        else if (press.is(keys.delete)) set((b) => b.delete())
-        else if (press.is(keys.left)) set((b) => b.left())
-        else if (press.is(keys.right)) set((b) => b.right())
-        else if (press.is(keys.home)) set((b) => b.home())
-        else if (press.is(keys.end)) set((b) => b.end())
-        else return false
-        return true
-    }, [])
-
-    return { buffer, edit, set }
-}
-
-// ========================================================================================
-// 7. TextField
-// ========================================================================================
-
-/**
- * The line of an input: the typed text with the cursor drawn as an inverted cell.
- * Text longer than the room scrolls so the cursor stays in view.
- *
- * @param buffer - the text and the cursor.
- * @param width - the cells the field may use.
- * @param placeholder - muted text shown while nothing is typed.
- * @returns the field.
- */
-export function TextField(
-    { buffer, width, placeholder }:
-        { buffer: TextBuffer; width: number; placeholder?: string }
-): ReactNode {
-    const theme = useTheme()
-    const [first] = [...new Intl.Segmenter().segment(buffer.text.slice(buffer.cursor))]
-    const at     = first?.segment ?? " "
-    const after  = buffer.text.slice(buffer.cursor + (first?.segment.length ?? 0))
-
-    // keep the end of the text before the cursor, which is what the user is editing
-    const room   = width - displayWidth(at) - displayWidth(after)
-    const before = truncateStart(buffer.text.slice(0, buffer.cursor), Math.max(1, room))
-
-    if (buffer.text === "" && placeholder)
-        return (
-            <Text>
-                <Text color={theme.bg} backgroundColor={theme.fg}>{" "}</Text>
-                <Text color={theme.mt}>{placeholder}</Text>
-            </Text>
-        )
-    return (
-        <Text color={theme.fg}>
-            {before}
-            <Text color={theme.bg} backgroundColor={theme.fg}>{at}</Text>
-            {after}
-        </Text>
-    )
-}
-
-// ========================================================================================
-// 8. Scroll window
+// 5. Scroll window
 // ========================================================================================
 
 // The one place that decides which rows of a long list are drawn: the cursor of a table,
@@ -788,11 +673,11 @@ export function stepIndex(
 ): number {
     if (count <= 0) return 0
     if (wrap) return (index + (down ? 1 : count - 1)) % count
-    return Math.min(Math.max(index + (down ? 1 : -1), 0), count - 1)
+    return clampIndex(index + (down ? 1 : -1), count)
 }
 
 // ========================================================================================
-// 9. useListCursor
+// 6. useListCursor
 // ========================================================================================
 
 /**
@@ -842,7 +727,7 @@ export function useListCursor(
 }
 
 // ========================================================================================
-// 10. CursorList
+// 7. CursorList
 // ========================================================================================
 
 /**
@@ -921,7 +806,7 @@ export function CursorList<T>(props: {
 }
 
 // ========================================================================================
-// 11. Swatch
+// 8. Swatch
 // ========================================================================================
 
 /** The cells a [[Swatch]] takes; a caller that wants a gap after it adds its own. */
@@ -938,4 +823,53 @@ export const swatchCells = 2
  */
 export function Swatch({ colour }: { colour?: string }): ReactNode {
     return <Text backgroundColor={colour}>{" ".repeat(swatchCells)}</Text>
+}
+
+// ========================================================================================
+// 9. `ChoiceTabs`: a one-line row of on/off tabs
+// ========================================================================================
+
+/**
+ * One tab of a [[ChoiceTabs]] row as text: `[pdf]` when the choice is on, `(pdf)` when
+ * it is off, the tab in focus in capitals.
+ *
+ * @param option - the choice.
+ * @param on - whether it is on.
+ * @param focused - whether it is the tab in focus.
+ * @returns the text.
+ */
+export function tabLabel(option: string, on: boolean, focused: boolean): string {
+    const label = focused ? option.toUpperCase() : option
+    return on ? `[${label}]` : `(${label})`
+}
+
+/**
+ * A one-line row of tabs for a choice of a few options, each on or off. It only draws:
+ * the screen moves the focus and toggles (the figure formats of the output sheet, the
+ * units of q on the data screen).
+ *
+ * @param props.options - every choice, in order.
+ * @param props.selected - the choices that are on.
+ * @param props.focus - the index of the tab in focus; none when left out.
+ * @returns the row, the tab in focus bold, the ones that are off muted.
+ */
+export function ChoiceTabs(props: {
+    options: readonly string[]
+    selected: ReadonlySet<string>
+    focus?: number
+}): ReactNode {
+    const { options, selected, focus } = props
+    const theme = useTheme()
+    return (
+        <Box columnGap={1}>
+            {options.map((option, i) => {
+                const on = selected.has(option)
+                return (
+                    <Text key={option} bold={i === focus} color={on ? theme.fg : theme.mt}>
+                        {tabLabel(option, on, i === focus)}
+                    </Text>
+                )
+            })}
+        </Box>
+    )
 }

@@ -19,6 +19,7 @@ import {
     referenceNote,
     referenceSummary,
 } from "../src/screens/references-screen.js"
+import { setUnits, writeData } from "../src/store/data.js"
 import {
     DataFileError,
     type DataPoints,
@@ -27,10 +28,8 @@ import {
     isNoSigma,
     parseTable,
     resolveReferenceColumns,
-    setUnits,
     textSource,
-    writeData,
-} from "../src/store/data.js"
+} from "../src/store/data-table.js"
 import { ProjectGoneError } from "../src/store/projects.js"
 import {
     addReference,
@@ -43,7 +42,7 @@ import {
     referenceUnits,
     safeStem,
 } from "../src/store/references.js"
-import { tempDir as temp } from "./support/fixtures.js"
+import { tempDir } from "./support/fixtures.js"
 
 /** A curve of `n` points with a sigma (or without). */
 function curve(n: number, sigma = true): DataPoints {
@@ -58,7 +57,7 @@ function curve(n: number, sigma = true): DataPoints {
 
 /** A project folder with data (so references may be added). */
 function project(units: "A-1" | "nm-1" = "A-1"): string {
-    const dir = temp()
+    const dir = tempDir()
     writeData(dir, curve(12), "data.dat", units, 12400)
     return dir
 }
@@ -182,14 +181,14 @@ test("references: the stem is made safe", () => {
 })
 
 test("references: no data yet, or no project, adds nothing", () => {
-    const empty = temp()
+    const empty = tempDir()
     assert.match(
         failure(() => addReference(empty, curve(4), "a.dat")),
         /import the data first/,
     )
     assert.ok(!existsSync(referencesDir(empty)))
     assert.match(failure(() => referenceUnits(empty)), /import the data first/)
-    const gone = join(temp(), "deleted")
+    const gone = join(tempDir(), "deleted")
     assert.throws(
         () => addReference(gone, curve(4), "a.dat"),
         (e) => e instanceof DataFileError || e instanceof ProjectGoneError,
@@ -243,7 +242,7 @@ test("references: an unusable file is listed with its reason and never touched",
 })
 
 test("references: Julia's reader rules: comments, separators, header, I <= 0", () => {
-    const dir = temp()
+    const dir = tempDir()
     const file = join(dir, "r.dat")
     writeFileSync(
         file,
@@ -263,7 +262,7 @@ test("references: delete takes a listed plain name; one already gone is no error
     const dir = project()
     const a = addReference(dir, curve(4), "a.dat")
     addReference(dir, curve(4), "b.dat")
-    writeFileSync(join(temp(), "outside.tsv"), "x")
+    writeFileSync(join(tempDir(), "outside.tsv"), "x")
     assert.equal(deleteReference(dir, "../data.tsv"), false)
     assert.equal(deleteReference(dir, "data.json"), false)
     assert.ok(existsSync(join(dir, "data.tsv")))
@@ -273,7 +272,7 @@ test("references: delete takes a listed plain name; one already gone is no error
         listReferences(dir).map((e) => e.name),
         ["b"],
     )
-    assert.equal(deleteReference(temp(), "x.tsv"), false)
+    assert.equal(deleteReference(tempDir(), "x.tsv"), false)
 })
 
 test("references: copies adding the same stem both succeed, with different names", () => {

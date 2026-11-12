@@ -12,9 +12,9 @@
 //   6. `usePickList`: dropdown + delete + question wiring
 //   7. `ThemePicker`: the list of themes, opened with Ctrl-T
 
-import { Box, Text, useWindowSize } from "ink"
+import { Box, Text } from "ink"
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { padWidth, truncate } from "../core/terminal.js"
+import { padWidth, truncate, truncateStart } from "../core/terminal.js"
 import { entryLegend, type LegendItem, legendFor } from "./grid.js"
 import {
     CursorList,
@@ -22,16 +22,17 @@ import {
     type KeyInput,
     keys,
     ListText,
+    NarrowWidth,
     Swatch,
     stepIndex,
     swatchCells,
-    TextField,
     useBodyColumns,
     useKeys,
     useListCursor,
-    useTextBuffer,
+    useTerminalSize,
 } from "./interaction.js"
-import { Logo, logoCells, Panel, type Theme, themes, useTheme } from "./theme.js"
+import { TextField, useTextBuffer } from "./text-input.js"
+import { Bright, Logo, logoCells, Panel, type Theme, themes, useTheme } from "./theme.js"
 
 // ========================================================================================
 // 1. Suggestions
@@ -108,7 +109,9 @@ function SuggestionList(props: {
                     )
                 }}
             />
-            {status ? <Text color={theme.mt}>{truncate(status, width)}</Text> : null}
+            {status ? (
+                <Text color={theme.mt}>{padWidth(truncate(status, width), width)}</Text>
+            ) : null}
         </Box>
     )
 }
@@ -119,6 +122,12 @@ function SuggestionList(props: {
 
 /** The most suggestions a list shows, status line not counted. */
 export const suggestionLines = 7
+
+/** The rows a one-line prompt takes under a table: the field and its error. */
+export const PROMPT_ROWS = 3
+
+/** The rows a dropdown takes besides its choices: label, field, status. */
+export const DROPDOWN_CHROME = 4
 
 /**
  * What an entry (the one engine behind [[Prompt]] and [[Dropdown]]) is told.
@@ -191,6 +200,25 @@ export type EntryProps<S extends Suggestion> = {
     cancel?:      string | null
     onLegend?:    (items: LegendItem[]) => void
     onChange?:    (text: string) => void
+    side?:        EntrySide<S>
+}
+
+/**
+ * Something drawn beside an entry's list, right after its widest visible name: the entry
+ * is as wide as that name, its marker and swatch, and `gap` cells (at least `min`, at most
+ * what leaves `width` cells for the side), so the side moves with the list and costs no
+ * extra render.
+ *
+ * @property width - the cells the side takes.
+ * @property gap - the cells between the widest name shown and the side.
+ * @property min - the least cells the entry takes.
+ * @property render - the side, told the highlighted suggestion.
+ */
+type EntrySide<S extends Suggestion> = {
+    width:  number
+    gap:    number
+    min:    number
+    render: (current: S | undefined) => ReactNode
 }
 
 /**
@@ -271,19 +299,33 @@ export function Entry<S extends Suggestion>(props: EntryProps<S>): ReactNode {
     // biome-ignore lint/correctness/useExhaustiveDependencies: legendKey = value of legend
     useEffect(() => onLegend?.(legend), [legendKey, onLegend])
 
+    // beside the list: as wide as the widest name shown, its marker, swatch and a gap
+    const swatched = items.some((item) => item.swatch !== undefined)
+    const offset = centredWindow(items.length, marked, lines)
+    const shownItems = items.slice(offset, offset + lines)
+    const widest = Math.max(0, ...shownItems.map((i) => i.label.length))
+    const width = props.side
+        ? Math.min(
+            columns - props.side.width,
+            Math.max(
+                props.side.min,
+                2 + (swatched ? swatchCells + 1 : 0) + widest + props.side.gap,
+            ),
+        )
+        : columns
     const none = items.length === 0 && (text !== "" || counter)
     const status = none
         ? noMatch
         : counter && items.length > 0
             ? positionStatus(marked, items.length)
             : undefined
-    return (
-        <Box flexDirection="column">
+    const list = (
+        <Box flexDirection="column" width={props.side ? width : undefined}>
             <Box columnGap={1}>
                 <Text color={theme.fg}>{label}</Text>
                 <TextField
                     buffer={input.buffer}
-                    width={Math.max(10, columns - label.length - 2)}
+                    width={Math.max(10, width - label.length - 2)}
                     placeholder={placeholder}
                 />
             </Box>
@@ -296,10 +338,17 @@ export function Entry<S extends Suggestion>(props: EntryProps<S>): ReactNode {
                     items={items}
                     highlight={marked}
                     lines={lines}
-                    width={columns}
+                    width={width}
                     status={status}
                 />
             ) : null}
+        </Box>
+    )
+    if (!props.side) return list
+    return (
+        <Box>
+            {list}
+            {props.side.render(current)}
         </Box>
     )
 }
@@ -318,6 +367,28 @@ export function Entry<S extends Suggestion>(props: EntryProps<S>): ReactNode {
  */
 export function Prompt(props: Omit<EntryProps<Suggestion>, "pick" | "noMatch">): ReactNode {
     return <Entry {...props} pick={false} />
+}
+
+/**
+ * A path prompt: a [[Prompt]] in a [[Panel]] as wide as the body, like the box of the
+ * other dropdowns, so the field and the folder's names under it sit inside one frame.
+ * The panel takes four cells (border and padding), and the entry is told so.
+ *
+ * @param props - the props of a [[Prompt]]; `label` is `path:` when left out.
+ * @returns the boxed prompt.
+ */
+export function PathPrompt(
+    props: Omit<EntryProps<Suggestion>, "pick" | "noMatch" | "label"> & { label?: string },
+): ReactNode {
+    const columns = useBodyColumns()
+    const { label = "path:", ...rest } = props
+    return (
+        <Panel paddingX={1} flexDirection="column" width={columns}>
+            <NarrowWidth.Provider value={columns - 4}>
+                <Prompt label={label} {...rest} />
+            </NarrowWidth.Provider>
+        </Panel>
+    )
 }
 
 // ========================================================================================
@@ -352,11 +423,13 @@ export type Choice<T> = Suggestion & { value: T }
  *     (`delete ^r`), for the legend.
  * @property cancel - what Esc is called in the legend.
  * @property onLegend - called with the keys that work now whenever they change.
+ * @property lines - the most choices listed, [[suggestionLines]] when left out.
  */
 type DropdownProps<T> = {
     label:      string
     search:     (text: string) => Choice<T>[]
     noMatch?:   string
+    placeholder?: string
     initial?:   string
     onPick:     (value: T) => void
     onCancel:   () => void
@@ -367,6 +440,7 @@ type DropdownProps<T> = {
     extras?:    LegendItem[]
     cancel?:    string | null
     onLegend?:  (items: LegendItem[]) => void
+    lines?:     number
 }
 
 /**
@@ -409,8 +483,12 @@ export function filterChoices<T>(choices: Choice<T>[]): (text: string) => Choice
 // 5. Confirmation
 // ========================================================================================
 
-/** The most cells of the name of what is deleted that the question shows. */
-const maxWhatCells = 24
+/**
+ * The most cells of what is deleted that the question shows: with `delete ` and the
+ * warning the whole question is 58 cells, which fits the note row of every footer at
+ * 80 columns.
+ */
+const maxWhatCells = 27
 
 /**
  * A question: what is asked and what its two answers do. The note line shows only the
@@ -420,20 +498,69 @@ const maxWhatCells = 24
  * @property text - what is asked, e.g. `delete project demo? this cannot be undone!`.
  * @property yes - what Enter does, e.g. `delete`.
  * @property no - what Esc does, e.g. `keep`.
+ * @property other - a third answer, given by `n` (`keys.otherAnswer`), e.g. `plain
+ *     recipe`; only when [[Confirm.ask]] was given an action for it.
  */
-export type Question = { text: string; yes: string; no: string }
+export type Question = { text: string; yes: string; no: string; other?: string }
 
 /**
  * The legend of a question: what Enter does and what Esc does, from its own fields.
  *
  * @param question - the question.
- * @returns `yes: ⏎` and `no: esc`.
+ * @returns `yes: ⏎` and `no: esc`, with the third answer's `n` between them if any.
  */
 export function questionLegend(question: Question): LegendItem[] {
+    const other = question.other
     return [
         legendFor(question.yes, keys.enter),
+        ...(other === undefined ? [] : [legendFor(other, keys.otherAnswer)]),
         legendFor(question.no, keys.escape),
     ]
+}
+
+/** What a page says on its note row: the text and whether it is an error. */
+export type NoteLine = { text: string; error: boolean }
+
+/**
+ * The note row of a page as state: the last result (`say`), which the page clears at
+ * its next key (`clear`).
+ *
+ * @property note - what is on the note row, `undefined` for nothing.
+ * @property say - puts a note up; `error` draws it in the error colour.
+ * @property clear - takes the note down.
+ */
+export type NoteState = {
+    note: NoteLine | undefined
+    say: (text: string, error?: boolean) => void
+    clear: () => void
+}
+
+/**
+ * Keeps the note of a page. `say` and `clear` keep their identity, so they may stand in
+ * the dependencies of a callback.
+ *
+ * @returns the [[NoteState]].
+ */
+export function useNote(): NoteState {
+    const [note, setNote] = useState<NoteLine | undefined>()
+    const say = useCallback((text: string, error = false) => setNote({ text, error }), [])
+    const clear = useCallback(() => setNote(undefined), [])
+    return { note, say, clear }
+}
+
+/**
+ * The note a page shows: the text of an open question first (never an error), else the
+ * page's own note.
+ *
+ * @param confirm - the page's [[Confirm]].
+ * @param note - the page's own note.
+ * @returns what to put on the note row.
+ */
+export function shownNote(
+    confirm: Confirm,
+    note: NoteLine | undefined,
+): NoteLine | undefined {
+    return confirm.note !== undefined ? { text: confirm.note, error: false } : note
 }
 
 /**
@@ -442,7 +569,9 @@ export function questionLegend(question: Question): LegendItem[] {
  *
  * @property question - the open question, `undefined` while nothing is asked.
  * @property note - the text of the open question, for the note line.
- * @property ask - asks `question`; `action` runs if Enter answers it.
+ * @property ask - asks `question`; `action` runs if Enter answers it, `declined` (when
+ *     given) if Esc does, `other` (when given, with `question.other` naming it) if `n`
+ *     does.
  * @property handleKey - gives a key press to the open question: returns `true` when
  *     a question was open (the press was its answer, or ignored), so the screen
  *     stops there; `false` when nothing is asked and the screen handles the key.
@@ -450,8 +579,30 @@ export function questionLegend(question: Question): LegendItem[] {
 export type Confirm = {
     question: Question | undefined
     note:     string | undefined
-    ask:      (question: Question, action: () => void) => void
+    ask:      (
+        question: Question,
+        action: () => void,
+        declined?: () => void,
+        other?: () => void,
+    ) => void
     handleKey: (press: KeyInput) => boolean
+}
+
+/**
+ * What a key press answers to an open question.
+ *
+ * @param press - the key.
+ * @param hasOther - the question has a third answer ([[Question.other]]).
+ * @returns `yes` for Enter, `no` for Esc or Ctrl-X, `other` for `n` when there is a third
+ *     answer, `undefined` for any other key (it is ignored).
+ */
+export function answerOf(
+    press: KeyInput,
+    hasOther: boolean,
+): "yes" | "no" | "other" | undefined {
+    if (press.is(keys.enter)) return "yes"
+    if (press.is(keys.escape) || press.is(keys.back)) return "no"
+    return hasOther && press.is(keys.otherAnswer) ? "other" : undefined
 }
 
 /**
@@ -462,22 +613,31 @@ export type Confirm = {
  * @returns the [[Confirm]].
  */
 export function useConfirm(): Confirm {
-    const [pending, setPending] =
-        useState<{ question: Question; action: () => void } | null>(null)
+    const [pending, setPending] = useState<{
+        question: Question
+        action: () => void
+        declined?: () => void
+        other?: () => void
+    } | null>(null)
 
     const ask = useCallback(
-        (question: Question, action: () => void) => setPending({ question, action }),
+        (
+            question: Question,
+            action: () => void,
+            declined?: () => void,
+            other?: () => void,
+        ) => setPending({ question, action, declined, other }),
         []
     )
 
     const handleKey = useCallback((press: KeyInput): boolean => {
         if (pending === null) return false
-        if (press.is(keys.enter)) {
-            setPending(null)
-            pending.action()
-        } else if (press.is(keys.escape) || press.is(keys.back)) {
-            setPending(null)
-        }
+        const answer = answerOf(press, pending.other !== undefined)
+        if (answer === undefined) return true
+        setPending(null)
+        if (answer === "yes") pending.action()
+        else if (answer === "no") pending.declined?.()
+        else pending.other?.()
         return true
     }, [pending])
 
@@ -517,13 +677,18 @@ export function useDiscardGuard(
  * custom solute, a model). Every such removal asks exactly this, and
  * nothing is removed without it, so the wording is in one place.
  *
- * @param what - what is about to go, e.g. `project demo`; cut at 24 cells (with `…`) so
- *     the warning behind it is never the part that does not fit.
+ * @param what - what is about to go, `<kind> <name>` (e.g. `project demo`); only the
+ *     name (user data) is cut, from its start (`…ram1`), when the two do not fit
+ *     [[maxWhatCells]], so the warning behind it is never the part that does not fit.
  * @returns the question, for [[Confirm.ask]]; the note is just its text, the keys that
  *     answer it are in the legend.
  */
 export function destructiveQuestion(what: string): Question {
-    const text = `delete ${truncate(what, maxWhatCells)}? this cannot be undone!`
+    const at = what.indexOf(" ")
+    const kind = at < 0 ? "" : what.slice(0, at + 1)
+    const name = at < 0 ? what : what.slice(at + 1)
+    const shown = `${kind}${truncateStart(name, Math.max(4, maxWhatCells - kind.length))}`
+    const text = `delete ${shown}? this cannot be undone!`
     return { text, yes: "delete", no: "keep" }
 }
 
@@ -533,6 +698,9 @@ export function destructiveQuestion(what: string): Question {
 
 /** The legend item of the delete key, shown while the list holds an entry. */
 const deleteLegend: LegendItem = legendFor("delete", keys.remove)
+
+/** The legend item that says typing narrows a pick list (the field is always live). */
+const findLegend: LegendItem = { label: "find", keys: "type" }
 
 /**
  * What a pick list is told.
@@ -552,8 +720,9 @@ const deleteLegend: LegendItem = legendFor("delete", keys.remove)
  * @property onFail - called with what `onDelete` threw.
  * @property onEmpty - called when the last entry is gone, so the screen closes the list.
  * @property question - the question asked before `onDelete`, from the highlighted value.
- * @property action - one more key on the highlighted entry (`settings ^o`): its legend
- *     label, the key and what it does with the value; it works while no question is open.
+ * @property action - more keys on the highlighted entry (`settings ^o`): each has its
+ *     legend label, the key and what it does with the value; they work while no question
+ *     is open. One action, or a list of them.
  */
 type PickListProps<T> = {
     open: boolean
@@ -568,8 +737,11 @@ type PickListProps<T> = {
     onFail: (error: unknown) => void
     onEmpty: () => void
     question: (value: T) => Question
-    action?: { label: string; key: KeyInput; run: (value: T) => void }
+    action?: PickAction<T> | PickAction<T>[]
 }
+
+/** One more key of a pick list: its legend label, the key and what it does. */
+type PickAction<T> = { label: string; key: KeyInput; run: (value: T) => void }
 
 /**
  * What [[usePickList]] gives the screen.
@@ -599,7 +771,11 @@ type PickList = {
  */
 export function usePickList<T>(props: PickListProps<T>): PickList {
     const { open, label, entries, onPick, onCancel, onBack, take, cancel } = props
-    const { onDelete, onFail, onEmpty, question, action } = props
+    const { onDelete, onFail, onEmpty, question } = props
+    const actions = useMemo(
+        () => (props.action === undefined ? [] : [props.action].flat()),
+        [props.action],
+    )
     const confirm = useConfirm()
     const [highlighted, setHighlighted] = useState<T>()
     const [shown, setShown] = useState<LegendItem[]>([])
@@ -607,7 +783,8 @@ export function usePickList<T>(props: PickListProps<T>): PickList {
 
     useKeys((press) => {
         if (confirm.handleKey(press)) return
-        if (action !== undefined && press.is(action.key)) {
+        const action = actions.find((a) => press.is(a.key))
+        if (action !== undefined) {
             if (highlighted !== undefined) action.run(highlighted)
             return
         }
@@ -633,17 +810,18 @@ export function usePickList<T>(props: PickListProps<T>): PickList {
             label={label}
             search={search}
             noMatch="no match"
+            placeholder="type to find"
             active={confirm.question === undefined}
             onPick={onPick}
             onCancel={onCancel}
             onBack={onBack}
             take={take}
             cancel={cancel}
-            extras={
-                action === undefined
-                    ? [deleteLegend]
-                    : [legendFor(action.label, action.key), deleteLegend]
-            }
+            extras={[
+                findLegend,
+                ...actions.map((a) => legendFor(a.label, a.key)),
+                deleteLegend,
+            ]}
             onHighlight={setHighlighted}
             onLegend={setShown}
         />
@@ -700,12 +878,25 @@ function swatchesOf(theme: Theme): string[] {
  * @param onClose - called when the popup is left without picking.
  * @returns the popup box, to be placed over the screen.
  */
-export function ThemePicker(
+export function ThemePicker(props: {
+    current: Theme
+    onPick: (theme: Theme) => void
+    onClose: () => void
+}): ReactNode {
+    return (
+        <Bright>
+            <ThemePopup {...props} />
+        </Bright>
+    )
+}
+
+/** The popup itself, read under [[Bright]]: all its text in the foreground colour. */
+function ThemePopup(
     { current, onPick, onClose }:
         { current: Theme; onPick: (theme: Theme) => void; onClose: () => void }
 ): ReactNode {
     const theme = useTheme()
-    const { rows } = useWindowSize()
+    const { rows } = useTerminalSize()
     const pageSize = Math.max(3, Math.min(entries.length, rows - popupChrome))
     const start = entries.indexOf(current)
     const cursor = useListCursor(entries.length, pageSize, Math.max(0, start))

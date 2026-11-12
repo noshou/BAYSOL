@@ -10,7 +10,7 @@
 //   4. `GridMenu`: the grid component with its taskbar
 
 import { readFileSync } from "node:fs"
-import { Box, Text, useWindowSize } from "ink"
+import { Box, Text } from "ink"
 import { type ReactNode, useCallback, useEffect, useState } from "react"
 import { assetPath } from "../core/environment.js"
 import { displayWidth, padWidth } from "../core/terminal.js"
@@ -18,10 +18,13 @@ import {
     type KeyInput,
     keyLabels,
     keys,
+    NarrowWidth,
     plainKey,
     themeLineRows,
+    useBodyColumns,
     useKeys,
     useNav,
+    useTerminalSize,
 } from "./interaction.js"
 import { Panel, useTheme } from "./theme.js"
 
@@ -56,6 +59,17 @@ export function legendFor(label: string, ...parts: (KeyInput | KeyInput[])[]): L
 export const legendBack: LegendItem = legendFor("back", keys.back)
 /** Choose or edit what the cursor is on. */
 export const legendEnter: LegendItem = legendFor("select", keys.enter)
+
+/**
+ * The up and down moves of a cursor in a list.
+ *
+ * @param index - where the cursor is.
+ * @param count - the number of rows.
+ * @returns up while there is a row above, down while there is a row below.
+ */
+export function cursorMoves(index: number, count: number): Moves {
+    return { up: index > 0, down: index < count - 1 }
+}
 
 /**
  * Which arrow keys do something right now.
@@ -225,9 +239,17 @@ function legendBands(items: readonly LegendItem[], room: number): LegendItem[][]
  *
  * @param items - the legend.
  * @param room - the cells a band may take.
+ * @param style - how it is drawn: a `boxes` legend that fits one row takes the three rows
+ *     of its boxes (the height of the small logo), one that does not fit is laid out as
+ *     columns, so it takes what [[legendBands]] says.
  * @returns the height, 0 for no items.
  */
-export function legendHeight(items: readonly LegendItem[], room: number): number {
+export function legendHeight(
+    items: readonly LegendItem[],
+    room: number,
+    style: LegendStyle = "columns",
+): number {
+    if (style === "boxes" && items.length > 0 && boxesFit(items, room)) return boxRows
     return legendBands(items, room).reduce(
         (sum, band) => sum + Math.max(...band.map((column) => column.length)),
         0,
@@ -235,16 +257,64 @@ export function legendHeight(items: readonly LegendItem[], room: number): number
 }
 
 /**
- * Keys with what they do, as `label: keys` pairs, in the muted colour, in columns
- * separated by `┃`.
+ * How a legend is drawn: `columns` puts the items in columns separated by `┃` (tables,
+ * forms and sheets); `boxes` puts each item in a small rounded box of its own, in one
+ * row (the menus and landings, whose footer has three rows for it). A `boxes` legend
+ * too wide for its room is drawn as columns, so it never overflows.
+ */
+export type LegendStyle = "columns" | "boxes"
+
+/** The rows of a box of the `boxes` style: the border above and below, and the text. */
+const boxRows = 3
+
+/** The cells of a box of the `boxes` style: the border and the padding on both sides. */
+const boxCells = 4
+
+/** The text of one item of a `boxes` legend. */
+const boxText = (item: LegendItem): string => `${item.label}: ${item.keys}`
+
+/**
+ * Whether a `boxes` legend fits one row of some room.
  *
- * @param items - the keys to show, in order.
- * @param room - the cells the legend may take; it lays itself out in as many bands under
- *     one another as that needs ([[legendBands]]).
+ * @param items - the legend.
+ * @param room - the cells the row may take.
+ * @returns the answer (the boxes are one cell apart).
+ */
+export function boxesFit(items: readonly LegendItem[], room: number): boolean {
+    const width = items.reduce((sum, i) => sum + displayWidth(boxText(i)) + boxCells, 0)
+    return width + Math.max(0, items.length - 1) <= room
+}
+
+/**
+ * Keys with what they do, as `label: keys` pairs, in the muted colour: in columns
+ * separated by `┃`, or each in a rounded box of its own.
+ *
+ * @param props.items - the keys to show, in order.
+ * @param props.room - the cells the legend may take; the `columns` style lays itself out
+ *     in as many bands under one another as that needs ([[legendBands]]).
+ * @param props.style - `"columns"` (default) or `"boxes"`.
  * @returns the legend.
  */
-export function Legend({ items, room }: { items: LegendItem[]; room: number }): ReactNode {
+export function Legend({
+    items,
+    room,
+    style = "columns",
+}: {
+    items: LegendItem[]
+    room: number
+    style?: LegendStyle
+}): ReactNode {
     const theme = useTheme()
+    if (style === "boxes" && boxesFit(items, room))
+        return (
+            <Box columnGap={1}>
+                {items.map((item) => (
+                    <Panel key={item.label} paddingX={1}>
+                        <Text color={theme.mt}>{boxText(item)}</Text>
+                    </Panel>
+                ))}
+            </Box>
+        )
     return (
         <Box flexDirection="column">
             {legendBands(items, room).map((band) => {
@@ -296,8 +366,10 @@ const menuOptions = {
     output:   { hotkey: plainKey("u") },
     plots:    { hotkey: plainKey("p") },
     quit:     { hotkey: plainKey("q") },
+    recipes:  { hotkey: plainKey("y") },
     sampler:  { hotkey: plainKey("a") },
     settings: { hotkey: plainKey("s") },
+    solutes:  { hotkey: plainKey("t") },
 } as const satisfies Record<string, { hotkey: KeyInput }>
 
 /** The name of a menu option: one of the keys of `menuOptions`. */
@@ -443,6 +515,9 @@ const hintArtHeight = 3
 
 /** The border rows of the `Panel` around the hint art, top and bottom. */
 const hintBorderRows = 2
+
+/** The most cells an open prompt or list takes: it is a dropdown, not half the screen. */
+const overlayMaxWidth = 44
 
 /** The rows the hint box (or the legend of an open overlay) takes at the bottom. */
 const hintRows = hintArtHeight + hintBorderRows
@@ -609,9 +684,15 @@ export type TaskbarItem = { label: string; key: KeyInput; onPress: () => void }
  *     it applies; the room for the keys is always reserved, so the grid never moves
  *     when items come and go. Esc does nothing at menu level: the only way out of the
  *     program is `q` in the main menu (and Ctrl-C / Ctrl-D, handled by the app).
- * @property onKey - called for every other key press, for the keys a menu adds (the
- *     settings menu's Ctrl-E); not called while a hotkey is waiting.
- * @property legend - extra text for the hint box, e.g. `"custom solutes: ^e"`.
+ * @property taskbarNote - a small box in the taskbar's corner while there is no taskbar
+ *     item, e.g. `missing components: models, data`; the box goes when items appear.
+ * @property onKey - called, with the option the cursor is on, for every other key press,
+ *     for the keys a menu adds (the settings menu's reset of an unusable file); not
+ *     called while a hotkey is waiting.
+ * @property intercept - called first with every key press; returns `true` when it took
+ *     the press (an open question), and the menu then does nothing with it.
+ * @property legend - extra text for the hint box, e.g. `"reset file: r"`; a function
+ *     gets the option the cursor is on, so the text can follow the cursor.
  * @property notice - a line shown under the grid (an error, e.g. `no projects to load!`);
  *     the menu keeps taking keys.
  * @property overlayLegend - the keys of the open overlay, shown in place of the move
@@ -624,8 +705,10 @@ type GridMenuProps<N extends MenuOptions> = {
     header?:   ReactNode
     onChoose:  (name: N) => void
     taskbar?:  TaskbarItem[]
-    onKey?:    (press: KeyInput) => void
-    legend?:   string
+    taskbarNote?: string
+    onKey?:    (press: KeyInput, selected: N) => void
+    intercept?: (press: KeyInput) => boolean
+    legend?:   string | ((selected: N) => string | undefined)
     notice?:   string
     overlay?:  ReactNode
     overlayLegend?: LegendItem[]
@@ -648,7 +731,9 @@ export function GridMenu<N extends MenuOptions>(props: GridMenuProps<N>): ReactN
         header,
         onChoose,
         taskbar,
+        taskbarNote,
         onKey,
+        intercept,
         legend,
         overlay,
         overlayLegend,
@@ -658,6 +743,7 @@ export function GridMenu<N extends MenuOptions>(props: GridMenuProps<N>): ReactN
     const nav = useNav()
     const [selected, setSelected] = useState<N>(spec.names[0])
     const [pending, setPending] = useState<N | null>(null)
+    const legendText = typeof legend === "function" ? legend(selected) : legend
 
     // a hotkey chooses its option after `hotkeyDelay`; the cleanup cancels the timer
     useEffect(() => {
@@ -676,6 +762,7 @@ export function GridMenu<N extends MenuOptions>(props: GridMenuProps<N>): ReactN
     }, [])
 
     useKeys((press) => {
+        if (intercept?.(press)) return
         const action = taskbar?.find((item) => press.is(item.key))
         // while a hotkey waits to choose its option, ignore every key
         if (pending !== null) return
@@ -689,14 +776,16 @@ export function GridMenu<N extends MenuOptions>(props: GridMenuProps<N>): ReactN
             const hot  = spec.byHotkey(press)
             if (next) setSelected(next)
             else if (hot) jumpTo(hot)
-            else onKey?.(press)
+            else onKey?.(press, selected)
         }
     }, overlay === undefined)
 
     // the two blank rows (above the header, above the grid) are decoration: they go
     // when the terminal is too short to fit them with everything else, so the notice
     // never lands on the art
-    const { rows: terminalRows, columns: terminalColumns } = useWindowSize()
+    const { rows: terminalRows, columns: terminalColumns } = useTerminalSize()
+    const bodyColumns = useBodyColumns()
+    const overlayWidth = Math.min(Math.floor(bodyColumns / 2), overlayMaxWidth)
     const fixedRows = menuHeaderRows + noticeRows + hintRows + themeLineRows
     const needed = fixedRows + spec.gridHeight + marginRows
     const margin = terminalRows >= needed ? 1 : 0
@@ -734,9 +823,25 @@ export function GridMenu<N extends MenuOptions>(props: GridMenuProps<N>): ReactN
                     (the right half, as high as the grid) and nothing else, so the left
                     column stays in view and opening it never moves the grid */}
                 {overlay !== undefined ? (
-                    <Box position="absolute" top={0} right={0} bottom={0} width="50%">
-                        <Panel flexDirection="column" flexGrow={1} paddingX={1}>
-                            {overlay}
+                    <Box
+                        position="absolute"
+                        top={0}
+                        right={0}
+                        bottom={0}
+                        width={Math.floor(bodyColumns / 2)}
+                        backgroundColor={theme.bg}
+                        justifyContent="center"
+                    >
+                        <Panel
+                            flexDirection="column"
+                            alignSelf="flex-start"
+                            width={overlayWidth}
+                            paddingX={1}
+                        >
+                            {/* the panel's width, less the border and the padding */}
+                            <NarrowWidth.Provider value={overlayWidth - 4}>
+                                {overlay}
+                            </NarrowWidth.Provider>
                         </Panel>
                     </Box>
                 ) : null}
@@ -759,7 +864,7 @@ export function GridMenu<N extends MenuOptions>(props: GridMenuProps<N>): ReactN
                 justifyContent="flex-end"
             >
                 {overlay !== undefined && overlayLegend ? (
-                    <Legend items={overlayLegend} room={terminalColumns} />
+                    <Legend items={overlayLegend} room={terminalColumns} style="boxes" />
                 ) : (
                     <Box
                         width="100%"
@@ -774,13 +879,19 @@ export function GridMenu<N extends MenuOptions>(props: GridMenuProps<N>): ReactN
                             <Text color={theme.mt}>
                                 {`    select: ${keys.enter.label}` +
                                     (nav.depth > 1 ? `    back: ${keys.back.label}` : "")}
-                                {legend ? `    ${legend}` : ""}
+                                {legendText ? `    ${legendText}` : ""}
                             </Text>
                         </Panel>
 
                         {/* the taskbar: only what applies now; its corner of the hint
                             area is always there, so nothing else moves */}
-                        {taskbar ? (
+                        {taskbar && taskbar.length === 0 && taskbarNote ? (
+                            <Panel borderColor={theme.mt} paddingX={1} flexShrink={1}>
+                                <Text color={theme.mt} wrap="truncate-end">
+                                    {taskbarNote}
+                                </Text>
+                            </Panel>
+                        ) : taskbar ? (
                             <Box justifyContent="flex-end" alignItems="flex-end">
                                 <Legend
                                     items={taskbar.map((i) => legendFor(i.label, i.key))}

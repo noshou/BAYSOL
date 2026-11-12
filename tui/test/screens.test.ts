@@ -18,18 +18,19 @@ import {
     sigmaCell,
     zCell,
 } from "../src/screens/custom-solutes.js"
-import { viewerLegend } from "../src/screens/logs-viewer.js"
 import {
     bufferLandingOptions,
-    customLandingOptions,
+    finishTuple,
     fitName,
     formLegend,
+    hasColourPart,
     indexOfPick,
     NO_RECIPES,
     narrow,
     numberRules,
+    parsePart,
     parseSetting,
-    pickColour,
+    pickValue,
     plural,
     recipeChoice,
     replaceBufferQuestion,
@@ -38,6 +39,8 @@ import {
     swatchColour,
     type TableFacts,
     tableLegend,
+    tupleOf,
+    tupleParts,
     unusable,
     valueText,
     withDraft,
@@ -45,6 +48,7 @@ import {
 } from "../src/screens/screen-rules.js"
 import { fileStatus } from "../src/screens/settings-screens.js"
 import { draftOf, soluteProblem } from "../src/screens/solutes.js"
+import { legendExtraRows, viewerFullLegend, viewerLegend } from "../src/screens/viewer.js"
 import { type BufferRow, rowProblem } from "../src/store/buffer.js"
 import { blankNonbio, type NonbioEntry } from "../src/store/custom.js"
 import { blankPolymer, type PolymerEntry } from "../src/store/polymers.js"
@@ -129,9 +133,23 @@ test("narrow: prefix first, then inside, case-insensitive", () => {
 })
 
 test("picker: the highlighted name, or a typed hex colour that wins", () => {
-    assert.deepEqual(pickColour("gr", "gray"), { value: "gray" })
-    assert.deepEqual(pickColour(" #AB12cd ", "red"), { value: "#ab12cd" })
-    assert.deepEqual(pickColour("zzz", undefined), { error: "not a known colour" })
+    const names = ["gray", "red"]
+    assert.deepEqual(pickValue("colour", names, "gr", "gray"), { value: "gray" })
+    assert.deepEqual(pickValue("colour", names, " #AB12cd ", "red"), { value: "#AB12cd" })
+    assert.deepEqual(pickValue("colour", names, "zzz", undefined), {
+        error: "not a known colour",
+    })
+    // fonts: the highlighted name only, a hex text is no font
+    assert.deepEqual(pickValue("font", ["Alpha"], "al", "Alpha"), { value: "Alpha" })
+    assert.deepEqual(pickValue("font", ["Alpha"], "zz", undefined), {
+        error: "not a known font",
+    })
+    assert.deepEqual(pickValue("font", ["Alpha"], "#ab12cd", undefined), {
+        error: "not a known font",
+    })
+    // no list of fonts on this machine: the text as typed
+    assert.deepEqual(pickValue("font", [], "My Font", undefined), { value: "My Font" })
+    assert.deepEqual(pickValue("font", [], "", undefined), { error: "not a known font" })
 })
 
 test("a font is the text as typed; empty is the default font", () => {
@@ -155,7 +173,7 @@ test("a tuple is one line of comma-separated parts, checked as a whole", () => {
     })
     const band = def("PLOT_COLOUR_BAND")
     assert.deepEqual(parseSetting(band, "Red, 0.5"), { value: ["red", 0.5] })
-    assert.deepEqual(parseSetting(band, "#00FF00, 0.5"), { value: ["#00ff00", 0.5] })
+    assert.deepEqual(parseSetting(band, "#00FF00, 0.5"), { value: ["#00FF00", 0.5] })
     // the colour must exist (the opacity rule is checked at the save)
     assert.ok("error" in parseSetting(band, "nocolour, 0.5"))
 })
@@ -210,6 +228,36 @@ test("chains are letters or digits, split by commas, spaces or nothing", () => {
     assert.equal(valueText(c, []), "all")
     assert.equal(valueText(c, ["A", "b"]), "A, b")
     assert.deepEqual(parseSetting(c, valueText(c, ["A", "b"])), { value: ["A", "b"] })
+})
+
+test("a tuple with a colour part is edited part by part and checked as a whole", () => {
+    for (const name of [
+        "PLOT_COLOUR_ERRORBAR",
+        "PLOT_COLOUR_BAND",
+        "PLOT_COLOUR_BAND_RESID",
+        "PLOT_COLOUR_HIST",
+    ])
+        assert.ok(hasColourPart(def(name)), name)
+    for (const name of ["PLOT_WIDTH_HEIGHT_CM", "PLOT_PREVIEW_SIZE", "N_ADAPT"])
+        assert.ok(!hasColourPart(def(name)), name)
+    const band = def("PLOT_COLOUR_BAND")
+    assert.deepEqual(tupleParts(band, ["darkorange", 0.15]), ["darkorange", 0.15])
+    // the colour part is a name, a code or a notation; the other part a number
+    assert.deepEqual(finishTuple(band, ["Sky Blue", 0.5]), { value: ["skyblue", 0.5] })
+    assert.deepEqual(finishTuple(band, ["#0AF", 1]), { value: ["#0AF", 1] })
+    assert.deepEqual(finishTuple(band, ["nocolour", 0.5]), {
+        error: "a part must be a colour",
+    })
+    // a colour Julia does not read by name is kept as #rrggbb
+    assert.deepEqual(finishTuple(band, ["nunavut yellow", 0.5]), {
+        value: ["#e7a615", 0.5],
+    })
+    assert.deepEqual(parsePart("float", "0.25"), { value: 0.25 })
+    assert.ok("error" in parsePart("float", "x"))
+    assert.ok("error" in parsePart("int", "0.5"))
+    // the stored shape is unchanged: an array of [colour, number]
+    assert.ok(Array.isArray(tupleOf(band, ["red", 0.3])))
+    assert.deepEqual(tupleOf(def("PLOT_PREVIEW_SIZE"), [70, 18]), { width: 70, height: 18 })
 })
 
 test("valueText and swatchColour", () => {
@@ -352,6 +400,10 @@ const facts = {
     hasPlots: true,
     move: all,
     zoom: { in: true, out: true },
+    cells: false,
+    marked: false,
+    hasFormulas: false,
+    matches: false,
 }
 const labels = (f = facts) => viewerLegend(f).map((i) => i.label)
 
@@ -359,6 +411,11 @@ test("the legend lists only keys that work now", () => {
     const one = { ...facts, sheets: 1, active: 0, hasPlots: false }
     assert.deepEqual(labels(one), ["move", "back"])
     assert.deepEqual(labels(), ["next sheet", "prev sheet", "move", "plots", "back"])
+    // the keys are written the way they are pressed
+    const keysOf = (f = facts) => viewerLegend(f).map((i) => `${i.label}=${i.keys}`)
+    assert.ok(keysOf().includes("next sheet=tab"))
+    assert.ok(keysOf().includes("prev sheet=shift+tab"))
+    assert.ok(keysOf({ ...facts, plots: true }).includes("zoom in=shift++"))
     // the first tab has no previous one, the last has no next one
     assert.ok(!labels({ ...facts, active: 0 }).includes("prev sheet"))
     assert.ok(!labels({ ...facts, active: 2 }).includes("next sheet"))
@@ -373,6 +430,39 @@ test("the legend lists only keys that work now", () => {
     assert.ok(!labels({ ...facts, plots: true, zoom: { in: false, out: true } })
         .includes("zoom in"))
     assert.ok(!labels({ ...facts, plots: true, hasPlots: false }).includes("sheets"))
+})
+
+test("sheet keys: find, go to, mark, copy; formulas and matches when they work", () => {
+    const sheets = { ...facts, cells: true }
+    assert.deepEqual(labels(sheets), [
+        "next sheet", "prev sheet", "move", "find", "go to", "mark", "copy",
+        "plots", "back",
+    ])
+    const pressed = (f = sheets) => viewerLegend(f).map((i) => `${i.label}=${i.keys}`)
+    assert.ok(pressed().includes("find=/"))
+    assert.ok(pressed().includes("go to=g"))
+    assert.ok(pressed().includes("mark=␣"))
+    assert.ok(pressed().includes("copy=c"))
+    const more = { ...sheets, hasFormulas: true, matches: true, marked: true }
+    assert.ok(pressed(more).includes("formulas=f"))
+    assert.ok(pressed(more).includes("next match=n"))
+    assert.ok(pressed(more).includes("prev match=N"))
+    assert.ok(pressed(more).includes("unmark=␣"))
+    assert.ok(!labels(more).includes("mark"))
+    // the plots mode has none of them
+    assert.ok(!labels({ ...more, plots: true }).includes("find"))
+    // the fullest legend holds them all
+    const full = viewerFullLegend({ hasPlots: true }).map((i) => i.label)
+    const wanted = ["find", "go to", "unmark", "copy", "formulas", "next match"]
+    for (const l of [...wanted, "prev match"]) assert.ok(full.includes(l), l)
+})
+
+test("the fullest viewer legend leaves the grid room at 80x24", () => {
+    // frame 7 + tabs/status 4 + letters 2 + header 2 = 15 rows besides the extra bands;
+    // 78 is the body width of an 80-column terminal: the 12 keys stay in one band
+    const extra = legendExtraRows(viewerFullLegend({ hasPlots: true }), 78, "smooth")
+    assert.equal(extra, 0)
+    assert.ok(24 - 15 - extra >= 8)
 })
 
 // ========================================================================================
@@ -507,9 +597,7 @@ test("the buffer landing offers what applies", () => {
     )
 })
 
-test("the custom landing counts and says what the files hold", () => {
-    assert.deepEqual(customLandingOptions(3, 12), ["recipes (3)", "solutes (12)"])
-    assert.deepEqual(customLandingOptions("unusable", 0), ["recipes (?)", "solutes (0)"])
+test("the landings say what their files hold", () => {
     assert.equal(fileStatus("recipes", 0, "recipe"), "recipes: none yet")
     assert.equal(fileStatus("recipes", 1, "recipe"), "recipes: 1 recipe")
     assert.equal(fileStatus("recipes", 3, "recipe"), "recipes: 3 recipes")
@@ -551,4 +639,25 @@ test("a loaded recipe's pH and σ are an unsaved draft of the buffer", () => {
     assert.equal(draftOf(undefined, own), undefined, "a recipe without leaves the own")
     assert.equal(draftOf(undefined, undefined), undefined)
     assert.equal(draftOf({ ...own }, own), undefined, "the same is no change")
+})
+
+test("a recipe's temperature is a draft; one without leaves the table's own", () => {
+    const own = { pH: 7, "sigma-pH": 0.1, temperature: 4 }
+    const cold = { pH: 6.8, "sigma-pH": 0.05, temperature: 10 }
+    assert.deepEqual(draftOf(cold, own), cold, "the recipe's temperature, unsaved")
+    // a recipe with a pH but no temperature keeps the table's temperature
+    const bare = { pH: 6.8, "sigma-pH": 0.05 }
+    assert.deepEqual(draftOf(bare, own), { ...bare, temperature: 4 })
+    assert.equal(draftOf({ pH: 7, "sigma-pH": 0.1 }, own), undefined, "same pH: no change")
+    // a table without a temperature takes the recipe's, or stays without
+    assert.deepEqual(draftOf(cold, { pH: 7, "sigma-pH": 0.1 }), cold)
+    assert.deepEqual(draftOf(bare, { pH: 7, "sigma-pH": 0.1 }), bare)
+})
+
+test("table legend: find and sort follow the row keys, the adds come last", () => {
+    const more = [legendFor("find", keys.find)]
+    const withMore = tableLegend(base, adds, "edit", more)
+    const labels = withMore.map((i) => i.label)
+    assert.ok(labels.indexOf("find") < labels.indexOf(adds[0]?.label ?? ""), "adds last")
+    assert.equal(tableLegend(base, adds).some((i) => i.label === "find"), false)
 })

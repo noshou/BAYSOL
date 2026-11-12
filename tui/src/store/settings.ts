@@ -11,6 +11,7 @@
 
 import { lazy, readAssetJson } from "../core/environment.js"
 import { isDict } from "../core/file-system.js"
+import { colourNames, colourOf } from "./colours.js"
 
 // ========================================================================================
 // 1. Definitions
@@ -41,6 +42,7 @@ export type SettingKind =
     | "colours"
     | "markers"
     | "sizes"
+    | "path"
 
 /** The kinds a part of a tuple can have. */
 export type PartKind = "int" | "float" | "colour"
@@ -63,7 +65,7 @@ export type Limits = {
  * `null` is an optional number that is not given (no limit, automatic), a list of
  * `[lo, hi]` pairs is a `ranges` setting (a list of `[width, height]` pairs `sizes`), a
  * list of single-character strings `strings` (of colours `colours`, of marker names
- * `markers`).
+ * `markers`); a `path` is a string, empty for "not set".
  */
 export type SettingValue =
     | null
@@ -161,7 +163,7 @@ export class SettingDef {
 
 /**
  * The settings of the whole run, which a model's own settings may not name (Julia's
- * `RUN_LEVEL_SETTINGS` in `Pipeline/Settings.jl`, which refuses them with an error that
+ * `RUN_LEVEL_SETTINGS` in `settings-file.jl`, which refuses them with an error that
  * fails the run); every `PLOT_*` setting is one too (see [[isRunLevel]]). A test reads the
  * Julia source and compares, so the two cannot drift.
  */
@@ -170,6 +172,9 @@ export const runLevelSettings: readonly string[] = [
     "FIGURES_TEX",
     "FIGURES_COMPILE",
     "FIGURES_FORMATS",
+    "FIGURES_DIR",
+    "FIGURES_COMPILER",
+    "TABLE_DIR",
 ]
 
 /** The prefix of the settings of the figures' look: all of them are run-level. */
@@ -314,29 +319,30 @@ export const defaultCatalog: () => SettingsCatalog = lazy(() => {
     return new SettingsCatalog(sheets, relations, hidden)
 })
 
-// ---- colours: the names a colour setting may take, and how a colour looks -------------
-//
-// The editor offers them as a list to pick from: `assets/data/colours.json`, harvested from
-// the names `Colors.parse` knows. A font is plain text (Julia checks it, not the TUI).
+// ---- colours: see `colours.ts` (names, codes, swatches); a font is plain text (Julia
+// checks it, not the TUI) -----------------------------------------------------------------
 
-/** The colours of `colours.json`, name to `#rrggbb`, in the order of the (sorted) file. */
-const colours: () => Map<string, string> = lazy(() => {
-    const file = readAssetJson<Record<string, string>>("data", "colours.json")
-    return new Map(Object.entries(file))
-})
+/** The fonts of a machine: math fonts (with an OpenType MATH table) and text fonts. */
+export type FontLists = { math: readonly string[]; text: readonly string[] }
 
 /**
- * The colour of a name as the `#rrggbb` text a terminal colour takes, for a `Swatch`.
+ * The names a setting is picked from. The font of a setting whose name has `MATH` in it
+ * is chosen from the math fonts, any other font setting from the text fonts.
  *
- * @param colour - a name of the list, or a `#rrggbb` text (its own colour).
+ * @param setting - the setting's name, `PLOT_MATH_FONT`.
+ * @param kind - `colour` or `font`; any other kind has no list.
+ * @param fonts - the fonts installed here; a machine with none has no list.
+ * @returns the names, sorted.
  */
-export function colourHex(colour: string): string | undefined {
-    if (/^#[0-9a-f]{6}$/.test(colour)) return colour
-    return colours().get(colour)
+export function settingNames(
+    setting: string,
+    kind: string,
+    fonts: FontLists = { math: [], text: [] },
+): readonly string[] {
+    if (kind === "colour") return colourNames()
+    if (kind === "font") return setting.includes("MATH") ? fonts.math : fonts.text
+    return []
 }
-
-/** @returns every colour name, sorted. */
-export const colourNames = (): readonly string[] => [...colours().keys()]
 
 // ========================================================================================
 // 2. Validation
@@ -347,8 +353,9 @@ export const colourNames = (): readonly string[] => [...colours().keys()]
  * limits and choices the harvest copied from the Params.jl files, a colour that
  * exists, the shape of a tuple, and the rules that tie settings together
  * (`setting_relations.json`). The Julia side makes the same checks on the same data
- * when it reads the settings (`BAYSOL.load_settings`), so what the terminal interface
- * keeps is what the code accepts; `test/fixtures/settings/cases.json` is read by both.
+ * when it reads the settings (`load_settings` of `settings-file.jl`), so what the terminal
+ * interface keeps is what the code accepts; `test/fixtures/settings/cases.json` is read by
+ * both.
  *
  * A value to check is "raw": whatever came from a file or from the keyboard. A value
  * saved in `settings.json` is checked like one that was typed or picked: JSON has no
@@ -371,22 +378,14 @@ export type Checked = { ok: true; value: SettingValue } | { ok: false; error: st
 /** The most characters (code points) a font name has, as on the Julia side. */
 const maxFontName = 100
 
-/** `#rrggbb`, the one spelling of a colour that is not a name of the list. */
-const hexColour = /^#[0-9a-fA-F]{6}$/
+/** The most characters (code points) a `path` setting has, as on the Julia side. */
+const maxPathText = 4096
 
-/** A control character (ISO control, category Cc): no font name has one. */
+/** What is said of a value that is no path (the words of the Julia side). */
+const pathError = "must be a path (text without control characters, or empty)"
+
+/** A control character (ISO control, category Cc): no font name or path has one. */
 const controlCharacter = /\p{Cc}/u
-
-/**
- * Whether a raw value is a colour a figure can use: a string named like a colour of the
- * list, or `#rrggbb`.
- *
- * @returns the colour (name or hex) it stands for, or `undefined` if it is none.
- */
-function colourOf(raw: unknown): string | undefined {
-    if (typeof raw !== "string") return undefined
-    return hexColour.test(raw) || colours().has(raw) ? raw : undefined
-}
 
 /**
  * The whole number a raw value is, if it is one (a plain JavaScript integer that keeps
@@ -473,12 +472,13 @@ function checkChains(raw: unknown): Checked {
 /** The names of a list setting must be strings, as JSON holds them. */
 const isList = (raw: unknown): raw is unknown[] => Array.isArray(raw) && raw.length > 0
 
-/** A non-empty list of colours: names of the list or `#rrggbb` (as `:colours` of Julia). */
+/** A non-empty list of colours: names or colour codes (as `:colours` of Julia). */
 function checkColours(raw: unknown): Checked {
     if (!isList(raw)) return { ok: false, error: "must be a non-empty list of colours" }
-    if (!raw.every((x) => colourOf(x) !== undefined))
-        return { ok: false, error: "must hold only colours: name or #rrggbb" }
-    return { ok: true, value: raw as string[] }
+    const kept = raw.map(colourOf)
+    if (!kept.every((x): x is string => x !== undefined))
+        return { ok: false, error: "must hold only colours" }
+    return { ok: true, value: kept }
 }
 
 /** A non-empty list of marker names of the choices (as `:markers` of Julia). */
@@ -614,6 +614,14 @@ export function validateValue(def: SettingDef, raw: unknown): Checked {
             return ok
                 ? { ok: true, value: raw }
                 : { ok: false, error: "must be a font name" }
+        }
+        case "path": {
+            const ok =
+                typeof raw === "string" &&
+                [...raw].length <= maxPathText &&
+                !controlCharacter.test(raw)
+            if (!ok) return { ok: false, error: pathError }
+            return { ok: true, value: raw.trim() }
         }
         case "set": {
             const names: unknown[] = Array.isArray(raw) ? raw : []

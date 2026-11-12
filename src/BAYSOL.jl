@@ -43,17 +43,17 @@ using .Hydrogenator: Hydrogenator
 using .Scattering: Scattering
 using .Inference: Inference
 using .Pipeline:
-    Pipeline, seed_model, run_model, write_log, print_summary, results,
-    PlotStyle, Reference, font_available, load_settings, settings_file,
-    InvalidSettingsError, load_buffer, InvalidBufferError, seed_keywords
+    Pipeline, seed_model, run_model, write_log, print_summary, results, compare_results,
+    PlotStyle, Reference, font_available, InvalidSettingsError, seed_keywords,
+    run_keywords, run_arguments, results_keywords
 
 # The pipeline entry points, reached qualified
 # (`BAYSOL.seed_model`), not exported. Their
 # result types live in Pipeline (`BAYSOL.Pipeline.MAPParams`, …).
 public seed_model,
-    run_model, write_log, print_summary, results, PlotStyle, Reference,
-    font_available, load_settings, settings_file, InvalidSettingsError, load_buffer,
-    InvalidBufferError, seed_keywords
+    run_model, write_log, print_summary, results, compare_results, PlotStyle, Reference,
+    font_available, InvalidSettingsError, seed_keywords, run_keywords, run_arguments,
+    results_keywords
 
 include("Precompile.jl")
 

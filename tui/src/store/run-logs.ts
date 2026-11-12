@@ -3,57 +3,47 @@
 /**
  * The store side of the runs of a project: the run list and the one deletion of a run, the
  * options of the logs menu and the restores that put a run's inputs back into the project,
- * and the runs and models of `open... > open runs`. The run's `logs/` folder is plain
- * files (nothing is packed), read here and never written. Tolerant: a run or model folder
+ * and the runs and models of `open... > open runs`. A run's files are read from its
+ * archive or from its plain folders alike (`run-archive.ts`), read here and never
+ * written. Tolerant: a run or model folder
  * that vanishes is skipped or has no workbook, and nothing here throws for a run that is
  * odd.
  *
- * Contents: 1. the state of a run, the run list and the deletion; 2. the files of a run's
- * `logs/`; 3. the options of the logs menu (`runItems`, `conditionsText`); 4. the restores
+ * Contents: 1. the state of a run, the run list and the deletion; 2. the files of a run
+ * (its own, flat); 3. the options of the logs menu
+ * (`runItems`, `conditionsText`); 4. the restores
  * (`restoreSettings`, `restoreBuffer`, `restoreUnits`); 5. the runs and
- * models (`listOpenRuns`, `openRows`, `findWorkbook`, `firstErrorLine`).
+ * models (`listOpenRuns`, `openRows`, `firstErrorLine`).
  */
 
-import { lstatSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs"
+import { lstatSync, readdirSync, rmSync } from "node:fs"
 import { basename, isAbsolute, join } from "node:path"
+import { PACK_LOCK } from "../core/archive.js"
 import { RUN_FLOW } from "../core/environment.js"
 import {
-    ChangedOnDiskError,
     FileInUseError,
     isDict,
     isFolder,
-    ParentMissingError,
-    parseJson,
-    UnusableFileError,
     withFileLock,
 } from "../core/file-system.js"
-import {
-    type BufferRow,
-    type Conditions,
-    conditionsOf,
-    readSolutes,
-    rowProblem,
-    writeSolutes,
-} from "./buffer.js"
-import {
-    DataFileError,
-    type DataMapping,
-    readMapping,
-    setEnergy,
-    setUnits,
-    type Units,
-} from "./data.js"
+import { displayWidth, takeWidth, truncateStart } from "../core/terminal.js"
 import {
     assertNoLiveRun,
     livePid,
     newestRuns,
-    RunInProgressError,
     type RunStatus,
     runDirOf,
     startLockName,
 } from "./projects.js"
-import { defaultCatalog } from "./settings.js"
-import { loadProject, wipeInvalid } from "./settings-store.js"
+import {
+    archivePath,
+    RUN_FILES,
+    RunFileMissing,
+    RunFileTooLarge,
+    readRunText,
+    runExists,
+    runFiles,
+} from "./run-archive.js"
 
 // ---- 1. the state of a run, the run list and the deletion ------------------------------
 
@@ -89,13 +79,13 @@ function modelNames(json: Record<string, unknown> | undefined): string[] {
  * One run of the logs menu's list.
  *
  * @property id - the run's name, its stamp (`23-35-29-123_EST_-0500_2026-11-07`).
- * @property dir - the run folder.
+ * @property dir - the run's path: its folder, or where it was (the archive is `<dir>.7z`).
  * @property state - `live` for a run whose process is alive, `interrupted` for one that
  *     says `running` but nobody runs, else the status of `run.json`, or `unknown` when
  *     there is no readable file.
  * @property live - whether the run is live (`state === "live"`).
  * @property models - the names of its models, as `run.json` lists them.
- * @property size - the bytes of the whole run folder.
+ * @property size - the bytes of the whole run: its folder and its archive.
  */
 export type RunRow = {
     id: string
@@ -129,12 +119,23 @@ export function folderSize(dir: string): number {
     return total
 }
 
+/** The bytes of a run: its folder (when it has one) and its archive. */
+function runSize(dir: string): number {
+    let archived = 0
+    try {
+        archived = lstatSync(archivePath(dir)).size
+    } catch {
+        // no archive of the new layout
+    }
+    return folderSize(dir) + archived
+}
+
 /** The runs of a project, newest first, tolerant of a folder that goes meanwhile. */
 export function listRuns(projectDir: string): RunRow[] {
     const rows: RunRow[] = []
     for (const { id, dir, json } of newestRuns(projectDir)) {
-        const size = folderSize(dir)
-        if (!isFolder(dir)) continue // gone while it was measured
+        const size = runSize(dir)
+        if (!runExists(dir)) continue // gone while it was measured
         const state = stateOf(dir, json)
         const models = modelNames(json)
         rows.push({ id, dir, state, live: state === "live", models, size })
@@ -155,7 +156,8 @@ export function sizeText(bytes: number): string {
 }
 
 /**
- * Deletes a whole run folder: the one deletion of a run (there is no delete-a-log action).
+ * Deletes a whole run, its folder and its archive: the one deletion of a run (there is no
+ * delete-a-log action).
  * Under the project's `.start` lock (so no run starts between the check and the removal),
  * after checking that no run of the project is live. A folder that is already gone is no
  * error.
@@ -174,7 +176,19 @@ export function deleteRun(projectDir: string, id: string): void {
         join(runs, startLockName),
         () => {
             assertNoLiveRun(projectDir)
-            if (isFolder(dir)) rmSync(dir, { recursive: true, force: true })
+            if (!runExists(dir)) return
+            // a run that is being packed is not deleted under the pack
+            if (isFolder(dir)) {
+                try {
+                    withFileLock(join(dir, PACK_LOCK), () => {}, { createParents: false })
+                } catch (error) {
+                    if (error instanceof FileInUseError)
+                        throw new Error("this run is being packed: try again in a moment")
+                    throw error
+                }
+            }
+            rmSync(archivePath(dir), { force: true })
+            rmSync(dir, { recursive: true, force: true })
         },
         { createParents: false },
     )
@@ -186,58 +200,39 @@ export function deleteRun(projectDir: string, id: string): void {
 export const RUN_GONE = "this run was deleted"
 
 /**
- * The text of a file of a run's `logs/` (read whole, read only).
+ * The text of one of a run's own files (read whole, read only), from the run's archive or
+ * from its plain folder.
  *
- * @param name - a file of the folder (`run.LOG`, `settings.json`, ...), never a path.
- * @throws Error `this run was deleted`, `this run has no <name>` or `<name> is too large
- *     to show` (over `RUN_FLOW.log.maxBytes`).
+ * @param name - a file of the run (`run.LOG`, `settings.json`, ...), never a path.
+ * @throws Error `this run was deleted`, `this run has no <name>`, `<name> is too large
+ *     to show` (over `RUN_FLOW.log.maxBytes`) or `the run's archive cannot be read: ...`.
  */
 export function readRunFile(runDir: string, name: string): string {
-    const file = join(runDir, "logs", name)
-    const missing = (): Error =>
-        new Error(isFolder(runDir) ? `this run has no ${name}` : RUN_GONE)
-    let size: number
     try {
-        size = statSync(file).size
-    } catch {
-        throw missing()
-    }
-    if (size > RUN_FLOW.log.maxBytes) throw new Error(`${name} is too large to show`)
-    try {
-        return readFileSync(file, "utf-8")
-    } catch {
-        throw missing()
+        return readRunText(runDir, name, RUN_FLOW.log.maxBytes)
+    } catch (error) {
+        if (error instanceof RunFileTooLarge)
+            throw new Error(`${name} is too large to show`)
+        if (error instanceof RunFileMissing)
+            throw new Error(runExists(runDir) ? `this run has no ${name}` : RUN_GONE)
+        if (!runExists(runDir)) throw new Error(RUN_GONE)
+        throw new Error(`the run's archive cannot be read: ${(error as Error).message}`)
     }
 }
 
-/** The text of a run's `logs/run.LOG`: [[readRunFile]]. */
+/** The text of a run's `run.LOG`: [[readRunFile]]. */
 export function readLogText(runDir: string): string {
     return readRunFile(runDir, "run.LOG")
 }
 
 /**
- * The files of a run's `logs/` and their sizes (empty for a run without the folder).
+ * The files of a run and their sizes, in the archive and in the plain folder (empty for
+ * a run without either).
  *
  * @returns file name to bytes.
  */
 export function runFileSizes(runDir: string): Map<string, number> {
-    const sizes = new Map<string, number>()
-    const dir = join(runDir, "logs")
-    let names: string[]
-    try {
-        names = readdirSync(dir)
-    } catch {
-        return sizes
-    }
-    for (const name of names) {
-        try {
-            const stat = statSync(join(dir, name))
-            if (stat.isFile()) sizes.set(name, stat.size)
-        } catch {
-            // gone since the listing
-        }
-    }
-    return sizes
+    return runFiles(runDir)
 }
 
 // ---- 3. the options of a run -----------------------------------------------------------
@@ -259,7 +254,7 @@ type RestoreKind = "settings" | "buffer" | "units"
  * One option of the run page.
  *
  * @property label - what the list says, e.g. `view settings`.
- * @property file - the file of the run's `logs/` it reads.
+ * @property file - the file of the run it reads.
  * @property action - see [[RunAction]].
  * @property restore - what a `restore` option puts back.
  * @property json - the file is JSON and is shown pretty-printed.
@@ -274,21 +269,36 @@ export type RunItem = {
 
 /** The options of a run, in the order of the list. */
 export const runItems: readonly RunItem[] = [
-    { label: "view run.LOG", file: "run.LOG", action: "pager" },
-    { label: "view settings", file: "settings.json", action: "pager", json: true },
+    { label: "view run.LOG", file: RUN_FILES.log, action: "pager" },
+    { label: "view settings", file: RUN_FILES.settings, action: "pager", json: true },
     {
         label: "restore settings",
-        file: "settings.json",
+        file: RUN_FILES.settings,
         action: "restore",
         restore: "settings",
     },
-    { label: "view buffer", file: "buffer.json", action: "pager", json: true },
-    { label: "restore buffer", file: "buffer.json", action: "restore", restore: "buffer" },
-    { label: "view units and energy", file: "data.json", action: "pager", json: true },
-    { label: "restore units", file: "data.json", action: "restore", restore: "units" },
-    { label: "view conditions", file: "run.LOG", action: "conditions" },
-    { label: "view solutes", file: "solutes.json", action: "pager", json: true },
-    { label: "view models", file: "models.json", action: "pager", json: true },
+    { label: "view buffer", file: RUN_FILES.buffer, action: "pager", json: true },
+    {
+        label: "restore buffer",
+        file: RUN_FILES.buffer,
+        action: "restore",
+        restore: "buffer",
+    },
+    {
+        label: "view units and energy",
+        file: RUN_FILES.dataInfo,
+        action: "pager",
+        json: true,
+    },
+    {
+        label: "restore units",
+        file: RUN_FILES.dataInfo,
+        action: "restore",
+        restore: "units",
+    },
+    { label: "view conditions", file: RUN_FILES.log, action: "conditions" },
+    { label: "view solutes", file: RUN_FILES.solutes, action: "pager", json: true },
+    { label: "view models", file: RUN_FILES.models, action: "pager", json: true },
 ]
 
 /**
@@ -345,175 +355,6 @@ export function conditionsText(log: string): string {
     return lines.length === 0 ? "the LOG records no conditions\n" : `${lines.join("\n")}\n`
 }
 
-// ---- 4. the restores -------------------------------------------------------------------
-
-/**
- * Putting a run's inputs back into the project (the `restore ...` options of the logs
- * menu). The caller reads the text of the run's own copy (`settings.json`, `buffer.json`,
- * `data.tsv`, `data.json`) and hands it here; nothing is ever written into the run, and
- * every write goes through the store that owns the file (its validation, its lock, its
- * atomic replace, `ChangedOnDiskError`). Every restore refuses while a run of the project
- * is live, and says in a short sentence what is wrong with a file it cannot use; nothing
- * is written then.
- */
-
-/** The error of a run file that cannot be restored; the message is short, for a note. */
-export class RestoreError extends Error {}
-
-/**
- * The JSON object in a text.
- *
- * @throws [[RestoreError]] `<name> is not usable` for anything else.
- */
-function objectOf(text: string, name: string): Record<string, unknown> {
-    let value: unknown
-    try {
-        value = parseJson(text)
-    } catch {
-        throw new RestoreError(`${name} is not usable`)
-    }
-    if (!isDict(value)) throw new RestoreError(`${name} is not usable`)
-    return value
-}
-
-/**
- * Restores the settings of the project to those of a run: every setting the run's
- * `settings.json` holds (a value that is not valid is left out) is set, and a setting the
- * project has saved that the run's file lacks goes to its default (that is what the run
- * used). The values are checked together with the rules between settings and saved
- * through the settings store (its lock and merge).
- *
- * @param globalDir - the BAYSOL folder (the baseline of a project's settings).
- * @throws [[RestoreError]] for a file that is no settings map or whose values break a
- *     rule; `RunInProgressError` for a live run; whatever the store throws (project gone,
- *     file in use).
- */
-export function restoreSettings(project: string, globalDir: string, text: string): void {
-    const stored = objectOf(text, "settings.json")
-    assertNoLiveRun(project)
-    const catalog = defaultCatalog()
-    const { settings } = loadProject(project, globalDir, catalog)
-    const kept = wipeInvalid(catalog, stored).saved
-    const changes: Record<string, unknown> = Object.fromEntries(kept)
-    for (const def of catalog.defs())
-        if (!kept.has(def.name) && settings.isSaved(def.name))
-            changes[def.name] = def.default
-    const result = settings.set(changes)
-    if (!result.ok) {
-        const first = [...result.errors][0]
-        throw new RestoreError(first ? `${first[0]} ${first[1]}` : "settings are not valid")
-    }
-    settings.save()
-}
-
-/**
- * What a run's `buffer.json` holds, for the question before it replaces the buffer.
- *
- * @returns the solutes and the conditions (`undefined` when it has none).
- * @throws [[RestoreError]] for a file that is not a buffer.
- */
-export function bufferFacts(text: string): {
-    rows: BufferRow[]
-    conditions: Conditions | undefined
-} {
-    const map = objectOf(text, "buffer.json")
-    const rows = map.solutes
-    if (!Array.isArray(rows)) throw new RestoreError("buffer.json has no solutes")
-    for (const row of rows) {
-        if (rowProblem(row) !== undefined)
-            throw new RestoreError("buffer.json is not usable")
-    }
-    return { rows: rows as BufferRow[], conditions: conditionsOf(map) }
-}
-
-/**
- * Starts watching the project's buffer file for the replace question: the version read
- * now is the one [[restoreBuffer]] checks, so a save by another copy while the question
- * is open makes the restore refuse (`ChangedOnDiskError`) instead of losing that save.
- * A buffer that cannot be read is not watched (the restore says why).
- */
-export function watchBuffer(project: string): void {
-    try {
-        readSolutes(project, { track: true })
-    } catch {
-        // an unusable file: the restore reports it
-    }
-}
-
-/**
- * Restores the buffer of the project to a run's: its solutes and its pH and σ in ONE
- * write (a run file without conditions leaves the project's own).
- *
- * @throws [[RestoreError]] for a file that is not a buffer; `RunInProgressError` for a
- *     live run; `ChangedOnDiskError`, `UnusableFileError`, `ProjectGoneError` from the
- *     buffer store.
- */
-export function restoreBuffer(project: string, text: string): void {
-    const { rows, conditions } = bufferFacts(text)
-    assertNoLiveRun(project)
-    writeSolutes(project, rows, conditions)
-}
-
-/**
- * The units, energy, source and import mapping of a run's `data.json`, checked.
- *
- * @returns the units of q, the X-ray energy (`undefined` when the run had none), the name
- *     of the file the curve came from and the mapping of the import, if it says.
- * @throws [[RestoreError]] `data.json is not usable` for units that are none of the two
- *     or an energy that is no number above 0.
- */
-function infoOf(json: string): {
-    units: Units
-    energy?: number
-    source?: string
-    mapping?: DataMapping
-} {
-    const { units, energy, source, mapping } = objectOf(json, "data.json")
-    const badUnits = units !== "nm-1" && units !== "A-1"
-    const badEnergy = energy != null && !(typeof energy === "number" && energy > 0)
-    if (badUnits || badEnergy) throw new RestoreError("data.json is not usable")
-    return {
-        units: units as Units,
-        energy: typeof energy === "number" ? energy : undefined,
-        source: typeof source === "string" ? source : undefined,
-        mapping: readMapping(mapping),
-    }
-}
-
-/**
- * Restores the units of q and the X-ray energy of the project's data to a run's: only
- * `data.json` is written (the table and the mapping never), through the data store's
- * edits.
- *
- * @throws [[RestoreError]] when it is not usable; `DataFileError` `no data yet` when the
- *     project has no data; `RunInProgressError` for a live run; `UnusableFileError`.
- */
-export function restoreUnits(project: string, json: string): void {
-    const { units, energy } = infoOf(json)
-    assertNoLiveRun(project)
-    setUnits(project, units)
-    if (energy !== undefined) setEnergy(project, energy)
-}
-
-/**
- * The words for a failure of a restore, for the line of a screen.
- *
- * @returns the message of the errors that say it themselves (a restore, the data store,
- *     an unusable file, a live run, another copy's save or lock, a deleted project), else
- *     `could not restore`.
- */
-export function restoreErrorNote(error: unknown): string {
-    const speaks =
-        error instanceof RestoreError ||
-        error instanceof DataFileError ||
-        error instanceof UnusableFileError ||
-        error instanceof RunInProgressError ||
-        error instanceof ChangedOnDiskError ||
-        error instanceof FileInUseError ||
-        error instanceof ParentMissingError
-    return speaks ? (error as Error).message : "could not restore"
-}
-
 // ---- 5. the runs and models of `open runs` ---------------------------------------------
 
 /**
@@ -541,12 +382,16 @@ type ModelState =
  * @property state - how it stands. A `running` or `pending` model of a run that nobody
  *     runs any more is `interrupted`.
  * @property error - the first line of why a failed model failed (`run.json`), if known.
- * @property workbook - the results workbook of a finished model, `undefined` for a model
- *     that is not done or whose workbook is not there ([[findWorkbook]]).
- * @property plots - the model's `output/plots.txt` (it may not exist; the viewer says so).
+ * @property workbook - the results workbook of a finished model (a path in the run's
+ *     folder, which may exist only in the archive: [[materializeRunFile]] gives a file),
+ *     `undefined` for a model that is not done or has none.
+ * @property plots - the model's plots text, `<model>-plots.txt` (it may not exist, the
+ *     viewer says so).
  * @property plotSizes - the same plots at more sizes (`plot_sizes` of `run.json`), the
  *     viewer shows the largest that fits; empty for a run that has none.
  * @property overrides - the names of the settings the model has of its own.
+ * @property tex - the `.tex` figures it has, in the archive or in its folder: names
+ *     relative to the run folder (`<model>.tex`), sorted.
  */
 export type OpenModel = {
     name: string
@@ -556,6 +401,7 @@ export type OpenModel = {
     plots: string
     plotSizes: PlotFile[]
     overrides: string[]
+    tex: string[]
 }
 
 /**
@@ -589,38 +435,6 @@ export type OpenRun = {
 /** The name the comparison goes by in the list and in notes. */
 const COMPARE_NAME = "comparison"
 
-/** The folder of the comparison, in the run folder. */
-const COMPARE_FOLDER = "compare"
-
-/** The folder of a model that holds what `results` wrote. */
-const OUTPUT_FOLDER = "output"
-
-/** The name of a model's plain-text unicode plots in its output folder. */
-const PLOTS_FILE = "plots.txt"
-
-/**
- * The results workbook of a model: the `.xlsx` that `results` wrote into its output
- * folder. It is named for the model (`<model>.xlsx`), and that one is preferred, but the
- * real name is whatever is there: otherwise the first `.xlsx` in name order. Lock and
- * hidden files (`~$x.xlsx`, `.x.xlsx`) are not workbooks.
- *
- * @returns the path, or `undefined` when there is no workbook (or no folder).
- */
-export function findWorkbook(outputDir: string, model: string): string | undefined {
-    let names: string[]
-    try {
-        names = readdirSync(outputDir)
-    } catch {
-        return undefined
-    }
-    const books = names
-        .filter((n) => /\.xlsx$/i.test(n) && !n.startsWith("~$") && !n.startsWith("."))
-        .sort()
-    const named = books.find((n) => n === `${model}.xlsx`)
-    const pick = named ?? books[0]
-    return pick === undefined ? undefined : join(outputDir, pick)
-}
-
 /**
  * A file named in `run.json`, inside the run folder: a relative path with no `..`, no
  * drive and no backslash.
@@ -653,6 +467,18 @@ function plotFilesOf(dir: string, list: unknown): PlotFile[] {
 function overridesOf(list: unknown): string[] {
     return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : []
 }
+
+/** The names a `files` list of `run.json` holds (flat names of the run folder). */
+function listedFiles(list: unknown): string[] {
+    if (!Array.isArray(list)) return []
+    return list.filter(
+        (f): f is string => typeof f === "string" && f !== "" && !f.includes("/"),
+    )
+}
+
+/** The names of a list that end in `.tex`, sorted. */
+const texOf = (files: readonly string[]): string[] =>
+    files.filter((f) => f.endsWith(".tex")).sort()
 
 /**
  * The state of one model entry of `run.json`.
@@ -690,16 +516,20 @@ function openModels(
         if (!isDict(m) || typeof m.name !== "string") continue
         const name = m.name
         if (name === "" || name.startsWith(".") || basename(name) !== name) continue
-        const output = join(dir, name, OUTPUT_FOLDER)
         const state = modelState(m.status, run)
+        const files = listedFiles(m.files)
+        const book = files.includes(`${name}.xlsx`)
+            ? `${name}.xlsx`
+            : files.filter((f) => f.endsWith(".xlsx")).sort()[0]
         out.push({
             name,
             state,
             error: typeof m.error === "string" && m.error !== "" ? m.error : undefined,
-            workbook: state === "done" ? findWorkbook(output, name) : undefined,
-            plots: join(output, PLOTS_FILE),
+            workbook: state === "done" && book !== undefined ? join(dir, book) : undefined,
+            plots: join(dir, `${name}-plots.txt`),
             plotSizes: plotFilesOf(dir, m.plot_sizes),
             overrides: overridesOf(m.overrides),
+            tex: texOf(files),
         })
     }
     return out
@@ -707,8 +537,7 @@ function openModels(
 
 /**
  * The comparison of a `run.json` (its `compare` entry), as a model named `comparison`:
- * its workbook is the `.xlsx` of `files` (else the one in `compare/`), its plots the
- * `compare/plots.txt`.
+ * its table `compare.tsv`, its figures and its plots `compare-plots.txt`.
  *
  * @returns it, or `undefined` for a run with no `compare` entry.
  */
@@ -720,22 +549,17 @@ function openCompare(
     const c = json?.compare
     if (!isDict(c)) return undefined
     const state = modelState(c.status, run)
-    const folder = join(dir, COMPARE_FOLDER)
-    const listed = (Array.isArray(c.files) ? c.files : [])
-        .filter((f) => typeof f === "string" && /\.xlsx$/i.test(f))
-        .map((f) => runFilePath(dir, f))
-        .find((f) => f !== undefined)
+    const files = listedFiles(c.files)
+    const table = files.find((f) => f.endsWith(".tsv"))
     return {
         name: COMPARE_NAME,
         state,
         error: typeof c.error === "string" && c.error !== "" ? c.error : undefined,
-        workbook:
-            state === "done"
-                ? (listed ?? findWorkbook(folder, `${basename(dir)}_compare`))
-                : undefined,
-        plots: join(folder, PLOTS_FILE),
+        workbook: state === "done" && table !== undefined ? join(dir, table) : undefined,
+        plots: join(dir, "compare-plots.txt"),
         plotSizes: plotFilesOf(dir, c.plot_sizes),
         overrides: [],
+        tex: texOf(files),
     }
 }
 
@@ -755,6 +579,11 @@ export function listOpenRuns(projectDir: string): OpenRun[] {
     return runs
 }
 
+/** The models of a run and its comparison, as the units a whole-run action takes. */
+export function runModels(run: OpenRun): OpenModel[] {
+    return run.compare === undefined ? run.models : [...run.models, run.compare]
+}
+
 /**
  * One row of the `open runs` list: a run that is only a heading (it has several models,
  * or none), or a model (a run with exactly one model is just that one row, with its run).
@@ -772,7 +601,8 @@ export type OpenRow =
 /**
  * The flat rows of the list: for each run (as given, newest first) its heading and its
  * models under it when it has several (or none: a heading alone), and one single row
- * when it has one model, which goes straight on.
+ * when it has one model, which goes straight on. The comparison is a row of its own only
+ * for a run of several models: one model has nothing to compare it with.
  */
 export function openRows(runs: readonly OpenRun[]): OpenRow[] {
     const rows: OpenRow[] = []
@@ -785,10 +615,60 @@ export function openRows(runs: readonly OpenRun[]): OpenRow[] {
             for (const model of run.models)
                 rows.push({ kind: "model", run, model, nested: true })
         }
-        if (run.compare !== undefined)
+        if (run.compare !== undefined && run.models.length > 1)
             rows.push({ kind: "compare", run, model: run.compare, nested: !single })
     }
     return rows
+}
+
+/** The widest a brief reason may be (`briefError`): it has to share a note row. */
+export const BRIEF_ERROR_WIDTH = 30
+
+/**
+ * The short phrases of the errors a run knows, tried in this order on the first line of an
+ * error (`NotConvergedError: the run did not converge: ...`).
+ */
+const KNOWN_ERRORS: readonly (readonly [RegExp, string])[] = [
+    [/^NotConvergedError\b/, "not converged"],
+    [/^InterruptException\b/, "interrupted"],
+    [/^OutOfMemoryError\b/, "out of memory"],
+]
+
+/**
+ * A failed model's `error` (the first line Julia put in `run.json`) in a few words, for a
+ * row or a note: the model prefix and the error's type are left off, a known error gets
+ * its phrase (`NotConvergedError` is `not converged`), anything else its first sentence,
+ * cut at a word when it is longer than [[BRIEF_ERROR_WIDTH]]. The whole text stays in
+ * `run.LOG` (`^l` in the run list).
+ *
+ * @param error - the error text; only its first line is read.
+ * @returns the reason, never ending in `…` and never longer than the width.
+ */
+export function briefError(error: string): string {
+    const first = (error.split(/\r?\n/)[0] ?? "").trim().replace(/^model .+?: /, "")
+    for (const [pattern, phrase] of KNOWN_ERRORS) if (pattern.test(first)) return phrase
+    const plain = first.replace(/^[A-Z]\w*(?:Error|Exception): /, "")
+    const sentence = (plain.split(/(?<=[.!?])\s/)[0] ?? plain).replace(/[.:;,]$/, "")
+    if (displayWidth(sentence) <= BRIEF_ERROR_WIDTH) return sentence
+    // cut at the last word that fits
+    const cut = takeWidth(sentence, BRIEF_ERROR_WIDTH + 1)
+    const at = cut.lastIndexOf(" ")
+    return (at > 0 ? cut.slice(0, at) : takeWidth(cut, BRIEF_ERROR_WIDTH)).trim()
+}
+
+/**
+ * `<name> failed: <reason>` for a note row: only the name (data of the user) is cut, from
+ * its start (the end tells models apart), when the line would not fit; the sentence never
+ * is.
+ *
+ * @param name - the model's name.
+ * @param error - its error (`briefError` shortens it); none gives `<name> failed`.
+ * @param room - the cells of the note row.
+ * @returns the line.
+ */
+export function failedNote(name: string, error: string | undefined, room: number): string {
+    const tail = error ? ` failed: ${briefError(error)}` : " failed"
+    return `${truncateStart(name, Math.max(8, room - displayWidth(tail)))}${tail}`
 }
 
 /**

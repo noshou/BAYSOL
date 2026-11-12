@@ -1,23 +1,34 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-// Tests of store/settings.ts: the definitions and the validation.
+// Tests of store/settings.ts: the definitions and the validation, and the tabs of a `set`
+// setting (`openTabs`/`stepTabs`, `tabLabel`, the boxes legend).
 
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { readAssetJson } from "../src/core/environment.js"
+import {
+    type LogsFlow,
+    type PlotsFlow,
+    type RunFlow,
+    readAssetJson,
+} from "../src/core/environment.js"
+import { openTabs, PICK_ONE_NOTE, stepTabs } from "../src/screens/screen-rules.js"
+import { colourNames } from "../src/store/colours.js"
+import type { ImportTunables } from "../src/store/data-table.js"
 import {
     type BrokenRelation,
     checkRelations,
-    colourHex,
-    colourNames,
     defaultCatalog,
     type Relation,
     reasonFor,
     type SettingDef,
     type SettingValue,
+    settingNames,
     validateValue,
 } from "../src/store/settings.js"
 import { wipeInvalid } from "../src/store/settings-store.js"
+import type { ViewerLimits } from "../src/store/view.js"
+import { boxesFit, legendFor } from "../src/ui/grid.js"
+import { keys, tabLabel } from "../src/ui/interaction.js"
 import { fixture } from "./support/fixtures.js"
 
 // ========================================================================================
@@ -39,8 +50,15 @@ test("every default is known and sits in one group of a sheet", () => {
     assert.equal(names.length, Object.keys(defaults).length)
     assert.deepEqual([...names].sort(), Object.keys(defaults).sort())
     assert.equal(new Set(names).size, names.length)
-    // every setting is on a sheet, in one of its groups
-    for (const def of catalog.defs())
+    // every setting is on a sheet, in one of its groups, but those the owner took off
+    // the sheets (`FIGURES_COMPILE`: `open runs` compiles plots with a key; the setting
+    // stays a keyword of Julia's `results` for the command line)
+    const offSheet = catalog.defs().filter((d) => catalog.sheet(d.sheet) === undefined)
+    assert.deepEqual(
+        offSheet.map((d) => d.name),
+        ["FIGURES_COMPILE"],
+    )
+    for (const def of catalog.defs().filter((d) => !offSheet.includes(d)))
         assert.ok(
             catalog.sheet(def.sheet)?.groups.some((g) => g.title === def.group),
             def.name,
@@ -91,19 +109,6 @@ test("every entry is complete and the data is sound", () => {
     assert.deepEqual(checkRelations(catalog.relations, values), [])
 })
 
-test("the colours have names and colours", () => {
-    const list = colourNames()
-    assert.ok(list.length > 600)
-    for (const n of ["crimson", "darkorange", "gray20", "black", "antiquewhite4"]) {
-        assert.ok(list.includes(n), n)
-    }
-    assert.deepEqual(colourHex("crimson"), "#dc143c")
-    assert.deepEqual(colourHex("antiquewhite4"), "#8b8378")
-    assert.deepEqual(colourHex("#ff0000"), "#ff0000")
-    assert.equal(colourHex("nope"), undefined)
-    assert.equal(colourHex("#ff00"), undefined)
-})
-
 // ========================================================================================
 // 2. Validation
 // ========================================================================================
@@ -117,7 +122,7 @@ type Case = {
     with?: Record<string, unknown>
 }
 
-/** Judges a case like `BAYSOL.load_settings`: what the wipe makes of a file holding it. */
+/** Judges a case like `load_settings` (settings-file.jl): what the wipe makes of a file. */
 function judge(c: Case) {
     const stored: Record<string, Record<string, unknown>> = {}
     for (const [name, value] of Object.entries({
@@ -208,23 +213,39 @@ test("yes/no", () => {
         assert.equal(kept("FIGURES_TEX", bad), "must be true or false")
 })
 
-test("colours: a name of the list or #rrggbb", () => {
+test("fonts are the math fonts or the text fonts", () => {
+    const fonts = { math: ["Pagella Math"], text: ["Pagella", "Times"] }
+    assert.deepEqual(settingNames("PLOT_MATH_FONT", "font", fonts), fonts.math)
+    assert.deepEqual(settingNames("PLOT_TEXT_FONT", "font", fonts), fonts.text)
+    assert.deepEqual(settingNames("X", "other", fonts), [])
+    assert.deepEqual(settingNames("PLOT_TEXT_FONT", "font"), [])
+    assert.deepEqual(settingNames("X", "colour"), colourNames())
+})
+
+test("colours: a name of the list or a colour code", () => {
     for (const good of [
         "crimson",
         "antiquewhite4",
         "gray20",
         "#ff0000",
         "#A0b1C2",
+        "#fff",
+        "rgb(1, 2, 3)",
     ])
         assert.deepEqual(validateValue(def("PLOT_COLOUR_MAP"), good), {
             ok: true,
             value: good,
         })
+    // any spelling of a listed name is kept as the listed name; a name Julia does not
+    // read is kept as its #rrggbb
+    assert.deepEqual(validateValue(def("PLOT_COLOUR_MAP"), "Sky Blue"), {
+        ok: true,
+        value: "skyblue",
+    })
     for (const bad of [
         "notacolour",
         5,
         null,
-        "#fff",
         "#ff00000",
         "#GGGGGG",
         "",
@@ -419,19 +440,22 @@ test("rules: inside, width, ordered, all above, at most, opacity", () => {
 
 const accepts = (name: string, raw: unknown) => validateValue(def(name), raw)
 
-test("colours: a non-empty list of names of the list or #rrggbb, repeats allowed", () => {
+test("colours: a non-empty list of names or colour codes, repeats allowed", () => {
     const n = "PLOT_COMPARE_COLOURS"
-    for (const good of [["red"], ["#D55E00", "#0072b2", "crimson"], ["red", "red"]])
+    const goods = [["red"], ["#D55E00", "#0072b2", "crimson"], ["red", "red"]]
+    for (const good of [...goods, ["#fff"], ["rgb(1, 2, 3)"]])
         assert.deepEqual(accepts(n, good), { ok: true, value: good })
+    // a name is kept in its listed spelling (lower case), as Julia reads it
+    assert.deepEqual(accepts(n, ["Red"]), { ok: true, value: ["red"] })
     for (const bad of [[], "red", null, {}])
         assert.deepEqual(accepts(n, bad), {
             ok: false,
             error: "must be a non-empty list of colours",
         })
-    for (const bad of [["nope"], ["#fff"], ["red", 5], ["Red"], [["red"]]])
+    for (const bad of [["nope"], ["rgb(1,2)"], ["red", 5], [["red"]]])
         assert.deepEqual(accepts(n, bad), {
             ok: false,
-            error: "must hold only colours: name or #rrggbb",
+            error: "must hold only colours",
         })
 })
 
@@ -638,4 +662,125 @@ test("an entry that is no map is wiped; a screen that is no map is ignored", () 
     )
     assert.equal(r.saved.get("RNG_SEED"), 3)
     assert.equal(wipeInvalid(catalog, { sampler: 5 }).saved.size, 0)
+})
+
+const choices = ["svg", "pdf", "png"]
+
+test("tabs: left and right stop at the ends, tab goes round", () => {
+    let edit = openTabs(choices, ["pdf"])
+    edit = stepTabs(edit, keys.left).state
+    assert.equal(edit.focus, 0)
+    edit = stepTabs(edit, keys.right).state
+    edit = stepTabs(edit, keys.right).state
+    edit = stepTabs(edit, keys.right).state
+    assert.equal(edit.focus, 2)
+    edit = stepTabs(edit, keys.tab).state
+    assert.equal(edit.focus, 0)
+})
+
+test("tabs: enter and space toggle the tab in focus, esc ends with the choices", () => {
+    let edit = openTabs(choices, ["pdf"])
+    edit = stepTabs(edit, keys.enter).state
+    assert.deepEqual([...edit.selected].sort(), ["pdf", "svg"])
+    edit = stepTabs(edit, keys.right).state
+    edit = stepTabs(edit, keys.space).state
+    assert.deepEqual([...edit.selected], ["svg"])
+    const done = stepTabs(edit, keys.escape)
+    assert.deepEqual(done.end, { kind: "done", value: ["svg"] })
+})
+
+test("tabs: a set needs one choice on, and ctrl-x leaves", () => {
+    let edit = openTabs(choices, ["svg"])
+    edit = stepTabs(edit, keys.enter).state
+    const blocked = stepTabs(edit, keys.escape)
+    assert.equal(blocked.end, undefined)
+    assert.equal(blocked.state.error, PICK_ONE_NOTE)
+    assert.deepEqual(stepTabs(edit, keys.back).end, { kind: "back" })
+})
+
+test("tab labels: on in brackets, off in parentheses, focus in capitals", () => {
+    assert.equal(tabLabel("pdf", true, false), "[pdf]")
+    assert.equal(tabLabel("pdf", false, true), "(PDF)")
+})
+
+test("a boxes legend fits one row only when the boxes and their gaps fit", () => {
+    const items = [legendFor("take", keys.enter), legendFor("cancel", keys.escape)]
+    const width = items.reduce((n, i) => n + i.label.length + 2 + i.keys.length + 4, 0) + 1
+    assert.ok(boxesFit(items, width))
+    assert.ok(!boxesFit(items, width - 1))
+})
+
+/** The keys of a type as a tree: `"array"` for an array, `"value"` for any other leaf. */
+type KeyTree<T> = T extends readonly unknown[] ? "array" : Branches<T>
+type Branches<T> = T extends object ? { [K in keyof T]-?: KeyTree<T[K]> } : "value"
+
+/** The same tree of parsed JSON. */
+function keyTree(json: unknown): unknown {
+    if (Array.isArray(json)) return "array"
+    if (typeof json !== "object" || json === null) return "value"
+    return Object.fromEntries(Object.entries(json).map(([k, v]) => [k, keyTree(v)]))
+}
+
+test("each tunables JSON asset has exactly the keys of its TypeScript type", () => {
+    // The types are erased at run time, so each shape is written once here, typed: a key
+    // added to a type without the JSON (or the reverse) fails to compile or to match.
+    const shapes: [string, unknown][] = []
+    const runFlow: KeyTree<RunFlow> = {
+        temperature: { default: "value", min: "value", max: "value", maxLength: "value" },
+        liveness: { staleSeconds: "value", claimRefreshSeconds: "value" },
+        claim: { maxStampTries: "value" },
+        abort: { graceSeconds: "value", killWaitSeconds: "value" },
+        screen: { tailLines: "value" },
+        julia: { threads: "value" },
+        log: { maxBytes: "value" },
+        archive: {
+            extension: "value",
+            level: "value",
+            wordSize: "value",
+            solid: "value",
+            maxEntryBytes: "value",
+            maxExtractBytes: "value",
+        },
+    }
+    const plotsFlow: KeyTree<PlotsFlow> = {
+        compileSeconds: "value",
+        engineArguments: "array",
+        searched: "array",
+        accepted: "array",
+        folder: "value",
+        dataFolder: "value",
+    }
+    const logsFlow: KeyTree<LogsFlow> = {
+        pager: { overlap: "value", sideStep: "value", tabWidth: "value" },
+        list: { stampWidth: "value", statusWidth: "value", sizeWidth: "value" },
+        options: { fileWidth: "value", sizeWidth: "value" },
+        watch: { pollSeconds: "value", closeSeconds: "value" },
+        corner: { separator: "value", minCells: "value" },
+    }
+    const viewerLimits: KeyTree<ViewerLimits> = {
+        maxBytes: "value",
+        maxRows: "value",
+        maxColumns: "value",
+        maxCells: "value",
+        minColumnWidth: "value",
+        maxColumnWidth: "value",
+        widthSampleRows: "value",
+        maxTabName: "value",
+    }
+    const importTunables: KeyTree<ImportTunables> = {
+        previewRows: "value",
+        sniffLines: "value",
+        commentChars: "array",
+        guesses: { q: "array", i: "array", sigma: "array" },
+    }
+    shapes.push(
+        ["run_flow.json", runFlow],
+        ["plots_flow.json", plotsFlow],
+        ["logs.json", logsFlow],
+        ["sheet_viewer.json", viewerLimits],
+        ["data_import.json", importTunables],
+    )
+    for (const [file, expected] of shapes) {
+        assert.deepEqual(keyTree(readAssetJson("data", file)), expected, file)
+    }
 })

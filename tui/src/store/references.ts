@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-// References: the reference curves of a project (`<project>/references/`).
+// Reference fits: the reference curves of a project (`<project>/reference-fit/`).
 //
 // Julia reads every `.tsv`, `.dat` or `.txt` file there with two or three numeric columns
 // (q, I and an optional sigma that it reads and ignores; q in the units of `data.json`,
@@ -12,13 +12,19 @@
 
 import { mkdirSync, readFileSync, statSync, unlinkSync } from "node:fs"
 import { basename, extname, join } from "node:path"
-import { entryNames, isFile, sortNoCase, writeAtomic } from "../core/file-system.js"
+import {
+    entryNames,
+    isFile,
+    sortNoCase,
+    writeAtomic,
+} from "../core/file-system.js"
 import { numberText } from "../core/terminal.js"
-import { DataFileError, type DataPoints, readDataInfo, type Units } from "./data.js"
+import { readDataInfo, type Units } from "./data.js"
+import { DataFileError, type DataPoints } from "./data-table.js"
 import { lockedIn } from "./projects.js"
 
 /** The folder of a project that holds the reference curves. */
-const REFERENCES_FOLDER = "references"
+const REFERENCES_FOLDER = "reference-fit"
 
 /** The extensions Julia reads (compared in lower case). */
 const REFERENCE_EXTENSIONS: readonly string[] = [".tsv", ".dat", ".txt"]
@@ -32,12 +38,12 @@ const MAX_REFERENCE_BYTES = 20 * 1024 * 1024
 /** The longest a stem made safe is (cells). */
 const MAX_STEM = 60
 
-/** @returns the `references/` folder of a project (it may not exist). */
+/** @returns the `reference-fit/` folder of a project (it may not exist). */
 export const referencesDir = (projectDir: string): string =>
     join(projectDir, REFERENCES_FOLDER)
 
 /**
- * One file of the `references/` folder.
+ * One file of the `reference-fit/` folder.
  *
  * @property file - the file name (with its extension).
  * @property name - the curve's name: the file's stem.
@@ -121,7 +127,7 @@ const isReferenceFile = (file: string): boolean =>
     REFERENCE_EXTENSIONS.includes(extname(file).toLowerCase())
 
 /**
- * The names of the files of a project's `references/` folder that Julia would try to
+ * The names of the files of a project's `reference-fit/` folder that Julia would try to
  * read (a reference extension in any case, a file), in name order without regard to case.
  */
 export function referenceFiles(projectDir: string): string[] {
@@ -132,7 +138,7 @@ export function referenceFiles(projectDir: string): string[] {
 }
 
 /**
- * The files of a project's `references/` folder that Julia would try to read, in name
+ * The files of a project's `reference-fit/` folder that Julia would try to read, in name
  * order (without regard to case), each as a curve or as unusable with the reason. A
  * missing folder holds none. Nothing is changed, whatever the files are.
  */
@@ -198,7 +204,7 @@ export function referenceUnits(projectDir: string): Units {
 }
 
 /**
- * Adds a curve to the project's `references/` as a clean `<stem>.tsv`, under the lock of
+ * Adds a curve to the project's `reference-fit/` as a clean `<stem>.tsv`, under the lock of
  * the folder, inside the project (a deleted project is not brought back). The stem comes
  * from `source` made safe, and a taken one gets `-2`, `-3`, ...: nothing is overwritten.
  *

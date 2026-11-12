@@ -3,18 +3,24 @@
 # Harvests the default of every setting into one JSON file,
 # `tui/assets/data/default_settings.json`: setting name -> `{default, type, limits}` and,
 # where they apply, `choices` (a setting with a fixed set of values) and `shape` and
-# `parts` (a tuple: what each part is, and its name).
+# `parts` (a tuple: what each part is, and its name). `type` is the kind of the setting
+# (`BAYSOL.Pipeline.setting_kind`): `bool`, `int`, `float`, `colour`, `font`, `set`,
+# `tuple` and, for a setting that may be `null` or is a list, `optional_float`,
+# `optional_int` (a number or `null`), `ranges` (a list of `[low, high]` pairs),
+# `strings` (a list of texts), `colours` (an ordered list of colour names or `#rrggbb`) and
+# `markers` (an ordered list of marker names, `choices` being the names allowed).
 
 using BAYSOL
-using Colors: color_names
 using JSON3
 
 const ROOT = normpath(joinpath(@__DIR__, "..", ".."))
 const DEFAULT_OUT = joinpath(ROOT, "tui", "assets", "data", "default_settings.json")
 const MODULES = (BAYSOL.Inference, BAYSOL.Geometry, BAYSOL.Scattering, BAYSOL.Pipeline)
 const LIMIT_KEYS = (:above, :below, :at_least, :at_most)
-const RELATION_RULES =
-    (:inside, :within_width, :ordered, :all_above, :at_most_setting, :opacity)
+const RELATION_RULES = (
+    :inside, :within_width, :ordered, :all_above, :at_most_setting, :below_setting,
+    :opacity,
+)
 
 "The module whose `Params.jl` defines the setting `s`."
 function owner(s::Symbol)
@@ -137,35 +143,17 @@ function relations_json(named::Set{Symbol})
     return "[\n" * join(lines, ",\n") * "\n]\n"
 end
 
-"""
-The colours a setting may hold as one JSON object, `"name": "#rrggbb"`: the names
-`Colors.parse` knows and their colour, which the terminal interface shows as a swatch.
-"""
-function colour_names()
-    hex(c) = "#" * join(string.(c; base = 16, pad = 2))
-    rows = [
-        " $(JSON3.write(name)): $(JSON3.write(hex(c)))"
-        for (name, c) in sort!(collect(color_names); by = first)
-    ]
-    return "{\n" * join(rows, ",\n") * "\n}\n"
-end
-
 function main(args)
     out = isempty(args) ? DEFAULT_OUT : abspath(only(args))
     text, named = harvest()
     mkpath(dirname(out))
     write(out, text)
-    colours = joinpath(
-        dirname(out),
-        replace(basename(out), "default_settings" => "colours"),
-    )
     relations = joinpath(
         dirname(out),
         replace(basename(out), "default_settings" => "setting_relations"),
     )
-    write(colours, colour_names())
     write(relations, relations_json(named))
-    println("harvest defaults: wrote $out, $colours and $relations")
+    println("harvest defaults: wrote $out and $relations")
     return 0
 end
 
