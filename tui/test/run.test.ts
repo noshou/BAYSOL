@@ -27,6 +27,7 @@ import { setEnergy, writeData } from "../src/store/data.js"
 import {
     addModel,
     CLAIM_FILE,
+    generatedFiles,
     isoStamp,
     liveRun,
     markStaleRuns,
@@ -108,9 +109,9 @@ test("readiness: a run needs a model and a non-empty buffer", () => {
     writeSolutes(dir, [row])
     assert.equal(projectReadiness(ref).buffer, false, "solutes without a pH are no buffer")
     // an old buffer (pH and σ, no temperature) is not ready until the temperature is set
-    writeSolutes(dir, [row], { pH: 7.4, "sigma-pH": 0.1 })
+    writeSolutes(dir, [row], { pH: 7.4, "sigmaPh": 0.1 })
     assert.equal(projectReadiness(ref).buffer, false, "no temperature, no buffer")
-    writeSolutes(dir, [row], { pH: 7.4, "sigma-pH": 0.1, temperature: 25 })
+    writeSolutes(dir, [row], { pH: 7.4, "sigmaPh": 0.1, temperature: 25 })
     assert.deepEqual(projectReadiness(ref), {
         models: true, buffer: true, data: false, run: false,
     })
@@ -136,9 +137,9 @@ test("missing components name what a run still lacks, and are empty at a go", ()
     writeSolutes(dir, [row])
     assert.deepEqual(missingComponents(ref), ["pH", "temperature", "data", "energy"])
     // an old project: pH and σ are there, the temperature is not
-    writeSolutes(dir, [row], { pH: 7.4, "sigma-pH": 0.1 })
+    writeSolutes(dir, [row], { pH: 7.4, "sigmaPh": 0.1 })
     assert.deepEqual(missingComponents(ref), ["temperature", "data", "energy"])
-    writeSolutes(dir, [row], { pH: 7.4, "sigma-pH": 0.1, temperature: 4 })
+    writeSolutes(dir, [row], { pH: 7.4, "sigmaPh": 0.1, temperature: 4 })
     writeData(dir, curve, "c.dat", "A-1")
     assert.deepEqual(missingComponents(ref), ["energy"])
     setEnergy(dir, 12400, "eV")
@@ -197,7 +198,7 @@ function liveJson(pid: number, ms: number = Date.now()): string {
 }
 
 test("the name is HH-MM-SS-mmm_TZ_±HHMM_YYYY-MM-DD, local time, Julia's name too", () => {
-    // the literals of `run_project: UTC time without a package` in run-project.test.jl
+    // the literals of `runProject: UTC time without a package` in run-project.test.jl
     const at = Date.UTC(2026, 10, 8, 4, 35, 29, 123)
     assert.equal(runStamp(at, -300, "EST"), "23-35-29-123_EST_-0500_2026-11-07")
     assert.equal(runStamp(at, 0, "UTC"), "04-35-29-123_UTC_+0000_2026-11-08")
@@ -632,6 +633,58 @@ function alive(pid: number): boolean {
 /** The text of a file of the run, from its archive or its plain folder. */
 const logText = (dir: string, name: string): string => readRunText(dir, name)
 
+test("a packed project gets its own run cache, generated files are stored", async () => {
+    const shared = join(tempDir(), "shared")
+    process.env.BAYSOL_CACHE = shared
+    const p = scratchProject()
+    const model = join(tempDir(), "a.pdb")
+    writeFileSync(model, "ATOM a")
+    addModel(p, model)
+    const caches: (string | undefined)[] = []
+    const generating: Launcher = (spec) => {
+        caches.push(spec.cache)
+        // Julia writes its generated files into BAYSOL_CACHE: here, the cache of the run
+        if (spec.cache !== undefined) {
+            writeFileSync(join(spec.cache, "a.pdb"), "canonical")
+            writeFileSync(join(spec.cache, "a_pH7.0_parse_propka.pdb"), "hydrogenated")
+        }
+        return fakeLauncher("done")(spec)
+    }
+    const first = RunSession.begin(p, 20, generating)
+    assert.equal(await first.done, "done")
+    assert.ok(caches[0] !== undefined && caches[0] !== shared)
+    assert.deepEqual([...generatedFiles(p).keys()].sort(), [
+        "a.pdb",
+        "a_pH7.0_parse_propka.pdb",
+    ])
+    // the next run finds them in its cache before Julia starts
+    const seen: string[] = []
+    const looking: Launcher = (spec) => {
+        seen.push(...readdirSync(spec.cache as string).sort())
+        return fakeLauncher("done")(spec)
+    }
+    const second = RunSession.begin(p, 20, looking)
+    assert.equal(await second.done, "done")
+    assert.deepEqual(seen, ["a.pdb", "a_pH7.0_parse_propka.pdb", "components"])
+    assert.ok(!existsSync(caches[0] as string), "the run's cache folder is removed")
+    // a failed run stores nothing new
+    writeFileSync(join(p, "buffer.json"), '{"solutes": []}\n')
+    const failing: Launcher = (spec) => {
+        writeFileSync(join(spec.cache as string, "a.pka"), "pka")
+        return fakeLauncher("failed")(spec)
+    }
+    await RunSession.begin(p, 20, failing).done
+    assert.ok(!generatedFiles(p).has("a.pka"))
+    // a project with no archive keeps the shared cache
+    const plain = scratchProject()
+    const none: Launcher = (spec) => {
+        caches.push(spec.cache)
+        return fakeLauncher("done")(spec)
+    }
+    await RunSession.begin(plain, 20, none).done
+    assert.equal(caches.at(-1), undefined)
+})
+
 test("a normal run: tail, packing, done, logs in the archive, conditions", async () => {
     const p = scratchProject()
     const session = RunSession.begin(p, 21.5, fakeLauncher("done"))
@@ -661,7 +714,7 @@ test("a normal run: tail, packing, done, logs in the archive, conditions", async
     const names = [...runFiles(dir).keys()]
     for (const n of ["run.json", "run.LOG", "settings.json", "buffer.json", "data.tsv"])
         assert.ok(names.includes(n), n)
-    assert.match(logText(dir, "run.LOG"), /temperature_c\t21\.5/)
+    assert.match(logText(dir, "run.LOG"), /temperatureC\t21\.5/)
     assert.equal(session.view.note, undefined)
 })
 
@@ -674,7 +727,7 @@ test("a pack that fails leaves the run folder as it was and says why", async () 
     const dir = runDirOf(p, session.view.id)
     assert.match(session.view.note ?? "", /not packed: .*disk full/)
     assert.equal(isPacked(dir), false)
-    assert.match(readFileSync(join(dir, "run.LOG"), "utf-8"), /temperature_c/)
+    assert.match(readFileSync(join(dir, "run.LOG"), "utf-8"), /temperatureC/)
 })
 
 test("a run that failed ends failed with its error line as the note", async () => {
@@ -825,7 +878,7 @@ test("the Julia command and arguments: values travel in ARGS, not in the code", 
     assert.equal(args[4], "-e")
     assert.ok(!args[5]?.includes("/p q"), "the code holds no path")
     assert.match(args[5] ?? "", /ui = :tui/)
-    assert.match(args[5] ?? "", /BAYSOLRun\.run_project\(ARGS\[2\]/)
+    assert.match(args[5] ?? "", /BAYSOLRun\.runProject\(ARGS\[2\]/)
     assert.equal(args[6], runProjectFile)
     assert.ok(runProjectFile.endsWith("run-project.jl") && existsSync(runProjectFile))
     assert.deepEqual(args.slice(7), ["/p q/it's", "22.5", "/p q/it's/runs/x"])

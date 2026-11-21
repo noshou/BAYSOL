@@ -7,7 +7,7 @@ for the terminal) and runs in any terminal of at least **80 columns by 24 rows**
 lists scroll and text wraps. It looks best with 24-bit colour. The fit itself is the Julia package: the
 interface starts Julia as a child process, shows its output live, and reads the files it writes.
 
-This page is the user guide and the reference; the last section is for contributors. The same steps, shorter,
+This page is the user guide and the reference; the [internals page](INTERNALS.md) is for contributors. The same steps, shorter,
 are in the first guide of the repository's main README.
 
 ## Contents
@@ -19,11 +19,11 @@ are in the first guide of the repository's main README.
 - Files on disk, with examples
 - Two copies at once
 - If something goes wrong
-- For contributors
+- For contributors: see the internals page
 
 ## Install and start
 
-You need **Julia 1.12**, **Node.js 22 or newer** (`node --version`) and a BAYSOL folder that contains `tui/`.
+You need **Julia 1.12**, **Node.js 24 or newer** (`node --version`) and a BAYSOL folder that contains `tui/`.
 The repository has **one** `node_modules`, at its root: `tui` is an npm workspace of the root `package.json`.
 
 ```bash
@@ -71,7 +71,7 @@ Windows) are written from the systems' documentation and are **untested**. The r
 6. `^x` to the project menu. A `run: shift+r` item appears at the bottom once everything is there.
 7. Press `Shift+R`: the run starts at once, at the buffer's temperature.
 8. Watch the run screen. When it says `done`, press Enter.
-9. `o` (open...), `open runs`, Enter on the model: the results workbook. `^p` shows the plots.
+9. `o` (open...), `open runs`, Enter on the model: the results workbook. `shift+p` shows the plots.
 10. `^l` on a run reads its log; `^x` goes back; `^x` again and `q` on the main menu quits.
 
 ## Screens and keys
@@ -113,7 +113,7 @@ The program only paints cells; it never changes your terminal's own colours.
                 ██╔═██╗ ██╔═██║   ╚██╔╝   ╚══██║ ██║ ██║ ██
                 █████╔╝ ██║ ██║    ██║    █████║ ╚████╔╝ ████╗
                 ╚════╝  ╚═╝ ╚═╝    ╚═╝    ╚════╝  ╚═══╝  ╚═══╝
-                              v0.4.0 yals-n-gɛsga
+                              v0.5.0 tabl_n_wilge
    ╭─╮  ╔╗╦╔═╗╦ ╦ ┌╴┌┐╷╶┐                       ╦  ╔═╗╔═╗╔╦╗ ┌╴╷  ╶┐
    │▶│  ║║║╠╣ ║║║ │ │└┤ │                       ║  ║ ║╠═╣ ║║ │ │   │
    ╰─╯  ╝╚╝╚═╝╚╩╝ └╴╵ ╵╶┘                       ╩═╝╚═╝╩ ╩═╩╝ └╴└─╴╶┘
@@ -174,13 +174,16 @@ with its energy. There is no Shift+D; lower-case `d` is only `data`.
 ### Models
 
 `models` takes the **full absolute path** of a `.cif` or `.pdb` file. Names are hinted as you type and Tab
-completes. The file is **copied** into the project's `models/` folder (`copied lyz.cif`); the original is never
+completes. The file is **copied** into the project's `models.7z` archive (`copied lyz.cif`; 7-Zip, one solid LZMA2 block, rewritten atomically); the original is never
 touched, and an existing name is never overwritten. A project can hold several models; a run fits each in turn.
+The archive is written in the background: the note says `adding <name>...` (a list row says `(removing...)`) while
+7-Zip works, the screen stays usable, and the list is read again when the write ends. Leaving the screen or quitting
+(`^c`, `^d`) first lets the write finish, and the archive is replaced only as a whole, so it is never left half written.
 
 | Key | Does |
 | :-- | :-- |
-| `o` (on an empty field) | pick files in the desktop file chooser |
-| `m` (on an empty field) | list the project's models (`models (N): m`) |
+| `^v` (on an empty field) | pick files in the desktop file chooser |
+| `shift+h` (on an empty field) | list the project's models (`models (N): shift+h`) |
 | `^r` or Delete (on the list) | delete the highlighted model after a question |
 | `^o` (on the list) | the **settings of the highlighted model** (below) |
 
@@ -202,7 +205,7 @@ break a rule (a model's `Q_MIN` above the project's `Q_MAX`): that override is w
 
 ### Data
 
-The `data` screen has five options: `load a file`, `change the columns`, `q units`, `energy`, `reference fit`. Before a
+The `data` screen has eight options: `load a file`, `change the columns`, `q units`, `energy`, `reference fit`, `reference software`, `reference chi2`, `reference rescale`. Before a
 file is loaded it says `no data yet`.
 
 **`load a file`** asks for a path (names hinted, Tab completes, `o` on an empty field opens the file chooser).
@@ -291,43 +294,41 @@ one measurement per row, no header, no comments, no unit text); your file is nev
 
 - **`q units`**: Enter or `^k` turns the unit of q and saves it at once (`^k` is the unit key of q, energy and concentrations; on any other row it only says so) (`Å⁻¹` or `nm⁻¹`) at once into `data.json` (the
   TSV is never rewritten). A new curve starts as `Å⁻¹`. Julia divides q by 10 when it reads nm⁻¹.
-- **`energy`**: the X-ray energy as typed, above 0, saved at once. There is **no default value**; a new entry is read in **nm** (a wavelength). Numbers only. `^k` (in the prompt or on the menu) turns the unit label nm, Å, eV, keV like the q units: the number is never changed, only how it is read (saved as `energy_unit` in `data.json`); `data.json` always holds it; Julia converts to eV at run time.
+- **`energy`**: the X-ray energy as typed, above 0, saved at once. There is **no default value**; a new entry is read in **nm** (a wavelength). Numbers only. `^k` (in the prompt or on the menu) turns the unit label nm, Å, eV, keV like the q units: the number is never changed, only how it is read (saved as `energyUnit` in `data.json`); `data.json` always holds it; Julia converts to eV at run time.
 - **`change the columns`** reopens the import on the stored source with the stored choices. If the source file
-  is gone it says `source is gone: <name>`; an old `data.json` without a mapping says `no source recorded:
-  load a file`.
+  is gone it says `source is gone: <name>`; an old `data.json` without a mapping says
+  `no source recorded: load a file`.
 
-- **`reference fit`** opens the list of the project's **reference curves** (the depositor's CRYSOL or FoXS fit, ...)
-  that a run draws in its comparison figure. They are the files of `<project>/reference-fit/`). The summary of the data
-  screen says `reference fit  2 (name1, name2)` when there are some. The list opens at any time, but adding needs data
-  (`import the data first`), because a reference is in the **same units as the data** (`units` turns them for
-  both). The list shows each curve's name,
-  its points (those with q and I above 0, the ones a run draws) and its q range. `^n` adds one: a path prompt as for
-  `load a file`, then the same import screen (titled `reference fit`, the units in its subtitle) with roles `q` and
+- **`reference fit`** is the project's ONE **reference curve** (the depositor's CRYSOL or FoXS fit, ...), which a run
+  draws on the figure of every model and, alone, in the comparison figure. A path prompt as for `load a file` (it
+  needs data: `import the data first`, because a reference is in the **same units as the data**; `units` turns
+  them for both), then the same import screen (titled `reference fit`, the units in its subtitle) with roles `q` and
   `I(q)` and an optional `sigma`. The columns start as the depositors' fit files come: `q` is `col:1`, `I(q)` is
   `col:3` (the model's intensity; a table of two columns takes `col:2`) and `sigma` is `none` (a chosen sigma is
-  written, but a run reads and ignores it); the preview rounds numbers to five digits. `^w` adds. Rows with q (or a chosen sigma) not above 0 are dropped as in the data import, at least 3 points are
-  needed. The file written is clean: `<name>.tsv`, two or three tab-separated columns, no header. The name is the
+  written, but a run reads and ignores it); the preview rounds numbers to five digits. `^w` adds. Rows with q (or a
+  chosen sigma) not above 0 are dropped as in the data import, at least 3 points are needed. The file written is
+  clean: `<name>.tsv` in `<project>/reference-fit.7z`, two or three tab-separated columns, no header. The name is the
   source's file name without its extension, with every character that is not a letter, digit, `-`, `_` or `.` made
-  `_`; a taken name gets `-2`, `-3`, ..., so nothing is ever overwritten. `^r` (or Delete) deletes the highlighted
-  one after the question. A file in the folder that a run could not read is listed as `unusable` (its reason, such
-  as `line 3: a cell is no number`, is the note when it is highlighted) and is never changed by the program; put
-  the files there by hand if you like (`.tsv`, `.dat`, `.txt`, two or three numeric columns). A run copies the folder, `model-settings.json` and `model-references.json`, into its
-  run folder with the other inputs (the curves as `reference-fit-<file>`).
+  `_`; a taken name gets `-2`, `-3`, ..., so nothing is ever overwritten. **Loading another curve replaces the
+  reference** (its software, chi2 and rescale start empty; the earlier file stays in the folder, only the run no
+  longer draws it). The summary lines of the screen show `reference fit`, `ref software`, `ref chi2` and `ref rescale`
+  once there is one. `reference software` (`MultiFoXS 2-state`), `reference chi2` (the depositor's, with its method:
+  `MultiFoXS 2-state 0.79`) are text prompts and `reference rescale` toggles scaling the curve onto the data by least
+  squares (for a normalized fit); each change is saved at once into the entry `*` of
+  `<project>/model-references.json`. `^r` on a reference row deletes the curve after the question and clears the entry.
+  The screen shows the file named by the entry `*`, else the usable file changed most recently. A run copies the
+  folder, `model-settings.json` and `model-references.json` into its run folder with the other inputs (the curves
+  as `reference-fit-<file>`).
 
 - **A wrong file or wrong columns is a warning, never a stop.** The note line says so while the columns are
   chosen and again after the import: `sigma is about I: a fit file? wrong file?` (the `sigma` column of a
   measured curve is as big as I(q) and follows it: a SASBDB `.fit` file read as q, I, sigma, whose third column is
-  the model); for a reference fit, `same numbers as the data: the model column?`, `5.2x off the data: wrong
-  column?` (the median distance from the measured curve on its q) or `q range does not meet the data: units?`.
+  the model); for a reference fit, `same numbers as the data: the model column?`,
+  `5.2x off the data: wrong column?` (the median distance from the measured curve on its q) or `q range does not meet the data: units?`.
 
-- **The reference curve of one model.** On the models list `^f` (`reference`) opens the model's reference fit:
-  `model` (its file), `curve` (one of the project's reference curves or `none`; left, right or Enter go through them),
-  `software` (`MultiFoXS 2-state`), `tag` (`fit3_model1`), `chi2` (the depositor's, with its method:
-  `MultiFoXS 2-state 0.79`) and `rescale` (scale the curve onto the data by least squares, for a normalized fit).
-  Every change is saved at once into `<project>/model-references.json` (`{"<model>": {"tag", "software",
-  "ref_chi2", "fit", "rescale"}}`, sparse; the columns and units of the curve were chosen when it was imported).
-  A run then draws, on that model's figure (`<model>_comparison.tex`), the data, the reference curve (`software tag
-  (chi2)` in the legend) and the MAP curve with its own χ², and writes `ref_chi2` in the model's LOG.
+- **The reference on the figure of a model.** The project's reference fit (above) is drawn on every model's figure
+  (`<model>_comparison.tex`): the data, the reference curve (`software (chi2)` in the legend) and the MAP curve with
+  its own χ², and `refChi2` is written in the model's LOG. The model screen has no reference rows.
 
 A project can run only with valid data **and** an energy. A data file that cannot be used is told, never
 written over, and `r` puts it aside as `.corrupt`.
@@ -336,27 +337,27 @@ written over, and `r` puts it aside as `.corrupt`.
 
 `buffer` is a small page with up to five rows, `buffer (N solutes)`, `custom solutes (N)`, `load a recipe`,
 `new recipe` and, for a buffer that has solutes, `save current recipe globally`, and a one-line status of
-each file (`buffer: none yet`, `pH not set`, `buffer: unusable!`). `r` on an unusable file offers to reset it.
+each file (`buffer: none yet`, `pH not set`, `buffer: unusable!`). `shift+z` on an unusable file offers to reset it.
 
-**Recipes** are named buffers kept in the data folder (`recipes.json`, shared by every project). `save current
-recipe globally` asks a name (`replace "NAME"?` if one has it) and saves the buffer as it is on disk, with its
+**Recipes** are named buffers kept in the data folder (`recipes.json`, shared by every project).
+`save current recipe globally` asks a name (`replace "NAME"?` if one has it) and saves the buffer as it is on disk, with its
 pH and σ. `load a recipe` lists the saved recipes with their solute counts (type to find one: the list narrows as you type; `^r` deletes the highlighted one,
 after a question) and opens the buffer table with the recipe's rows as unsaved ones (`*`); the recipe's pH, σ and temperature,
 when it has them, come in as an unsaved change of the pH row (a recipe without leaves the buffer's own; one without a temperature leaves the buffer's temperature). At the
 first `^w` a buffer that has solutes asks `replace N solutes with recipe "NAME"?`. `new recipe` opens the table
 empty and replaces nothing before `^w`. Nothing is written before `^w`; the recipe is copied, not linked. The
-unit `^k` is not part of a recipe. **Global settings** has two more options under the four groups: `recipes` (`y`) and `solutes` (`t`) open the recipes table and the custom solutes table; `r` on an option whose file cannot be used offers to reset it (the old file stays as `<name>.corrupt`).
-In the recipes table, the custom solutes table and the buffer table, `/` finds a row by name (type part of it, `⏎` puts the cursor on it) and `s` puts the rows in alphabetical order (shown only while they are not); the recipes and the custom solutes also open in that order. The `r` reset legend shows only on the row whose file cannot be used. The path prompts (data, reference fit, models) are boxed like the other dropdowns.
-**Template recipes (2026-11-12).** A recipe can be a *template*: it keeps its definition inside the recipe
+unit `^k` is not part of a recipe. **Global settings** has two more options under the four groups: `recipes` (`y`) and `solutes` (`t`) open the recipes table and the custom solutes table; `shift+z` on an option whose file cannot be used offers to reset it (the old file stays as `<name>.corrupt`).
+In the recipes table, the custom solutes table and the buffer table, `/` finds a row by name (type part of it, `⏎` puts the cursor on it) and `shift+s` puts the rows in alphabetical order (shown only while they are not); the recipes and the custom solutes also open in that order. The `shift+z` reset legend shows only on the row whose file cannot be used. The path prompts (data, reference fit, models) are boxed like the other dropdowns.
+**Template recipes.** A recipe can be a *template*: it keeps its definition inside the recipe
 (`"template"` in `recipes.json`), so that what depends on the pH and the temperature is worked out when it is
 loaded. Three kinds: `builtin` (a shipped buffer: concentration, ±, titrant, `pH set at`, rest of the recipe), `custom`
 (your own buffer: 1 to 3 pKa steps with the pKa at 25 °C, d(pKa)/dT and the charge of the acid form, a titrant
 acid or base with its ion, concentration and ±; run by the same engine, labelled `constants not sourced`) and `table`
 (amounts of each row at two or more pH, interpolated linearly, a pH outside the points refused). The recipe's
-`solutes` are its fixed rows (salt, protein, ...). Make one with `shift+t` on the recipes table (a name, then the
+`solutes` are its fixed rows (salt, protein, ...). Make one with `shift+w` on the recipes table (a name, then the
 questions) or on the buffer table (the rows come in linked and follow the pH and temperature), or save a
 buffer whose rows follow one template with `save current recipe globally` (it asks `save "NAME" as a template?`;
-Enter saves the template, `n` a plain recipe, Esc saves nothing; rows of two templates cannot be one). The recipes
+Enter saves the template, `shift+x` a plain recipe, Esc saves nothing; rows of two templates cannot be one). The recipes
 table has a `template`
 column while one exists. Loading a template recipe adds its fixed rows and the rows of its definition at the recipe's pH
 and temperature (else the buffer's; no pH at all asks you to set it first), and they follow the buffer table's pH and
@@ -368,25 +369,25 @@ non-biological solutes that do not follow a template yet) into a table template:
 table's pH, the wizard asks the other pH and the amounts there, and the rows come back linked in place of the typed
 ones (save the buffer as a template to keep it). The wizard takes your custom solutes wherever it takes a solute (a
 custom buffer's solute, the rows of a table); the definition then holds a snapshot of the solute (`z`, `pmv`,
-`sigma-pmv`), so it needs no custom file. Julia never sees a definition
+`sigmaPmv`), so it needs no custom file. Julia never sees a definition
 (it reads rows only; a row's `template` key is ignored).
-**Notes (2026-11-11):** a project, the buffer and every recipe can carry titled notes, `"notes": [{"title", "text"}]`
+**Notes:** a project, the buffer and every recipe can carry titled notes, `"notes": [{"title", "text"}]`
 (absent when there are none; no limit on the number or the length; a title is 1 to 40 characters, unique without
 regard to case). `shift+n` opens the notes list: `notes: shift+n` in the project menu's taskbar (written to
 `project.json` at `^w`, and copied into every run's archive), on the buffer table and on a recipe's own table (notes save by themselves,
 at once, into `buffer.json` or the recipe: only the solutes and the pH wait for `^w`); `shift+n` on the recipes table opens the highlighted recipe's list.
-The list: Enter edits a note, `^n` a new one (asks the title), `^e` renames, `^r` marks it to go, `^w` saves. The
+The list: Enter edits a note, `^n` a new one (asks the title), `shift+m` renames, `^r` marks it to go, `^w` saves. The
 editor is built in (arrows, home, end, page up and down, Enter, backspace, delete, paste; lines scroll sideways, they
 do not wrap): `^w` saves the note through the list's save at once (a project writes `project.json`; the buffer or
-recipe takes it as an unsaved change of its table), Esc and `^x` save a changed text and leave: nothing is dropped. Saving the buffer as a recipe
+recipe takes it as an unsaved change of its table), Esc and `^x` leave, asking `discard 1 change?` first when the text changed (Enter drops the edit). Saving the buffer as a recipe
 copies its notes in when it has any (else a replaced recipe keeps its own); loading a recipe brings its notes in as an
 unsaved change (the replace question then says `and notes`).
 The recipes table has the columns name, solutes, kinds (`3 solute 1 polymer 2 custom 4 seq`), pH, σ (blank for
 a recipe without) and notes (their titles); Enter asks the name (prefilled: the rename) and opens the recipe's own solutes table (its pH
 row too); `^n` a new recipe, `shift+n` its notes. **Edits save by themselves** (a new recipe, a rename, the
 solutes table's `^w`, the notes): the file is written at once and re-read, so the table has no unsaved state. `^r`
-marks a recipe for removal (`-`), `^u` unmarks, and `^w`, shown only while a mark exists, asks `delete N recipes?
-this cannot be undone!` and removes the marked ones; `^x` goes back (asking first while marks are pending).
+marks a recipe for removal (`-`), `^u` unmarks, and `^w`, shown only while a mark exists, asks
+`delete N recipes? this cannot be undone!` and removes the marked ones; `^x` goes back (asking first while marks are pending).
 
 **The solutes table** has a pH row above the solute rows (pH, σ and the temperature), then one row per solute:
 
@@ -423,7 +424,7 @@ for removal (the mark goes at `^w`), Enter edits a cell.
 | `^g` | (edits) the pH row | a prompt `pH σ` (σ optional; default 0.1), then a prompt `temperature °C:` (0 to 100; starts at the buffer's, else the last run's, else 25) |
 | `shift+b` | a standard buffer (Tris, HEPES, phosphate, PBS, ...) | a dropdown of the templates (type to find, usable pH range shown), then concentration, ±, the titrant (when there is a choice), the pH, `pH set at` (buffer temperature, 22 °C room, or another), the ionic strength of the rest of the recipe (prefilled from the salt rows in the table), and a page of the rows to confirm (`⏎` adds, `esc` cancels) |
 
-**Buffer templates.** `shift+b` fills the rows of a standard buffer the way the fitting scripts do by hand: the buffer's own row at the concentration you typed, plus the counter-ion that setting the pH adds (chloride for Tris and the other amine bases titrated with HCl; sodium or potassium for the others, with NaOH or KOH; polyprotic buffers such as phosphate and citrate as their salts). The pK of each step is moved to the temperature the pH was set at (the `pH set at` question: the buffer's temperature by default, 22 °C as the scripts assume, or a number; the confirm page says which), the species at the pH come from Davies activity coefficients (A = 0.509) at the ionic strength of the whole recipe, solved self-consistently, and the ± combines the pH meter's σ, ±3 °C, ±0.02 in pK, 30 % of the Davies shift and the uncertainty of the concentration. Davies is unreliable above 0.5 M and a pH outside the usable range of the buffer is allowed but warned about; the pH is kept within 0 to 14. Constants and sources: `notes/buffer-templates.md`; a template whose constants were not cross-checked is labelled `(constants not cross-checked)`. Mixtures (PBS, TBS, HBS, SSC) give their rows as listed and the pH to set. The rows are ordinary rows (new, shown with `*`, editable, saved by `^w`); the pH row is set when empty or when the page says it changes it. **They follow the pH:** every row of a template carries a `template` link in `buffer.json`/`recipes.json` (the template, concentration, ±, titrant and the rest-of-recipe ionic strength), and changing the pH row (`^g`) works the rows out again (`buffer template rows updated for pH 7.8`; `for temperature 4 C` when the temperature changed, for the groups whose `pH set at` is the buffer's temperature; a fixed one does not move). An older link without `set-at` means 22 °C. Editing the mM or ± of such a row by hand, or removing one, stops the whole group following (`edited by hand: no longer follows the pH`); pick the template again to change its concentration or to refresh it after other salt rows changed (the ionic strength of the rest is stored, not recomputed). A row whose solute is already in the table by hand is refused (`chloride already in the buffer: remove or edit it first`); rows of the same template are replaced after `replace the existing ...?`.
+**Buffer templates.** `shift+b` fills the rows of a standard buffer the way the fitting scripts do by hand: the buffer's own row at the concentration you typed, plus the counter-ion that setting the pH adds (chloride for Tris and the other amine bases titrated with HCl; sodium or potassium for the others, with NaOH or KOH; polyprotic buffers such as phosphate and citrate as their salts). The pK of each step is moved to the temperature the pH was set at (the `pH set at` question: the buffer's temperature by default, 22 °C as the scripts assume, or a number; the confirm page says which), the species at the pH come from Davies activity coefficients (A = 0.509) at the ionic strength of the whole recipe, solved self-consistently, and the ± combines the pH meter's σ, ±3 °C, ±0.02 in pK, 30 % of the Davies shift and the uncertainty of the concentration. Davies is unreliable above 0.5 M and a pH outside the usable range of the buffer is allowed but warned about; the pH is kept within 0 to 14. Constants and sources: `notes/buffer-templates.md`; a template whose constants were not cross-checked is labelled `(constants not cross-checked)`. Mixtures (PBS, TBS, HBS, SSC) give their rows as listed and the pH to set. The rows are ordinary rows (new, shown with `*`, editable, saved by `^w`); the pH row is set when empty or when the page says it changes it. **They follow the pH:** every row of a template carries a `template` link in `buffer.json`/`recipes.json` (the template, concentration, ±, titrant and the rest-of-recipe ionic strength), and changing the pH row (`^g`) works the rows out again (`buffer template rows updated for pH 7.8`; `for temperature 4 C` when the temperature changed, for the groups whose `pH set at` is the buffer's temperature; a fixed one does not move). An older link without `setAt` means 22 °C. Editing the mM or ± of such a row by hand, or removing one, stops the whole group following (`edited by hand: no longer follows the pH`); pick the template again to change its concentration or to refresh it after other salt rows changed (the ionic strength of the rest is stored, not recomputed). A row whose solute is already in the table by hand is refused (`chloride already in the buffer: remove or edit it first`); rows of the same template are replaced after `replace the existing ...?`.
 
 **One row per solute.** Two rows that resolve to the same solute (`cl-` and `chloride`, `NaCl` and `sodium chloride`) are refused (`cl- already in the buffer (as chloride)`) when added; a file or recipe that holds a duplicate opens with the problem told and `^w` refused until one is removed; the loader refuses it too (`row 3: duplicate of row 1`). `sodium chloride`, `chloride` and `sodium(1+)` are three solutes; two polymer grades are two, the same grade twice is one.
 
@@ -443,7 +444,7 @@ Rows made from one file share its mM and ±; edit them afterwards. The `params` 
 molecule and the sequence (with its length) for a protein or nucleic acid. These rows are what is *in the
 buffer blank*: **never list the molecule you measured.**
 
-**The pH and its σ.** Both are saved together in `buffer.json` (`pH` and `sigma-pH`, each from 0 to 14); a pH
+**The pH and its σ.** Both are saved together in `buffer.json` (`pH` and `sigmaPh`, each from 0 to 14); a pH
 without a σ, or out of range, makes the file unusable. A buffer with no pH is not ready to run.
 The unit `^k` turns (mM, M, µM) is kept in the same file as `conc-unit` (written at once, and with every
 save); a missing or unknown value opens in mM, and Julia ignores the key.
@@ -452,7 +453,9 @@ save); a missing or unknown value opens in mM, and Julia ignores the key.
 `^n` (small molecules) and `^p` (polymers) in every project. A name the built-in list does not know says
 `no match (custom: buffer>custom solutes)`. The custom table has the columns name, formula, Z, PMV @ 25 °C and
 ±; a polymer shows its units by their labels (`A:C2H4O B:C3H6O`, Z `24A+32B+10`, PMV `36.9A+53.1B+9`). In
-the table, `^n` opens the form of a small molecule:
+the table, `^f` (protein) and `^e` (DNA or RNA) take a sequence the way the buffer does (a FASTA/FASTQ/PDB/mmCIF
+path, the picker, or the sequence pasted; one entry per record, named by its id); Z and PMV show `computed` because
+Julia works them out of the sequence, and Enter on such a row renames it. `^n` opens the form of a small molecule:
 
 ```
  new custom solute · non-biological
@@ -475,7 +478,7 @@ is used, the `PMV_FALLBACK_UNCERT` setting). Under the fields the live preview s
 and what BAYSOL will use. Enter edits a field, `^w` adds the solute to the table, `^w` again saves the table;
 Enter on a row edits it, `^r` deletes it (after a question, at once).
 
-`^p` opens the form of a **custom polymer**, a chain of one to four kinds of repeat unit with PMV = `pmv-ends` +
+`^p` opens the form of a **custom polymer**, a chain of one to four kinds of repeat unit with PMV = `pmvEnds` +
 sum of slope times count and Z likewise:
 
 ```
@@ -549,18 +552,18 @@ Every setting is on a sheet. A run that does not converge at the first pass is r
 half-width of the reported interval in standard deviations; `FIGURES_FORMATS` (`pdf png svg`) sets the file types of compiled figures (`shift+c` in `open runs`; the
 setting `FIGURES_COMPILE` is off the sheets, it stays a keyword of `results` for the command line).
 
-- **Enter** edits: a yes/no turns over; a colour is picked from a list of about 6,400 names (the 148 CSS names, x11, Federal Standard 595C, tailwind, xkcd, NBS/ISCC, Winsor & Newton, Crayola, Paul Tol, Resene, and government, international and university sets; sources and licences in `dev/data/colours/README.md`; type to narrow: the
+- **Enter** edits: a yes/no turns over; a colour is picked from a list of about 6,400 names (the 148 CSS names, x11, Federal Standard 595C, tailwind, xkcd, NBS/ISCC, Winsor & Newton, Crayola, Paul Tol, Resene, and government, international and university sets; sources and licences in `assets/data/colour-sets/README.md`; type to narrow: the
   letters may be anywhere in the name, `brown` also finds `dark brown` and `saddlebrown`, best matches first;
   case, accents (`quebec` finds `québec blue`), blanks, `-` and `_` do not count; Tab completes) or typed as a code: `#rgb`, `#rrggbb`,
   `rgb(165, 42, 42)`, `hsl(0, 59.42%, 40.59%)` or `cmyk(0%, 74.55%, 74.55%, 35.29%)`. A typed code lists every
   named colour with exactly that 8-bit sRGB value (several names may share one), and a panel beside the list writes
   the highlighted colour in each notation (HEX, RGB, HSL, CMYK) and its family, so the editor also converts between them.
-  `family: all` above the field is the family filter: `^g` goes through red, orange, yellow, green, cyan, blue, purple, pink,
+  `family: all` above the field is the family filter: `^a` goes through red, orange, yellow, green, cyan, blue, purple, pink,
   brown, gray, black and white and back to all, and the list (and its `n of m` counter) shows only that family, together
-  with the typed text; a typed code ignores the filter. Every name has exactly one family, computed by the harvest from its
-  colour (`colour-families.json`; the boundaries are constants of `dev/scripts/harvest_colours.jl`), and a name whose last
+  with the typed text; a typed code ignores the filter. Every name has exactly one family, computed from its
+  colour (the `family` of its row in `assets/data/colour-sets/`, written by `dev/colour-families.ts`; the boundaries are constants there), and a name whose last
   word is a family (`dark brown`, `light pink`) takes it when its colour is that family or next to it. A name two sets spell with different colours is listed once for each set (`green`, `green (xkcd)`); the CSS name keeps the CSS colour. The setting keeps a CSS name or a code as typed and any other name as the `#rrggbb` of its colour (Julia reads CSS names and codes, not the rest of the list; `crimson` stays `crimson`, `nunavut yellow` is saved as `#e7a615`).
-  The list is made by `bysl harvest colours` (no network); every named colour was tested to read back as the same 8-bit value from each notation; a font is picked from the fonts installed on this machine (`PLOT_TEXT_FONT`: text fonts;
+  The list is merged in memory from the set files by `src/store/colours.ts` (no network, no generated file); every named colour was tested to read back as the same 8-bit value from each notation; a font is picked from the fonts installed on this machine (`PLOT_TEXT_FONT`: text fonts;
   `PLOT_MATH_FONT`: only fonts with an OpenType `MATH` table), narrowed and completed the same way, a name not in
   the list is refused (on a machine where no font is found the name is taken as typed). **A whole or decimal number is typed
   inside its own row**, in the value cell (a cursor, `←` `→` `home` `end`, `⌫` and `del`; a pasted number loses its blanks; at most
@@ -582,11 +585,26 @@ setting `FIGURES_COMPILE` is off the sheets, it stays a keyword of `results` for
   any colour code or name separated by commas (names may have blanks: `green (xkcd), rgb(1, 2, 3), red`; a name outside the CSS set is saved as its `#rrggbb`;
   without a comma, blanks separate; at
   least one; repeats allowed; the first model has the first colour, and so on, starting again). `PLOT_COMPARE_MARKERS`:
-  marker names of the catalog, `o, square, triangle` (`o * square square* triangle triangle* diamond diamond*
-  pentagon pentagon* star x + asterisk oplus otimes`; an ordered list, not on/off). `PLOT_TUI_SIZES`: sizes of
+  marker names of the catalog, `o, square, triangle` (
+  `o * square square* triangle triangle* diamond diamond* pentagon pentagon* star x + asterisk oplus otimes`; an ordered list, not on/off). `PLOT_TUI_SIZES`: sizes of
   the terminal plots as `76x5, 100x9` (`76 x 5` and `×` are read too; whole numbers, each 24x3 to 400x100 and
   larger than the one before in both). A wrong line is refused with a short message and stays on screen. In
   `settings.json` they are lists: `["#D55E00", "red"]`, `["o", "square"]` and `[[76, 5], [100, 9]]`.
+  **The retry ladder** (`LADDER`, sampler sheet, group "retry ladder"; also in the settings of a single model) is a map
+  from the failure class a fit is diagnosed with (`stepCollapse`, `splitChains`, `divergent`, `structural`, `marginal`,
+  `generic`) to the rungs tried for it, in order. Enter opens the ladder editor, a scrolling list with one row per
+  rung in the order tried, `condition ▸ name ▸ N overrides`, and a counter (`rung 12 of 300`); the conditions read
+  `step size collapsed`, `chains disagree`, `divergent draws`, `kinked c1 profile`, `near the R̂/ESS limits` and
+  `any other failure`. Up, down, PageUp, PageDown, Home and End move. Ctrl+n adds a rung (pick its condition, then
+  give it a name or leave it empty); Enter opens a rung. Ctrl+r removes a rung and Shift+up or Shift+down moves it
+  earlier or later among those of its condition; Ctrl+u puts the ladder back to its default; Esc takes the whole
+  ladder (a wrong one stays as an error), Ctrl+x goes back
+  without it. In a rung, the condition and name rows open a picker or a prompt, and the overrides are listed below them: Ctrl+n adds one (a picker over the settings a rung may change, each with its description, the ones already set left out), Enter edits its value with the setting's own editor, Ctrl+r removes it, Shift+up and Shift+down move it, Ctrl+u reverts the rung to how it was opened, Esc closes the rung (one without overrides is dropped). There is no limit on rungs or overrides, but a fit is rerun 3 times at most, whatever the number of rungs (a sampler rule). A rung may override only fitting settings (`TARGET_ACCEPT`, `CHAIN_START_RADII`, `RETRY_N_ADAPT`,
+  `RETRY_N_DRAWS`, `SAMPLE_C1` (sample c1 as a fifth parameter), `RNG_SEED_STEP` (added to the seed); `N_ADAPT`, `N_DRAWS`,
+  `VAL_SIGMA`, `N_CHAINS`, the `OPTIMUM_*`, `MAP_*`, `BASIN_RESTART_NATS` and `HARVEST_*` settings are unvalidated); a plot or
+  file setting is refused with the list of allowed names. In `settings.json` and `model-settings.json` it is an object
+  from class to a list of `{"name": ..., "overrides": {...}}` (a class left out keeps its default rungs, `[]` switches it
+  off, `false` or `"off"` switches every class off). On the command line see "The command line of a run" below.
 - The data and structure settings (project settings; the data screen shows nothing new): `Q_MIN` and `Q_MAX` are
   optional q limits in Å⁻¹ (blank, `none` or `auto` clears one; `Q_MIN` must be below `Q_MAX`, an error on both
   rows at save), `SIGMA_SCALE` multiplies the standard errors, `LMAX` is an optional whole number (blank or
@@ -605,8 +623,7 @@ setting `FIGURES_COMPILE` is off the sheets, it stays a keyword of `results` for
 
 The project must have a model, a buffer with at least one solute, a pH and a temperature, and data with its energy. Then the
 project menu shows `run: shift+r`. **Shift+R** starts the run at once, with the temperature kept in the buffer
-(`buffer.json`, set with `^g` after the pH and σ; 0 to 100 °C, no uncertainty). A project made before the temperature
-moved into the buffer is not ready until `^g` sets it once: the prompt starts at the temperature of the newest finished
+(`buffer.json`, set with `^g` after the pH and σ; 0 to 100 °C, no uncertainty). A project without a temperature is not ready until `^g` sets it: the prompt starts at the temperature of the newest finished
 run, so Enter alone does it, and the menu says `missing: temperature`. If a run of this project is already
 going the start is refused with `a run is in progress (pid N)`.
 
@@ -647,9 +664,15 @@ models and its size. The list refreshes every two seconds; `project: <name>` is 
 the run's options (`project: <name> · run: <run>` at the top right). Nothing is deleted from the logs menu: a
 run is deleted in `open...` > `open runs`.
 
+The list is page 1 of 2 (`runs [1 / 2]` in the corner box); **→** switches to page 2, `statistics [2 / 2]`: the
+sampler statistics of the highlighted run, every `statistics-<model>.LOG` it holds one after the other, in the pager
+(the keys below; **←** or Esc returns to the list). The file is parsed, not shown raw: per model the attempts and the
+result first, then each attempt's sections as aligned tables and name/value rows (numbers rounded to five digits, empty
+columns dropped, wide tables turned over, the MAP search's per-start lines summarised, its optima a table). A run without statistics says `this run has no statistics`.
+
 | Option | Does |
 | :-- | :-- |
-| view run.LOG | the full log in a pager (Enter, Space, PgDn page down, `b`, PgUp page up, arrows, Home, End, Esc or `^x` closes) |
+| view run.LOG | the full log in the pager (below), the same screen as `^l` in `open runs` |
 | view / restore settings | the run's `settings.json`; restore sets the project's settings to it |
 | view / restore buffer | the run's `buffer.json`; restore puts its solutes and its pH and σ back together |
 | view / restore units | the run's `data.json`; restore sets only the units and the energy |
@@ -661,6 +684,25 @@ the same checks as editing the file yourself; it is refused while a run is live
 (`a run is in progress (pid N)`), and fails with a note if another copy of the program changed the file after the
 question. Nothing is ever written into a run, and there is no way to delete a single log file. A page open on a run
 that another copy deletes says `this run was deleted` and closes.
+
+### The command line of a run
+
+Every setting that `runProject` takes as a keyword is a flag, so a run needs no terminal interface:
+
+```bash
+julia --project=. -e 'include("tui/src/store/run-project.jl"); exit(BAYSOLRun.runProjectCli(ARGS))' -- \
+    PROJECT --temperature 20 --nDraws 800 --memory-headroom 25 \
+    --ladder 'divergent=[{"name": "wide", "overrides": {"TARGET_ACCEPT": 99}}]' \
+    --model-setting 'm1={"qMin": 0.03}'
+```
+
+`--<name> VALUE` is the setting by the name of its keyword (`--nDraws`, `--n-draws` and `--N_DRAWS` are alike); VALUE is JSON
+(`800`, `false`, `null`, `[1, 2, 3]`) or plain text. `--ladder` takes `off`, a JSON map from failure class to rungs, the path of
+a JSON file, or one class as `CLASS=JSON` (repeatable: the classes add up); `--model-setting MODEL=JSON` gives settings to one
+model (repeatable; a JSON object from keyword to value, or a file). `--temperature` is required, `--run-dir` and `--n-samples`
+are optional, `--help` prints the list. A value is judged exactly as the same value in `settings.json` is, and a wrong one is
+refused before anything starts (exit status 2). Precedence is command line, then the settings files, then the defaults. The
+plot-look settings (`PLOT_*` other than the comparison switches) are set in `settings.json`; they are no flags.
 
 ### The run archive
 
@@ -678,13 +720,15 @@ archive is zipped again from its tree into a proper `.xlsx` (`[Content_Types].xm
 every time) in a copy in a temporary folder that is removed when the program ends; files moved to the data folder
 are always proper `.xlsx` files.
 
+The screen is painted again in place every `screen.refreshSeconds` idle seconds (`run_flow.json`, default 5, 0 = off), on a resize and when the terminal gains focus, never over a sixel picture (a workaround for stray characters; `notes/tui.md`, "Screen refresh (workaround)").
+
 The pack is **atomic**: the archive is made as `<run>.7z.tmp.<pid>`, tested with `7z t` and compared with the list of
 what was packed, and only then renamed to `<run>.7z`; the packed originals are removed after that and never before.
 If anything fails (a full disk, a failed test) the run folder stays exactly as it was, the staged file is
 removed, and the note row on the run screen says why (`not packed: ...`); the run's
 own outcome is unchanged. While a pack runs, deleting that run is refused with `this run is being packed`.
 
-**Reading is the same for packed and plain runs.** The viewer's plots (`^p`), `run.LOG` (`^l` and `view run.LOG`),
+**Reading is the same for packed and plain runs.** The viewer's plots (`shift+p`), `run.LOG` (`^l` and `view run.LOG`),
 the logs menu (every view, `conditions`, the restores) read the archive
 or, for a run that was never packed, the plain folder; the plots are read straight out of the archive (nothing is
 extracted to disk), always read-only, with a check of every entry name (no `..`, no absolute path) and a size cap
@@ -719,14 +763,16 @@ none is a row of its own. The state of a model is `done`, `failed`, `aborted`, `
   which (`overrides: Q_MAX, N_CHAINS`).
 - A run that made the **comparison** (one figure of the measured curve, every model and the references) has one
   more row, `comparison`, after its models: Enter opens `compare.tsv` in the same viewer (one table: the
-  measured curve, each model's fit and each reference on the measured q; `^p` for the plot); a failed one says
+  measured curve, each model's fit and each reference on the measured q; a table only, no plots); a failed one says
   why in the note row.
-- **`shift+d`, `shift+t` and `shift+c`** move and compile the files of a run. **Move data** (`shift+d`) copies the
-  workbooks (`<model>.xlsx`) and the comparison table into the data folder; **move tex** (`shift+t`) copies the
+- **`shift+d`, `shift+l` and `shift+c`** move and compile the files of a run. **Move data** (`shift+d`) copies the
+  workbooks (`<model>.xlsx`) and the comparison table into the data folder; **move tex plots** (`shift+l`) copies the
   `.tex` figures into the plot folder; each opens a dropdown, `move all` (every model and the `comparison`) or
   `move by model: NAME`; **compile plots** (`shift+c`, the highlighted row) extracts the figures to a temporary
   folder, runs the LaTeX compiler on each and puts the PDFs in the plot folder. The legend shows each key where
-  there is something to take. The files come from the run's archive (or its folder) and
+  there is something to take (`shift+c` only while a figure is not rendered yet; a rendered run's plots can be
+  shown as graphics with `shift+t` in the plots mode on a sixel terminal). The files come from the run's archive
+  (or its folder) and
   go into a folder of the run's name inside the destination (`<folder>/<run>/`), named for the model
   (`<model>.tex`, `<model>_hist_c1.tex`, `<model>.xlsx`; the comparison's are
   `<project>-compare.tsv`, `<project>-compare.tex`); when a name is taken, ALL the files of that model get `-2`, then
@@ -738,13 +784,22 @@ none is a row of its own. The state of a model is `done`, `failed`, `aborted`, `
   cannot be found is told in the note row, with where to set the path (a path that is set is never replaced by a
   different compiler); a figure that LaTeX rejects is named with the first line of its error, and the others are still
   made. A note, an error too, stays until the next key.
-- **`^l`** on a run opens `run.LOG` in a pager: Enter, Space and PgDn page down, `b` and PgUp page up, arrows,
-  Home and End move, Esc or `^x` closes. A live run can be read.
+- **`^l`** on a run opens `run.LOG` in the pager, the same screen as `logs > view run.LOG`. A live run can be
+  read.
+
+**The pager** (`run.LOG` and every view of the logs menu) and the viewer's Unicode plots have the same keys:
+`shift+↓` and PgDn a page down, `shift+↑` and PgUp a page up (both listed in the legend), the arrows a line (and
+sideways for wide lines), Home and End the first and last line, `/` find (the lines that contain the text, in
+any case, are underlined, the cursor goes to the first at or after it), `shift+k` and `shift+i` the next and
+previous match (round the ends), `shift+j` go to a line (its number), Space mark a line (moving extends the
+range; Space again or Esc clears it) and `shift+y` copy the marked lines, or the cursor line (OSC 52). One
+status line: `lines 1-15 of 63 · 24%`, then `match 2 / 5` and `marked 4-9` while there are any. Esc or `^x`
+closes the pager.
 - **`^r`** deletes the whole run folder after a question (`... this cannot be undone!`); a live run is refused
   (`a run is in progress`). There is no way to delete a single log file.
 
 **The viewer** shows one tab per sheet of the workbook (the `run` sheet first lists what ran: section, name,
-value, unit, meaning):
+value, unit; its status line says what the row under the cursor is):
 
 ```
  results · lyz.xlsx                       project: demo · run: 10:15:00:000 EST -05:00 · 2026-11-07
@@ -761,17 +816,21 @@ value, unit, meaning):
  │ A1 · row 1 / 61                                                            │
  ╰────────────────────────────────────────────────────────────────────────────╯
  ╭╮ ╭╮╷ ╷╭╮╭╮╷
- ├┴╮├┤╰┬╯╰╮│││    next sheet: tab ┃ plots: ^p
- ╰─╯╵╵ ╵ ╰╯╰╯╰─   move: ↑↓←→ ┃ back: ^x
+ ├┴╮├┤╰┬╯╰╮│││    next: tab ┃ plots: shift+p
+ ╰─╯╵╵ ╵ ╰╯╰╯╰─   move: ↑↓←→ ┃ back:  ^x
 ```
 
-(The sheet names and cells above are an example workbook; yours has the fit's own sheets.) **Tab** and **Shift+Tab** (or `]` and `[`) go to the
-next and previous sheet and stop at the ends; the legend lists only what works now: `next sheet` is missing
-on the last sheet, `prev sheet` on the first, and an arrow is missing when the cursor is at that edge. The arrows
-move the cursor, `^x` goes back. **`^p`** switches to the **plots** of that model, one tab per
-plot of its `plots.txt` (`fit`, `residuals`, one per parameter, ...), and back with `^p` again. In the plots
-mode **`+`** and **`-`** zoom in and out: they step to the next larger or smaller saved size of the plots (the
-largest that fits is chosen at first; the keys appear only while a larger or smaller size exists). A very large
+(The sheet names and cells above are an example workbook; yours has the fit's own sheets.) **Tab** and **Shift+Tab** go to the
+next and previous sheet and stop at the ends; the legend lists only what works now: `next` is missing
+on the last sheet, `prev` on the first, and an arrow is missing when the cursor is at that edge. The arrows
+move the cursor, `shift+↓`/PgDn and `shift+↑`/PgUp move it a page, `^x` goes back. **`shift+p`** switches to the
+**plots** of that model, one tab per plot of its `plots.txt` (`fit`, `residuals`, one per parameter, ...), and back
+with `shift+p` again (not offered for the comparison, which has no plots). The plots mode reads each plot with the
+pager's keys (above) and **`shift+=`** (`+`) and **`shift+-`** (`_`) zoom in and out: they step to the next larger or smaller saved size of the plots (the
+largest that fits is chosen at first; the keys appear only while a larger or smaller size exists). `shift+t`
+switches the plot type: the Unicode plot or the rendered figure (sixel graphics; offered only where the terminal
+draws sixel and the figure is rendered). The status line ends with one sentence about the column under the cursor (on the `run` sheet, about the selected row), cut to fit one line.
+A very large
 sheet is cut at a limit, and the status line says so. The first row is frozen when it is text. The viewer never
 writes, locks or changes a file.
 
@@ -780,11 +839,11 @@ In the sheets mode the viewer also has these keys (each shows in the legend only
 | Key | What it does |
 | :-- | :-- |
 | `/` | **find**: a prompt (Enter searches, Esc cancels) for text; the cells that contain it, in any case, are underlined and the cursor jumps to the first one at or after it. The status line shows `match 3 / 12`; the text is kept while the viewer is open, for every sheet |
-| `n`, `N` | the next and the previous match, wrapping round (shown while a search has matches; `no match` is a note when there is none) |
-| `g` | **go to**: a prompt for a cell (`B7`), a row (`7`, the column stays) or a column (`B`, the row stays); text that is none of these, or a place outside the sheet (`outside the sheet (A1:H60)`), is a note that stays until the next key |
+| `shift+k`, `shift+i` | the next and the previous match, wrapping round (shown while a search has matches; `no match` is a note when there is none) |
+| `shift+j` | **go to**: a prompt for a cell (`B7`), a row (`7`, the column stays) or a column (`B`, the row stays); text that is none of these, or a place outside the sheet (`outside the sheet (A1:H60)`), is a note that stays until the next key |
 | `Space` | **mark** the cursor cell as one corner of a range; moving the cursor extends the range (drawn highlighted, `range A1:B2` in the status line); `Space` again or `Esc` clears it |
-| `c` | **copy**: with a range marked it copies the range; without one the note asks `copy: cell (c), row (r), column (l)?` and the next key picks (`Esc` cancels) |
-| `f` | **formulas**: shows the formula text of the cells that have one (`=SUM(A1:A2)`) instead of their values, and back; on a sheet without formulas it says `no formulas here` (the key is in the legend only when the sheet has formulas) |
+| `shift+y` | **copy**: with a range marked it copies the range; without one the note asks `copy: cell (c), row (r), column (v)?` and the next key picks (`Esc` cancels; the only plain letters outside the menus) |
+| `shift+u` | **formulas**: shows the formula text of the cells that have one (`=SUM(A1:A2)`) instead of their values, and back; on a sheet without formulas it says `no formulas here` (the key is in the legend only when the sheet has formulas) |
 
 A copy is TAB-separated text, one line per row, sent to the clipboard through the terminal (the OSC 52 sequence,
 which also works over SSH; a terminal that does not accept it ignores it). The note says what went:
@@ -794,10 +853,13 @@ sequence to the terminal.
 
 The plots exist at several sizes (`PLOT_TUI_SIZES`, written by a run started from the terminal interface). The
 plots mode shows the **largest that fits the panel** (width and rows), the smallest if none does (then it
-scrolls), and picks again when the window is resized; the plot tab stays. The status line says which, `plot 1 / 9 ·
-76x10 · lines 1-12 of 12`. A run made before the sizes existed shows its `plots.txt`.
+scrolls), and picks again when the window is resized; the plot tab stays. The status line says which,
+`plot 1 / 9 · 76x10 · lines 1-12 of 12 · 100%`.
 
 ## Keys at a glance
+
+A plain key acts only as a menu hotkey, a move (arrows, Enter, Esc, Tab, Backspace), typed text, `/` (find)
+or Space (mark); every other key is a Ctrl or a Shift key, and each key does one thing everywhere.
 
 | Key | Does |
 | :-- | :-- |
@@ -809,21 +871,26 @@ scrolls), and picks again when the window is resized; the plot tab stays. The st
 | `^w` | save every change on the screen |
 | `^u` | undo (a removal mark, or the change under the cursor) |
 | `^r` | remove a buffer row (mark), delete a project, recipe, custom solute, model, reference curve or run (asks), reset a settings group (on a model's sheet: `inherit group`) |
-| `^n` `^p` `^f` `^e` | buffer: add a small molecule, a polymer, a protein, DNA or RNA; `^n` also adds a reference curve (`data`, `references`) and a recipe (recipes table); the global settings menu has the options `recipes` (`y`) and `solutes` (`t`) |
-| `^o` `^f` | models list: the settings, the reference fit of the highlighted model |
+| `^n` `^p` `^f` `^e` | buffer: add a small molecule, a polymer, a protein, DNA or RNA; `^n` also adds a recipe (recipes table); the global settings menu has the options `recipes` (`y`) and `solutes` (`t`) |
+| `^o` | models list: the settings of the highlighted model |
 | `^g` | buffer: edit pH, σ and temperature |
 | `^k` | buffer: turn the unit of the concentrations (mM, M, µM) |
-| `o`, `m` | on an empty path field: the file chooser, the list of models |
-| `r` | on an unusable file: reset it (the old file is kept as `.corrupt`) |
+| `^v`, `shift+h` | on an empty path field: the file chooser, the list of models |
+| `shift+z` | on an unusable file: reset it (the old file is kept as `.corrupt`) |
+| `shift+x` | a question's third answer (`save as a template?`: the plain recipe) |
+| `/`, `shift+s` | tables of named rows: find a row, sort the rows |
+| `shift+w` | recipes and solutes tables: new template |
 | `Shift+R` | project menu: run (shown only when ready) |
-| `Tab`, `Shift+Tab` (also `]` `[`) | viewer: next and previous sheet or plot |
-| `+` `-` | viewer, plots mode: zoom in and out (a larger or smaller saved size) |
-| `^p` | viewer: switch between sheets and plots (in the buffer it adds a polymer) |
-| `/`, `n`, `N`, `g` | viewer: find, next and previous match, go to a cell |
-| `Space`, `c`, `f` | viewer: mark a range, copy (OSC 52), show formulas |
-| `l` | `open runs`: read the run's `run.LOG` |
-| `shift+d`, `shift+t`, `shift+c` | `open runs`: move the data, move the tex plots (a dropdown: all, or one model), compile the highlighted row's plots |
-| `b`, `Space`, PgUp, PgDn | pager: page up and down |
+| `Tab`, `Shift+Tab` | viewer: next and previous sheet or plot |
+| `shift+=` `shift+-` | viewer, plots mode: zoom in and out (a larger or smaller saved size) |
+| `shift+p` | viewer: switch between sheets and plots (not for the comparison) |
+| `shift+t` | viewer, plots mode: the plot type (Unicode plot or rendered figure) |
+| `/`, `shift+k`, `shift+i`, `shift+j` | viewer and pager: find, next and previous match, go to a cell or line |
+| `Space`, `shift+y`, `shift+u` | viewer and pager: mark, copy (OSC 52); viewer: show formulas |
+| `c`, `r`, `v` | the viewer's copy question only: cell, row, column |
+| `^l` | `open runs`: read the run's `run.LOG` |
+| `shift+d`, `shift+l`, `shift+c` | `open runs`: move the data, move the tex plots (a dropdown: all, or one model), compile the highlighted row's plots |
+| `shift+↑` PgUp, `shift+↓` PgDn | viewer and pager: a page up and down |
 | menu hotkeys | main: `n` `l` `o` `s` `h` `q`; project: `m` `d` `b` `g` `s` `o`; settings: `u` `m` `a` `p` |
 
 ## Files on disk, with examples
@@ -841,13 +908,14 @@ renamed, so a reader never sees half a file.
     projects/<name>/
         project.json         {"id": "demo", "created": "2026-11-07T20:54:18.767Z", "notes": [{"title", "text"}]}
         settings.json        this project's settings, sparse
-        buffer.json          solutes, pH, sigma-pH
+        buffer.json          solutes, pH, sigmaPh
         data.tsv             q, I, sigma: three tab-separated columns
         data.json            units, energy, source, import choices
-        reference-fit/       reference curves: clean <name>.tsv (q, I[, sigma]), same units as data.tsv
+        reference-fit.7z     reference curves, flat: clean <name>.tsv (q, I[, sigma]), same units as data.tsv
         model-settings.json  per-model overrides {"<model>": {sheet: {NAME: {"value": ...}}}}, sparse
-        model-references.json  per-model reference fit {"<model>": {tag, software, ref_chi2, fit, rescale}}, sparse
-        models/              copies of your .cif and .pdb files
+        model-references.json  the project's reference fit {"*": {software, refChi2, fit, rescale}}, sparse
+        models.7z            copies of your .cif and .pdb files, flat, and under generated/ the files Julia made
+                             from them (hydrogenated structures, PROPKA output)
         runs/<HH-MM-SS-mmm_TZ_±HHMM_YYYY-MM-DD>.7z   e.g. 23-35-29-123_EST_-0500_2026-11-07.7z: ONE archive
                                    per run with everything in it, flat (while the run goes it is the folder
                                    <name>/ with the same files; see "The run archive")
@@ -858,6 +926,24 @@ renamed, so a reader never sees half a file.
             <model>.xlsx <model>.LOG <model>*.tex <model>-plots.txt <model>-<W>x<H>.txt
             compare.tsv compare.tex compare-plots.txt compare-<W>x<H>.txt
 ```
+
+**The terminal interface manages projects for you; a script uses plain folders.** The interface keeps the models
+and the reference curve of a project in `models.7z` and `reference-fit.7z`, and for each run it unpacks what Julia
+reads into a temporary folder, hands Julia a private cache folder holding the generated files stored in
+`models.7z` (`BAYSOL_CACHE`; the downloaded component files stay in the shared cache) and, when the run is over, stores
+the files Julia generated back into `models.7z`. Deleting a model deletes the files generated from it. Julia itself
+takes plain files and folders and never reads an archive: to run a project from a script (`runProject`), put the
+models in `<project>/models/` (`.cif` and `.pdb` files) and the curves in `<project>/reference-fit/`. For a project
+that was made in the interface, extract them first, in the project folder:
+
+```bash
+7z x models.7z -omodels            # the generated/ folder inside is ignored
+7z x reference-fit.7z -oreference-fit
+```
+
+A script run of a project that has `models.7z` and no model in `models/` stops with a message that says this and
+gives the first command. A script run uses the normal cache (`_cache/`, or the folder `BAYSOL_CACHE` names); the
+generated files it makes there are not put into `models.7z`.
 
 `settings.json` (global or project; the keys are the sheet, then the setting):
 
@@ -890,15 +976,15 @@ polymer with the `counts` of its units):
 {
   "solutes": [
     { "name": "nacl", "mM": 200, "kind": "nonbiological",
-      "arg": "sodium chloride", "sigma-mM": 10 },
+      "arg": "sodium chloride", "sigmaMm": 10 },
     { "kind": "custom-nonbio", "name": "NACET", "custom": "N-acetylcysteine ethyl ester",
-      "z": 102, "pmv": 118.4, "sigma-pmv": 4, "mM": 5, "sigma-mM": 0.1 },
-    { "kind": "custom-polymer", "name": "chain", "custom": "chain-1", "mM": 0.01, "sigma-mM": 0.0001,
+      "z": 102, "pmv": 118.4, "sigmaPmv": 4, "mM": 5, "sigmaMm": 0.1 },
+    { "kind": "custom-polymer", "name": "chain", "custom": "chain-1", "mM": 0.01, "sigmaMm": 0.0001,
       "units": [ { "label": "A", "formula": "C2H4O", "z": 24, "slope": 36.73, "sigma": null } ],
-      "counts": [ 22 ], "z-ends": 10, "pmv-ends": 19.24, "sigma-ends": null }
+      "counts": [ 22 ], "zEnds": 10, "pmvEnds": 19.24, "sigmaEnds": null }
   ],
   "pH": 7.4,
-  "sigma-pH": 0.1
+  "sigmaPh": 0.1
 }
 ```
 
@@ -909,7 +995,7 @@ polymer with the `counts` of its units):
   "solutes": [
     { "kind": "nonbiological", "name": "glycol-x", "formula": "C2H6O2", "z": 34, "pmv": 20.5,
       "sigma": null },
-    { "kind": "polymer", "name": "chain-1", "z-ends": 10, "pmv-ends": 19.24, "sigma-ends": null,
+    { "kind": "polymer", "name": "chain-1", "zEnds": 10, "pmvEnds": 19.24, "sigmaEnds": null,
       "units": [ { "label": "A", "formula": "C2H4O", "z": 24, "slope": 36.73, "sigma": null } ] }
   ]
 }
@@ -959,8 +1045,8 @@ import; `units` is `"nm-1"` or `"A-1"`):
   "heartbeat": "2026-11-07T10:15:42Z",
   "ended": "2026-11-07T10:15:42Z",
   "julia": "1.12.7",
-  "baysol": "v0.4.0",
-  "rng_seed": 0,
+  "baysol": "v0.5.0",
+  "rngSeed": 0,
   "models": [
     { "name": "lyz", "path": ".../models/lyz.cif", "size": 98765, "sha256": "...",
       "status": "done", "seconds": 41.3, "error": null }
@@ -969,10 +1055,10 @@ import; `units` is `"nm-1"` or `"A-1"`):
 }
 ```
 
-`run.LOG` has flat `name<TAB>value` rows: the setup (with `temperature_c`, `ph`, `sigma_ph`,
-`energy_ev`), then the output, a `--- result ---` block and, if anything failed, an `=== ERRORS ===` section with
+`run.LOG` has flat `name<TAB>value` rows: the setup (with `temperatureC`, `ph`, `sigmaPh`,
+`energyEv`), then the output, a `--- result ---` block and, if anything failed, an `=== ERRORS ===` section with
 each message and its stack. Nothing in a run folder is ever overwritten; the deletions are the explicit
-`delete run` and, once its archive has passed `7z t`, the files that were packed into it. A file that cannot be used is never written over: it is told, and `r` resets it, keeping the old
+`delete run` and, once its archive has passed `7z t`, the files that were packed into it. A file that cannot be used is never written over: it is told, and `shift+z` resets it, keeping the old
 one as `<name>.corrupt`.
 
 ## Two copies at once
@@ -989,7 +1075,7 @@ takes a lock too, so two copies starting at the same instant cannot both win; a 
 | :-- | :-- |
 | `BAYSOL: this program needs a terminal` | run it from a terminal window, not a pipe |
 | a message instead of the screen | the terminal is under 80 x 24: enlarge it |
-| `<file> unusable!` and `r: reset` | the file was edited by hand or damaged; `r` then Enter resets it to empty and keeps the old one as `<name>.corrupt` |
+| `<file> unusable!` and `shift+z: reset` | the file was edited by hand or damaged; `shift+z` then Enter resets it to empty and keeps the old one as `<name>.corrupt` |
 | `changed on disk: reopen it` | another copy of BAYSOL saved the file meanwhile: leave the screen and open it again |
 | `missing components: ...` instead of `run: shift+r` | the box lists what is missing: `models`, `solutes`, `pH`, `data`, `energy` |
 | `a run is in progress (pid N)` | a run of this project is live (maybe in another window); wait or stop it |
@@ -1003,125 +1089,4 @@ takes a lock too, so two copies starting at the same instant cannot both win; a 
 | the terminal looks broken after a crash | `reset` in the shell; the program restores the terminal on every normal exit |
 | a setting was reset with a note | `settings.log` beside `settings.json` lists each wiped value and why |
 
-## For contributors
-
-The interface only reads and writes the project's JSON files and starts programs; Julia knows nothing about it.
-`run_project` (Julia, `src/store/run-project.jl`) is the one entry the interface calls, with the arguments `project_dir`,
-`temperature`, `ui = :tui` and `run_dir`; the same JSON files are read by Julia's `load_settings` and
-`load_buffer` (in `src/store/*.jl`), and the test fixtures `test/fixtures/settings/*.json` and `test/fixtures/buffer/*.json` at the
-repository root are shared by both sides, so a change to a file format changes both.
-
-#### The Julia side of the interface
-
-The Julia that only the interface needs lives in `tui/src/store/`, next to its TypeScript twin, and is **not** part of the `BAYSOL` package: `run-project.jl` (twin: `run.ts`, `projects.ts`) defines the module `BAYSOLRun` and includes `settings-file.jl` (`settings.json` and `model-settings.json`, twin `settings-store.ts`), `buffer.jl` (`buffer.json`, twin `buffer.ts`) and `model-references.jl` (`model-references.json`, twin `references.ts`). The module does `using BAYSOL` and reaches what `BAYSOL.Pipeline` does not export through a short `import BAYSOL.Pipeline: ...` list, so the package keeps only the fit, its outputs and the keyword side of the settings (`seed_keywords`, `run_keywords`, `results_keywords`, `InvalidSettingsError`). The interface starts it as `julia --project=<repo> -e 'include(ARGS[1]); BAYSOLRun.run_project(...)'` with the path of `run-project.jl` (`runProjectFile` in `run.ts`). Its tests are `tui/test/*.test.jl` (`bysl unit run-project`, `buffer.test`, `settings-file.test`), run by the same runner as the Julia unit tests, with the shared fixtures in `test/fixtures/`. The sections below are the contracts of these files.
-
-#### The settings of the user
-
-The terminal interface keeps the settings a user changed in `settings.json` in the BAYSOL folder (`settings_file()` of `BAYSOLRun`: `$BAYSOL_HOME`, else `baysol` in the data folder of the system). `load_settings()` reads it and gives the value of every setting, the saved one or the default, in the type the default has (an `Int`, a `Float64`, a `Tuple`, and so on); a missing file gives the defaults. **Nothing illegal gets through:** every saved value is checked before it is used, against its type, the `SETTING_LIMITS` and `SETTING_CHOICES` of its `Params.jl`, a colour that exists, the shape of a tuple, and the `SETTING_RELATIONS` that tie settings together (`MODE_δρ₁₂` strictly inside `BOUNDS_δρ₁₂`, `SASA_N_OCC` at most `SHELL_SAMPLE`, an opacity between 0 and 1, ...). A file that cannot be read, or one invalid value, prints a warning for each problem and throws an `InvalidSettingsError`, so the fit that asked for the settings does not start. The terminal interface makes the same checks (on the same data, `bysl harvest defaults` writes it) each time a setting is saved, a sheet is opened or a project is opened; there an invalid value is wiped, back to its default, and the setting says so. The entry points `seed_model`, `run_model` and `results` of `BAYSOL` do not read the file themselves: `run_project` passes them what `load_settings` returns, as keywords (`BAYSOL.seed_keywords`, `run_keywords`, `results_keywords`).
-
-
-#### The buffer of a project
-
-`load_buffer(path)` reads the `buffer.json` that the terminal interface keeps in a project (concentrations in mM as typed) and returns the `Vector{Solute}` that `seed_model` takes, in file order, with the concentrations and their uncertainties divided by 1000 (mol/L). **A missing file is an error** (`InvalidBufferError`): BAYSOL does not guess a buffer, since a run on pure water by accident is worse than a stop. A file with no solutes is accepted with a warning (`the buffer has no solutes: pure water`). The file is an object with a `solutes` array; the schema is frozen in `test/fixtures/buffer/buffer.json`, which the interface's tests and `buffer.test.jl` share:
-
-| `kind` | Keys besides `mM`, `sigma-mM` (required; `mM` above 0, `sigma-mM` at least 0) | Solute |
-| --- | --- | --- |
-| `"nonbiological"`, `"polymer"` | `arg` (table name; grade or family string) | `NonBiological`, `Polymer` |
-| `"dna"`, `"rna"`, `"protein"` | `arg` (the clean sequence) | `DNA`, `RNA`, `Protein` |
-| `"custom-nonbio"` | `custom` (name), `z`, `pmv`, `sigma-pmv` (null = the fallback) | `CustomNonBio` |
-| `"custom-polymer"` | `custom` (name), `units` (1 to 4 of `z`, `slope`, `sigma`), `counts` (one per unit), `z-ends`, `pmv-ends`, `sigma-ends` (null = none) | `CustomPolymer` |
-
-The file also holds the pH of the buffer and the standard uncertainty of it, `"pH"` and `"sigma-pH"` next to `solutes` (the terminal interface calls the second one σ), and the optional `"temperature"` in °C (0 to 100, validated when present, not returned by `load_buffer_ph`: the run script takes the temperature as its argument from the interface). They come as both or neither: a pH from 0 to 14 and a `sigma-pH` from 0 to 14 (the limits are `BUFFER_PH_MIN` and the like, the same numbers as `tui/assets/data/buffer_conditions.json`). `load_buffer` checks them when they are there and does not need them; `load_buffer_ph(path)` returns `(pH = ..., σ_pH = ...)`, the `pH` and `σ_pH` of `seed_model`, and throws an `InvalidBufferError` when the buffer has none, because a run needs a pH.
-
-`name`, `source`, `record` and a unit's `label` and `formula` are labels only. The loader checks the shape (kind, keys, types, the concentration, the list lengths) and prints a warning for each problem before it throws one `InvalidBufferError` that lists them with 1-based row numbers; the ranges of the numbers (electrons above 0, a finite volume, a chain of at least 2 units) are refused by `ρₑ`, not repeated.
-
-#### The run of a project
-
-`run_project(project_dir; temperature, ui = :cli)` fits **every model of a project folder** in one process and writes the run folder `<project>/runs/<stamp>/` (`stamp` is the local time, the zone label, the offset from UTC and the date, `HH-MM-SS-mmm_TZ_±HHMM_YYYY-MM-DD`, e.g. `23-35-29-123_EST_-0500_2026-11-07`: only digits, letters, hyphens and underscores; the zone label is the platform's `Libc.strftime("%Z")` when it is 3 or more Unicode letters (accents kept, whitespace removed), else the zone's name from `TZ` or the `/etc/localtime` link (`Istanbul`, `SaoPaulo`), else `LOCAL`, never `GMT` or `UTC` as a stand-in; `run.json` times stay ISO-8601 UTC; macOS and Windows untested). It is what the terminal interface starts as a child process; it knows nothing of the interface and can be started from any shell. The project holds `settings.json` (what `load_settings` reads: the settings of this project; missing means the defaults), `buffer.json` (the solutes with `pH` and `sigma-pH`, read by `load_buffer` and `load_buffer_ph`), `data.tsv` (three tab-separated columns q, I, sigma, no header) with `data.json` (`units`, `"nm-1"` or `"A-1"`: q is divided by 10 for `"nm-1"`; `energy`, the X-ray energy in eV; other keys such as `mapping` are ignored) and `models/` (`.cif` and `.pdb`) and, optionally, `reference-fit/` and `model-settings.json` and `model-references.json` (below). The `temperature` (°C) is the buffer's; it has no uncertainty.
-
-```
-<project>/runs/<stamp>/        FLAT: no subfolders (the terminal interface packs it, once the run
-                               is over, into one `<project>/runs/<stamp>.7z` and removes it)
-    run.json         status running|done|failed|aborted, pid, host, started/heartbeat/ended, versions, the models
-                     (name, full path, size, sha256, status, error, files, plot_sizes, overrides), rng seed,
-                     timings, and the `compare` entry once the comparison was made (below)
-    run.LOG          the whole output, then `--- result ---` and, if anything failed, `=== ERRORS ===`
-    plots.txt        the unicode plots of every model, plain text, each under `=== <model> ===`
-    settings.json buffer.json solutes.json data.tsv data.json models.json   (the snapshot)
-    model-settings.json   (if the project has one)
-    model-references.json (if the project has one)
-    reference-fit-<file>  (the reference curves, copied from the project)
-    <model>.LOG      the log of the fit (`write_log`); a failed model has `status` and `error` rows
-                     (a model is named by its file stem; a clash gets `-2`; `run` and `compare` are taken)
-    <model>.xlsx     the workbook
-    <model>*.tex     the figures: <model>.tex, <model>_hist_<parameter>.tex, ... (and the rendered files
-                     when the settings compile)
-    <model>-plots.txt  the terminal plots of the model as plain text; with `ui = :tui` also
-                     <model>-<W>x<H>.txt, one per size of `PLOT_TUI_SIZES`
-    compare.tsv      the combined comparison (when `plot_compare` is on and a model finished), with
-    compare.tex      compare-plots.txt (and, with `:tui`, compare-<W>x<H>.txt)
-```
-
-- **The inputs are copied into the run folder first and the run reads only the copies** (`solutes.json` is made from them: every solute with its electrons `Z`, partial molar volume and uncertainty at this pH, custom solutes as their snapshot, a sequence as its length and first residues, and the buffer's `rho_e`), so editing the project during the run changes nothing. A file already there (a caller that took its own snapshot under its locks) is used as it is.
-- **The folder is claimed** with a non-recursive `mkdir` (when the stamp exists, the next millisecond), after a check that no run of the project is live (`running`, a heartbeat under 60 s old, and the pid exists on this host: otherwise `a run is in progress (pid N)`). A caller that claims it itself passes `run_dir`.
-- **`run.json` has one writer**, this function, which replaces it atomically (a temporary file renamed over it) at every change and every 10 s (`heartbeat`). The run folder, the keys and the states are a protocol with the interface (`RUN_*` constants in `run-project.jl` are guardrails, not settings).
-- **Failures do not stop the loop.** An exception while fitting one model (a missing form factor or radius, an unresolved residue, a run that did not converge) is caught, its message and stack go to the ERRORS section of `run.LOG`, the model is `failed` and the next one starts (the line on stderr is short, `model <name> failed: <reason>`, with `not converged` for a `NotConvergedError` and else the first sentence of the message cut to 50 characters; `run.json` and `run.LOG` keep the whole message); an invalid input (buffer, settings, data) fails the run before any model. The run ends `failed` if anything failed and `done` otherwise. Ctrl-C, SIGTERM and, with `ui = :tui`, the end of standard input (the interface died: the process exits, nothing is left over) end it as `aborted`, the files finished (the running model `aborted`, the rest `skipped`).
-- **`ui = :cli`** prints the plots as well as writing them; **`:tui`** never prints them (`plots.txt` only, and the other sizes below). The log, the summary of each fit and the sampler's output always go to stdout/stderr and are copied into `run.LOG`.
-- **The plot folder and the LaTeX compiler** (the settings `FIGURES_DIR` and `FIGURES_COMPILER`, the keywords `plot_dir` and `latex_compiler` of `results`, the kind `path`: text without control characters, empty for "not set", at most 4096 characters). With a `plot_dir` that is not `""`, `results` also copies its `.tex` figures into that folder (made if missing, a file of the same name replaced; the copies are not in the files returned). `run_project` gives each model the place `<plot dir>/<project>/<run>/<model>/` in it (one folder for all projects; the terminal interface's own "move tex" and "compile plots" put the files flat into the plot dir instead, named for the model, a taken name getting `-2`, `-3`, and never replacing a file; its default, when the setting is empty, is the `plots` folder of the BAYSOL data folder, and a Julia run with the setting empty copies nothing). **The data folder** (the setting `TABLE_DIR`, the keyword `table_dir` of `run_project`, the kind `path`, a setting of the whole run): when it is not `""`, `run_project` also copies the workbook of each model that finished (`<model>.xlsx`) and the comparison table (`<project>-compare.tsv`) into it at the end of the run, a taken name getting `-2`, `-3`, ... (all the files of one unit together) and never replacing a file; the terminal interface's "move data" uses the same setting (its default, when empty, is the `data` folder of the BAYSOL data folder). `latex_compiler` is the path of the compiler that `compile = true` runs (`lualatex`, `xelatex` or `pdflatex`, named by its file, `.exe` allowed): that compiler and no other is used, and a path that is not a file or not one of the three is an error (a warning of the failed figure, as any failed LaTeX run); a font needs `lualatex` or `xelatex`. `""` keeps the old rule: with a font `lualatex`, else `xelatex`, without one the first engine PGFPlotsX finds. Both are settings of the whole run, not of one model. `compare_results` does not take them.
-- **The terminal plots at several sizes** (`ui = :tui`; the setting `PLOT_TUI_SIZES`, the keyword `plot_tui_sizes`, the kind `sizes`). A text plot cannot be resized afterwards, so a viewer that has to fit a window needs it drawn at several sizes beforehand. Besides `<model>-plots.txt`, which keeps the size of `PLOT_PREVIEW_SIZE` and is exactly what it always was, the run writes `<model>-<W>x<H>.txt` (and `compare-<W>x<H>.txt`) for every pair `(W, H)` of `PLOT_TUI_SIZES`: the same text as `<model>-plots.txt` (a title line above each boxed plot, a blank line between), `W` the width in terminal columns of the WHOLE plot (axis labels, ticks and legend included: the drawing is made at an area width that is corrected until its widest line is `W`) and `H` the rows of the plot area (the title, the borders, the ticks and the label add 5 rows to a curve plot; a histogram has about `H` bins and is cut down until it is at most `H + 5` rows). The default is `((76, 5), (100, 9), (130, 13), (170, 18))`: the smallest is 76 columns by 10 rows, which fits a window of 80 by 24. A list is valid when it is non-empty, every size is at least 24 by 3 and at most 400 by 100, and each size is larger than the one before in both width and height (the message is `PLOT_TUI_SIZES = ...: must grow in both width and height...`); in `settings.json` it is a list of `[width, height]` pairs. A plot whose labels need more room than the request (the residuals plot needs about 60 columns, a legend with long names more) is drawn as wide as it needs and cannot be cut, so the file's real size is measured: each model's entry of `run.json`, and the `compare` entry, has `plot_sizes: [{file, width, rows}]` in the order of the setting (`file` in the run folder, `width` the widest line in terminal cells, as a viewer counts them, a braille blank U+2800 being one cell, `rows` the lines of the tallest plot in the file), the empty list with `ui = :cli` (which prints the default size only). The drawing at all sizes costs about 5 ms for the nine plots of a model once the code is compiled (about half a second more for the first model of a process). Measured on the crambin fixture (the fit and residuals plots, and the seven histograms; `rows` of the tallest): requested 76 by 5 gives 76 columns and 10 rows, 100 by 9 gives 100 and 14, 130 by 13 gives 130 and 18, 170 by 18 gives 170 and 23.
-- **The reference curve of single models** (`model-references.json`). A deposited entry has one fit file and one χ² for each atomic model; `<project>/model-references.json` gives them to the models: `{"<model>": {"fit": "SASDCQ2_fit3.tsv", "software": "MultiFoXS 2-state", "tag": "fit3_model1", "ref_chi2": "MultiFoXS 2-state 0.79", "rescale": false}}`, every key optional, the model its file stem. `fit` names a file of `reference-fit/` (q in the units of `data.json`, as the other references), `software` and `tag` label it (`software tag`, the file's name without both, `(rescaled)` added with `rescale`), `ref_chi2` is the depositor's χ² with its method and `rescale` scales the curve onto the measured one by least squares (a normalized fit). The model's `results` call gets the curve as its `references` and the text as `ref_chi2`, so its comparison figure `<model>_comparison.tex` (and `<model>_comparison` in the workbook) draws the data, the curve (`label  (ref_chi2)` in the legend) and the MAP curve (`BAYSOL MAP  χ² = ...`), and the model's LOG has the `ref_chi2` row. A file that cannot be read, a value of the wrong kind, an unknown key, a `fit` that is no file of `reference-fit/` and a name that is no model of the project are notes in the ERRORS section and are skipped; they fail nothing. The file is copied into the run folder with the other inputs. The combined comparison of the run keeps drawing every curve of `reference-fit/`.
-- **Settings of single models** (`model-settings.json`, the keyword `model_settings`). A model may be fitted with settings of its own, on top of the project's: the file `<project>/model-settings.json` holds `{"<model>": {<sheet>: {"<SETTING>": {"value": ...}}}}`, the shape of `settings.json` for each model (the model is its file stem, the sheet names are free and only group the entries), read and checked as `settings.json` is (every value against its type and limits, then the rules between settings on the model's whole set). It is sparse: a model or a setting that is not in it is the project's. The keyword `model_settings` is a `Dict` or `NamedTuple` from a model name to a `Dict` or `NamedTuple` of keywords (`model_settings = (; crambin = (; q_max = 0.3, n_chains = 8))`) and wins over the file; `nothing` clears a setting that may be `nothing` (`q_max`). The order of strength is `model_settings`, the file, the keywords of the call (`q_max = 0.3` for every model), `settings.json`, the default: a model that gives a setting of its own keeps it whatever the call says for the project. **Which settings:** every one that belongs to a fit (the data selection `Q_MIN`, `Q_MAX`, `SIGMA_SCALE`, `EXCLUDE_Q`, the structure `CHAINS`, `MODEL`, `ADD_HYDROGENS`, `LMAX`, the model, shell, bead and prior settings, the sampler and the MAP search, `RNG_SEED`, `VAL_SIGMA`, `TARGET_ACCEPT`, `N_CHAINS`, `N_ADAPT`, `N_DRAWS`). **Not per model** (`RUN_LEVEL_SETTINGS` in `settings-file.jl`, and every `PLOT_*`): `TABLE_SIGFIGS`, `FIGURES_TEX`, `FIGURES_COMPILE`, `FIGURES_FORMATS` and all the `PLOT_*` settings (the look of the figures, `PLOT_COMPARE` and its colours, markers and line width, `PLOT_TUI_SIZES`); naming one in a model's table, or as a keyword of `model_settings`, whatever its value, is an `InvalidSettingsError` that names the file or keyword, the model and the setting (`model-settings.json, model B: PLOT_COMPARE is a setting of the whole run, not of one model`). A test checks the list against the kinds of the catalog, so a new setting has to be classified. An unreadable file, an invalid value, a broken rule (a model's `Q_MIN` above the project's `Q_MAX`) fails the run **before any model starts**, like an invalid `settings.json`; a name in the file that is no model of the project (renamed or removed) is a note in the ERRORS section and is ignored; a keyword that is no setting's, or a table of the wrong shape, is an `ArgumentError` at once. The file is copied into the run folder with the other inputs. Each model's LOG has a setup row `override_<setting>` (lower case: `override_q_max`) for every setting it was given of its own, a failed model's LOG too, and its `run.json` entry `overrides` lists their names (`["N_CHAINS", "Q_MAX"]`, sorted; empty for none). The buffer and the temperature are the project's: they are not per model, so the `solutes.json` snapshot is made with the project's `PMV_FALLBACK_UNCERT`. The comparison and its workbook stay valid when models were fitted to different data selections: every curve is drawn over its own q range and interpolated onto the measured grid only where it reaches (empty cells elsewhere).
-- `n_samples`, `n_adapt`, `sigma`, `rng_seed`, `n_chains`, `retry`, `add_hydrogens` and `lMax` (per model: see "Settings of single models" above) default to the project's settings (`N_ADAPT + N_DRAWS`, `N_ADAPT`, `VAL_SIGMA`, `RNG_SEED`, `N_CHAINS`, `ADD_HYDROGENS`, `LMAX`) and the defaults of `run_model`; the data and structure keywords (`q_min`, `q_max`, `sigma_scale`, `exclude_q`, `chains`, `model`) come from keywords or `settings.json` only (the project's `data.json` does not hold them yet); the seed keywords and the plot style come from the settings too. The other sampler settings are constants the sampler reads and are not applied per run.
-- **Reference fit.** The optional folder `<project>/reference-fit/` holds the reference curves the comparison draws: every `.tsv`, `.dat` or `.txt` file (any case of the extension) with two or three numeric columns (q in the units of the project's `data.json`, I, and an optional σ that is read and not used), separated by white space, tabs, commas or semicolons, is one curve named by its file stem (`CRYSOL.tsv` is `CRYSOL`; a taken stem gets `-2`). Blank lines, everything after a `#` and text lines before the first numbers (a header) are skipped. The files are copied into the run folder as `reference-fit-<file>` with the other inputs (an interface that took the snapshot itself has put them there) and read from there, q divided by 10 for `"nm-1"`. A file that cannot be read (a cell that is no number, other than 2 or 3 columns, no usable point) is skipped and named in the ERRORS section of `run.LOG` with its line, as a note: it never fails the run or changes its status. Without the folder the comparison has the models and the measured curve alone.
-- **The comparison.** After the last model, when `plot_compare` is on (the setting `PLOT_COMPARE`, default `true`) and at least one model finished (one is fine: the data, its fit and the references), `compare_results` draws every finished model, the references and the measured curve (see "The comparison figure") into the run folder: `compare.tex`, `compare.tsv`, and `compare-plots.txt` (the terminal plot as plain text, also appended as `=== compare ===` to `plots.txt`; printed to the terminal with `ui = :cli`, never with `:tui`; with `:tui` also `compare-<W>x<H>.txt` at the sizes of `PLOT_TUI_SIZES`). `run.json` then has a `compare` entry, `{status: "done"|"failed", files: [names in the run folder, the `compare-<W>x<H>.txt` not among them], models: [names], references: [names], plot_sizes: [{file, width, rows}], error}`; the key is absent when no comparison was made (the switch off, no model finished, an interrupted run). A failure of the comparison is caught like a model's: a note in the ERRORS section, `compare.status` `"failed"` with its `error` line, and the run's status unchanged. A model cannot be named `compare` or `run` (the comparison's and the run's own files have those names): it gets `compare-2`, `run-2`.
-
-**Layout of `tui/src`** (four folders):
-
-| Folder | What lives there |
-| :-- | :-- |
-| `core/` | no UI: `environment.ts` (folders, the cache, asset lookup, the `RUN_FLOW` and `LOGS_FLOW` constants, the Julia command), `terminal.ts` (text width, wrapping, number parsing, `hasTerminal`), `file-system.ts` (JSON files, atomic writes, locks), `archive.ts` (7-Zip: atomic packing, read-only listing and reading of entries, extraction into a temporary folder), `fonts.ts` |
-| `store/` | the data layer, no React: settings, projects and the run folder, buffer and solutes, the add flow, custom solutes, data import, the run session and its logs, the run archive (`run-archive.ts`), the plots actions (`plots.ts`), the viewer's data |
-| `ui/` | the kit every screen is built from: `interaction.tsx` (the navigation stack, **all key definitions**, text input, cursor lists), `theme.tsx`, `grid.tsx` (menus and legends), `input.tsx` (prompts, dropdowns, questions, the theme picker), `frame.tsx` (the screen frame and forms) |
-| `screens/` | the screens: menus, data, solutes, custom solutes, settings, the run screen, the viewer and `open runs` |
-
-`main.tsx` is start-up only (it needs a terminal, sweeps stale runs, installs the SIGHUP and SIGTERM handlers);
-`app.tsx` is the `App` component (theme, size guard, the Ctrl-C handler, the navigation stack). `assets/` has the
-logos, the menu pictures and the data files (`setting_sheets.json` is the settings sheets).
-
-**Architecture in short.** Every key goes through one route: a screen calls `useKeys(handler, active)` and the
-handler asks `press.is(keys.x)`; keys are defined once in `ui/interaction.tsx` (and the menu hotkeys in
-`ui/grid.tsx`), never spelled elsewhere, and legends are built from the same definitions, so the hint can only
-list keys that work. State lives in `store/`; a screen is a thin view. A run is a Julia child process in its own
-process group, started by `RunSession` after the claim of a run folder under a lock; `run.json` has one writer
-(Julia) and liveness is `status running` plus a heartbeat under 60 s; the session aborts the group with SIGTERM
-and a grace time, then SIGKILL.
-
-**Commands** (from `tui/`, or the repository root with `-w tui`):
-
-```bash
-npm start       # run it
-npx tsc         # type-check (strict, no emit; also `npm run check`)
-npm test        # the node:test suite (tsx --test test/*.test.ts); takes minutes
-```
-
-Formatting and lint are the repository's: `bysl fmt` runs Biome (installed at the root) and the TypeScript
-whitespace rule, `bysl fmt --lines` fails on a line over 92 columns or an indentation that is not a multiple of
-4 (**exactly 4 spaces per level, continuation lines too**), and `bysl precommit` runs everything before a commit.
-Every source file starts with `# SPDX-License-Identifier: LGPL-3.0-or-later` in its comment syntax (`bysl fmt`
-adds it).
-
-**Tests.** Pure logic is unit-tested with `node:test` (`test/*.test.ts`); the run flow is tested with real
-processes (`concurrency.test.ts`: two processes claim a run, exactly one wins; a killed child becomes
-`interrupted`) and a stand-in for Julia, `test/support/fake-julia.ts` (modes `done`, `failed`, `hang`, ...; the
-environment variable `JULIA=<script>` makes the whole program use it). Tests never touch your data or cache
-folders: they use throwaway ones.
-
-**Checking a screen by hand.** Screens have no render tests; drive the real program in a pseudo-terminal: start
-`npm start` with `BAYSOL_HOME` and `BAYSOL_CACHE` pointing at scratch folders, a window size of 80 x 24 set with
-`TIOCSWINSZ`, wait a few seconds for the start, feed keystrokes, and read the screen with a terminal emulator
-library (for example Python's `pty` and `pyte`). Decode the output as a stream (a multi-byte character can be
-split between reads). The blocks in this guide were captured that way. Never point such a run at the real data
-folder.
-
-The earlier Clojure interface is gone; `tui/SPEC.md` is its specification, kept as the reference of the rules,
-numbers and messages the TypeScript version preserves.
+How the interface is built, the contracts of the files it shares with Julia (`settings.json`, `buffer.json`, the run folder) and how it is tested are on the [internals page](INTERNALS.md).

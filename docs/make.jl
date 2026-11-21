@@ -54,7 +54,7 @@ const DEV_GUIDES = ["Commands" => "dev/README.md"]
 
 const TEST_GUIDES = [
     "Overview"       => "test/README.md",
-    "Unit tests"     => "test/unit_tests/README.md",
+    "Unit tests"     => "test/unit-tests/README.md",
     "Baselines"      => "test/baselines/README.md",
     "Fixtures"       => "test/fixtures/README.md",
     "Fitting tests"  => "test/fitting_tests/README.md",
@@ -80,7 +80,10 @@ mkpath(GUIDES_DIR)
 
 for (name, _) in DOC_MODULES
     cp(
-        joinpath(@__DIR__, "..", "src", name, "README.md"),
+        joinpath(
+            @__DIR__, "..", "src", lowercase(replace(name, r"(?<=[a-z])(?=[A-Z])" => "-")),
+            "README.md",
+        ),
         joinpath(GUIDES_DIR, lowercase(name) * ".md");
         force = true,
     )
@@ -88,6 +91,18 @@ end
 
 # The terminal interface's README (tui/README.md), copied the same way, as the first guide.
 cp(joinpath(REPO_ROOT, "tui", "README.md"), joinpath(GUIDES_DIR, "tui.md"); force = true)
+# Its internals page (tui/INTERNALS.md; split off to keep each page under the size warning).
+# The two pages link to each other as files, so the links are pointed at the copied pages.
+const TUI_GUIDE = joinpath(GUIDES_DIR, "tui.md")
+write(
+    TUI_GUIDE,
+    replace(read(TUI_GUIDE, String), "](INTERNALS.md)" => "](tui-internals.md)"),
+)
+const TUI_INTERNALS = read(joinpath(REPO_ROOT, "tui", "INTERNALS.md"), String)
+write(
+    joinpath(GUIDES_DIR, "tui-internals.md"),
+    replace(TUI_INTERNALS, "](README.md)" => "](tui.md)"),
+)
 
 # The test READMEs, with their relative links to each other pointed at the copied pages
 # (the READMEs link to one another as files, which would be dead links on the site).
@@ -128,10 +143,13 @@ readme = replace(
     readme,
     r"\]\(src/([A-Za-z]+)/README\.md\)" =>
         m ->
-            "](guides/" * lowercase(match(r"src/([A-Za-z]+)/", m).captures[1]) * ".md)",
+            "](guides/" *
+            replace(lowercase(match(r"src/([A-Za-z-]+)/", m).captures[1]), "-" => "") *
+            ".md)",
 )
 # The terminal interface guide (tui/README.md) is the page guides/tui.md.
 readme = replace(readme, "](tui/README.md)" => "](guides/tui.md)")
+readme = replace(readme, "](tui/INTERNALS.md)" => "](guides/tui-internals.md)")
 for (_, path) in vcat(DEV_GUIDES, TEST_GUIDES)
     page = "](testing/" * test_page(path) * ")"
     global readme = replace(readme, "](" * path * ")" => page)
@@ -144,14 +162,17 @@ write(
 makedocs(
     sitename = "BAYSOL.jl",
     # The default HTML format, except for the size warning (see below). The themes are ours:
-    # docs/src/assets/themes/<name>.scss, compiled to <name>.css by compile_themes.jl and
-    # linked in place of Documenter's own by register_themes.jl after the build.
+    # docs/src/assets/themes/<name>.scss, compiled to <name>.css by compile-themes.jl and
+    # linked in place of Documenter's own by register-themes.jl after the build.
     modules = [BAYSOL; last.(DOC_MODULES); DOC_SUBMODULES],
     pages   = [
     "Home" => "index.md",
     # The terminal interface guide comes first among the guides, then one per module.
     "Guides" => vcat(
-    ["Terminal UI" => "guides/tui.md"],
+    [
+    "Terminal UI" => "guides/tui.md",
+    "Terminal UI internals" => "guides/tui-internals.md"
+    ],
     [name => joinpath("guides", lowercase(name) * ".md") for (name, _) in DOC_MODULES]
     ),
     "Development" => [
@@ -176,7 +197,12 @@ makedocs(
     # module, so the warning levels are raised (the error levels stay).
     format = Documenter.HTML(;
         size_threshold_warn = 150 * 1024,
-        search_size_threshold_warn = 1024 * 1024,
+        # The fitting-tests README (the Results table, one row per entry, 116+ entries)
+        # is one table that cannot be split without losing it: this page alone is
+        # exempt from both size limits (Documenter's `size_threshold_ignore`).
+        size_threshold_ignore = ["testing/fitting_tests.md"],
+        # 2 MiB: the index is 1.08 MiB with the 116 fitting-test entries in the README
+        search_size_threshold_warn = 2 * 1024 * 1024,
     ),
     # Strict: every `@ref` resolves as of 2026-10-01, so a broken
     # cross-reference now fails the build (and the deploy) instead of
@@ -185,21 +211,21 @@ makedocs(
 
 # The release under the sidebar title on every page: `v0.3.0-wʋsg_n_yɩɩda` on a tag build
 # (the tag and its message; .github/workflows/docs.yml fetches the annotated tag), `dev`
-# otherwise. See release_label.jl.
-include(joinpath(@__DIR__, "release_label.jl"))
+# otherwise. See release-label.jl.
+include(joinpath(@__DIR__, "release-label.jl"))
 stamp_release_label(joinpath(@__DIR__, "build"), release_label(REPO_ROOT))
 
-# The four themes replace Documenter's own six (see register_themes.jl).
-include(joinpath(@__DIR__, "register_themes.jl"))
+# The four themes replace Documenter's own six (see register-themes.jl).
+include(joinpath(@__DIR__, "register-themes.jl"))
 register_themes(joinpath(@__DIR__, "build"))
 
-# The sun/moon button that cycles through the themes (see theme_toggle.jl).
-include(joinpath(@__DIR__, "theme_toggle.jl"))
+# The sun/moon button that cycles through the themes (see theme-toggle.jl).
+include(joinpath(@__DIR__, "theme-toggle.jl"))
 add_theme_toggle(joinpath(@__DIR__, "build"))
 
 # A short link to the latest release in the navbar of older ones, instead of Documenter's
-# pop-up (see version_notice.jl).
-include(joinpath(@__DIR__, "version_notice.jl"))
+# pop-up (see version-notice.jl).
+include(joinpath(@__DIR__, "version-notice.jl"))
 add_version_notice(joinpath(@__DIR__, "build"))
 
 # Deploys only from CI (.github/workflows/docs.yml): a push to master builds

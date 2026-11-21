@@ -8,7 +8,7 @@ Two ways to use it, both without writing code:
 2. **A script** (the second guide below, "Second way: run it from a script"): you edit one short text file and run it. This is the way to script and to run batches; Julia users can also call the package directly ("For Julia users", at the end).
 
 - Documentation: [BAYSOL](https://noshou.github.io/BAYSOL/). Each module's README under `src/` is also a page there.
-- Worked analyses of 27 protein and 30 DNA/RNA SASBDB entries: [fitting tests](test/fitting_tests/README.md)
+- Worked analyses of 112 SASBDB entries (protein, DNA and RNA; 56 with a single-structure reference fit, 56 replacement entries): [fitting tests](test/fitting_tests/README.md)
 - Developer tools (test runners, comparison, benchmarks, figure rendering): [dev](dev/README.md)
 
 ## Use BAYSOL from the terminal interface (no coding)
@@ -31,7 +31,7 @@ reference of every screen, key and file is the [terminal interface guide](tui/RE
 | What | Version | Check it with |
 |------|---------|---------------|
 | **Julia** | 1.12 | `julia --version` |
-| **Node.js** (runs the interface) | 22 or newer | `node --version` |
+| **Node.js** (runs the interface) | 24 or newer | `node --version` |
 | **BAYSOL** itself | a folder with `tui/` in it | |
 | A terminal at least **80 columns by 24 rows**, ideally with 24-bit colour | | |
 
@@ -64,8 +64,8 @@ takes several minutes; it is only so that your first fit is not the one that wai
 fit still downloads the helper programs PROPKA and pdb2pqr (they add hydrogen atoms) and needs
 internet.
 
-The interface needs a real terminal: started with its output redirected it prints `BAYSOL: this
-program needs a terminal` and stops. If the terminal is smaller than 80 x 24 it shows a message;
+The interface needs a real terminal: started with its output redirected it prints
+`BAYSOL: this program needs a terminal` and stops. If the terminal is smaller than 80 x 24 it shows a message;
 make the window bigger and the screen comes back as it was.
 
 **Where BAYSOL keeps your work** (the *data folder*, made on first start):
@@ -112,7 +112,7 @@ A new project gets a copy of the global settings; its own can then differ.
 ### 1. Add the 3D model
 
 Open **models** (`m`). Type or paste the **full path** of a `.cif` or `.pdb` file and press Enter
-(Tab completes a name; on an empty field, `o` opens your system's file chooser, and `m` lists the
+(Tab completes a name; on an empty field, `^v` opens your system's file chooser, and `shift+h` lists the
 models already in the project). The file is **copied** into the project's `models/` folder; your
 original is never touched. You can add several models: each is fitted in turn, in one run.
 `^r` on the model list deletes a model from the project (after a question). `^o` on the list opens the
@@ -187,7 +187,7 @@ changed. Back on the data screen, two more things are required:
 - **`energy`**: the X-ray energy as a wavelength in nm by default (above 0; `^k` relabels the unit nm, Å, eV or keV: the number is kept, Julia converts at run time). There is no default.
 - **`change the columns`** reopens the import with the choices you made, so you can correct them.
 - **`reference fit`** lists the **reference curves** of the project (the depositor's CRYSOL or FoXS fit, for
-  the comparison figure of a run). `^n` adds one from any table, through the same import screen with
+  the comparison figure of a run). `shift+a` adds one from any table, through the same import screen with
   only `q` and `I(q)` (and an optional `sigma`, `none` by default); the curve must be in the same units as
   the data. It is saved as a clean `<name>.tsv` in the project's `reference-fit/` folder (a taken name gets
   `-2`, `-3`; nothing is overwritten) and `^r` deletes the highlighted one, after a question. Adding needs the
@@ -201,7 +201,7 @@ solutes. A **recipe** is a named buffer saved for every project (with its pH and
 one, or load one into this project's table (the list narrows as you type; nothing changes on disk until `^w`; a buffer that has solutes asks
 `replace N solutes with recipe "NAME"?`). `^e` in the global settings menu opens the recipes and the custom
 solutes. The recipes table saves every edit by itself; `^r` marks a recipe and `^w` (shown only then) deletes the marked ones. The project, the buffer and each recipe can carry titled **notes** (`shift+n` in the project menu and on the
-buffer table and the recipes table; a small built-in editor, no length limit; `^w` saves and so does leaving it; the buffer's notes are written at once, only solutes and pH wait for `^w`); the project's notes travel in
+buffer table and the recipes table; a small built-in editor, no length limit; `^w` saves; leaving with an unsaved edit asks `discard 1 change?` (Enter drops it); the buffer's notes are written at once, only solutes and pH wait for `^w`); the project's notes travel in
 every run's archive.
 
 **Buffer templates (`shift+b` on the table):** pick a standard buffer (Tris, HEPES, MES, phosphate, citrate, PBS, ...), type the concentration and the pH, and the rows of the buffer and of the counter-ion that titrating it to that pH adds are filled in, with uncertainties, from sourced constants (pK at the temperature of the pH, Davies activity, self-consistent ionic strength; assumptions: pH set at the buffer's temperature unless you choose 22 °C or another, HCl for amine bases, NaOH otherwise). The rows follow the pH row (and the temperature, when set at the buffer's) until you edit one by hand; pick the template again to change it. Two rows of the same solute (`cl-`, `chloride`) are refused.
@@ -275,18 +275,17 @@ and 700 kept draws on each of 8 chains is the sampler default.
 When the project has a model, a buffer (with at least one solute, a pH and a temperature) and data (with its
 energy), the project menu shows **`run: shift+r`** at the bottom. Press **Shift+R**.
 
-1. The run starts at once, at the buffer's temperature (set with `^g` after the pH and σ; a project
-   made before that needs it set once: the prompt starts at your last run's temperature, so Enter
-   does it).
-2. The **run screen** shows Julia's output live. The keys are locked; the footer says `abort
-   and quit: ^c`. A fit takes from minutes to much longer, and the first one is slower because
+1. The run starts at once, at the buffer's temperature (set with `^g` after the pH and σ; the
+   prompt starts at your last run's temperature, so Enter does it).
+2. The **run screen** shows Julia's output live. The keys are locked; the footer says
+   `abort and quit: ^c`. A fit takes from minutes to much longer, and the first one is slower because
    of the compile.
 3. At the end the counter says `done`, `failed` or `aborted` and **Enter** goes back to the project
    menu. A failed run shows the first line of its error.
 
 **Ctrl-C (or Ctrl-D) stops the run and quits the program**: Julia is asked to finish its log, then
-stopped. Only one run per project can be live at once: another start says `a run is in progress
-(pid N)`. While it runs you can edit nothing that it uses: it works on a copy of your project
+stopped. Only one run per project can be live at once: another start says
+`a run is in progress (pid N)`. While it runs you can edit nothing that it uses: it works on a copy of your project
 files made at the start.
 
 ### 6. Read the results
@@ -309,18 +308,20 @@ manager. Once a run exists it offers `open project folder` and **`open runs`**.
   model with its state: `done`, `failed`, `aborted`, `interrupted`. A model that did not finish
   says why in the note row.
 - **Enter** on a `done` model opens the **results workbook** (`<model>.xlsx`) in a viewer, one
-  tab per sheet: **`[`** and **`]`** change sheet, the arrows move the cursor.
-  **`^p`** switches to the **plots** of that model (the same text plots a script prints; one tab per
-  plot), and back.
+  tab per sheet: **Tab** and **Shift+Tab** change sheet, the arrows move the cursor.
+  **`shift+p`** switches to the **plots** of that model (the same text plots a script prints; one tab per
+  plot), and back; **`shift+t`** switches a plot between the text plot and the rendered figure where the
+  terminal can draw it.
   The plots are written at several sizes; the viewer shows the largest that fits its window and picks
   again when you resize it.
 - A run that made the **comparison** (the measured curve, every model and the references on one plot) has one
-  more row, `comparison`, after its models: Enter opens its workbook and plots. A model that has settings of
+  more row, `comparison`, after its models: Enter opens its table (no plots). A model that has settings of
   its own is marked `*`, and the note row says which.
 - **`^l`** on a run reads its `run.LOG` (the full log, including the sampler's output and the
-  errors) in a pager: Enter, Space and PgDn page down, `b` and PgUp page up. Esc closes it.
-- **`shift+d`**, **`shift+t`** and **`shift+c`** take files out of a run. **`shift+d`** *moves the data*
-  (every model's workbook and the comparison table `.tsv`) to your data folder and **`shift+t`** *moves the tex
+  errors) in a pager, the same screen as `logs > view run.LOG`: **`shift+↓`** or PgDn a page down,
+  **`shift+↑`** or PgUp a page up, `/` find, `shift+j` go to a line, Space mark, `shift+y` copy. Esc closes it.
+- **`shift+d`**, **`shift+l`** and **`shift+c`** take files out of a run. **`shift+d`** *moves the data*
+  (every model's workbook and the comparison table `.tsv`) to your data folder and **`shift+l`** *moves the tex
   plots* (every `.tex` figure of every model and the comparison) to your plot folder: each opens a dropdown,
   **`move all`** (the whole run) or **`move by model: NAME`** (one model, or the `comparison`). **`shift+c`**
   *compiles* the highlighted row's figures with LaTeX into PDFs in the plot folder. The folders are the
@@ -391,14 +392,15 @@ through a temporary file, so a crash never leaves half a file.
 | `^n`, `^p`, `^f`, `^e` | buffer: add a small molecule, a polymer, a protein, DNA/RNA |
 | `^g` | buffer: edit pH, σ and temperature |
 | `^k` | buffer: turn the unit of the concentrations (mM, M, µM) |
-| `o`, `m` (empty path field) | open the file chooser; list the models |
-| `r` (on an unusable file) | reset it |
+| `^v`, `shift+h` (empty path field) | open the file chooser; list the models |
+| `shift+z` (on an unusable file) | reset it |
 | `Shift+R` | run (project menu, when ready) |
-| `Tab`, `Shift+Tab`, `^p`, `+` `-` | viewer: next/previous sheet or plot; sheets or plots; plots zoom |
-| `/`, `n`, `N`, `g` | viewer: find, next/previous match, go to a cell (`B7`, `7`, `B`) |
-| `Space`, `c`, `f` | viewer: mark a range, copy it as TSV to the clipboard, show formulas |
-| `^l`, `b`, `Space` | `open runs`: read `run.LOG`; pager: page back, forward |
-| `shift+d`, `shift+t`, `shift+c` | `open runs`: move the data, move the tex plots (a dropdown: all, or one model), compile the highlighted row's plots |
+| `Tab`, `Shift+Tab`, `shift+p`, `shift+t`, `shift+=` `shift+-` | viewer: next/previous sheet or plot; sheets or plots; plot type; plots zoom |
+| `/`, `shift+k`, `shift+i`, `shift+j` | viewer and pager: find, next/previous match, go to a cell (`B7`, `7`, `B`) or a line |
+| `Space`, `shift+y`, `shift+u` | viewer and pager: mark, copy to the clipboard; viewer: show formulas |
+| `shift+↑` PgUp, `shift+↓` PgDn | viewer and pager: a page up, a page down |
+| `^l` | `open runs`: read `run.LOG` |
+| `shift+d`, `shift+l`, `shift+c` | `open runs`: move the data, move the tex plots (a dropdown: all, or one model), compile the highlighted row's plots |
 
 ### If something goes wrong in the terminal interface
 
@@ -406,12 +408,12 @@ through a temporary file, so a crash never leaves half a file.
 |---|---|
 | `BAYSOL: this program needs a terminal` | Run it from a terminal window, not from a pipe. A launcher with no terminal opens one (on Linux your `$TERMINAL`, the desktop's terminal, or the first known one) that runs the program again. |
 | A message instead of the screen | The window is under 80 x 24. Enlarge it. |
-| `buffer.json unusable!` (or `data`, `settings`, ...) with `r: reset` | The file was changed outside the interface or is damaged. `r` and Enter **reset** it to empty and keep the old one beside it as `<name>.corrupt`, so nothing is lost. |
+| `buffer.json unusable!` (or `data`, `settings`, ...) with `shift+z: reset` | The file was changed outside the interface or is damaged. `shift+z` and Enter **reset** it to empty and keep the old one beside it as `<name>.corrupt`, so nothing is lost. |
 | `changed on disk: another copy of BAYSOL saved it; reopen it` | A second copy of the program saved this file meanwhile. Leave the screen and reopen it. |
 | `missing components: ...` where `run: shift+r` should be | The box names what is missing (`models`, `solutes`, `pH`, `temperature`, `data`, `energy`); `run: shift+r` replaces it once the list is empty. |
 | `a run is in progress (pid N)` | The project already has a live run (maybe in another window). Wait for it, or stop it. A crashed run is marked `interrupted` after a minute and stops blocking. |
 | `could not start julia: ...` | `julia` is not on the PATH. Install it, or set the environment variable `JULIA` to its full path. |
-| A model is `failed`; its first error line is on the run screen | Read the `ERRORS` section at the end of `run.LOG` (`l` in `open runs`). Other models in the run are still fitted. |
+| A model is `failed`; its first error line is on the run screen | Read the `ERRORS` section at the end of `run.LOG` (`^l` in `open runs`). Other models in the run are still fitted. |
 | `WLSError` in the log | The fit had too few points (fewer than 3) or the model curve is flat across your q range. Check the curve, the q units and the energy. |
 | `a number, please` / `from 0 to 100 °C` | The temperature prompt of `^g` in the buffer wants a number in that range. |
 | An unknown residue or element error | The model has a residue BAYSOL does not know. It looks names up online: reconnect and retry. |
@@ -533,15 +535,15 @@ The last command should print something starting with `julia version 1.12`.
 #### Step 3. Download BAYSOL
 
 1. In your browser, open
-   <https://github.com/noshou/BAYSOL/archive/refs/tags/v0.4.0.zip>. A ZIP file downloads.
+   <https://github.com/noshou/BAYSOL/archive/refs/tags/v0.5.0.zip>. A ZIP file downloads.
 2. Unzip it: double-click it (macOS), right-click and choose *Extract* (Linux), or right-click
-   and choose *Extract All* (Windows). A folder called `BAYSOL-0.4.0` appears.
+   and choose *Extract All* (Windows). A folder called `BAYSOL-0.5.0` appears.
 3. Move that folder into your **home folder**: the folder named after you (in Finder's sidebar
    on a Mac, in *Files* on Linux, or `C:\Users\<your name>` on Windows). Do not put it inside
    OneDrive on Windows if you can avoid it.
 
-From here on, the folder is written `~/BAYSOL-0.4.0` on macOS and Linux, and
-`$HOME\BAYSOL-0.4.0` on Windows.
+From here on, the folder is written `~/BAYSOL-0.5.0` on macOS and Linux, and
+`$HOME\BAYSOL-0.5.0` on Windows.
 
 #### Step 4. A plain-text editor
 
@@ -568,14 +570,14 @@ the prompt comes back.
 **macOS / Linux:**
 
 ```
-cd ~/BAYSOL-0.4.0
+cd ~/BAYSOL-0.5.0
 julia --project=test/fitting_tests -e 'using Pkg; Pkg.instantiate()'
 ```
 
 **Windows:**
 
 ```
-cd $HOME\BAYSOL-0.4.0
+cd $HOME\BAYSOL-0.5.0
 julia --project=test/fitting_tests -e 'using Pkg; Pkg.instantiate()'
 ```
 
@@ -696,11 +698,11 @@ q, I, σ = q[keep], I[keep], σ[keep]
 println("Using $(length(q)) data points, q from $(minimum(q)) to $(maximum(q)) 1/A")
 
 # Build the model, sample it, write the results.
-seed   = BAYSOL.seed_model(STRUCTURE, ENERGY_EV, q, I, σ, PH, PH_UNCERTAINTY, SOLUTES;
+seed   = BAYSOL.seedModel(STRUCTURE, ENERGY_EV, q, I, σ, PH, PH_UNCERTAINTY, SOLUTES;
                            t = TEMPERATURE_C)
-result = BAYSOL.run_model(seed)
-BAYSOL.results(result, seed; dir = HERE, name = "res", font = nothing, run_log = true)
-BAYSOL.print_summary(result)
+result = BAYSOL.runModel(seed)
+BAYSOL.results(result, seed; dir = HERE, name = "res", font = nothing, runLog = true)
+BAYSOL.printSummary(result)
 # =========================== end ===========================
 ```
 
@@ -711,13 +713,13 @@ check a name (replace `glycerol` with your word):
 **macOS / Linux:**
 
 ```
-grep -i "glycerol" ~/BAYSOL-0.4.0/src/BulkElectronDensity/NonBiological/nonbio_lookup.json
+grep -i "glycerol" ~/BAYSOL-0.5.0/src/bulk-electron-density/non-biological/nonbio_lookup.json
 ```
 
 **Windows:**
 
 ```
-Select-String -Pattern "glycerol" -Path "$HOME\BAYSOL-0.4.0\src\BulkElectronDensity\NonBiological\nonbio_lookup.json"
+Select-String -Pattern "glycerol" -Path "$HOME\BAYSOL-0.5.0\src\BulkElectronDensity\NonBiological\nonbio_lookup.json"
 ```
 
 If a line comes back, the name works. If nothing does, try a synonym or the formula. BAYSOL does
@@ -797,14 +799,14 @@ From the BAYSOL folder, run your script. Use your folder's real name.
 **macOS / Linux:**
 
 ```
-cd ~/BAYSOL-0.4.0
+cd ~/BAYSOL-0.5.0
 julia --project=test/fitting_tests ~/my_rna_experiment/run.jl
 ```
 
 **Windows:**
 
 ```
-cd $HOME\BAYSOL-0.4.0
+cd $HOME\BAYSOL-0.5.0
 julia --project=test/fitting_tests $HOME\my_rna_experiment\run.jl
 ```
 
@@ -833,8 +835,8 @@ The run ends with a few lines that start with `Fit finished:`.
   (or the error bars are too small). The number is calculated on your measured points.
 - **The four parameter lines**: ρₑ is the buffer's electron density, and δρ₁, δρ₂, δρ₃ are the
   contrasts of the water layers around your molecule. Each is printed with an interval.
-- **`Checks:`** says whether the sampler converged. Look for `converged` and `no divergent
-  transitions`. `NOT converged` means the chains did not agree, and the intervals should not be
+- **`Checks:`** says whether the sampler converged. Look for `converged` and
+  `no divergent transitions`. `NOT converged` means the chains did not agree, and the intervals should not be
   trusted.
 - **`Note:` lines** explain anything unusual. For example, that more than 1 % of the steps
   diverged, that the posterior has several modes (two or more equally plausible answers), or
@@ -872,7 +874,7 @@ LaTeX engine.) Alternatively, draw your own figures from the numbers in `res.xls
 ### Checklist
 
 - [ ] Julia installed and `julia --version` shows 1.12
-- [ ] The `BAYSOL-0.4.0` folder is in your home folder
+- [ ] The `BAYSOL-0.5.0` folder is in your home folder
 - [ ] The first-time setup command finished without errors
 - [ ] The RNA example (`SASDAC9`) reached its summary
 - [ ] Your folder has `data.dat`, `structure.pdb`, `run.jl`
@@ -893,13 +895,13 @@ LaTeX engine.) Alternatively, draw your own figures from the numbers in `res.xls
 
 ```julia
 using BAYSOL
-seed = BAYSOL.seed_model(structure, energy, q, I, σ, pH, σ_pH, solutes)
-res  = BAYSOL.run_model(seed)                    # NUTS: 300 warm-up + 700 draws, 8 chains
+seed = BAYSOL.seedModel(structure, energy, q, I, σ, pH, σ_pH, solutes)
+res  = BAYSOL.runModel(seed)                    # NUTS: 300 warm-up + 700 draws, 8 chains
 BAYSOL.results(res, seed; dir = "out")           # terminal plots, pgfplots .tex files, out/res.xlsx
-BAYSOL.print_summary(res)                        # χ², the parameters, the checks, the files
+BAYSOL.printSummary(res)                        # χ², the parameters, the checks, the files
 ```
 
-`results` also takes `compile = true` (PDF, SVG or PNG; needs `lualatex` or `xelatex`), a `PlotStyle`, a `font`, and `run_log = true` for the run log. Every option is explained in the [Pipeline guide](src/Pipeline/README.md). Start Julia with `julia -t auto` to use several threads; results are the same at any thread count ([Runtime guide](src/Runtime/README.md)).
+`results` also takes `compile = true` (PDF, SVG or PNG; needs `lualatex` or `xelatex`), a `PlotStyle`, a `font`, and `runLog = true` for the run log. Every option is explained in the [Pipeline guide](src/pipeline/README.md). Start Julia with `julia -t auto` to use several threads; results are the same at any thread count ([Runtime guide](src/runtime/README.md)).
 
 ## For developers: the tools and the tests
 
@@ -950,10 +952,10 @@ bysl <tool> --help           # the usage of one tool
 ### Where things are
 
 - [dev/README.md](dev/README.md): every tool, its options, the benchmark protocol and the diagnostics.
-- [test/README.md](test/README.md): the test tree. [Unit tests](test/unit_tests/README.md), [fitting tests](test/fitting_tests/README.md) (worked examples, with the Results table), [baselines](test/baselines/README.md) (the reference benchmark of each release), [fixtures](test/fixtures/README.md) (the data the tests read) and [visualizations](test/visualize/README.md).
+- [test/README.md](test/README.md): the test tree. [Unit tests](test/unit-tests/README.md), [fitting tests](test/fitting_tests/README.md) (worked examples, with the Results table), [baselines](test/baselines/README.md) (the reference benchmark of each release), [fixtures](test/fixtures/README.md) (the data the tests read) and [visualizations](test/visualize/README.md).
 - `dev/test/`: the tests of the tools (run by `bysl test`).
 - Before a commit, run `bysl precommit`: the tool tests, the unit suite, formatting, the line-length check, the Results-table check and a strict docs build.
 
 ## What the numbers mean
 
-The reported parameters and uncertainties are conditional on the Gaussian scattering model, the measurement errors and the priors. Validation across 53 fits and three synthetic cases found no general justification for inflating the errors; an experimental correlated-discrepancy model risked absorbing systematic misfit and shifting estimates.
+The reported parameters and uncertainties are conditional on the Gaussian scattering model, the measurement errors and the priors. The errors are not inflated and no correlated discrepancy is modelled, so a systematic misfit of the model shows up as a large χ², not as wider intervals.

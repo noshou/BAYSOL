@@ -30,7 +30,7 @@ import { fold, numberText, truncate } from "../core/terminal.js"
  * The fewest points a curve may have: the fewest BAYSOL itself can run with. The scale
  * and background of every model curve are a weighted least-squares fit (`wls`) that needs
  * at least 3 points on the fitted grid (a 2-parameter fit with a residual); with 1 or 2
- * points a run stops with a `WLSError`. Measured in smoke runs of `run_project`: 1 and 2
+ * points a run stops with a `WLSError`. Measured in smoke runs of `runProject`: 1 and 2
  * points fail, 3 run to the end (reduced chi-square infinite, no degrees of freedom left).
  * The limit is not ours to choose, so it is that need and no more.
  */
@@ -415,10 +415,11 @@ export function parseTable(
     const { delimiter, width } = best
     const found = best.start >= 0
     const decimal = delimiter !== ","
-    // a data row has as many cells as the first one with a number in it, or is all numbers
+    // a data row is all numbers, or has the width of the first one and starts with a
+    // number (a footer such as `parent-buffer-frames: x.dat 0` starts with text)
     const isData = (cells: string[]): boolean =>
         (cells.length >= 2 && cells.every((c) => isNumber(c, decimal))) ||
-        (found && cells.length === width && cells.some((c) => isNumber(c, decimal)))
+        (found && cells.length === width && isNumber(cells[0] ?? "", decimal))
     const rest = body.slice(Math.max(0, best.start))
     const end = found ? rest.findIndex((row) => !isData(cellsOf(row, delimiter))) : -1
     const rows = (end < 0 ? rest : rest.slice(0, end)).slice(0, limit + 1)

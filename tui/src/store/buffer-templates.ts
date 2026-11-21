@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 // Buffer templates: from a standard buffer (Tris, HEPES, phosphate, PBS ...), its
-// concentration and the pH, the rows of the solutes table, the way the fitting scripts
-// work them out by hand (`test/fitting_tests/SASDEM7`, `SASDBA8`, `SASDRJ8`, `SASDAX2`,
-// `SASDV82`). Pure: no screen, no file but the constants asset. The constants, their
-// sources and what was checked are in `notes/buffer-templates.md`.
+// concentration and the pH, the rows of the solutes table, as the fitting scripts work
+// them out by hand (`test/fitting_tests/SASDRJ8`, `SASDAX2`, `SASDMJ9`). Pure: no screen,
+// no file but the constants asset (constants and sources: `notes/buffer-templates.md`).
 //
-// The method: the pK of each group is moved from 25 °C to the temperature the pH was set
-// at (Clarke and Glew, from `dH` and `dCp`); the species at the pH come from the ladder of
-// the steps, `[B]/[A] = 10^(pH - pK) γ(zA) / γ(zB)`, with the Davies activity
-// coefficients `log γ = -A z² (√I / (1 + √I) - 0.3 I)` at the ionic strength of the whole
-// recipe, solved self-consistently; the charge of the buffer is balanced by the counter-ion
-// (chloride for a positive net charge, sodium or potassium for a negative one). σ is the
-// central-difference combination, in quadrature, of σ(pH), ±3 °C, ±0.02 pK, ±30 % of the
-// Davies shift and the uncertainty of the concentration.
-//
+// The method: each group's pK moves from 25 °C to the temperature the pH was set at
+// (Clarke and Glew, from `dH` and `dCp`); the species come from the ladder of the steps,
+// `[B]/[A] = 10^(pH - pK) γ(zA) / γ(zB)`, with Davies activity coefficients
+// `log γ = -A z² (√I / (1 + √I) - 0.3 I)` at the ionic strength of the whole recipe,
+// solved self-consistently; the counter-ion balances the charge (chloride for a positive
+// net charge, sodium or potassium for a negative one). σ combines, in quadrature and by
+// central differences, σ(pH), ±3 °C, ±0.02 pK, ±30 % of the Davies shift and the
+// concentration's uncertainty.//
 // Contents:
 //   1. The asset and the list of templates offered
 //   2. The numerics: pK(T), Davies, the species, the self-consistent ionic strength
@@ -31,12 +29,12 @@ import { resolveBuiltin } from "./solutes.js"
 /** One acid-base step of a buffer: `A(zAcid) = H+ + B(zBase)`. */
 type Group = {
     pKa25: number
-    pKa_sigma: number
-    dpKa_dT_per_K: number | null
-    dH_kJ_mol: number | null
-    dCp_J_K_mol: number | null
-    z_acid: number
-    z_base: number
+    pKaSigma: number
+    dpKaDtPerK: number | null
+    dHKjMol: number | null
+    dCpJKMol: number | null
+    zAcid: number
+    zBase: number
     verified: boolean
 }
 
@@ -44,7 +42,7 @@ type Group = {
 type Titrant = { kind: "acid" | "base"; ion: string }
 
 /** A row of a mixture, as listed in the recipe. */
-type Component = { solute: string; mM: number; sigma_mM: number }
+type Component = { solute: string; mM: number; sigmaMm: number }
 
 /** A buffer inside a mixture (TBS, HBS, SSC): another template at a concentration. */
 type BufferComponent = { template: string; mM: number; titrant?: Titrant }
@@ -59,24 +57,23 @@ export type Template = {
     notes?: string
     // a buffer
     groups?: Group[]
-    usable_pH?: [number, number]
-    default_titrant?: Titrant
+    usablePh?: [number, number]
+    defaultTitrant?: Titrant
     solute?: string | null
-    species_rows?: string[]
-    salt_rows?: Record<string, (string | null)[]>
+    speciesRows?: string[]
+    saltRows?: Record<string, (string | null)[]>
     // a mixture
     components?: Component[]
-    buffer_components?: BufferComponent[]
+    bufferComponents?: BufferComponent[]
     pH?: number
-    pH_adjust?: { titrant: string; model_amount_mM: number; note: string }
+    pHAdjust?: { titrant: string; modelAmountMm: number; note: string }
 }
 
 /** The templates of the asset, read on first use. */
 const allTemplates = lazyAsset<Template[]>("data", "buffer_templates.json")
 
 /**
- * The templates the table offers: those with a bundled solute row (`available` is not
- * `false`), in the order of the asset.
+ * The templates the table offers (those with a bundled solute row), in asset order.
  *
  * @returns the templates.
  */
@@ -98,15 +95,15 @@ export function templateById(id: string): Template | undefined {
 const UNVERIFIED_LABEL = "(constants not cross-checked)"
 
 /**
- * A template as one line of the dropdown: the name (the label up to its first comma or
- * bracket), its usable pH range or `mixture`, and the unverified mark.
+ * A template as one line of the dropdown: the name, its usable pH range or `mixture`, and
+ * the unverified mark.
  *
  * @param t - the template.
  * @returns the text, e.g. `Tris, pH 7.1-9.1`.
  */
 export function templateLine(t: Template): string {
     const name = shortName(t)
-    const where = t.kind === "mixture" ? "mixture" : `pH ${rangeText(t.usable_pH)}`
+    const where = t.kind === "mixture" ? "mixture" : `pH ${rangeText(t.usablePh)}`
     return `${name}, ${where}${t.verified ? "" : ` ${UNVERIFIED_LABEL}`}`
 }
 
@@ -127,14 +124,14 @@ function rangeText(range: [number, number] | undefined): string {
 export const needsConcentration = (t: Template): boolean => t.kind === "buffer"
 
 /**
- * Whether the pH is the user's to give: a buffer's is, a mixture's is its own except
- * where a buffer inside it (TBS, HBS, SSC) is worked out at it; PBS is fixed at 7.4.
+ * Whether the pH is the user's to give: a buffer's is; a mixture's is its own unless a
+ * buffer inside it (TBS, HBS, SSC) is worked out at it (PBS is fixed at 7.4).
  *
  * @param t - the template.
  * @returns `true` when the pH is asked.
  */
 export const asksPH = (t: Template): boolean =>
-    t.kind === "buffer" || (t.buffer_components?.length ?? 0) > 0
+    t.kind === "buffer" || (t.bufferComponents?.length ?? 0) > 0
 
 /** The cations a base titrant may be: `[name, what]`, the default first. */
 const CATIONS: readonly [string, string][] = [
@@ -143,15 +140,15 @@ const CATIONS: readonly [string, string][] = [
 ]
 
 /**
- * The titrants a template offers as a choice: the cations when it is titrated with a base
- * (the default first); nothing when its only counter-ion is chloride, or for a mixture.
+ * The titrants a template offers: the cations when titrated with a base (default first);
+ * nothing for a chloride counter-ion or a mixture.
  *
  * @param t - the template.
  * @returns `[ion, label]` pairs, empty when there is no choice.
  */
 export function titrantChoices(t: Template): readonly [string, string][] {
-    if (t.kind !== "buffer" || t.default_titrant?.kind !== "base") return []
-    const first = t.default_titrant.ion === "potassium" ? 1 : 0
+    if (t.kind !== "buffer" || t.defaultTitrant?.kind !== "base") return []
+    const first = t.defaultTitrant.ion === "potassium" ? 1 : 0
     return [CATIONS[first], CATIONS[1 - first]]
 }
 
@@ -159,7 +156,7 @@ export function titrantChoices(t: Template): readonly [string, string][] {
 // 2. The numerics
 // ========================================================================================
 
-/** The Davies constant at 25 °C, as the repo's scripts use it. */
+/** The Davies constant at 25 °C, as the scripts use it. */
 const DAVIES_A = 0.509
 
 /** The temperature (°C) the pH is taken as set at: room temperature, as the scripts do. */
@@ -171,7 +168,7 @@ const DAVIES_LIMIT_M = 0.5
 /** σ of the pH meter (pH), as `PH_METER_SIGMA` of the fitting scripts. */
 const PH_SIGMA = 0.1
 
-/** The ±temperature (°C) of the σ: the room temperature of the scripts, ±3 °C. */
+/** The ±temperature (°C) of the σ. */
 const TEMPERATURE_SPREAD_C = 3
 
 /** The ±pK of the σ, at least (the pK of a group graded worse is its own σ). */
@@ -192,7 +189,7 @@ const R_GAS = 8.314462618
 /** The offset between °C and K. */
 const KELVIN = 273.15
 
-/** The pK of a group with no temperature data changes by this much per K in the σ only. */
+/** The pK slope per K of a group with no temperature data, used in the σ only. */
 const AMINE_SLOPE = -0.03
 
 /** The species below this share of the total are left out of the rows. */
@@ -209,7 +206,7 @@ const PH_MAX = 14
 const I_TOLERANCE = 1e-13
 
 /**
- * What a run of the numerics varies: the shifts of the central differences.
+ * The shifts of the central differences.
  *
  * @property dPH - added to the pH.
  * @property dT - added to the temperature of the pH, °C.
@@ -233,15 +230,15 @@ const CENTRE: Shifts = { dPH: 0, dT: 0, dPK: 0, aScale: 1, cScale: 1 }
  */
 function pKAt(g: Group, tempC: number, dT = 0): number {
     const T = tempC + dT + KELVIN
-    if (g.dH_kJ_mol !== null) {
-        const dH = g.dH_kJ_mol * 1000
-        const dCp = g.dCp_J_K_mol ?? 0
+    if (g.dHKjMol !== null) {
+        const dH = g.dHKjMol * 1000
+        const dCp = g.dCpJKMol ?? 0
         const lnRatio =
             (dH * (1 / T_REF - 1 / T) + dCp * (T_REF / T - 1 + Math.log(T / T_REF))) /
             R_GAS
         return g.pKa25 - lnRatio / Math.LN10
     }
-    if (g.dpKa_dT_per_K !== null) return g.pKa25 + g.dpKa_dT_per_K * (T - T_REF)
+    if (g.dpKaDtPerK !== null) return g.pKa25 + g.dpKaDtPerK * (T - T_REF)
     // no data: the value stays, and the σ allows a typical amine's slope
     return g.pKa25 + AMINE_SLOPE * dT
 }
@@ -260,7 +257,7 @@ function logGamma(z: number, I: number, A: number): number {
 }
 
 /**
- * What the numerics return for one set of shifts.
+ * The numerics' result for one set of shifts.
  *
  * @property amounts - the concentration of each species of the ladder, M.
  * @property charges - the charge of each species.
@@ -273,6 +270,7 @@ type Speciation = {
     amounts: number[]
     charges: number[]
     counter: number
+    // biome-ignore lint/style/useNamingConvention: ionic strength symbol
     I: number
     converged: boolean
 }
@@ -300,7 +298,7 @@ function speciate(
     const A = DAVIES_A * shifts.aScale
     const total = C * shifts.cScale
     const pKs = groups.map((g) => pKAt(g, tempC, shifts.dT) + shifts.dPK)
-    const charges = [groups[0].z_acid, ...groups.map((g) => g.z_base)]
+    const charges = [groups[0].zAcid, ...groups.map((g) => g.zBase)]
     let I = restI
     let last: Speciation | undefined
     for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -309,7 +307,7 @@ function speciate(
         groups.forEach((g, k) => {
             const step =
                 pH + shifts.dPH - pKs[k] +
-                logGamma(g.z_acid, I, A) - logGamma(g.z_base, I, A)
+                logGamma(g.zAcid, I, A) - logGamma(g.zBase, I, A)
             logs.push(logs[k] + step)
         })
         const top = Math.max(...logs)
@@ -357,7 +355,8 @@ function sigmaShifts(sigmaPH: number, relC: number, pKSpread: number): Shifts[][
  * @property sigmaMM - its uncertainty, mM (2 % when left out).
  * @property pH - the pH of the buffer; a mixture's own is used when left out.
  * @property sigmaPH - σ of the pH (0.1 when left out).
- * @property restI_mM - the ionic strength of the rest of the recipe, mM (0 when left out).
+ * @property restIonicMM - the ionic strength of the rest of the recipe, mM (0 if left
+ *     out).
  * @property cation - the cation of a base titrant (`sodium(1+)` when left out).
  * @property tempC - the temperature the pH was set at, °C (22 when left out).
  */
@@ -367,7 +366,7 @@ export type Recipe = {
     sigmaMM?: number
     pH?: number
     sigmaPH?: number
-    restI_mM?: number
+    restIonicMM?: number
     cation?: string
     tempC?: number
 }
@@ -377,6 +376,8 @@ export type Recipe = {
  *
  * @property name - the name shown.
  * @property arg - the name in the bundled tables.
+ * @property kind - `"polymer"` for a bundled Polymer row (the glycylglycine species), left
+ *     out for a non-biological solute.
  * @property mM - the amount, mM.
  * @property sigmaMM - its uncertainty, mM.
  * @property custom - the snapshot of a custom solute: `arg` is then its name, not a name
@@ -385,23 +386,24 @@ export type Recipe = {
 export type RowSpec = {
     name: string
     arg: string
+    kind?: "polymer"
     mM: number
     sigmaMM: number
     custom?: CustomSnapshot
 }
 
 /**
- * What a row stores of a custom non-biological solute (the snapshot a `custom-nonbio` row
- * of the buffer file holds), so that a template of such a solute is self-contained.
+ * What a row stores of a custom non-biological solute (the snapshot of a `custom-nonbio`
+ * buffer row), so a template of it is self-contained.
  *
  * @property z - its electrons.
  * @property pmv - its partial molar volume.
- * @property sigma-pmv - its uncertainty, `null` for the fallback.
+ * @property sigmaPmv - its uncertainty, `null` for the fallback.
  */
-export type CustomSnapshot = { z: number; pmv: number; "sigma-pmv": number | null }
+export type CustomSnapshot = { z: number; pmv: number; "sigmaPmv": number | null }
 
 /**
- * What a template comes to.
+ * The result of a template.
  *
  * @property rows - the rows to add.
  * @property pH - the pH to set (the mixture's, or the one given).
@@ -417,6 +419,7 @@ export type Outcome = {
     rows: RowSpec[]
     pH: number
     sigmaPH: number
+    // biome-ignore lint/style/useNamingConvention: ionic strength symbol
     I: number
     converged: boolean
     fractions?: number[]
@@ -443,6 +446,12 @@ const cut = (x: number): number => Number(x.toPrecision(DIGITS))
 function rowOf(name: string, mM: number, sigmaMM: number, computed = false): RowSpec {
     const known = resolveBuiltin(name)
     const [m, s] = computed ? [cut(mM), cut(sigmaMM)] : [mM, sigmaMM]
+    // a bundled Polymer (the glycylglycine species) keeps the spelling of the template
+    // as its `arg`: the grade name may be parsed as a family (a peptide), a spelling
+    // that is not, the IUPAC name, reaches the table row
+    if (known?.kind === "polymer") {
+        return { name: known.name, arg: name, kind: "polymer", mM: m, sigmaMM: s }
+    }
     return { name: known?.name ?? name, arg: known?.target ?? name, mM: m, sigmaMM: s }
 }
 
@@ -466,7 +475,7 @@ const chargeText = (z: number): string => (z > 0 ? `+${z}` : `${z}`)
  */
 function saltNames(t: Template, cation: string, present: number[]): string[] | undefined {
     const key = cation.replace(/\(1\+\)$/, "")
-    const names = t.salt_rows?.[key]
+    const names = t.saltRows?.[key]
     if (!names) return undefined
     return present.every((i) => names[i]) ? (names as string[]) : undefined
 }
@@ -486,7 +495,7 @@ function bufferOutcome(
     const groups = t.groups as Group[]
     const C = r.mM / 1000
     const relC = Math.min(r.sigmaMM / r.mM, 0.99)
-    const spread = Math.max(PK_SPREAD, ...groups.map((g) => g.pKa_sigma))
+    const spread = Math.max(PK_SPREAD, ...groups.map((g) => g.pKaSigma))
     const run = (s: Shifts) => speciate(groups, C, r.pH, r.restI, r.tempC, s)
     const centre = run(CENTRE)
     const shifted = sigmaShifts(r.sigmaPH, relC, spread).map(([lo, hi]) => [
@@ -509,9 +518,9 @@ function bufferOutcome(
     const anion = Q > 0
     const counterName = anion ? "chloride" : r.cation
     const counterMM = Math.abs(Q) * 1000
-    const salts = !anion && t.species_rows ? saltNames(t, r.cation, present) : undefined
-    if (t.species_rows) {
-        const names = salts ?? t.species_rows
+    const salts = !anion && t.speciesRows ? saltNames(t, r.cation, present) : undefined
+    if (t.speciesRows) {
+        const names = salts ?? t.speciesRows
         for (const i of present) {
             const amount = centre.amounts[i] * 1000
             rows.push(rowOf(names[i], amount, sigma((s) => s.amounts[i]), true))
@@ -526,7 +535,7 @@ function bufferOutcome(
 
     const where = (g: Group) => pKAt(g, r.tempC)
     const names =
-        t.species_rows ?? centre.charges.map((z) => `${t.solute}(${chargeText(z)})`)
+        t.speciesRows ?? centre.charges.map((z) => `${t.solute}(${chargeText(z)})`)
     const shares = present
         .map((i) => `${names[i]} ${((centre.amounts[i] / C) * 100).toFixed(1)} %`)
         .join(", ")
@@ -570,7 +579,7 @@ function bufferWarnings(
     I: number,
 ): string[] {
     const out: string[] = []
-    const range = t.usable_pH
+    const range = t.usablePh
     if (range && (r.pH < range[0] || r.pH > range[1])) {
         out.push(`pH ${r.pH} is outside the usable range ${rangeText(range)}`)
     }
@@ -591,11 +600,11 @@ function bufferWarnings(
         }
     }
     const noSlope = groups.findIndex(
-        (g) => g.dH_kJ_mol === null && g.dpKa_dT_per_K === null,
+        (g) => g.dHKjMol === null && g.dpKaDtPerK === null,
     )
     if (noSlope >= 0) out.push(`step ${noSlope + 1} has no temperature coefficient`)
-    const loose = groups.find((g) => g.pKa_sigma >= 0.1)
-    if (loose) out.push(`pK uncertain by ±${loose.pKa_sigma} (one study)`)
+    const loose = groups.find((g) => g.pKaSigma >= 0.1)
+    if (loose) out.push(`pK uncertain by ±${loose.pKaSigma} (one study)`)
     return out
 }
 
@@ -612,14 +621,14 @@ function mixtureOutcome(
     r: { pH: number; sigmaPH: number; restI: number; cation: string; tempC: number },
 ): Omit<Outcome, "pH" | "sigmaPH"> {
     const rows: RowSpec[] = (t.components ?? []).map((c) =>
-        rowOf(c.solute, c.mM, c.sigma_mM),
+        rowOf(c.solute, c.mM, c.sigmaMm),
     )
     const own = rows.reduce((s, c) => s + c.mM * ionicPerMM(c.arg), 0) / 1000
     const explain = [`${shortName(t)}: the recipe as listed, pH ${r.pH}`]
     const warnings: string[] = []
     let I = own + r.restI
     let converged = true
-    for (const b of t.buffer_components ?? []) {
+    for (const b of t.bufferComponents ?? []) {
         const buffer = templateById(b.template) as Template
         const inner = bufferOutcome(buffer, {
             mM: b.mM,
@@ -636,10 +645,10 @@ function mixtureOutcome(
         converged = converged && inner.converged
         I = inner.I
     }
-    if (t.pH_adjust) {
-        const m = t.pH_adjust.model_amount_mM
+    if (t.pHAdjust) {
+        const m = t.pHAdjust.modelAmountMm
         rows.push(rowOf("chloride", m, m))
-        const acid = t.pH_adjust.titrant
+        const acid = t.pHAdjust.titrant
         explain.push(`adjusting to pH ${r.pH} with ${acid}: chloride ${m} mM`)
         warnings.push("the chloride of the pH adjustment is a model value (sigma 100 %)")
     }
@@ -664,9 +673,8 @@ export function computeTemplate(recipe: Recipe): Outcome {
 }
 
 /**
- * A template object (not necessarily one of the asset: `template-defs.ts` builds the
- * custom ones) worked out for a pH and a concentration; `computeTemplate` without the
- * lookup by id.
+ * A template object (`template-defs.ts` builds the custom ones) worked out for a pH and a
+ * concentration; `computeTemplate` without the lookup by id.
  *
  * @param t - the template.
  * @param recipe - see [[Recipe]] (`id` is not read).
@@ -677,7 +685,7 @@ export function computeWith(t: Template, recipe: Recipe): Outcome {
     const sigmaPH = recipe.sigmaPH ?? PH_SIGMA
     const common = {
         sigmaPH,
-        restI: Math.max(0, recipe.restI_mM ?? 0) / 1000,
+        restI: Math.max(0, recipe.restIonicMM ?? 0) / 1000,
         cation: recipe.cation ?? "sodium(1+)",
         tempC: recipe.tempC ?? SET_TEMPERATURE_C,
     }
@@ -737,8 +745,8 @@ const IONIC_PER_M: Readonly<Record<string, number>> = {
 }
 
 /**
- * The ionic strength a solute adds per mM, for the salts and ions the table can name
- * safely (a 1:1 salt 1, a 2:1 salt 3, a lone ion a half); 0 for anything else.
+ * The ionic strength a solute adds per mM, for the salts and ions the table names (a 1:1
+ * salt 1, a 2:1 salt 3, a lone ion a half); 0 for anything else.
  *
  * @param arg - the name in the bundled tables.
  * @returns M per M of the solute, so mM per mM.

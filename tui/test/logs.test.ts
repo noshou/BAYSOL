@@ -15,8 +15,8 @@ import { dirname, join, sep } from "node:path"
 import { test } from "node:test"
 import { RUN_FLOW } from "../src/core/environment.js"
 import { ChangedOnDiskError, isFolder, writeJson } from "../src/core/file-system.js"
-import { LogsRuns } from "../src/screens/logs-menu.js"
-import { noWorkbookNote, openRowText, TextPager } from "../src/screens/open-runs.js"
+import { LogsRuns, RunLogScreen, TextPager } from "../src/screens/logs-menu.js"
+import { noWorkbookNote, openRowText } from "../src/screens/open-runs.js"
 import {
     type BufferRow,
     readConditions,
@@ -38,6 +38,7 @@ import {
     RUN_GONE,
     readLogText,
     readRunFile,
+    readStatisticsText,
     runFilePath,
     runFileSizes,
     runItems,
@@ -53,7 +54,9 @@ import {
     watchBuffer,
 } from "../src/store/run-restores.js"
 import { settingsFile } from "../src/store/settings-store.js"
-import { fixture, runOn, tempDir } from "./support/fixtures.js"
+import { formatStatistics, shorten } from "../src/store/statistics-text.js"
+import { findLines, pagerFooter, parseLine, stepMatch } from "../src/ui/pager.js"
+import { fixture, plainRun, runOn, tempDir } from "./support/fixtures.js"
 
 // ========================================================================================
 // 1. Open runs
@@ -200,7 +203,7 @@ test("the comparison and the overrides of a run, and its plot sizes", () => {
         models: [
             {
                 name: "one", status: "done", files: ["one.xlsx"],
-                plot_sizes: sizes, overrides: ["Q_MAX", 7],
+                plotSizes: sizes, overrides: ["Q_MAX", 7],
             },
             { name: "two", status: "done" },
         ],
@@ -209,7 +212,7 @@ test("the comparison and the overrides of a run, and its plot sizes", () => {
             files: ["compare.tsv", "compare-plots.txt"],
             models: ["one", "two"],
             references: [],
-            plot_sizes: [{ file: "compare-plots_76x5.txt", width: 76, rows: 9 }],
+            plotSizes: [{ file: "compare-plots_76x5.txt", width: 76, rows: 9 }],
         },
     }, ["one.xlsx", "compare.tsv"])
     makeOpenRun(p, runOn("2026-11-02"), {
@@ -299,20 +302,6 @@ function project(): string {
     return dir
 }
 
-/** Makes `runs/<id>/` with a `run.json` of `json` (none for `undefined`) and log files. */
-function makeRun(
-    dir: string,
-    id: string,
-    json?: unknown,
-    files: Record<string, string> = {},
-) {
-    const run = join(dir, "runs", id)
-    mkdirSync(run, { recursive: true })
-    if (json !== undefined) writeFileSync(join(run, "run.json"), writeJson(json))
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(run, name), text)
-    return run
-}
-
 /** The `run.json` of a run whose process is alive (this one) and beats now. */
 const liveJson = {
     status: "running",
@@ -323,8 +312,8 @@ const liveJson = {
 
 test("delete run removes the whole folder and only that one", () => {
     const dir = project()
-    const keep = makeRun(dir, runOn("2026-11-01"), { status: "done" }, { "run.LOG": "x" })
-    const run = makeRun(dir, runOn("2026-11-02"), { status: "done" }, { "run.LOG": "y" })
+    const keep = plainRun(dir, runOn("2026-11-01"), { status: "done" }, { "run.LOG": "x" })
+    const run = plainRun(dir, runOn("2026-11-02"), { status: "done" }, { "run.LOG": "y" })
     mkdirSync(join(run, "model"))
     writeFileSync(join(run, "model", "model.LOG"), "z")
     deleteRun(dir, runOn("2026-11-02"))
@@ -335,8 +324,8 @@ test("delete run removes the whole folder and only that one", () => {
 
 test("delete run is refused while a run is live, and nothing is removed", () => {
     const dir = project()
-    const live = makeRun(dir, runOn("2026-11-02"), liveJson)
-    const old = makeRun(dir, runOn("2026-11-01"), { status: "done" })
+    const live = plainRun(dir, runOn("2026-11-02"), liveJson)
+    const old = plainRun(dir, runOn("2026-11-01"), { status: "done" })
     for (const id of [runOn("2026-11-02"), runOn("2026-11-01")])
         assert.throws(() => deleteRun(dir, id), RunInProgressError, id)
     assert.equal(isFolder(live), true)
@@ -345,7 +334,7 @@ test("delete run is refused while a run is live, and nothing is removed", () => 
 
 test("delete run takes a name of runs/ only, never a path", () => {
     const dir = project()
-    const run = makeRun(dir, runOn("2026-11-01"), { status: "done" })
+    const run = plainRun(dir, runOn("2026-11-01"), { status: "done" })
     for (const bad of ["", ".start", "..", "../runs", "a/b"])
         assert.throws(() => deleteRun(dir, bad), /not a run/, JSON.stringify(bad))
     assert.equal(isFolder(run), true)
@@ -354,9 +343,9 @@ test("delete run takes a name of runs/ only, never a path", () => {
 test("the run.LOG text is read plain, with a cap, and says why it cannot be", () => {
     const dir = project()
     const files = { "run.LOG": "a\tb\n" }
-    const run = makeRun(dir, runOn("2026-11-01"), { status: "done" }, files)
+    const run = plainRun(dir, runOn("2026-11-01"), { status: "done" }, files)
     assert.equal(readLogText(run), "a\tb\n")
-    const bare = makeRun(dir, runOn("2026-11-02"), { status: "done" })
+    const bare = plainRun(dir, runOn("2026-11-02"), { status: "done" })
     assert.throws(() => readLogText(bare), /no run\.LOG/)
     writeFileSync(join(bare, "run.LOG"), "x".repeat(RUN_FLOW.log.maxBytes + 1))
     assert.throws(() => readLogText(bare), /too large/)
@@ -365,10 +354,25 @@ test("the run.LOG text is read plain, with a cap, and says why it cannot be", ()
     assert.equal(isFolder(run), false)
 })
 
+test("the statistics are every statistics-<model>.LOG of the run, in name order", () => {
+    const dir = project()
+    const files = {
+        "run.LOG": "x\n",
+        "statistics-b.LOG": "=== b ===\n",
+        "statistics-a.LOG": "=== a ===\n",
+    }
+    const run = plainRun(dir, runOn("2026-11-01"), { status: "done" }, files)
+    assert.equal(readStatisticsText(run), "=== a ===\n\n=== b ===\n")
+    const bare = plainRun(dir, runOn("2026-11-02"), { status: "done" }, { "run.LOG": "x" })
+    assert.throws(() => readStatisticsText(bare), /no statistics/)
+    rmSync(run, { recursive: true })
+    assert.throws(() => readStatisticsText(run), new RegExp(RUN_GONE))
+})
+
 test("a run's files are read plain: any name, a cap, and why one cannot be", () => {
     const dir = project()
     const files = { "plots.txt": "p\n" }
-    const run = makeRun(dir, runOn("2026-11-01"), { status: "done" }, files)
+    const run = plainRun(dir, runOn("2026-11-01"), { status: "done" }, files)
     assert.equal(readRunFile(run, "plots.txt"), "p\n")
     assert.throws(() => readRunFile(run, "buffer.json"), /this run has no buffer\.json/)
     assert.deepEqual(
@@ -383,17 +387,17 @@ test("a run's files are read plain: any name, a cap, and why one cannot be", () 
 
 test("the run list: newest first, each state, models, and a bad file is `unknown`", () => {
     const dir = project()
-    makeRun(dir, runOn("2026-11-01"), { status: "done", models: [{ name: "a" }] })
-    makeRun(dir, runOn("2026-11-02"), { status: "failed", models: [{ path: "/x/b.cif" }] })
-    makeRun(dir, runOn("2026-11-03"), { status: "aborted" })
+    plainRun(dir, runOn("2026-11-01"), { status: "done", models: [{ name: "a" }] })
+    plainRun(dir, runOn("2026-11-02"), { status: "failed", models: [{ path: "/x/b.cif" }] })
+    plainRun(dir, runOn("2026-11-03"), { status: "aborted" })
     // `running` with nobody behind it: interrupted (a dead pid on this host)
-    makeRun(dir, runOn("2026-11-04"), {
+    plainRun(dir, runOn("2026-11-04"), {
         status: "running",
         pid: 2 ** 22 + 5,
         host: hostname(),
         heartbeat: isoStamp(Date.now()),
     })
-    makeRun(dir, runOn("2026-11-05"))
+    plainRun(dir, runOn("2026-11-05"))
     writeFileSync(join(dir, "runs", runOn("2026-11-05"), "run.json"), "{ not json")
     const list = listRuns(dir)
     assert.deepEqual(
@@ -418,7 +422,7 @@ test("the run list: newest first, each state, models, and a bad file is `unknown
 test("a live run is listed as live, with its models and size", () => {
     const dir = project()
     const json = { ...liveJson, models: [{ name: "m" }] }
-    makeRun(dir, runOn("2026-11-01"), json, { "run.LOG": "x" })
+    plainRun(dir, runOn("2026-11-01"), json, { "run.LOG": "x" })
     const [run] = listRuns(dir)
     assert.equal(run?.state, "live")
     assert.equal(run?.live, true)
@@ -436,8 +440,8 @@ test("a project without runs, and files among the runs, list nothing odd", () =>
 
 test("a folder that vanishes while the list is made is skipped, nothing throws", () => {
     const dir = project()
-    makeRun(dir, runOn("2026-11-01"), { status: "done" })
-    const gone = makeRun(dir, runOn("2026-11-02"), { status: "done" })
+    plainRun(dir, runOn("2026-11-01"), { status: "done" })
+    const gone = plainRun(dir, runOn("2026-11-02"), { status: "done" })
     rmSync(gone, { recursive: true })
     assert.deepEqual(
         listRuns(dir).map((r) => r.id),
@@ -457,7 +461,7 @@ test("sizes read in bytes, then KB, MB, GB", () => {
 
 test("delete run: a deleted run is gone for the open pages, and the list loses it", () => {
     const dir = project()
-    const run = makeRun(dir, runOn("2026-11-01"), { status: "done" }, { "run.LOG": "x" })
+    const run = plainRun(dir, runOn("2026-11-01"), { status: "done" }, { "run.LOG": "x" })
     deleteRun(dir, runOn("2026-11-01"))
     assert.deepEqual(listRuns(dir), [])
     // what a page open on the run reads now
@@ -467,6 +471,41 @@ test("delete run: a deleted run is gone for the open pages, and the list loses i
 test("the logs menu and `open runs` share ONE pager", () => {
     assert.equal(typeof TextPager, "function")
     assert.equal(typeof LogsRuns, "function")
+})
+
+test("run.LOG: `open runs` and the logs menu open the ONE `RunLogScreen`", () => {
+    assert.equal(typeof RunLogScreen, "function")
+    const source = (name: string) =>
+        readFileSync(new URL(`../src/screens/${name}`, import.meta.url), "utf8")
+    for (const file of ["open-runs.tsx", "logs-menu.tsx"])
+        assert.match(source(file), /<RunLogScreen\b/, `${file} opens RunLogScreen`)
+    // `open runs` has no pager of its own
+    assert.doesNotMatch(source("open-runs.tsx"), /<TextPager\b/)
+})
+
+test("pager: find, step between matches round the ends, go to a line", () => {
+    const lines = ["alpha", "beta", "Alphabet", "gamma", "ALPHA"]
+    assert.deepEqual(findLines(lines, "alpha"), [0, 2, 4])
+    assert.deepEqual(findLines(lines, ""), [])
+    assert.equal(stepMatch([0, 2, 4], 1, 0), 2)
+    assert.equal(stepMatch([0, 2, 4], 2, 0), 2)
+    assert.equal(stepMatch([0, 2, 4], 2, 1), 4)
+    assert.equal(stepMatch([0, 2, 4], 4, 1), 0, "past the last: the first")
+    assert.equal(stepMatch([0, 2, 4], 0, -1), 4, "before the first: the last")
+    assert.equal(stepMatch([], 0, 1), undefined)
+    assert.deepEqual(parseLine(" 3 ", 5), { line: 2 })
+    assert.deepEqual(parseLine("x", 5), { error: "not a line number" })
+    assert.deepEqual(parseLine("9", 5), { error: "no line 9: 1 to 5" })
+    assert.deepEqual(parseLine("0", 5), { error: "no line 0: 1 to 5" })
+})
+
+test("pager: one footer, `lines 1-15 of 63 · 24%`, then the match and the mark", () => {
+    assert.equal(pagerFooter(0, 63, 15), "lines 1-15 of 63 · 24%")
+    assert.equal(
+        pagerFooter(0, 63, 15, ["match 1 / 3", undefined, "marked 2-4"]),
+        "lines 1-15 of 63 · 24% · match 1 / 3 · marked 2-4",
+    )
+    assert.equal(pagerFooter(0, 0, 15), "empty")
 })
 
 // ========================================================================================
@@ -512,8 +551,8 @@ test("pretty JSON for the pager, any other text as it is", () => {
 
 test("the conditions are the first rows of each name of the LOG", () => {
     const log =
-        "datetime\tnow\ntemperature_c       \t22.5\nph\t7.4\nsigma_ph\t0.1\n" +
-        "energy_ev\t12000\n" +
+        "datetime\tnow\ntemperatureC       \t22.5\nph\t7.4\nsigmaPh\t0.1\n" +
+        "energyEv\t12000\n" +
         "\n--- output ---\nph\t99\n"
     assert.equal(
         conditionsText(log),
@@ -535,15 +574,15 @@ test("restore settings: the run's values are set, a saved one it lacks is reset"
 
 test("restore buffer: one write of solutes, pH and σ; a concurrent save stays", () => {
     const dir = project()
-    writeSolutes(dir, [rows[0] as BufferRow], { pH: 6, "sigma-pH": 0.2 })
-    const text = writeJson({ solutes: rows, pH: 7.4, "sigma-pH": 0.1 })
-    assert.deepEqual(bufferFacts(text).conditions, { pH: 7.4, "sigma-pH": 0.1 })
+    writeSolutes(dir, [rows[0] as BufferRow], { pH: 6, "sigmaPh": 0.2 })
+    const text = writeJson({ solutes: rows, pH: 7.4, "sigmaPh": 0.1 })
+    assert.deepEqual(bufferFacts(text).conditions, { pH: 7.4, "sigmaPh": 0.1 })
     restoreBuffer(dir, text)
     assert.equal(readSolutes(dir).length, rows.length)
-    assert.deepEqual(readConditions(dir), { pH: 7.4, "sigma-pH": 0.1 })
+    assert.deepEqual(readConditions(dir), { pH: 7.4, "sigmaPh": 0.1 })
     // the question reads the file, another copy saves, the restore refuses
     watchBuffer(dir)
-    const other = writeJson({ solutes: [rows[1]], pH: 5, "sigma-pH": 0.3 })
+    const other = writeJson({ solutes: [rows[1]], pH: 5, "sigmaPh": 0.3 })
     writeFileSync(join(dir, "buffer.json"), other)
     assert.throws(() => restoreBuffer(dir, text), ChangedOnDiskError)
     assert.match(restoreErrorNote(new ChangedOnDiskError("x")), /changed on disk/)
@@ -555,7 +594,7 @@ test("restore buffer: one write of solutes, pH and σ; a concurrent save stays",
 
 test("restore units: only data.json changes, and there must be data", () => {
     const dir = project()
-    const unitsOf = { units: "A-1", energy: 8000, energy_unit: "eV" }
+    const unitsOf = { units: "A-1", energy: 8000, energyUnit: "eV" }
     const info = writeJson({ ...unitsOf, mapping: MAPPING })
     assert.throws(() => restoreUnits(dir, info), /no data yet/)
     const curve = { q: [1, 2, 3, 4], i: [4, 3, 2, 1], sigma: [1, 1, 1, 1], dropped: 0 }
@@ -567,7 +606,7 @@ test("restore units: only data.json changes, and there must be data", () => {
     assert.ok(status?.kind === "ok" && status.info.energy === 8000)
     assert.ok(status?.kind === "ok" && status.info.mapping === undefined, "no mapping")
     assert.equal(readFileSync(join(dir, "data.tsv"), "utf-8"), table)
-    const bad = writeJson({ units: "x", energy_unit: "eV" })
+    const bad = writeJson({ units: "x", energyUnit: "eV" })
     assert.throws(() => restoreUnits(dir, bad), RestoreError)
 })
 
@@ -575,10 +614,10 @@ test("restore units brings the energy back with its unit label (required)", () =
     const dir = project()
     const curve = { q: [1, 2, 3, 4], i: [4, 3, 2, 1], sigma: [1, 1, 1, 1], dropped: 0 }
     writeData(dir, curve, "s", "nm-1", 5000)
-    restoreUnits(dir, writeJson({ units: "A-1", energy: 12, energy_unit: "keV" }))
+    restoreUnits(dir, writeJson({ units: "A-1", energy: 12, energyUnit: "keV" }))
     let status = readDataInfo(dir)
     assert.ok(status?.kind === "ok" && status.info.energy === 12)
-    assert.ok(status?.kind === "ok" && status.info.energy_unit === "keV")
+    assert.ok(status?.kind === "ok" && status.info.energyUnit === "keV")
     // a snapshot without the label is not usable
     assert.throws(
         () => restoreUnits(dir, writeJson({ units: "A-1", energy: 8000 })),
@@ -587,7 +626,7 @@ test("restore units brings the energy back with its unit label (required)", () =
     status = readDataInfo(dir)
     assert.ok(status?.kind === "ok" && status.info.energy === 12)
     assert.throws(
-        () => restoreUnits(dir, writeJson({ units: "A-1", energy: 8, energy_unit: "x" })),
+        () => restoreUnits(dir, writeJson({ units: "A-1", energy: 8, energyUnit: "x" })),
         RestoreError,
     )
 })
@@ -596,9 +635,9 @@ test("every restore refuses a live run and writes nothing", () => {
     const root = tempDir()
     const dir = join(root, "projects", "p")
     mkdirSync(join(dir, "runs"), { recursive: true })
-    makeRun(dir, runOn("2026-11-01"), liveJson)
-    const text = writeJson({ solutes: rows, pH: 7.4, "sigma-pH": 0.1 })
-    const info = writeJson({ units: "nm-1", energy: 12000, energy_unit: "eV" })
+    plainRun(dir, runOn("2026-11-01"), liveJson)
+    const text = writeJson({ solutes: rows, pH: 7.4, "sigmaPh": 0.1 })
+    const info = writeJson({ units: "nm-1", energy: 12000, energyUnit: "eV" })
     const calls: [string, () => void][] = [
         ["settings", () => restoreSettings(dir, root, "{}")],
         ["buffer", () => restoreBuffer(dir, text)],
@@ -613,15 +652,15 @@ test("every restore refuses a live run and writes nothing", () => {
 
 test("a restore reads the plain files of a run and never writes into the run", () => {
     const dir = project()
-    const text = writeJson({ solutes: rows, pH: 7.4, "sigma-pH": 0.1 })
+    const text = writeJson({ solutes: rows, pH: 7.4, "sigmaPh": 0.1 })
     const files = {
         "buffer.json": text,
         "data.tsv": DATA,
         "data.json": writeJson({
-            units: "A-1", energy: 9000, energy_unit: "eV", source: "c.dat", points: 4,
+            units: "A-1", energy: 9000, energyUnit: "eV", source: "c.dat", points: 4,
         }),
     }
-    const run = makeRun(dir, runOn("2026-11-01"), { status: "done" }, files)
+    const run = plainRun(dir, runOn("2026-11-01"), { status: "done" }, files)
     const before = folderSize(run)
     const target = project()
     restoreBuffer(target, readRunFile(run, "buffer.json"))
@@ -633,4 +672,47 @@ test("a restore reads the plain files of a run and never writes into the run", (
         [...runFileSizes(run).keys()].sort(),
         ["buffer.json", "data.json", "data.tsv", "run.json"],
     )
+})
+
+test("statistics: sections become tables and rows, the starts one summary", () => {
+    const text = [
+        "datetime\t20-11-2026 01:20:44 -0500",
+        "",
+        "=== M ===",
+        "",
+        "--- attempt 1: base run ---",
+        "",
+        "-- settings --",
+        "nChains                         \t8",
+        "targetAccept                    \t70.0",
+        "",
+        "-- map search --",
+        "MAP search: 0.4s",
+        "L-BFGS starts (z space):",
+        "  start 1: f=-10.5 iters=  2 g_conv=true iter_limit=false evals=20 |∇f|∞=1e-9",
+        "  start 2: f=-9.5 iters=  3 g_conv=false iter_limit=true evals=40 |∇f|∞=2e-3",
+        "",
+        "-- gate --",
+        "parameter\trhat\tnote",
+        "a        \t1.00896\t",
+        "b        \t1.2\t",
+        "",
+        "-- attempts --",
+        "attempt\tlabel\toutcome",
+        "1\tbase run\tkept",
+        "",
+    ].join("\n")
+    const out = formatStatistics(text)
+    // the outcome of the attempts comes before the attempt itself
+    assert.ok(out.indexOf("── attempts ──") < out.indexOf("attempt 1: base run"))
+    assert.match(out, /targetAccept {2}70\n/)
+    assert.match(out, /2 starts: best f -10\.5, worst -9\.5/)
+    assert.match(out, /1 reached the gradient tolerance, 1 the iteration limit/)
+    assert.doesNotMatch(out, /start 1:/)
+    // the empty `note` column is dropped, the numbers are shortened and align right
+    assert.match(out, /parameter {3}rhat\n/)
+    assert.match(out, /a {10}1\.009\n/)
+    assert.equal(shorten("0.0000123456"), "1.235e-5")
+    assert.equal(shorten("1252783"), "1252783")
+    assert.equal(formatStatistics("not a log"), "not a log")
 })

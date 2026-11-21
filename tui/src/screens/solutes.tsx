@@ -65,7 +65,7 @@ import {
     type Solute,
     soluteOf,
 } from "../store/solutes.js"
-import { cleanRow } from "../store/template-link.js"
+import { cleanRow } from "../store/template-rows.js"
 import { Frame } from "../ui/frame.js"
 import { type LegendItem, legendFor } from "../ui/grid.js"
 import {
@@ -73,6 +73,7 @@ import {
     Dropdown,
     Entry,
     filterChoices,
+    PathPrompt,
     PROMPT_ROWS,
     Prompt,
     questionLegend,
@@ -110,21 +111,23 @@ export const soluteProblem: RowProblem = (s) => rowProblem(bufferRow(s))
 // ========================================================================================
 
 // The add and edit flows of the solutes table as a hook: the state machine of
-// `store/add-flow.ts` (which knows what is asked and in what order) drawn with the kit
-// under the table, and its result handed back to the table screen when it is done.
+// `store/add-flow.ts` (what is asked, in what order) drawn under the table, its result
+// handed back to the screen when done.
 //
-// While a flow is open the table shows the flow's own rows (the row being made is in them,
-// with the cell being typed into showing what is typed), its cursor and a window that
-// follows it; the screen's own keys are off and the prompt or dropdown below the table
-// takes them. When the flow ends, what it changed is applied to the screen's drafts
-// (`flowChanges`), so a cancelled add leaves no trace and an edit that was stopped keeps
-// the cells already taken.
+// While a flow is open the table shows the flow's own rows (the row being made, with the
+// cell being typed into showing what is typed), its cursor and a window that follows it;
+// the screen's keys are off and the prompt or dropdown below the table takes them. When
+// the flow ends, what it changed is applied to the screen's drafts (`flowChanges`), so a
+// cancelled add leaves no trace and a stopped edit keeps the cells already taken.
 
 /**
  * The rows an open flow takes under the table: its label, the messages, the suggestions
  * (`suggestionLines`) and the status line.
  */
 const FLOW_ROWS = suggestionLines + DROPDOWN_CHROME
+
+/** The rows the box of the path prompt adds (its top and bottom border). */
+const PATH_BOX_ROWS = 2
 
 /** The fewest table rows left in view while a flow is open. */
 const MIN_TABLE_ROWS = 3
@@ -283,8 +286,8 @@ function useSoluteFlow(t: TableScreen<Solute>, root: string = appDir()): SoluteF
     const typed = step?.type === "dropdown" ? step.typed : undefined
     const canPick = step?.type === "dropdown" && step.filePicker === true && typed === ""
 
-    // `o` on an empty path field asks the desktop for a file; the field has the `o` by
-    // then, so it is emptied and the picked path put in
+    // `^v` on an empty path field asks the desktop for a file; the field is emptied and
+    // the picked path put in
     useKeys((press) => {
         if (!press.is(keys.pickFiles) || !current) return
         void (async () => {
@@ -318,7 +321,8 @@ function useSoluteFlow(t: TableScreen<Solute>, root: string = appDir()): SoluteF
 
     const rows = [...current.table.rows]
     const cursor = current.cursor
-    const pageSize = Math.max(MIN_TABLE_ROWS, t.pageSize - FLOW_ROWS)
+    const boxed = step.type === "dropdown" && step.label === "path" ? PATH_BOX_ROWS : 0
+    const pageSize = Math.max(MIN_TABLE_ROWS, t.pageSize - FLOW_ROWS - boxed)
     const { row, column } = step.cell
     const key = (label: string) => `${row}:${column}:${label}:${fieldKey}`
 
@@ -371,9 +375,8 @@ function useSoluteFlow(t: TableScreen<Solute>, root: string = appDir()): SoluteF
     } else if (step.label === "path") {
         note = picking ? PICKING_NOTE : step.status
         entry = (
-            <Prompt
+            <PathPrompt
                 key={key("path")}
-                label="path:"
                 initial={step.typed}
                 maxLength={step.maxLength}
                 placeholder={PATH_PLACEHOLDER}
@@ -529,7 +532,7 @@ function conditionsTable(c: Conditions | undefined): {
     rows: string[]
 } {
     const ph = c === undefined ? "not set" : formatNumber(c.pH)
-    const sigma = c === undefined ? "" : formatNumber(c["sigma-pH"])
+    const sigma = c === undefined ? "" : formatNumber(c.sigmaPh)
     const temperature =
         c?.temperature === undefined ? "not set" : formatNumber(c.temperature)
     return {
@@ -603,20 +606,16 @@ function columnsOf(
 }
 
 /**
- * The table of the buffer of a project. One row for each solute
- * with the columns name, params (the numbers of a polymer, the summary of a sequence),
- * mM and ±. A row that is new or edited shows `*`, one marked to be removed `-`; nothing
- * is written before `^w`.
- *
+ * The table of the buffer of a project. One row per solute with the columns name, params
+ * (the numbers of a polymer, the summary of a sequence), mM and ±. A new or edited row
+ * shows `*`, one marked to be removed `-`; nothing is written before `^w`.
  * Keys: up and down move; Enter edits the row (name, params, mM, ±, each typed in a
  * prompt under the table); `^n`, `^p`, `^f`, `^e` add a non-biological solute, a polymer,
- * a protein and DNA or RNA from a file (a dropdown or a prompt under the table), none
- * past 999 rows; `^r` marks the row to be removed; `^u` undoes its last change; `^w`
- * saves (a row that is not complete is told and nothing is saved); `^x` goes back, asking
- * first when something is unsaved. The pH row above the table (`pH`, `σ` and `T °C`, the
- * buffer's pH and the standard uncertainty of it, and the temperature) is edited with
- * `^g`: two prompts, pH then σ, and one for the temperature; it is an unsaved change
- * like a row until `^w`. While a flow is open Esc and `^x`
+ * a protein and DNA or RNA from a file, none past 999 rows; `^r` marks the row to be
+ * removed; `^u` undoes its last change; `^w` saves (an incomplete row is told and nothing
+ * is saved); `^x` goes back, asking first when something is unsaved. The pH row above
+ * the table (`pH`, `σ`, `T °C`) is edited with `^g` (prompts for pH, σ and temperature)
+ * and is an unsaved change like a row until `^w`. While a flow is open Esc and `^x`
  * cancel it. `^k` turns the unit of the concentrations (mM, M, µM: display and entry
  * only, the file keeps mM). The mechanics are `useTableScreen`, the flows `useSoluteFlow`.
  *
@@ -687,14 +686,14 @@ export function SolutesTable(props: SolutesTableProps): ReactNode {
     /** The pH row typed as `pH σ`; σ may be left out (the row's own, else the default). */
     const submitPh = (text: string) => {
         const { pH: phLimits, sigmaPh } = conditionLimits()
-        const fallback = formatNumber(shown?.["sigma-pH"] ?? sigmaPh.default)
+        const fallback = formatNumber(shown?.sigmaPh ?? sigmaPh.default)
         const [phText = "", sigmaText = fallback] = text.trim().split(/\s+/)
         const pH = parseRanged(phText, "pH", phLimits)
         if ("error" in pH) return setPhProblem(pH.error)
         const sigma = parseRanged(sigmaText, "σ", sigmaPh)
         if ("error" in sigma) return setPhProblem(sigma.error)
         setPhProblem(undefined)
-        setTypedPh({ pH: pH.value, "sigma-pH": sigma.value })
+        setTypedPh({ pH: pH.value, "sigmaPh": sigma.value })
         setAsking("temperature")
     }
 
@@ -839,7 +838,7 @@ export function SolutesTable(props: SolutesTableProps): ReactNode {
                     label="pH σ:"
                     initial={
                         shown
-                            ? `${formatNumber(shown.pH)} ${formatNumber(shown["sigma-pH"])}`
+                            ? `${formatNumber(shown.pH)} ${formatNumber(shown.sigmaPh)}`
                             : ""
                     }
                     maxLength={PH_MAX_LENGTH}

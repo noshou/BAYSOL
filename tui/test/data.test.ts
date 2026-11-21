@@ -7,6 +7,7 @@
 //   2. Project data files
 
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
@@ -43,7 +44,7 @@ import {
     textSource,
 } from "../src/store/data-table.js"
 import { ProjectGoneError } from "../src/store/projects.js"
-import { tempDir } from "./support/fixtures.js"
+import { tempDir, failure as thrown } from "./support/fixtures.js"
 
 // ========================================================================================
 // 1. Table parse
@@ -63,15 +64,7 @@ const parse = (text: string, change: Partial<ParseOptions> = {}) =>
 const first3 = { q: 1, i: 2, sigma: 3 }
 
 /** The text of the error of an extraction. */
-const failure = (run: () => unknown): string => {
-    try {
-        run()
-    } catch (error) {
-        assert.ok(error instanceof DataFileError)
-        return error.message
-    }
-    return assert.fail("no error")
-}
+const failure = (run: () => unknown): string => thrown(run, DataFileError)
 
 test("table: separators are sniffed, each can be forced", () => {
     for (const [sep, name] of [
@@ -428,14 +421,23 @@ const EXPERIMENTS = fileURLToPath(
 )
 
 /**
- * The 11 entries with no `experimental_data/<ID>.dat`: the file their script reads the
+ * The entries are `<ID>.7z` archives (`bysl fixtures pack`): the one file a test reads is
+ * extracted with `7z` into `dir`, and the path of the extracted file is returned.
+ */
+function extractFixture(dir: string, id: string, name: string): string {
+    const archive = join(EXPERIMENTS, `${id}.7z`)
+    execFileSync("7z", ["x", "-y", `-o${dir}`, archive, `${id}/${name}`], {
+        stdio: "ignore",
+    })
+    return join(dir, id, name)
+}
+
+/**
+ * The 8 entries with no `experimental_data/<ID>.dat`: the file their script reads the
  * curve from, and the column its script takes as sigma (`readdlm(...; skipstart)`).
  */
 const FIT_FILES: Record<string, [file: string, sigma: number]> = {
     SASDF42: ["SASDF42_fit1.fit", 3],
-    SASDJ62: ["SASDJ62_fit1.dat", 4],
-    SASDJ72: ["SASDJ72_fit1.fit", 3],
-    SASDMZ9: ["SASDMZ9_fit1.dat", 4],
     SASDN32: ["SASDN32_fit1.dat", 4],
     SASDV94: ["SASDV94_fit1.fit", 3],
     SASDWZ9: ["SASDWZ9_fit1.fit", 3],
@@ -446,7 +448,7 @@ const FIT_FILES: Record<string, [file: string, sigma: number]> = {
 }
 
 /**
- * The scripts' own reading (`_read_curve` in test/fitting_tests/common.jl): every line
+ * The scripts' own reading (`_readCurve` in test/fitting_tests/common.jl): every line
  * with numbers in columns 1, 2 and `sigma` (commas read as blanks), and the line of the
  * first one.
  */
@@ -463,13 +465,17 @@ function scriptRead(text: string, sigma: number) {
 }
 
 test("real curves: every deposited file is detected, auto, as the scripts read it", () => {
-    const ids = readdirSync(EXPERIMENTS).sort()
-    // every fixture folder is read; the floor guards against a folder that went missing
-    assert.ok(ids.length >= 57, `${ids.length} fixture folders`)
+    const ids = readdirSync(EXPERIMENTS)
+        .filter((f) => f.endsWith(".7z"))
+        .map((f) => f.slice(0, -3))
+        .sort()
+    // every fixture archive is read; the floor guards against one that went missing
+    assert.ok(ids.length >= 58, `${ids.length} fixture archives`)
+    const dir = tempDir("fixtures-")
     const separators = new Set<string>()
     for (const id of ids) {
         const [name, sigma] = FIT_FILES[id] ?? [`experimental_data/${id}.dat`, 3]
-        const file = join(EXPERIMENTS, id, name)
+        const file = extractFixture(dir, id, name)
         const text = readFileSync(file, "utf-8")
         const want = scriptRead(text, sigma)
         const table = parseTable(loadSource(file), DEFAULT_PARSE_OPTIONS)
@@ -594,7 +600,7 @@ test("data: writeData makes a clean TSV and data.json last", () => {
     const info = writeData(dir, odd, "/some/where/My Curve.csv", "nm-1", 12400)
     assert.deepEqual(info, {
         units: "nm-1", energy: 12400, source: "My Curve.csv", points: 10,
-        energy_unit: "nm",
+        energyUnit: "nm",
     })
     const text = readFileSync(dataTsvFile(dir), "utf-8")
     const lines = text.trimEnd().split("\n")

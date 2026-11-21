@@ -19,14 +19,14 @@
 import { lstatSync, readdirSync, rmSync } from "node:fs"
 import { basename, isAbsolute, join } from "node:path"
 import { PACK_LOCK } from "../core/archive.js"
-import { RUN_FLOW } from "../core/environment.js"
+import { lazyAsset, RUN_FLOW } from "../core/environment.js"
 import {
     FileInUseError,
     isDict,
     isFolder,
     withFileLock,
 } from "../core/file-system.js"
-import { displayWidth, takeWidth, truncateStart } from "../core/terminal.js"
+import { displayWidth, superscripts, takeWidth, truncateStart } from "../core/terminal.js"
 import {
     assertNoLiveRun,
     livePid,
@@ -37,6 +37,7 @@ import {
 } from "./projects.js"
 import {
     archivePath,
+    archivesOf,
     RUN_FILES,
     RunFileMissing,
     RunFileTooLarge,
@@ -44,6 +45,7 @@ import {
     runExists,
     runFiles,
 } from "./run-archive.js"
+import { formatStatistics } from "./statistics-text.js"
 
 // ---- 1. the state of a run, the run list and the deletion ------------------------------
 
@@ -79,7 +81,8 @@ function modelNames(json: Record<string, unknown> | undefined): string[] {
  * One run of the logs menu's list.
  *
  * @property id - the run's name, its stamp (`23-35-29-123_EST_-0500_2026-11-07`).
- * @property dir - the run's path: its folder, or where it was (the archive is `<dir>.7z`).
+ * @property dir - the run's path: its folder, or where it was (its archives are
+ *     `<dir>.7z` and the companions).
  * @property state - `live` for a run whose process is alive, `interrupted` for one that
  *     says `running` but nobody runs, else the status of `run.json`, or `unknown` when
  *     there is no readable file.
@@ -122,10 +125,12 @@ export function folderSize(dir: string): number {
 /** The bytes of a run: its folder (when it has one) and its archive. */
 function runSize(dir: string): number {
     let archived = 0
-    try {
-        archived = lstatSync(archivePath(dir)).size
-    } catch {
-        // no archive of the new layout
+    for (const archive of archivesOf(dir)) {
+        try {
+            archived += lstatSync(archive).size
+        } catch {
+            // gone since the listing
+        }
     }
     return folderSize(dir) + archived
 }
@@ -187,7 +192,9 @@ export function deleteRun(projectDir: string, id: string): void {
                     throw error
                 }
             }
-            rmSync(archivePath(dir), { force: true })
+            // the main archive first: the run is gone from the list at once
+            for (const group of ["main", "draws", "meta"] as const)
+                rmSync(archivePath(dir, group), { force: true })
             rmSync(dir, { recursive: true, force: true })
         },
         { createParents: false },
@@ -220,9 +227,29 @@ export function readRunFile(runDir: string, name: string): string {
     }
 }
 
-/** The text of a run's `run.LOG`: [[readRunFile]]. */
+/** The text of a run's `run.LOG` as shown ([[readRunFile]], exponents as superscripts). */
 export function readLogText(runDir: string): string {
-    return readRunFile(runDir, "run.LOG")
+    return superscripts(readRunFile(runDir, "run.LOG"))
+}
+
+/**
+ * The statistics of a run as shown: every `statistics-<model>.LOG` the run holds (one per
+ * model, written by the sampler for finished and failed models alike), in name order,
+ * one after the other ([[readRunFile]]'s refusals, exponents as superscripts).
+ *
+ * @param runDir - the run folder.
+ * @returns the text.
+ * @throws `Error` - `this run has no statistics`, or what [[readRunFile]] says.
+ */
+export function readStatisticsText(runDir: string): string {
+    const names = [...runFileSizes(runDir).keys()]
+        .filter((name) => /^statistics-.+\.LOG$/.test(name))
+        .sort()
+    if (names.length === 0)
+        throw new Error(runExists(runDir) ? "this run has no statistics" : RUN_GONE)
+    return superscripts(
+        formatStatistics(names.map((name) => readRunFile(runDir, name)).join("\n")),
+    )
 }
 
 /**
@@ -332,10 +359,10 @@ function logRows(text: string): Map<string, string> {
 
 /** The rows of a LOG that make up the conditions, with the label each is shown under. */
 const conditionRows: readonly [name: string, label: string, unit: string][] = [
-    ["temperature_c", "temperature", "°C"],
+    ["temperatureC", "temperature", "°C"],
     ["ph", "pH", ""],
-    ["sigma_ph", "σ", ""],
-    ["energy_ev", "energy", "eV"],
+    ["sigmaPh", "σ", ""],
+    ["energyEv", "energy", "eV"],
 ]
 
 /**
@@ -387,7 +414,7 @@ type ModelState =
  *     `undefined` for a model that is not done or has none.
  * @property plots - the model's plots text, `<model>-plots.txt` (it may not exist, the
  *     viewer says so).
- * @property plotSizes - the same plots at more sizes (`plot_sizes` of `run.json`), the
+ * @property plotSizes - the same plots at more sizes (`plotSizes` of `run.json`), the
  *     viewer shows the largest that fits; empty for a run that has none.
  * @property overrides - the names of the settings the model has of its own.
  * @property tex - the `.tex` figures it has, in the archive or in its folder: names
@@ -448,7 +475,7 @@ export function runFilePath(dir: string, name: unknown): string | undefined {
     return join(dir, ...name.split("/"))
 }
 
-/** The plot files of a `plot_sizes` list, smallest first; odd entries are left out. */
+/** The plot files of a `plotSizes` list, smallest first; odd entries are left out. */
 function plotFilesOf(dir: string, list: unknown): PlotFile[] {
     if (!Array.isArray(list)) return []
     const files: PlotFile[] = []
@@ -527,7 +554,7 @@ function openModels(
             error: typeof m.error === "string" && m.error !== "" ? m.error : undefined,
             workbook: state === "done" && book !== undefined ? join(dir, book) : undefined,
             plots: join(dir, `${name}-plots.txt`),
-            plotSizes: plotFilesOf(dir, m.plot_sizes),
+            plotSizes: plotFilesOf(dir, m.plotSizes),
             overrides: overridesOf(m.overrides),
             tex: texOf(files),
         })
@@ -557,7 +584,7 @@ function openCompare(
         error: typeof c.error === "string" && c.error !== "" ? c.error : undefined,
         workbook: state === "done" && table !== undefined ? join(dir, table) : undefined,
         plots: join(dir, "compare-plots.txt"),
-        plotSizes: plotFilesOf(dir, c.plot_sizes),
+        plotSizes: plotFilesOf(dir, c.plotSizes),
         overrides: [],
         tex: texOf(files),
     }
@@ -621,6 +648,46 @@ export function openRows(runs: readonly OpenRun[]): OpenRow[] {
     return rows
 }
 
+/**
+ * What each failure class of the retry ladder means (`assets/data/ladder_classes.json`,
+ * the classes of `LADDER_CLASSES` in `src/pipeline/params.jl`).
+ */
+const LADDER_CLASS_TEXT = lazyAsset<Record<string, string>>("data", "ladder_classes.json")
+
+/**
+ * The failure classes a `ladder exhausted` error names: each attempt of the ladder is
+ * written `<rung> [<class>]: <problem>`, so the classes are the bracketed words that are
+ * ladder classes, in the order they first appear. The base attempt carries no class.
+ *
+ * @param error - the error text (`NotConvergedError: ...`).
+ * @returns the distinct classes, empty when the error is no exhausted ladder.
+ */
+export function ladderClassesOf(error: string): string[] {
+    if (!error.includes("ladder exhausted")) return []
+    const known = LADDER_CLASS_TEXT()
+    const found: string[] = []
+    for (const m of error.matchAll(/\[(\w+)\]/g)) {
+        const name = m[1] ?? ""
+        if (name in known && !found.includes(name)) found.push(name)
+    }
+    return found
+}
+
+/**
+ * The meaning of each failure class of a failed ladder, one line per class
+ * (`<class>: <meaning>`), for the place that tells what happened to a run.
+ *
+ * @param error - the error text.
+ * @returns the lines, empty when the error names no class.
+ */
+export function ladderClassNotes(error: string): string[] {
+    const known = LADDER_CLASS_TEXT()
+    return ladderClassesOf(error).map((c) => `${c}: ${known[c] ?? ""}`)
+}
+
+/** ` +N` for the N classes a brief reason does not name, nothing for none. */
+const more = (n: number): string => (n > 0 ? ` +${n}` : "")
+
 /** The widest a brief reason may be (`briefError`): it has to share a note row. */
 export const BRIEF_ERROR_WIDTH = 30
 
@@ -646,6 +713,9 @@ const KNOWN_ERRORS: readonly (readonly [RegExp, string])[] = [
  */
 export function briefError(error: string): string {
     const first = (error.split(/\r?\n/)[0] ?? "").trim().replace(/^model .+?: /, "")
+    const classes = ladderClassesOf(first)
+    if (classes.length > 0 && /^NotConvergedError\b/.test(first))
+        return `not converged: ${classes[0]}${more(classes.length - 1)}`
     for (const [pattern, phrase] of KNOWN_ERRORS) if (pattern.test(first)) return phrase
     const plain = first.replace(/^[A-Z]\w*(?:Error|Exception): /, "")
     const sentence = (plain.split(/(?<=[.!?])\s/)[0] ?? plain).replace(/[.:;,]$/, "")

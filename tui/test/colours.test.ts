@@ -2,20 +2,33 @@
 
 // Tests of store/colours.ts and of how the settings take a colour: names (any spelling),
 // codes (#rgb, #rrggbb, rgb(), hsl()), lists and tuples with commas inside brackets.
+// Also store/colour-notation.ts: every named colour written in HEX, RGB, HSL and CMYK
+// reads back as the same 8-bit colour, and the strings are those of the golden file that
+// the Julia resolver (test-colournames.jl) reads too.
 
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { test } from "node:test"
-import { readAssetJson } from "../src/core/environment.js"
 import { narrow, parseSetting, pickValue } from "../src/screens/screen-rules.js"
+import {
+    colourNotations,
+    fromHex,
+    parseColourCode as parseNotation,
+    toHex,
+} from "../src/store/colour-notation.js"
 import {
     colourFamily,
     colourHex,
+    colourIndex,
     colourKey,
+    colourList,
     colourNames,
+    colourSets,
     colourWords,
     FAMILIES,
     fold,
+    isExcluded,
+    juliaColourNames,
     looksLikeCode,
     namesOfCode,
     narrowColours,
@@ -24,15 +37,9 @@ import {
     parseColourCode,
     splitTopLevel,
 } from "../src/store/colours.js"
-import { defaultCatalog, validateValue } from "../src/store/settings.js"
+import { validateValue } from "../src/store/settings.js"
 import { positionStatus } from "../src/ui/input.js"
-import { fixture } from "./support/fixtures.js"
-
-const def = (name: string) => {
-    const found = defaultCatalog().get(name)
-    assert.ok(found, name)
-    return found
-}
+import { settingDef as def, fixture } from "./support/fixtures.js"
 
 test("the list is lower case and unique, with no bare numbers or catalogue tags", () => {
     const names = colourNames()
@@ -60,9 +67,8 @@ test("the list is lower case and unique, with no bare numbers or catalogue tags"
     assert.ok(names.every((n) => !/\b[a-z]{1,3}\.(?: |$)/.test(n)))
 })
 
-test("every listed name shows the colour the file gives it", () => {
-    const file = readAssetJson<Record<string, string>>("data", "colours.json")
-    for (const [name, hex] of Object.entries(file)) {
+test("every listed name shows the colour the list gives it", () => {
+    for (const [name, hex] of colourList()) {
         assert.equal(colourHex(name), hex, name)
         // any case of the name finds the same colour
         assert.equal(colourHex(name.toUpperCase()), hex, name)
@@ -83,21 +89,52 @@ test("the CSS names have the CSS colour (what Colors.jl gives them)", () => {
 })
 
 test("all 148 CSS names are in the list with the colour of the W3C table", () => {
-    const julia = readAssetJson<string[]>("data", "colour-julia.json")
-    const table = readFileSync(
-        new URL("../../dev/data/colours/css148.txt", import.meta.url),
-        "utf8",
-    )
-        .split("\n")
-        .filter((line) => line.trim() !== "")
-        .map((line) => line.trim().split(/\s+/) as [string, string])
-    assert.equal(table.length, 148)
+    const css = colourSets().find((set) => set.set === "css")
+    assert.ok(css)
+    assert.equal(css.colours.length, 148)
     // the names Julia reads (CSS and X11) are all listed, with the colour the list gives
-    for (const [name, hex] of table) {
+    const julia = juliaColourNames()
+    for (const { name, hex } of css.colours) {
         assert.equal(colourHex(name), hex, name)
-        assert.ok(julia.includes(name), name)
+        assert.ok(julia.has(name), name)
     }
     for (const name of julia) assert.ok(colourNames().includes(name), name)
+})
+
+// What the Julia test of the colour notation (test-colournames.jl) checked against
+// Colors.jl, kept as a static fixture: the CSS and X11 names Colors.jl knows keep the
+// colour it gives them. (Dropped: Colors.jl itself is not run here, so a change of the
+// package's table is not seen; the fixture is the list as it stood on 2026-11-13.)
+test("the names of Colors.jl keep the colour Colors.jl gives them", () => {
+    const fixtureFile = fixture("colours/colors-jl-names.json") as {
+        colours: Record<string, string>
+    }
+    const expected = Object.entries(fixtureFile.colours)
+    assert.equal(expected.length, 518)
+    assert.deepEqual(
+        [...juliaColourNames()].sort(),
+        expected.map(([name]) => name).sort(),
+    )
+    for (const [name, hex] of expected) assert.equal(colourHex(name), hex, name)
+})
+
+test("the sets keep the exclusion rule (owner, 2026-11-10)", () => {
+    const index = colourIndex()
+    assert.ok(index.excludedWords.length > 0)
+    for (const set of colourSets()) {
+        // no source of a set is in an excluded country (a `.il` domain)
+        for (const url of [set.url, ...set.colours.map((c) => c.url ?? "")])
+            assert.ok(!/^https?:\/\/[^/]*\.il(\/|$)/i.test(url), `${set.set}: ${url}`)
+        for (const { name, raw } of set.colours) {
+            assert.ok(!isExcluded(name, index), `${set.set}: ${name}`)
+            assert.ok(!isExcluded(raw ?? name, index), `${set.set}: ${raw}`)
+        }
+    }
+    for (const name of colourNames()) assert.ok(!isExcluded(name, index), name)
+    // the rule itself catches the names it is meant to
+    assert.ok(isExcluded("Israel blue", index))
+    assert.ok(!isExcluded("palestine crimson", index))
+    assert.ok(colourNames().includes("palestine crimson"))
 })
 
 test("codes: #rgb, #rrggbb, rgb(), hsl()", () => {
@@ -289,10 +326,11 @@ test("the merged sets: short places, expanded pigments, identifiers, exclusions"
 
 test("every name has exactly one family, and all twelve families are used", () => {
     const names = colourNames()
-    const file = readAssetJson<Record<string, string>>("data", "colour-families.json")
-    // one tag for each name of the list, and no tag for anything else
-    assert.deepEqual(Object.keys(file).sort(), [...names].sort())
-    for (const family of Object.values(file)) assert.ok(FAMILIES.includes(family as never))
+    // every row of every set has one of the twelve (written by tui/dev/colour-families.ts)
+    for (const set of colourSets())
+        for (const row of set.colours)
+            assert.ok(FAMILIES.includes(row.family as never), `${set.set}: ${row.name}`)
+    for (const n of names) assert.ok(colourFamily(n) !== undefined, n)
     assert.equal(FAMILIES.length, 12)
     for (const family of FAMILIES)
         assert.ok(
@@ -358,4 +396,57 @@ test("a clash tag shows its set with blanks (hyphens only in the standard's name
     assert.ok(spaced.length > 0)
     assert.deepEqual(narrowColours(names, "paul-tol"), spaced)
     assert.deepEqual(narrowColours(names, "nbs-iscc"), narrowColours(names, "nbs iscc"))
+})
+
+type Golden = {
+    colours: { hex: string; rgb: string; hsl: string; cmyk: string }[]
+    codes: { text: string; hex: string }[]
+    invalid: string[]
+}
+
+const golden = JSON.parse(
+    readFileSync(
+        new URL("../../test/fixtures/colours/notations.json", import.meta.url),
+        "utf8",
+    ),
+) as Golden
+
+test("every named colour round-trips through every notation", () => {
+    for (const [name, hex] of colourList()) {
+        const rgb = fromHex(hex)
+        const n = colourNotations(rgb)
+        assert.equal(n.hex, hex, name)
+        for (const text of [n.hex, n.rgb, n.hsl, n.cmyk])
+            assert.deepEqual(parseNotation(text), rgb, `${name}: ${text}`)
+    }
+})
+
+test("the strings equal the golden file of the Julia resolver", () => {
+    assert.ok(golden.colours.length > 100)
+    for (const row of golden.colours) {
+        const n = colourNotations(fromHex(row.hex))
+        assert.deepEqual(n, { hex: row.hex, rgb: row.rgb, hsl: row.hsl, cmyk: row.cmyk })
+    }
+    for (const row of golden.codes)
+        assert.deepEqual(parseNotation(row.text), fromHex(row.hex), row.text)
+    for (const text of golden.invalid)
+        assert.equal(parseNotation(text), undefined, text)
+})
+
+test("a typed value lists every name with exactly that colour", () => {
+    const byHex = new Map<string, string[]>()
+    for (const [name, hex] of colourList())
+        byHex.set(hex, [...(byHex.get(hex) ?? []), name])
+    let shared = 0
+    for (const [hex, names] of byHex) {
+        const n = colourNotations(fromHex(hex))
+        for (const text of [n.hex, n.rgb, n.hsl, n.cmyk])
+            assert.deepEqual(namesOfCode(text), names, text)
+        if (names.length > 1) shared++
+    }
+    assert.ok(shared > 0)
+    assert.deepEqual(namesOfCode("#a52a2a")?.includes("brown"), true)
+    assert.deepEqual(namesOfCode("rgb(1, 2, 3)"), [])
+    assert.equal(namesOfCode("brown"), undefined)
+    assert.equal(toHex([1, 2, 255]), "#0102ff")
 })

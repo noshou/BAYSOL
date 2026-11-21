@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
-import { modelMenuSpec } from "../src/screens/settings-screens.js"
+import { modelMenuSpec } from "../src/screens/settings-menu.js"
 import { ProjectGoneError } from "../src/store/projects.js"
 import {
     defaultCatalog,
@@ -66,10 +66,10 @@ test("run-level: the TS list and the PLOT_ rule are Julia's", () => {
         .filter((t) => t !== "")
     assert.deepEqual([...julia].sort(), [...runLevelSettings].sort())
     const rule = new RegExp(
-        String.raw`_is_run_level\(name::Symbol\)\s*=\s*name in RUN_LEVEL_SETTINGS \|\|\s*` +
+        String.raw`_isRunLevel\(name::Symbol\)\s*=\s*name in RUN_LEVEL_SETTINGS \|\|\s*` +
             String.raw`startswith\(String\(name\), "([^"]*)"\)`,
     ).exec(source)
-    assert.ok(rule, "the PLOT_ rule is in _is_run_level")
+    assert.ok(rule, "the PLOT_ rule is in _isRunLevel")
     assert.equal(rule?.[1], RUN_LEVEL_PREFIX)
     // every one named exists in the catalog; every PLOT_ setting is run-level
     for (const name of runLevelSettings) assert.ok(catalog.get(name), name)
@@ -360,4 +360,37 @@ test("model: the overrides of the list are read without a change", () => {
     assert.deepEqual(modelOverrides(p), new Map([["a", ["N_CHAINS", "Q_MAX"]]]))
     assert.equal(readFileSync(modelSettingsFile(p), "utf-8"), before)
     void g
+})
+
+test("model: a ladder is written as the whole class map; an invalid one is wiped", () => {
+    const { g, p } = setup()
+    const rungs = [{ name: "wide", overrides: { TARGET_ACCEPT: 97, RNG_SEED_STEP: 1 } }]
+    const { settings } = loadModel(p, "crambin", g)
+    assert.equal(settings.set({ LADDER: { divergent: rungs } }).ok, true)
+    settings.save()
+    const whole = settings.get("LADDER") as Record<string, unknown>
+    assert.deepEqual(whole.divergent, rungs)
+    assert.ok(Array.isArray(whole.stepCollapse))
+    assert.deepEqual(stored(p), { crambin: { sampler: { LADDER: { value: whole } } } })
+    assert.deepEqual(loadModel(p, "crambin", g).settings.get("LADDER"), whole)
+    // the project's own ladder is not touched
+    assert.ok(!readFileSync(settingsFile(p), "utf-8").includes("wide"))
+    // off is an override too: every class empty
+    assert.equal(settings.set({ LADDER: false }).ok, true)
+    settings.save()
+    const off = Object.fromEntries(Object.keys(whole).map((c) => [c, []]))
+    assert.deepEqual(stored(p), { crambin: { sampler: { LADDER: { value: off } } } })
+    // an out-of-scope setting in a rung is wiped on load
+    writeFileSync(
+        modelSettingsFile(p),
+        JSON.stringify({
+            m: {
+                sampler: {
+                    LADDER: { value: { divergent: [{ overrides: { PLOT_LW_MAP: 2 } }] } },
+                },
+            },
+        }),
+    )
+    const r = loadModel(p, "m", g)
+    assert.deepEqual(r.wiped.map((w) => w.setting), ["LADDER"])
 })

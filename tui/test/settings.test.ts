@@ -11,25 +11,32 @@ import {
     type RunFlow,
     readAssetJson,
 } from "../src/core/environment.js"
-import { openTabs, PICK_ONE_NOTE, stepTabs } from "../src/screens/screen-rules.js"
+import {
+    MEMORY_SETTING,
+    memoryHint,
+    openTabs,
+    PICK_ONE_NOTE,
+    stepTabs,
+} from "../src/screens/screen-rules.js"
 import { colourNames } from "../src/store/colours.js"
 import type { ImportTunables } from "../src/store/data-table.js"
 import {
     type BrokenRelation,
     checkRelations,
     defaultCatalog,
+    multiModelSettings,
     type Relation,
     reasonFor,
-    type SettingDef,
     type SettingValue,
     settingNames,
     validateValue,
+    visibleSheets,
 } from "../src/store/settings.js"
 import { wipeInvalid } from "../src/store/settings-store.js"
 import type { ViewerLimits } from "../src/store/view.js"
 import { boxesFit, legendFor } from "../src/ui/grid.js"
-import { keys, tabLabel } from "../src/ui/interaction.js"
-import { fixture } from "./support/fixtures.js"
+import { keys, pressOf, tabLabel } from "../src/ui/interaction.js"
+import { settingDef as def, fixture } from "./support/fixtures.js"
 
 // ========================================================================================
 // 1. Definitions
@@ -71,7 +78,7 @@ test("a setting is found by name; an unknown name is not", () => {
     assert.equal(def.kind, "int")
     assert.equal(def.sheet, "sampler")
     assert.equal(def.default, 300)
-    assert.deepEqual(def.limits, { at_least: 1 })
+    assert.deepEqual(def.limits, { atLeast: 1 })
     assert.ok(def.description.length > 0)
     assert.equal(catalog.get("NOPE"), undefined)
     assert.throws(() => catalog.require("NOPE"), /not a setting/)
@@ -95,7 +102,7 @@ test("every entry is complete and the data is sound", () => {
         assert.equal(def.default === null, def.kind.startsWith("optional"), def.name)
         assert.ok(
             Object.keys(def.limits).every((k) =>
-                ["above", "below", "at_least", "at_most"].includes(k),
+                ["above", "below", "atLeast", "atMost"].includes(k),
             ),
             def.name,
         )
@@ -122,7 +129,7 @@ type Case = {
     with?: Record<string, unknown>
 }
 
-/** Judges a case like `load_settings` (settings-file.jl): what the wipe makes of a file. */
+/** Judges a case like `loadSettings` (settings-file.jl): what the wipe makes of a file. */
 function judge(c: Case) {
     const stored: Record<string, Record<string, unknown>> = {}
     for (const [name, value] of Object.entries({
@@ -174,7 +181,6 @@ test("the cases both sides judge alike (test/fixtures/settings/cases.json)", () 
     }
 })
 
-const def = (name: string): SettingDef => catalog.require(name)
 const kept = (name: string, raw: unknown): SettingValue | string => {
     const r = validateValue(def(name), raw)
     return r.ok ? r.value : r.error
@@ -397,7 +403,7 @@ test("rules: inside, width, ordered, all above, at most, opacity", () => {
         false,
         "a rule whose other setting has no value is skipped",
     )
-    const width = rule({ rule: "within_width", setting: "E", of: "B" })
+    const width = rule({ rule: "withinWidth", setting: "E", of: "B" })
     assert.equal(broken(width, { E: 0.5, B: [1, 1.5] }), false)
     assert.equal(broken(width, { E: 0.6, B: [1, 1.5] }), true)
     assert.equal(broken(width, { E: 0, B: [1, 1.5] }), true)
@@ -408,15 +414,15 @@ test("rules: inside, width, ordered, all above, at most, opacity", () => {
     assert.equal(broken(ordered, { P: [1, 1] }), true)
     assert.equal(broken(floor, { P: [0.5, 1] }), false)
     assert.equal(broken(floor, { P: [0, 1] }), true)
-    const above = rule({ rule: "all_above", setting: "R", bound: 0 })
+    const above = rule({ rule: "allAbove", setting: "R", bound: 0 })
     assert.equal(broken(above, { R: [1, 2, 3] }), false)
     assert.equal(broken(above, { R: { width: 70, height: 18 } }), false)
     assert.equal(broken(above, { R: [1, 0, 3] }), true)
     assert.equal(broken(above, { R: { width: 0, height: 18 } }), true)
-    const atMost = rule({ rule: "at_most_setting", setting: "A", of: "B" })
+    const atMost = rule({ rule: "atMostSetting", setting: "A", of: "B" })
     assert.equal(broken(atMost, { A: 5, B: 5 }), false)
     assert.equal(broken(atMost, { A: 6, B: 5 }), true)
-    const below = rule({ rule: "below_setting", setting: "A", of: "B" })
+    const below = rule({ rule: "belowSetting", setting: "A", of: "B" })
     assert.equal(broken(below, { A: 1, B: 2 }), false)
     assert.equal(broken(below, { A: 2, B: 2 }), true)
     assert.equal(broken(below, { A: 3, B: 2 }), true)
@@ -608,7 +614,7 @@ test("fuzzing the value of every setting: one answer, kept again unchanged", () 
                 assert.ok((r.value as string[]).every((c) => d.choices.includes(c)))
             if (d.kind === "tuple")
                 assert.equal(Object.keys(r.value as object).length, d.partNames.length)
-            const { above, below, at_least: atLeast, at_most: atMost } = d.limits
+            const { above, below, atLeast, atMost } = d.limits
             if (typeof r.value === "number") {
                 if (above !== undefined) assert.ok(r.value > above)
                 if (below !== undefined) assert.ok(r.value < below)
@@ -668,34 +674,34 @@ const choices = ["svg", "pdf", "png"]
 
 test("tabs: left and right stop at the ends, tab goes round", () => {
     let edit = openTabs(choices, ["pdf"])
-    edit = stepTabs(edit, keys.left).state
+    edit = stepTabs(edit, pressOf(keys.left)).state
     assert.equal(edit.focus, 0)
-    edit = stepTabs(edit, keys.right).state
-    edit = stepTabs(edit, keys.right).state
-    edit = stepTabs(edit, keys.right).state
+    edit = stepTabs(edit, pressOf(keys.right)).state
+    edit = stepTabs(edit, pressOf(keys.right)).state
+    edit = stepTabs(edit, pressOf(keys.right)).state
     assert.equal(edit.focus, 2)
-    edit = stepTabs(edit, keys.tab).state
+    edit = stepTabs(edit, pressOf(keys.tab)).state
     assert.equal(edit.focus, 0)
 })
 
 test("tabs: enter and space toggle the tab in focus, esc ends with the choices", () => {
     let edit = openTabs(choices, ["pdf"])
-    edit = stepTabs(edit, keys.enter).state
+    edit = stepTabs(edit, pressOf(keys.enter)).state
     assert.deepEqual([...edit.selected].sort(), ["pdf", "svg"])
-    edit = stepTabs(edit, keys.right).state
-    edit = stepTabs(edit, keys.space).state
+    edit = stepTabs(edit, pressOf(keys.right)).state
+    edit = stepTabs(edit, pressOf(keys.mark)).state
     assert.deepEqual([...edit.selected], ["svg"])
-    const done = stepTabs(edit, keys.escape)
+    const done = stepTabs(edit, pressOf(keys.escape))
     assert.deepEqual(done.end, { kind: "done", value: ["svg"] })
 })
 
 test("tabs: a set needs one choice on, and ctrl-x leaves", () => {
     let edit = openTabs(choices, ["svg"])
-    edit = stepTabs(edit, keys.enter).state
-    const blocked = stepTabs(edit, keys.escape)
+    edit = stepTabs(edit, pressOf(keys.enter)).state
+    const blocked = stepTabs(edit, pressOf(keys.escape))
     assert.equal(blocked.end, undefined)
     assert.equal(blocked.state.error, PICK_ONE_NOTE)
-    assert.deepEqual(stepTabs(edit, keys.back).end, { kind: "back" })
+    assert.deepEqual(stepTabs(edit, pressOf(keys.back)).end, { kind: "back" })
 })
 
 test("tab labels: on in brackets, off in parentheses, focus in capitals", () => {
@@ -730,7 +736,7 @@ test("each tunables JSON asset has exactly the keys of its TypeScript type", () 
         liveness: { staleSeconds: "value", claimRefreshSeconds: "value" },
         claim: { maxStampTries: "value" },
         abort: { graceSeconds: "value", killWaitSeconds: "value" },
-        screen: { tailLines: "value" },
+        screen: { tailLines: "value", refreshSeconds: "value" },
         julia: { threads: "value" },
         log: { maxBytes: "value" },
         archive: {
@@ -740,6 +746,7 @@ test("each tunables JSON asset has exactly the keys of its TypeScript type", () 
             solid: "value",
             maxEntryBytes: "value",
             maxExtractBytes: "value",
+            maxViewCacheBytes: "value",
         },
     }
     const plotsFlow: KeyTree<PlotsFlow> = {
@@ -783,4 +790,29 @@ test("each tunables JSON asset has exactly the keys of its TypeScript type", () 
     for (const [file, expected] of shapes) {
         assert.deepEqual(keyTree(readAssetJson("data", file)), expected, file)
     }
+})
+
+test("the colours of the models are on the sheets only for several models", () => {
+    const names = (several: boolean) =>
+        visibleSheets(defaultCatalog().sheets, several).flatMap((sheet) =>
+            sheet.groups.flatMap((g) => g.settings.map((d) => d.name)),
+        )
+    assert.ok(!names(false).includes("PLOT_COMPARE_COLOURS"))
+    assert.ok(names(true).includes("PLOT_COMPARE_COLOURS"))
+    // nothing else is hidden, and the catalog itself still knows the setting
+    assert.deepEqual(
+        names(true).filter((n) => !names(false).includes(n)),
+        [...multiModelSettings],
+    )
+    assert.ok(defaultCatalog().get("PLOT_COMPARE_COLOURS") !== undefined)
+})
+
+test("the memory headroom says what its percent is on this machine", () => {
+    const total = 16 * 2 ** 30
+    assert.equal(MEMORY_SETTING, "MEMORY_HEADROOM")
+    assert.equal(memoryHint("10", total), "10 % = 1.6 GiB of 16.0 GiB")
+    assert.equal(memoryHint(" 50 ", total), "50 % = 8.0 GiB of 16.0 GiB")
+    assert.equal(memoryHint("", total), undefined)
+    assert.equal(memoryHint("1e", total), undefined)
+    assert.ok(defaultCatalog().get(MEMORY_SETTING))
 })
