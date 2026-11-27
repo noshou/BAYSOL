@@ -577,7 +577,10 @@ function windowsCommand(startDir: string, spec: PickerSpec): string[] {
         "powershell",
         "-NoProfile",
         "-Command",
-        "Add-Type -AssemblyName System.Windows.Forms; " +
+        // the output is read as UTF-8; PowerShell
+        // writes the console's OEM code page otherwise
+        "[Console]::OutputEncoding = (New-Object System.Text.UTF8Encoding $false); " +
+            "Add-Type -AssemblyName System.Windows.Forms; " +
             "$d = New-Object System.Windows.Forms.OpenFileDialog; " +
             `$d.Multiselect = ${spec.multiple ? "$true" : "$false"}; ` +
             `$d.Title = '${spec.title}'; ` +
@@ -747,6 +750,44 @@ function runShellIn(system: System, dir: string): string | undefined {
     console.log(`BAYSOL: shell in ${dir} (type exit to return)`)
     const result = spawnSync(program, args, { cwd: dir, stdio: "inherit" })
     return result.error ? `could not start a shell: ${result.error.message}` : undefined
+}
+
+/**
+ * The exit status of the setup wizard after an uninstall (`UNINSTALLED` of `BAYSOLSetup`).
+ */
+export const SETUP_UNINSTALLED = 22
+
+/**
+ * Runs the setup wizard of the packaged app (`<bundle>/baysol setup`) on the terminal until
+ * the user leaves it; the wizard does not offer to launch anything from here.
+ *
+ * @param env - the environment; `BAYSOL_BUNDLE` (set by the launcher) names the app.
+ * @returns `problem`: a text if there is no packaged app or the wizard could not be
+ *     started; `uninstalled`: true if the user uninstalled the app (nothing is left to
+ *     return to).
+ */
+export function runSetupWizard(env: NodeJS.ProcessEnv): {
+    problem?: string
+    uninstalled: boolean
+} {
+    const bundle = env.BAYSOL_BUNDLE
+    if (!bundle) {
+        return {
+            problem: "the setup wizard belongs to the packaged app",
+            uninstalled: false,
+        }
+    }
+    const result = spawnSync(join(bundle, "baysol"), ["setup"], {
+        stdio: "inherit",
+        env: { ...env, BAYSOL_NO_LAUNCH: "1" },
+    })
+    if (result.error) {
+        return {
+            problem: `could not start the setup wizard: ${result.error.message}`,
+            uninstalled: false,
+        }
+    }
+    return { uninstalled: result.status === SETUP_UNINSTALLED }
 }
 
 /**

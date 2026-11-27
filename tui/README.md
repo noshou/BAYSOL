@@ -23,6 +23,17 @@ are in the first guide of the repository's main README.
 
 ## Install and start
 
+**The packaged app** (a bundle with its own Julia, Node and a precompiled BAYSOL, made by `bysl pkg`) starts with its
+launcher, `baysol`. The launcher sets `BAYSOL_BUNDLE` (the folder of the app) and, from `install.json` in the per-user
+config folder, `BAYSOL_HOME`, `BAYSOL_CACHE` and `BAYSOL_THREADS` (a variable you set yourself wins). On the first start
+(no `install.json`, a terminal) it opens the **setup wizard**; later `baysol setup` opens it, and so does `shift+a` on
+the main menu. The wizard sets the projects folder, the caches, the threads per fit and the shortcuts (desktop entry,
+PATH link), repairs the shortcuts and uninstalls (the app and caches, or everything including the projects, which asks
+for the word `delete`). Nothing is written until you apply; changes apply at the next start. After an uninstall the
+terminal interface quits (the wizard's exit status 22). The `help` page says the same.
+
+The rest of this section is the source checkout.
+
 You need **Julia 1.12**, **Node.js 24 or newer** (`node --version`) and a BAYSOL folder that contains `tui/`.
 The repository has **one** `node_modules`, at its root: `tui` is an npm workspace of the root `package.json`.
 
@@ -39,7 +50,7 @@ a first fit also downloads the helper programs PROPKA and pdb2pqr and needs inte
 `julia --startup-file=no --color=no --threads=auto,1 --project=<repository root> ...`; the program is `julia` on
 the PATH, or the one named by the environment variable `JULIA`.
 
-Started with no terminal (a launcher) the program opens a terminal emulator that runs it again (Linux: `$TERMINAL`, the desktop's terminal, then every known one; macOS and Windows untested); the copy that was opened never opens a second one, and a pipe prints `BAYSOL: this program needs a terminal` and
+Started with no terminal (a launcher) the program opens a terminal emulator that runs it again (Linux: `$TERMINAL`, the desktop's terminal, then every known one; macOS untested; on Windows Windows Terminal, else a new console window); the copy that was opened never opens a second one, and a pipe prints `BAYSOL: this program needs a terminal` and
 stops. `npm start -- --view FILE` opens a workbook or table in the viewer instead of the main menu. Made smaller than 80 x 24 it shows a message in place of the screen and returns to the same screen when
 the terminal is big enough again. The release name on the main menu comes from the repository's `Project.toml`.
 
@@ -48,16 +59,15 @@ the terminal is big enough again. The release name on the main menu comes from t
 | System | Data folder | Cache of downloaded structures |
 | :-- | :-- | :-- |
 | any, if `BAYSOL_HOME` / `BAYSOL_CACHE` is an absolute path | `$BAYSOL_HOME` | `$BAYSOL_CACHE` |
-| Linux and others | `$XDG_DATA_HOME/baysol`, else `~/.local/share/baysol` | `$XDG_CACHE_HOME/baysol/_cache`, else `~/.cache/baysol/_cache` |
-| macOS | `~/Library/Application Support/baysol` | `~/Library/Caches/baysol/_cache` |
-| Windows | `%LOCALAPPDATA%\baysol` | `%LOCALAPPDATA%\baysol\_cache` |
+| Linux and others | `$XDG_DATA_HOME/baysol`, else `~/.local/share/baysol` | `$XDG_CACHE_HOME/baysol/_structures`, else `~/.cache/baysol/_structures` |
+| macOS | `~/Library/Application Support/baysol` | `~/Library/Caches/baysol/_structures` |
+| Windows | `%LOCALAPPDATA%\baysol` | `%LOCALAPPDATA%\baysol-cache\_structures` (a sibling of the data folder: Windows has one folder for both, and a cache inside the data folder would be swept up with the work) |
 
 A relative path in an environment variable is ignored. The folders are made on first use. The cache can be
 deleted at any time; it is rebuilt when needed. To try the program without touching your real work, start it as
 `BAYSOL_HOME=/tmp/baysol-try BAYSOL_CACHE=/tmp/baysol-try-cache npm start`.
 
-The macOS and Windows parts (the desktop file chooser, also of the references, opening a folder in the file manager, stopping a run on
-Windows) are written from the systems' documentation and are **untested**. The rest behaves the same everywhere.
+The interface has been run on Linux and on Windows 11. The macOS parts (the desktop file chooser, also of the references, opening a folder in the file manager) are written from the system's documentation and are **untested**. The rest behaves the same everywhere. The one place that reads the operating system is `src/core/environment.ts` (see [the internals](INTERNALS.md)).
 
 ## A first session in ten steps
 
@@ -69,7 +79,7 @@ Windows) are written from the systems' documentation and are **untested**. The r
 5. `^x`, then `b` (buffer), Enter on `buffer`: `^g` for the pH and the temperature (`7.4 0.1`, then `25`), `^n` for each solute (name, concentration, ±;
    `^k` turns the unit), `^w` to save.
 6. `^x` to the project menu. A `run: shift+r` item appears at the bottom once everything is there.
-7. Press `Shift+R`: the run starts at once, at the buffer's temperature.
+7. Press `shift+r`: the run starts at once, at the buffer's temperature.
 8. Watch the run screen. When it says `done`, press Enter.
 9. `o` (open...), `open runs`, Enter on the model: the results workbook. `shift+p` shows the plots.
 10. `^l` on a run reads its log; `^x` goes back; `^x` again and `q` on the main menu quits.
@@ -86,10 +96,10 @@ Every other screen is smooth: the rounded logo, rounded panels, thin single-line
 
 - **Esc** closes what is open (a prompt, a list, a question, a pager). It never quits and does nothing at
   menu level.
-- **Ctrl-X** goes back one screen, from any mode. It never quits.
-- **`q`** on the main menu, **Ctrl-C** and **Ctrl-D** are the only ways to leave the program. Ctrl-C and Ctrl-D
+- **^x** goes back one screen, from any mode. It never quits.
+- **`q`** on the main menu, **^c** and **^d** are the only ways to leave the program. ^c and ^d
   first stop a run that is going, then leave.
-- **Ctrl-T** opens the theme list on any screen (also during a run).
+- **^t** opens the theme list on any screen (also during a run).
 - `^s`, `^q`, `^z` and `^y` are taken by the terminal; `^m`, `^i`, `^j` arrive as Enter, Tab and Enter.
 - **Unsaved changes ask** (`discard N changes?`: Enter discards, Esc keeps) when you leave a screen with
   unsaved changes. **Removing anything you made asks** (`delete X? this cannot be undone!`: Enter deletes,
@@ -141,7 +151,7 @@ The options are drawn as pictures (new project, load project, open, settings, he
 | load project | `l` | a list of your projects; Enter opens one, `^r` (or Delete) deletes the highlighted one after a question, Tab completes a typed name. With no project: `no projects to load!` |
 | open | `o` | opens the **data folder** in the file manager and gives you a shell in it; leave the shell to come back |
 | settings | `s` | the **global** settings sheets (see Settings) |
-| help | `h` | a placeholder: `help is not built yet` |
+| help | `h` | a read-only page (the pager keys): the projects, the keys, the setup wizard and how to uninstall |
 | quit | `q` | leaves the program |
 
 A project name uses letters, digits, `.`, `_` and `-`, starts with a letter or a digit, has at most 40
@@ -169,7 +179,7 @@ The options are pictures, two to a row (three rows), under `project: <name>`:
 
 The **taskbar** at the bottom right shows an extra item only when it applies, reached by its Shift key:
 Until then a small box in its place says `missing components: <list>` (`models`, `solutes`, `pH`, `temperature`, `data`, `energy`). **`run: shift+r`** appears when the project has a model, a buffer (at least one solute, a pH and a temperature) and valid data
-with its energy. There is no Shift+D; lower-case `d` is only `data`.
+with its energy. There is no shift+d; lower-case `d` is only `data`.
 
 ### Models
 
@@ -246,7 +256,7 @@ or an `.xlsx` workbook (its first sheet) is accepted. The **import screen** open
 | `header` | auto, yes, no | auto: the line above the data is the header if it has as many fields as the data |
 | `I(q)`, `q`, `sigma` | a number, `col:N` or a header name | Enter opens a prompt with suggestions (case-insensitive, Tab completes); sigma is required |
 
-Enter or the left and right arrows cycle a choice. Up and down, or **Tab** (down) and **Shift+Tab** (up), move
+Enter or the left and right arrows cycle a choice. Up and down, or **Tab** (down) and **shift+tab** (up), move
 through the options and stop at the ends; in a prompt Tab completes as before. **How the data are found:** they start at the first line that
 splits into at least two numbers and end at the first line that is not a data row (a footer); everything before
 is header text. So the five header lines of a SASBDB `.dat` file need no `skip rows` (the preview above starts
@@ -579,8 +589,8 @@ setting `FIGURES_COMPILE` is off the sheets, it stays a keyword of `results` for
   `~/.local/share/fonts`, plus `fc-list`; macOS `/System/Library/Fonts`, `/Library/Fonts`, `~/Library/Fonts`;
   Windows `C:\Windows\Fonts`, the user's font folder and the registry) and, with TeX installed, the LuaLaTeX font
   database or the `texmf` trees. The result is cached in `fonts.json` of the cache folder with a fingerprint of
-  the files (paths, sizes, times), so an installed or removed font makes the scan run again. The macOS and
-  Windows parts are untested.
+  the files (paths, sizes, times), so an installed or removed font makes the scan run again. On Windows the registry
+  is read through PowerShell and decoded as UTF-8 (a path with an accented user name stays intact). The macOS part is untested.
 - **Three list settings** are typed as one line and shown the same way. `PLOT_COMPARE_COLOURS`: colour names or
   any colour code or name separated by commas (names may have blanks: `green (xkcd), rgb(1, 2, 3), red`; a name outside the CSS set is saved as its `#rrggbb`;
   without a comma, blanks separate; at
@@ -595,11 +605,11 @@ setting `FIGURES_COMPILE` is off the sheets, it stays a keyword of `results` for
   `generic`) to the rungs tried for it, in order. Enter opens the ladder editor, a scrolling list with one row per
   rung in the order tried, `condition ▸ name ▸ N overrides`, and a counter (`rung 12 of 300`); the conditions read
   `step size collapsed`, `chains disagree`, `divergent draws`, `kinked c1 profile`, `near the R̂/ESS limits` and
-  `any other failure`. Up, down, PageUp, PageDown, Home and End move. Ctrl+n adds a rung (pick its condition, then
-  give it a name or leave it empty); Enter opens a rung. Ctrl+r removes a rung and Shift+up or Shift+down moves it
-  earlier or later among those of its condition; Ctrl+u puts the ladder back to its default; Esc takes the whole
-  ladder (a wrong one stays as an error), Ctrl+x goes back
-  without it. In a rung, the condition and name rows open a picker or a prompt, and the overrides are listed below them: Ctrl+n adds one (a picker over the settings a rung may change, each with its description, the ones already set left out), Enter edits its value with the setting's own editor, Ctrl+r removes it, Shift+up and Shift+down move it, Ctrl+u reverts the rung to how it was opened, Esc closes the rung (one without overrides is dropped). There is no limit on rungs or overrides, but a fit is rerun 3 times at most, whatever the number of rungs (a sampler rule). A rung may override only fitting settings (`TARGET_ACCEPT`, `CHAIN_START_RADII`, `RETRY_N_ADAPT`,
+  `any other failure`. Up, down, PageUp, PageDown, Home and End move. ^n adds a rung (pick its condition, then
+  give it a name or leave it empty); Enter opens a rung. ^r removes a rung and shift+up or shift+down moves it
+  earlier or later among those of its condition; ^u puts the ladder back to its default; Esc takes the whole
+  ladder (a wrong one stays as an error), ^x goes back
+  without it. In a rung, the condition and name rows open a picker or a prompt, and the overrides are listed below them: ^n adds one (a picker over the settings a rung may change, each with its description, the ones already set left out), Enter edits its value with the setting's own editor, ^r removes it, shift+up and shift+down move it, ^u reverts the rung to how it was opened, Esc closes the rung (one without overrides is dropped). There is no limit on rungs or overrides, but a fit is rerun 3 times at most, whatever the number of rungs (a sampler rule). A rung may override only fitting settings (`TARGET_ACCEPT`, `CHAIN_START_RADII`, `RETRY_N_ADAPT`,
   `RETRY_N_DRAWS`, `SAMPLE_C1` (sample c1 as a fifth parameter), `RNG_SEED_STEP` (added to the seed); `N_ADAPT`, `N_DRAWS`,
   `VAL_SIGMA`, `N_CHAINS`, the `OPTIMUM_*`, `MAP_*`, `BASIN_RESTART_NATS` and `HARVEST_*` settings are unvalidated); a plot or
   file setting is refused with the list of allowed names. In `settings.json` and `model-settings.json` it is an object
@@ -622,7 +632,7 @@ setting `FIGURES_COMPILE` is off the sheets, it stays a keyword of `results` for
 ### Run
 
 The project must have a model, a buffer with at least one solute, a pH and a temperature, and data with its energy. Then the
-project menu shows `run: shift+r`. **Shift+R** starts the run at once, with the temperature kept in the buffer
+project menu shows `run: shift+r`. **shift+r** starts the run at once, with the temperature kept in the buffer
 (`buffer.json`, set with `^g` after the pH and σ; 0 to 100 °C, no uncertainty). A project without a temperature is not ready until `^g` sets it: the prompt starts at the temperature of the newest finished
 run, so Enter alone does it, and the menu says `missing: temperature`. If a run of this project is already
 going the start is refused with `a run is in progress (pid N)`.
@@ -644,7 +654,7 @@ The **run screen** is a live view of the last lines of Julia's output (the full 
 run's `run.LOG`); the plots are not shown here, they are in the results. The counter reads `running 0:42`,
 `aborting`, `packing` (the run is over and its files are being put into the run's archive, see "The run archive" below), `done`, `failed` or `aborted`. Keys are locked except `^t` and:
 
-- **Ctrl-C or Ctrl-D**: abort and **quit the whole program**. Julia is asked to stop (SIGTERM) and given a few
+- **^c or ^d**: abort and **quit the whole program**. Julia is asked to stop (SIGTERM) and given a few
   seconds to finish its log, then killed. Julia prints a stack trace for the signal; it is not an error of the
   run.
 - at the end, **Enter** returns to the project menu. A failed run shows the first line of its `ERRORS` section
@@ -690,7 +700,7 @@ that another copy deletes says `this run was deleted` and closes.
 Every setting that `runProject` takes as a keyword is a flag, so a run needs no terminal interface:
 
 ```bash
-julia --project=. -e 'include("tui/src/store/run-project.jl"); exit(BAYSOLRun.runProjectCli(ARGS))' -- \
+julia --project=tui/julia -e 'using BAYSOLRun; exit(BAYSOLRun.runProjectCli(ARGS))' -- \
     PROJECT --temperature 20 --nDraws 800 --memory-headroom 25 \
     --ladder 'divergent=[{"name": "wide", "overrides": {"TARGET_ACCEPT": 99}}]' \
     --model-setting 'm1={"qMin": 0.03}'
@@ -717,7 +727,7 @@ stays as it is, so the run list stays fast. A workbook goes into the archive as 
 `m/_rels/.rels`, `m/xl/...`), which 7-Zip compresses much better than the zip it already is; the archive is packed
 with the highest settings (`x=9`, word size 273, solid, all from `run_flow.json`). A workbook that is only in the
 archive is zipped again from its tree into a proper `.xlsx` (`[Content_Types].xml` first, deflated, the same bytes
-every time) in a copy in a temporary folder that is removed when the program ends; files moved to the data folder
+every time; at level 0 the zip is stored without compression by the program's own writer, `src/core/zip-writer.ts`, since 7-Zip sorts the entries by name, with zip64 structures where a size or a count needs them) in a copy in the program's temporary folder (see **Temporary files** below); files moved to the data folder
 are always proper `.xlsx` files.
 
 The screen is painted again in place every `screen.refreshSeconds` idle seconds (`run_flow.json`, default 5, 0 = off), on a resize and when the terminal gains focus, never over a sixel picture (a workaround for stray characters; `notes/tui.md`, "Screen refresh (workaround)").
@@ -732,7 +742,7 @@ own outcome is unchanged. While a pack runs, deleting that run is refused with `
 the logs menu (every view, `conditions`, the restores) read the archive
 or, for a run that was never packed, the plain folder; the plots are read straight out of the archive (nothing is
 extracted to disk), always read-only, with a check of every entry name (no `..`, no absolute path) and a size cap
-per entry. Extracting (move and compile plots) uses a temporary folder that is always removed. The archive is made
+per entry. Extracting (move and compile plots) uses a temporary folder of the program (removed right after use). The archive is made
 by 7-Zip (the `7zip-bin` binary, run through `node-7z`; a `7z`, `7zz` or `7za` on the `PATH` is the fallback when
 the bundled one cannot run).
 
@@ -820,7 +830,7 @@ value, unit; its status line says what the row under the cursor is):
  ╰─╯╵╵ ╵ ╰╯╰╯╰─   move: ↑↓←→ ┃ back:  ^x
 ```
 
-(The sheet names and cells above are an example workbook; yours has the fit's own sheets.) **Tab** and **Shift+Tab** go to the
+(The sheet names and cells above are an example workbook; yours has the fit's own sheets.) **Tab** and **shift+tab** go to the
 next and previous sheet and stop at the ends; the legend lists only what works now: `next` is missing
 on the last sheet, `prev` on the first, and an arrow is missing when the cursor is at that edge. The arrows
 move the cursor, `shift+↓`/PgDn and `shift+↑`/PgUp move it a page, `^x` goes back. **`shift+p`** switches to the
@@ -866,6 +876,7 @@ or Space (mark); every other key is a Ctrl or a Shift key, and each key does one
 | arrows, Enter | move, select or edit; a letter on a menu picks its option |
 | `Esc` | closes what is open (prompt, list, question, pager); never quits |
 | `^x` | back one screen; never quits |
+| `shift+a` (main menu) | the setup wizard of the packaged app (paths, repair, uninstall) |
 | `q` (main menu), `^c`, `^d` | quit (`^c` and `^d` stop a running fit first) |
 | `^t` | the theme list |
 | `^w` | save every change on the screen |
@@ -880,8 +891,8 @@ or Space (mark); every other key is a Ctrl or a Shift key, and each key does one
 | `shift+x` | a question's third answer (`save as a template?`: the plain recipe) |
 | `/`, `shift+s` | tables of named rows: find a row, sort the rows |
 | `shift+w` | recipes and solutes tables: new template |
-| `Shift+R` | project menu: run (shown only when ready) |
-| `Tab`, `Shift+Tab` | viewer: next and previous sheet or plot |
+| `shift+r` | project menu: run (shown only when ready) |
+| `Tab`, `shift+tab` | viewer: next and previous sheet or plot |
 | `shift+=` `shift+-` | viewer, plots mode: zoom in and out (a larger or smaller saved size) |
 | `shift+p` | viewer: switch between sheets and plots (not for the comparison) |
 | `shift+t` | viewer, plots mode: the plot type (Unicode plot or rendered figure) |
@@ -927,9 +938,11 @@ renamed, so a reader never sees half a file.
             compare.tsv compare.tex compare-plots.txt compare-<W>x<H>.txt
 ```
 
+**Temporary files.** Every temporary file the interface makes lives under ONE root, `baysol` in the temporary folder of the system (`<tmp>/baysol`, `Platform.tmp_dir` in `platform.jl`, `tmpFolder` in `src/core/environment.ts`), with one folder per process, `<tmp>/baysol/<pid>/`, and a folder per purpose in it (`view`: the `.xlsx` copies the viewers open, capped in size; `run-models` and `run-cache`: what a running fit reads and writes; `book`, `pack`, `add`, `run`, `sixel`, `extract`, `move`, `compile`: the staging folders of one operation, removed as soon as it is done; `native`: the natives when the cache's copy is locked). No other code asks for the system's temporary folder (a test checks `src`). `src/core/scratch.ts` keeps it clean: at start (before the first screen) it removes the folders of processes that are no longer running (a crash, a closed terminal, a power loss; a pid is dead when `process.kill(pid, 0)` says `ESRCH`, so a folder whose pid another program reuses waits until that program ends) and, once, the folders older versions left loose in the temporary folder (`baysol-<pid>` of a dead pid; `baysol-book-*`, `baysol-pack-*`, `baysol-run-*`, `baysol-add-*`, `baysol-sixel-*`, `baysol-extract-*`, `baysol-move-*`, `baysol-compile-*` older than a day; nothing else); every 30 minutes (a timer that does not keep the program alive) it removes what nobody touched for an hour and evicts the least recently used entries while the process folder is over 2 GiB (never the models of a running fit, its cache or the natives); and an exit hook, registered at start, removes the process folder on every way out: `^c`, `^d` and Quit from the main menu end the program normally, SIGHUP and SIGTERM call `process.exit`, an uncaught exception still emits `exit`. On Windows a signal sent with `kill` ends the program without running anything, and a closed console arrives as SIGHUP; a killed program (or a power loss) leaves its folder for the next start to remove. The system wipes its temporary folder now and then too. The cache folder (`BAYSOL_CACHE`) is different: it holds only what must last (the structures later runs reuse, `fonts.json`, and the natives of the single executable in `native/`, ONE folder holding one version's files and a `.version` stamp, replaced when the version changes), and the interface never clears it; only the setup wizard does (Clear cache, Uninstall).
+
 **The terminal interface manages projects for you; a script uses plain folders.** The interface keeps the models
 and the reference curve of a project in `models.7z` and `reference-fit.7z`, and for each run it unpacks what Julia
-reads into a temporary folder, hands Julia a private cache folder holding the generated files stored in
+reads into the program's temporary folder, hands Julia a private cache folder holding the generated files stored in
 `models.7z` (`BAYSOL_CACHE`; the downloaded component files stay in the shared cache) and, when the run is over, stores
 the files Julia generated back into `models.7z`. Deleting a model deletes the files generated from it. Julia itself
 takes plain files and folders and never reads an archive: to run a project from a script (`runProject`), put the
@@ -942,7 +955,7 @@ that was made in the interface, extract them first, in the project folder:
 ```
 
 A script run of a project that has `models.7z` and no model in `models/` stops with a message that says this and
-gives the first command. A script run uses the normal cache (`_cache/`, or the folder `BAYSOL_CACHE` names); the
+gives the first command. A script run uses the normal cache (`_structures` in the table above, or the folder `BAYSOL_CACHE` names); the
 generated files it makes there are not put into `models.7z`.
 
 `settings.json` (global or project; the keys are the sheet, then the setting):

@@ -1,6 +1,17 @@
+# Text files are LF in the repository and in every checkout, whatever core.autocrlf says:
+# the tools and tests compare bytes (formatter fixed points, archives, hashes), so CRLF
+# working trees broke them on Windows. Git still detects and leaves binary files alone.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
 # Custom scss themes get rendered to css
 *.scss  linguist-detectable=true
 *.css   linguist-detectable=false
+
+# The one JavaScript file (a stand-in for 7-Zip in the tests) stays out of the language stats
+*.cjs   linguist-detectable=false
 
 # Hand-written files under docs/ (the site's build scripts, theme sources and the vendored
 # Sass/CSS they compile against): override Linguist's documentation heuristic, which

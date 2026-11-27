@@ -29,9 +29,12 @@ if !@isdefined(checkFloat)
             isdir(plain) && return plain
             archive = joinpath(base, "$id.7z")
             isfile(archive) || error("no fixtures for $id in $base")
-            exe = Sys.which("7z")
-            exe === nothing && (exe = Sys.which("7zz"))
-            exe === nothing && error("7z (7-Zip) is not on the PATH")
+            exe = BAYSOL.Platform.find_tool("7z", "7zz")
+            exe === nothing &&
+                error(
+                    "7z (7-Zip) is not on the PATH nor in the folders installers use " *
+                    "for it",
+                )
             tmp = mktempdir(; cleanup = true)
             run(pipeline(`$exe x -y -o$tmp $archive`; stdout = devnull))
             isdir(joinpath(tmp, id)) ? joinpath(tmp, id) : tmp
@@ -40,7 +43,7 @@ if !@isdefined(checkFloat)
 
     # The value of every setting at its default, the `Dict` that the keyword helpers
     # (`seedKeywords`, `runKeywords`, `resultsKeywords`) take: what `loadSettings` of
-    # `tui/src/store/settings-file.jl` returns when there is no settings file.
+    # `tui/julia/src/settings-file.jl` returns when there is no settings file.
     defaultSettings() = Dict{Symbol,Any}(
         n => BAYSOL.Pipeline._settingDefault(n) for n in BAYSOL.Pipeline._settingNames()
     )

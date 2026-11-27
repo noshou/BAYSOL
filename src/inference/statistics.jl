@@ -19,6 +19,7 @@
 using Statistics: mean, median, std, cor, cov
 using LinearAlgebra: Symmetric, eigvals, diag
 using ..Scattering: MEMORY_HEADROOM, _systemMemory
+using ..Platform
 
 "The share of the memory budget a [`StatBuffer`](@ref) may hold before it flushes."
 const STATISTICS_MEMORY_SHARE = 1.0e-4
@@ -35,7 +36,7 @@ const STATISTICS_BUFFER_MAX = 67_108_864
 The size, in bytes, at which a [`StatBuffer`](@ref) flushes to its scratch file even
 between two phases: `STATISTICS_MEMORY_SHARE` (0.01 %) of the memory budget the forward
 cache works in (the free memory minus `headroom` percent of the total, the same
-`Sys.free_memory()` / `Sys.total_memory()` reading as the static build,
+`Platform.free_memory()` / `Sys.total_memory()` reading as the static build,
 `Scattering._systemMemory`), held between `STATISTICS_BUFFER_MIN` and
 `STATISTICS_BUFFER_MAX`. A run's statistics are a few kilobytes per attempt, so the cap is a
 guard against a run that records far more (many chains, many rungs), not a limit met in
@@ -281,9 +282,17 @@ function _statFlush!(b::StatBuffer)
     isempty(b.lines) && return nothing
     t = time_ns()
     if b.spill === nothing
-        path = tempname() * ".statistics"
+        # in this process's folder of BAYSOL's one temporary root (`Platform.tmp_dir`)
+        dir = mkpath(Platform.tmp_process_dir())
+        path = joinpath(dir, basename(tempname()) * ".statistics")
         b.spill = path
-        atexit(() -> rm(path; force = true))     # our own scratch file
+        atexit() do                              # our own scratch file and folder
+            rm(path; force = true)
+            try
+                rm(dir)                          # only while it is empty
+            catch
+            end
+        end
     end
     open(b.spill, "a") do io
         foreach(l -> println(io, l), b.lines)

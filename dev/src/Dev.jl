@@ -5,6 +5,9 @@
 # (`bysl harvest solutes`) dispatches to nested modules.
 module Dev
 
+# The one module that detects the operating system (platform.jl, by relative path).
+include(joinpath(@__DIR__, "..", "..", "platform.jl"))
+
 include("common.jl")
 include("report.jl")
 include("fmt.jl")
@@ -14,10 +17,13 @@ include("cache.jl")
 include("checks.jl")
 include("fixtures.jl")
 include("fits.jl")
+include("pkg.jl")
 include("pmv.jl")
 include("extract.jl")
 include("plots.jl")
 include("vis.jl")
+include("audit.jl")
+include("deps.jl")
 include("test.jl")
 include("server.jl")
 
@@ -40,6 +46,14 @@ const TASKS = [
     "docs" => (Checks.Docs, "Build the documentation site (strict, about a minute)"),
     "cache" => (Cache, "The cache of the programs the tools start: list, clear"),
     "fits" => (Fits, "The fitting tests: run, list, diagnose, profile"),
+    "pkg" =>
+        (PkgTool, "Build the packaged app: three executables, data, icons (this OS)"),
+    "audit" => (
+        Audit,
+        "Audit a built bundle: the libraries its binaries need, found or missing",
+    ),
+    "deps" =>
+        (Deps, "The developer toolchain: what is installed, how to install the rest"),
     "fixtures" =>
         (Fixtures, "Fixture archive sets as .7z archives: list, pack, unpack, clean"),
     "extract" => (Extract, "Regenerate bundled data: formfactor, components, pmv"),

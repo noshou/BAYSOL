@@ -11,6 +11,229 @@ Two ways to use it, both without writing code:
 - Worked analyses of 112 SASBDB entries (protein, DNA and RNA; 56 with a single-structure reference fit, 56 replacement entries): [fitting tests](test/fitting_tests/README.md)
 - Developer tools (test runners, comparison, benchmarks, figure rendering): [dev](dev/README.md)
 
+## Known bugs
+
+Version 0.5.1 is a proof of concept: the packaged program installs, opens and fits on Apple
+Silicon, Linux (ARM) and Windows 11, with the bugs below. They are to be fixed in 0.5.2.
+"Fixed in the source" means that the 0.5.1 macOS package built on 25 November 2026 still has
+the bug.
+
+**Every system** (shared code; seen on macOS, not yet checked on the others)
+
+- *Uninstalling from the interface returns to the menu.* After the setup wizard, opened with
+  `shift+a`, has removed the app, the main menu comes back and its options can still be
+  selected. `afterSetup` (`tui/julia/app/bundle.jl`) turns the status `UNINSTALLED` (22) into
+  0, and the interface quits only on 22 (`runSetupWizard` in `tui/src/core/file-system.ts`).
+- *Opening the wizard after that* shows `could not start the setup wizard: spawnSync .../baysol
+  ENOENT`: the program it starts is gone. Until this is fixed, quit BAYSOL with `q` after an
+  uninstall.
+- *Uninstalling leaves files behind.* After `App and caches` only the projects folder may stay;
+  after `Everything` not even that. Left on macOS: an empty `settings.json` in the projects
+  folder though there were no projects, the rest of the cache folder beside `_structures` (its
+  parent is kept too) and the temporary folder `<tmp>/baysol`. The interface that is still open
+  after an uninstall (first bug) can write some of them again.
+- *The tests of the interface leave `baysol-help-*` folders* (and `<tmp>/baysol`) in the
+  temporary folder.
+- *The icon of the setup wizard is drawn with half blocks (`▀`)* and the large logo of the main
+  menu with full blocks (`█`). In a terminal whose font does not fill the cell with them,
+  strips of the wrong colour cross the icon and gaps show between the rows of the logo. Seen in
+  the Terminal of macOS, where it is fixed in the source (both are drawn with coloured spaces
+  there; the new logo of the menu has not been looked at in Terminal yet). Other terminals keep
+  the blocks and can show the same.
+- *The setup wizard has far too many options* and is confusing to read: a menu of six entries,
+  then folders, threads, launcher, terminal, shortcuts and the missing items. It needs fewer
+  questions and sensible defaults.
+- *The questions of the wizard are not yes or no.* A missing item is asked with Install now,
+  Not now, No and Never ask again, which do not make sense together. Every question of this
+  kind should be Yes or No.
+- *`Install LaTeX engine (TeX Live)?` can have no answer that installs it*: it was shown with Not
+  now, No and Never ask again only, because an install that needs administrator rights is never
+  run by the wizard. It should not be asked as a question then.
+- *SASDMJ9 has two chi-squared values*: 0.856 from the script of its fitting test, 2.649 from
+  the exported project in the packaged program. The cause is not known.
+- *The report and the build log of `bysl pkg` say `ram 0 MiB` and `swap 0 MiB` on macOS and
+  Windows*: `write_report` and the build log (`dev/src/pkg.jl`) read `/proc/meminfo`, which only
+  Linux has, and print 0 for what is missing. The peak memory of each stage, the preflight for
+  24 GiB and the stop on low swap do not run there either.
+- *macOS has no fixed swap, so the memory checks of `bysl pkg` need a different design there,
+  not only another source for the same numbers.* Linux has a swap size that is set up front
+  (`SwapTotal`, `SwapFree`), and the preflight (RAM + swap >= 24 GiB) and the stop on free swap
+  under 500 MiB (`swap_low`, `MIN_FREE_SWAP_MIB`) are written for that. macOS makes encrypted
+  swap files in `/private/var/vm` on demand, so `sysctl vm.swapusage` says 0 MiB total until
+  the system swaps, and how much swap there can be depends on the free disk space of the
+  system volume. The juliac stage needs about 24 GiB in all (on Linux, 10 GiB resident and 14 GiB
+  swapped), so on a Mac with 16 GB of RAM the build has to be managed by the free disk: a
+  preflight of RAM + free disk, a watch of the free disk (and `vm.swapusage`, `hw.memsize`,
+  `memory_pressure`) with a stop before the disk is full, and a note of the peak in the report.
+- *The report of `bysl pkg` says `4 threads` for a Mac that has 8* (the macOS arm64 build of
+  0.5.1 ran on a 16 GB M2, which Julia and the system report with 8 threads). The line of the
+  report that has the machine (`write_report` in `dev/src/pkg.jl`) prints `Sys.CPU_THREADS`; the
+  cause of the wrong count is not known. With `ram 0 MiB` above, the report cannot be used to
+  tell which machine a build ran on, or how much memory it needed.
+- *Under Rosetta 2 (an x86_64 build on an Apple Silicon Mac) the free memory is read four times
+  too low*, and every fit stops with `MemoryBudgetError`. `_mac_available_memory`
+  (`platform.jl`) multiplies the page counts of `host_statistics64`, which the Apple Silicon
+  kernel gives in 16384-byte pages, by `getpagesize()`, which a translated process is told is
+  4096. Measured on a 16 GB M2: 2.03 GiB read under Rosetta, 8.04 GiB native. Fixed: the page
+  size now comes from `host_page_size` (16384 in both), which gave 8.09 GiB under Rosetta. The
+  fix has no test yet (the bug cannot be seen in a native run). Real Intel Macs have 4096 in
+  both and were never affected.
+- *The unit test `chains: mirrored starts, pooling and determinism` fails in the x86_64 build
+  under Rosetta*: `test-sampler.jl:426` expects `d.nChains == N_CHAINS == 8` and gets 9 (the
+  fit adds a chain at an optimum its search found, up to `OPTIMUM_CHAIN_CAP`, so the count
+  depends on the optima found). The fixed seed passes in the arm64 build. The cause is not
+  known; a difference of the arithmetic of the `generic` CPU target (no fused multiply-add on
+  x86_64) is one guess, not tested. On macOS x86_64 the test now accepts 8 or more chains and
+  every other system still demands exactly 8, which hides the difference and does not explain
+  it.
+- *Two marginal fitting tests do not converge on macOS x86_64 with the default seed*: SASDJ66
+  (R̂ 1.14, bulk ESS 26) and SASDAP8 (R̂ 1.16 to 1.38, bulk ESS 13 to 27) end with
+  `NotConvergedError: ladder exhausted` under Rosetta, and pass with seed 0 on arm64. SASDJ66
+  passed with seed 1 (`MARGINAL_FIT_SEED`, `test/fitting_tests/common.jl`). SASDAP8 did not:
+  seeds 0, 1, 2 and 3 all ended `ladder exhausted`, and seed 4 passed at the rung `longer
+  chains + seed` (`SASDAP8_FIT_SEED`; the base run and `longer chains` had a bulk ESS of 304
+  against the 400 gate, one run of 1112 s, chi² 0.85, R̂ 1.0003, 4 modes). Both take the default
+  seed 0 everywhere but on macOS x86_64. A seed that converges says nothing about why the
+  sampler is so close to the limit on these two; the cause of the difference is not known, and
+  other marginal entries can fail the same way.
+- *SASDMC6 is far slower on x86_64 Linux (Intel i5-8400, WSL2) than on arm64, and a seed may be
+  the reason; not tested.* With the default seed it finished without failure, but its fit took
+  355 s in the trace stage and 444 s in the julia stage (both passes 430 to 445 s), against 20 s in
+  the arm64 build log, a 17 times gap where the other fits are 1.2 to 3.7 times apart. The
+  `SASDMC6.jl` script has no seed setting of its own. No seed hunt has been run on Linux x86_64 for
+  it yet: until one is, the default seed stays, and no seed is recommended for this platform.
+  Windows x86_64 and macOS arm64 use the default seed as well.
+- *`bysl pkg` could not start the x64 7-Zip of `7zip-bin` on Intel macOS or under Rosetta 2*: the
+  npm package ships `mac/x64/7za` without the execute bit (only `mac/arm64/7za` has it, and
+  `7zip-bin` has no install script), so the build stopped with `IOError: could not spawn` at its
+  first use. Fixed: `find_7z` (`dev/src/pkg.jl`) makes the bundled `7za` executable. Untested on
+  a real Intel Mac.
+- *Under Rosetta 2 an interface run of the trace stage of `bysl pkg` hung for ever, twice* (the
+  interface runs of SASDAH5 and SASDVA2, 1 h 48 min and 56 min at 0% CPU when they were
+  killed, the same two steps take 25 s and 3 min on arm64). Stack samples of the second one
+  (`sample`, taken before killing it) show the cause: the main thread of Julia is in the garbage
+  collector (`gcCheckpoint`, `gc-pause.jl`, into `jl_gc_wait_for_the_world`), waiting for the
+  other threads to stop at a safepoint; the thread that handles the safepoint faults
+  (`mach_segv_listener`) is stuck in `thread_get_state` inside Rosetta; the 8 worker threads
+  wait for it. It is Julia's macOS safepoint handling under Rosetta, not BAYSOL code. The
+  interface starts Julia with `--threads=auto,1` (8 threads on an 8-core Mac); the fits and the
+  command-line runs of the same build used 4 threads and did not hang in about 50 runs, so 4
+  threads is the working assumption, not a proven safe number. Fixed in two places: the trace
+  stage sets `BAYSOL_THREADS=4` for the interface runs (`trace_env`), and the packaged app
+  starts itself with at most 4 threads under Rosetta 2 when the user has set no thread count
+  (`withThreads`, `Platform.isrosetta` in `platform.jl`). Neither is tested in a real run yet;
+  the Rosetta check was tested alone (true under Rosetta, false native). A stuck pair can still
+  be killed by hand, and the step then counts as ended, like a failed fit (see below).
+- *`bysl pkg` is far too slow because it uses one or two cores of eight.* The stages and the fits
+  run one after another (`one fit at a time` in the trace stage), each Julia process with a fixed
+  `--threads=4` (`dev/src/pkg.jl`), so one process works at a time: measured in the x86_64 build
+  on an 8-core M2, 100% to 200% of the 800% available. The arm64 macOS build took 159 min: the
+  trace stage 58 min, juliac 39 min and the 7-Zip archive 46 min (the archive is deflate at
+  maximum settings, which is probably single-threaded; not checked). For the next version:
+  fits and runs that do not depend on each other could go in parallel (limited by memory, a fit
+  needs 2 to 6 GB), the thread count could follow the machine, and the archive could use a
+  faster setting or a multi-threaded method. The julia stage (juliac, which runs the five workload fits of the build twice) is the
+  worst case, and it is single-threaded by Julia itself: `juliac.jl` of Julia 1.12.7 starts the
+  process that runs the workload with `JULIA_NUM_THREADS=1` and `OPENBLAS_NUM_THREADS=1` (its
+  line 171), so a thread count in the environment of `stage_julia` is overridden; one was tried
+  (4) and the process had 1 (measured). A Windows x86_64 build showed one thread at 100% CPU and
+  4.3 h for one pass of SASDVA2. Not fixed. For the next version: a copy of `juliac.jl` with
+  those values changed, or the workload fits in a child Julia started with `--threads`; under
+  Rosetta 2 more threads risk the garbage-collector hang described above, so one thread is the
+  safe choice there.
+- *A run on x86_64 can climb the retry ladder to 10 retries and take nearly two hours* (reported by
+  the owner, 25 November 2026: the fit, the machine and the log were not recorded here, so
+  they are to be added). It is the same behaviour as the non-converging SASDJ66 and SASDAP8 on
+  macOS x86_64: a marginal fit that passes at the first attempt on arm64 can need many rungs on
+  x86_64. The ladder is unbounded on purpose: its rungs are the user's setting (`LADDER`), a
+  ladder that goes deep with many reruns usually points to a poor seed or parameter setup, and
+  nothing stops a user from asking for it, so no cap on the rungs or the time is to be added.
+  The x86_64 build under Rosetta 2 was watched at SASDVA2 (its command-line run in the trace
+  stage): after the kink fallback it had started its first rung (`delta 99`) within 15 minutes
+  and was still in it after 28, where arm64 passes that run in about 130 s; the depth it
+  reached is not recorded here.
+- *`bysl pkg --resume` skips a fit that failed*: the trace stage writes the marker of a fit
+  (`trace/fits/<id>.done`) when the fit has been run, also when it failed, and a resumed build
+  skips every fit that has one. After a build that failed because the fits failed (seen when the
+  memory guard stopped all 48 of them under Rosetta), the resume found no workbook of any fit
+  and stopped at the export of the workload projects (`no workbook (res*.xlsx): the fit has
+  not been run`). The marker should be written only for a fit that passed; a workaround is to
+  delete `trace/fits/*.done` in the work folder before resuming.
+- *`bysl pkg` does not start the program it built*, so a package that cannot start passes.
+- *`bysl audit` lists `libz` and `libpython` as missing* in the macOS bundle, where both are
+  shipped and found.
+
+**macOS**
+
+- *Quitting still leaves a window that says `[Process completed]`.* The launcher of the package
+  (`launcher` in `dev/src/pkg.jl`) should close its own Terminal window after a clean end, but
+  the window stays. The cause is not confirmed. One fault found: the launcher takes the first
+  window with its tty, and Terminal reports the old tty of a finished window even after a new
+  one has the same, so it can pick the wrong window, or close it.
+- *The program is marked as needing macOS 26*, the system it was built on, so it may not start
+  on an older one (not tried). Most of the bundle needs 11.0 and numpy 14.0; setting
+  `MACOSX_DEPLOYMENT_TARGET=14.0` in `bysl pkg` is to be tried.
+- *The program holds the paths of the machine it was built on* (about 8200 strings with the home
+  folder, so also the user name of the builder). They are not needed to run it. Seen on macOS;
+  a build on another system can have the same.
+- *The default Terminal font (SF Mono 11) makes the interface look bad.* The wizard suggests
+  Menlo 14; the character and line spacing have to be set to 1.0 by hand.
+- *Terminal shows no sixel figures*; use iTerm2 or WezTerm. Installing Homebrew and iTerm2 from
+  the wizard and starting BAYSOL from its icon were tried and work; opening it in WezTerm and
+  the Desktop permission prompt are untested.
+- *`Change the Terminal spacing?` changes nothing*: it shows the steps and offers `I changed it`.
+  It should be Yes or No, and Yes should set the spacing to 1.0. Terminal has no scripting for
+  it; importing a profile with that spacing is to be tried.
+- *`The icon opens it in:` says `Automatic (iTerm2 now)`*: the `(iTerm2 now)` should go.
+- *Uninstalling leaves the icon in the Dock* (macOS only: on Linux with GNOME `_unpin` removes
+  the pin), where it points to the deleted `BAYSOL.app`. The uninstall should remove every Dock
+  entry of `org.baysol.app`, also one the user dragged there (the wizard makes none and so lists
+  none in its manifest).
+- *The app icon is clipped.* The icon works, but its artwork has to be redone for macOS.
+- *Some texts still say that macOS is untested*, also below.
+- *Three tests of the interface fail*: `compile plots` and two of the zip64 archive tests (955
+  of 958 pass). Once a fourth failed that passed in three reruns; which one was not
+  recorded.
+- *Intel Macs, the figures made with TeX and the complete `bysl precommit` are untested.*
+- *Note, not a bug: the x86_64 build (Rosetta 2) and arm64 agree on what the data constrain, and
+  differ on what they do not.* On 13 fitting tests, chi², `rhoE` and `c1` agree with the
+  committed reference logs to about 0.1% (`c1` of SASDX52: 4%). `deltaRho1` to `3`, `scale` and
+  `bkgrndCorr` differ by 1% to 30%, and in SASDX52 by more (`deltaRho3` changes sign), and the
+  number of modes found differs in SASDP74, SASDT65 and SASDTV4. This fits a posterior that is
+  multimodal in the weakly constrained directions and well defined in the constrained ones. It
+  was not checked mode by mode, nor against the posterior spreads, nor against the spread
+  between seeds on arm64, and the reference logs may not come from arm64 macOS. A chi² far below
+  1 (SASDX52: 0.29) says little about a fit, so a difference in it is not a reason to look
+  closer. The fits with a fixed amount of work (the synthetic ones) took about 1.3 times as long
+  as on arm64.
+
+## Notes on validating and reporting results (draft, to be checked with a statistician)
+
+Written down on 25 November 2026 from a discussion of the x86_64 macOS build; it has not been
+reviewed by a statistician, and it is guidance, not a validation.
+
+- *Reproducing CRYSOL curves does not validate the posterior.* It shows that the forward model
+  gives CRYSOL-quality curves. Whether the credible intervals are honest is a separate question:
+  different parameter sets can give the same curve (the mode counts of the fitting tests). The
+  `SYN-` entries have known true parameters, so the coverage of the intervals of `rhoE` and
+  `c1` over many synthetic runs can be checked directly.
+- *Report:* the constrained parameters (`rhoE`, `c1`) with credible intervals, not only the MAP;
+  chi² with its q range, `nQChi2` and degrees of freedom; whether R̂, ESS and the divergence
+  checks passed, the number of modes and the ladder rung that passed (the retries change the
+  sampler settings); the commit, the seed and the architecture; the weakly constrained
+  parameters (`deltaRho1` to `3`, `scale`, `bkgrndCorr`) as nuisance parameters with their
+  intervals, labelled as weakly identified.
+- *Do not report:* a single value of a weakly constrained parameter as a physical quantity (a
+  MAP of a multimodal region is the mode that run found); a chi² far below 1 as evidence of a
+  good fit; a result found by trying seeds until one converges, without saying so (give the
+  rate over seeds). The seed of SASDJ66 and SASDAP8 on macOS x86_64 is such a workaround.
+- *Sensitivity checks that are safe:* the seed, the q range and binning, and the priors of the
+  weakly constrained parameters; if `rhoE` and `c1` do not move, the claim about them is
+  supported. Fixing the hydration-shell contrasts is an ablation to try: compare the widths of
+  the intervals as well as the values, since fixing a nuisance parameter makes the others look
+  too sure. Do not remove the per-draw fitted `scale`, background and `c1`: they define how the
+  curve is scored.
+
 ## Use BAYSOL from the terminal interface (no coding)
 
 The terminal interface (TUI) is the first way to use BAYSOL: a full-screen program that runs in
@@ -20,11 +243,11 @@ same window. It runs on **Linux, macOS and Windows**. The second way, for script
 batches, is the script guide ("Second way: run it from a script") further down. The full
 reference of every screen, key and file is the [terminal interface guide](tui/README.md).
 
-> **Status, said plainly.** The developers have run the interface on **Linux (ARM)**. The
-> macOS and Windows parts (opening a folder or a file chooser from the interface, stopping a
-> run) are written from the documentation of those systems and **have not been tested**; on
-> Windows, WSL is the safest route (see Step 1 of the script guide). Everything you do inside
-> the interface (menus, forms, tables, viewers) works the same on every system.
+> **Status, said plainly.** The developers have run the interface on **Linux (ARM)** and on
+> **Windows 11**. **macOS has not been tested**: its parts (opening a folder or a file chooser
+> from the interface, stopping a run) are written from the documentation of that system.
+> Everything you do inside the interface (menus, forms, tables, viewers) works the same on every
+> system.
 
 ### What you need
 
@@ -70,29 +293,63 @@ make the window bigger and the screen comes back as it was.
 
 **Where BAYSOL keeps your work** (the *data folder*, made on first start):
 
-| System | Data folder | Downloaded structures (a cache you may delete) |
+| System | Data folder | Downloaded structures (a cache you may delete; the setup wizard's `_structures`) |
 |--------|-------------|---------------------------------|
-| Linux | `$XDG_DATA_HOME/baysol`, else `~/.local/share/baysol` | `$XDG_CACHE_HOME/baysol/_cache`, else `~/.cache/baysol/_cache` |
-| macOS | `~/Library/Application Support/baysol` | `~/Library/Caches/baysol/_cache` |
-| Windows | `%LOCALAPPDATA%\baysol` | `%LOCALAPPDATA%\baysol\_cache` |
+| Linux | `$XDG_DATA_HOME/baysol`, else `~/.local/share/baysol` | `$XDG_CACHE_HOME/baysol/_structures`, else `~/.cache/baysol/_structures` |
+| macOS | `~/Library/Application Support/baysol` | `~/Library/Caches/baysol/_structures` |
+| Windows | `%LOCALAPPDATA%\baysol` | `%LOCALAPPDATA%\baysol-cache\_structures` (a sibling of the data folder, so the cache is not swept up with your work; the same with or without the setup wizard) |
 
 Set the environment variable `BAYSOL_HOME` (an absolute path) to use another folder, and
 `BAYSOL_CACHE` for the cache; a relative path is ignored. To try the interface without touching
 your real work: `BAYSOL_HOME=/tmp/baysol-try npm start`.
 
+### The packaged app and its setup wizard
+
+If you have the packaged app instead of the source, start it with `baysol`. The first start opens a
+small **setup wizard** (projects folder, caches, threads per fit, menu entry, Desktop icon, taskbar pin (GNOME) and PATH link; nothing is
+written until you choose Apply). It comes back with `baysol setup` or with **shift+a** on the main menu, and
+also repairs the shortcuts and **uninstalls** (the app and caches, keeping your projects, or everything: type
+`delete` to confirm). The launcher passes the app's folder to the program as `BAYSOL_BUNDLE`.
+
+#### Installing the packaged app on macOS (Apple Silicon)
+
+The app is signed ad hoc, not with a paid Apple Developer ID, so macOS blocks a copy that was
+downloaded with a browser or came by AirDrop, e-mail or a chat program. There are two ways.
+
+**With curl** (a file it downloads is not marked, so nothing is blocked), once the package is
+attached to the release:
+
+```
+curl -fLO https://github.com/noshou/BAYSOL/releases/download/v0.5.1/baysol-0.5.1-macos-arm64.zip
+unzip baysol-0.5.1-macos-arm64.zip
+./baysol/baysol
+```
+
+**Downloaded in another way:** if macOS says that it cannot check the program, or that it is from
+an unidentified developer, unpack the ZIP, open Terminal in the folder it was unpacked in, remove
+the mark and start it:
+
+```
+xattr -dr com.apple.quarantine baysol
+./baysol/baysol
+```
+
+Do this only for a package you got from the BAYSOL releases page. A Mac that a school or company
+manages can refuse it all the same.
+
 ### The main menu
 
 The first screen is the main menu with the logo, the release name and six options: **new
 project**, **load project**, **open** (the data folder in your file manager, with a shell in it
-until you leave it), **settings** (the global ones), **help** (a placeholder: it says it is not
-built yet) and **quit**.
+until you leave it), **settings** (the global ones), **help** (a page about the projects, the keys, the setup
+wizard and uninstalling) and **quit**.
 
 - Move with the arrow keys and press **Enter**, or press the option's letter: `n`, `l`, `o`, `s`,
   `h`, `q`. The box at the bottom lists the keys that work from where the cursor is, and nothing else.
-- **`q`** in the main menu quits. **Ctrl-C** and **Ctrl-D** quit from anywhere (they also stop a
+- **`q`** in the main menu quits. **^c** and **^d** quit from anywhere (they also stop a
   run that is going). **Esc never quits**: it only closes what is open (a prompt, a list, a
-  viewer). **Ctrl-X** goes back one screen.
-- **Ctrl-T** opens the theme list, on any screen: 20 themes (10 light, 10 dark), each with an
+  viewer). **^x** goes back one screen.
+- **^t** opens the theme list, on any screen: 20 themes (10 light, 10 dark), each with an
   emoji and its colours. Arrows move, Enter picks, Esc leaves. The theme you leave in is the one the
   next start uses.
 
@@ -152,7 +409,7 @@ options, on the right a live preview of how the file is read, with the file's ow
 - `separator` (auto, tab, comma, semicolon, whitespace), `comments` (lines starting with `#`,
   `;`, `%` or `!`) and `header` (auto, yes, no: is there a row of column names?) turn with
   **Enter** or the left and right arrows. `skip rows` takes a number. Up and down, or **Tab** and
-  **Shift+Tab**, move between the options.
+  **shift+tab**, move between the options.
 - **The three columns** `I(q)`, `q` and `sigma` start as a guess. Enter on one opens a prompt:
   type a **column number** (`2` or `col:2`) or a **header name** (any capitals; Tab completes).
   Sigma, the error of each point, is required.
@@ -191,7 +448,7 @@ changed. Back on the data screen, two more things are required:
   only `q` and `I(q)` (and an optional `sigma`, `none` by default); the curve must be in the same units as
   the data. It is saved as a clean `<name>.tsv` in the project's `reference-fit/` folder (a taken name gets
   `-2`, `-3`; nothing is overwritten) and `^r` deletes the highlighted one, after a question. Adding needs the
-  data first. On macOS and Windows the file chooser of this option is untested like the others.
+  data first. On macOS the file chooser of this option is untested like the others.
 
 ### 3. Set up the buffer
 
@@ -273,7 +530,7 @@ and 700 kept draws on each of 8 chains is the sampler default.
 ### 5. Run
 
 When the project has a model, a buffer (with at least one solute, a pH and a temperature) and data (with its
-energy), the project menu shows **`run: shift+r`** at the bottom. Press **Shift+R**.
+energy), the project menu shows **`run: shift+r`** at the bottom. Press **shift+r**.
 
 1. The run starts at once, at the buffer's temperature (set with `^g` after the pH and σ; the
    prompt starts at your last run's temperature, so Enter does it).
@@ -283,7 +540,16 @@ energy), the project menu shows **`run: shift+r`** at the bottom. Press **Shift+
 3. At the end the counter says `done`, `failed` or `aborted` and **Enter** goes back to the project
    menu. A failed run shows the first line of its error.
 
-**Ctrl-C (or Ctrl-D) stops the run and quits the program**: Julia is asked to finish its log, then
+**A fit that takes far longer than similar ones.** When the first attempt is borderline (the
+chains nearly agree, `R̂` just above 1.01), the retry ladder runs longer warm-ups and longer
+chains, and each rung costs more than the one before; the ladder does not guarantee that the
+fit ends in convergence. The number of attempts also depends on the seed and on the computer:
+the same fit can take 3 attempts on one machine and 10 on another. If a fit is much slower than
+usual, stop it with **^c** and try another **RNG seed** (Settings, sampler, sampling) or a
+shorter **retry ladder** (Settings, sampler, retry ladder) before allowing more; a different seed
+costs one normal attempt, but do not shop for a seed that passes: report the one you used. A failed run still writes its log, with the class of the failure.
+
+**^c (or ^d) stops the run and quits the program**: Julia is asked to finish its log, then
 stopped. Only one run per project can be live at once: another start says
 `a run is in progress (pid N)`. While it runs you can edit nothing that it uses: it works on a copy of your project
 files made at the start.
@@ -308,7 +574,7 @@ manager. Once a run exists it offers `open project folder` and **`open runs`**.
   model with its state: `done`, `failed`, `aborted`, `interrupted`. A model that did not finish
   says why in the note row.
 - **Enter** on a `done` model opens the **results workbook** (`<model>.xlsx`) in a viewer, one
-  tab per sheet: **Tab** and **Shift+Tab** change sheet, the arrows move the cursor.
+  tab per sheet: **Tab** and **shift+tab** change sheet, the arrows move the cursor.
   **`shift+p`** switches to the **plots** of that model (the same text plots a script prints; one tab per
   plot), and back; **`shift+t`** switches a plot between the text plot and the rendered figure where the
   terminal can draw it.
@@ -386,6 +652,7 @@ through a temporary file, so a crash never leaves half a file.
 | `^x` | back one screen; never quits |
 | `q` (main menu), `^c`, `^d` | quit (`^c`/`^d` also stop a run) |
 | `^t` | theme list |
+| `shift+a` (main menu) | the setup wizard of the packaged app |
 | `^w` | save every change on the screen |
 | `^u` | undo |
 | `^r` | remove or delete the highlighted item (asks first); reset a group of settings |
@@ -394,8 +661,8 @@ through a temporary file, so a crash never leaves half a file.
 | `^k` | buffer: turn the unit of the concentrations (mM, M, µM) |
 | `^v`, `shift+h` (empty path field) | open the file chooser; list the models |
 | `shift+z` (on an unusable file) | reset it |
-| `Shift+R` | run (project menu, when ready) |
-| `Tab`, `Shift+Tab`, `shift+p`, `shift+t`, `shift+=` `shift+-` | viewer: next/previous sheet or plot; sheets or plots; plot type; plots zoom |
+| `shift+r` | run (project menu, when ready) |
+| `Tab`, `shift+tab`, `shift+p`, `shift+t`, `shift+=` `shift+-` | viewer: next/previous sheet or plot; sheets or plots; plot type; plots zoom |
 | `/`, `shift+k`, `shift+i`, `shift+j` | viewer and pager: find, next/previous match, go to a cell (`B7`, `7`, `B`) or a line |
 | `Space`, `shift+y`, `shift+u` | viewer and pager: mark, copy to the clipboard; viewer: show formulas |
 | `shift+↑` PgUp, `shift+↓` PgDn | viewer and pager: a page up, a page down |
@@ -413,6 +680,7 @@ through a temporary file, so a crash never leaves half a file.
 | `missing components: ...` where `run: shift+r` should be | The box names what is missing (`models`, `solutes`, `pH`, `temperature`, `data`, `energy`); `run: shift+r` replaces it once the list is empty. |
 | `a run is in progress (pid N)` | The project already has a live run (maybe in another window). Wait for it, or stop it. A crashed run is marked `interrupted` after a minute and stops blocking. |
 | `could not start julia: ...` | `julia` is not on the PATH. Install it, or set the environment variable `JULIA` to its full path. |
+| A fit runs far longer than similar ones | The retry ladder is working through a borderline fit and may not converge. Stop it (`^c`), then try another RNG seed or a shorter retry ladder (see "5. Run"). |
 | A model is `failed`; its first error line is on the run screen | Read the `ERRORS` section at the end of `run.LOG` (`^l` in `open runs`). Other models in the run are still fitted. |
 | `WLSError` in the log | The fit had too few points (fewer than 3) or the model curve is flat across your q range. Check the curve, the q units and the energy. |
 | `a number, please` / `from 0 to 100 °C` | The temperature prompt of `^g` in the buffer wants a number in that range. |
@@ -431,11 +699,11 @@ terminal and edit one small text file. You do not need to write any code.
 
 > **Status, said plainly.** Here you run one short text file (a "script") from a terminal; for
 > menus and a run key, use the terminal interface above. The developers have run BAYSOL on **Linux
-> (ARM)**. **macOS, Windows and Intel/AMD machines have not been tested yet.** The steps below
-> use only standard tools, so they should work, but if one fails, copy the error message from
-> the terminal and send it to the developers. **On Windows, the safest route is to use WSL**
-> (Windows Subsystem for Linux, a free Linux inside Windows) and follow the Linux steps; see
-> Step 1. "If something goes wrong" lists the problems most likely to come up.
+> (ARM)** and the tests, the tools and the terminal interface on **Windows 11**. **macOS and
+> Intel/AMD Linux machines have not been tested yet.** The steps below use only standard
+> tools, so they should work, but if one fails, copy the error message from the terminal and
+> send it to the developers. **If plain Windows gives you trouble, WSL** (Windows Subsystem
+> for Linux, a free Linux inside Windows) is the fallback: follow the Linux steps; see Step 1. "If something goes wrong" lists the problems most likely to come up.
 
 ---
 
@@ -492,11 +760,11 @@ followed by **Enter** (**Return** on a Mac).
 | **Linux** | Open the application called *Terminal* (often **Ctrl + Alt + T**). |
 | **Windows** | Open the Start menu, type `PowerShell`, and open **Windows PowerShell**. Use PowerShell, **not** "Command Prompt". |
 
-**Windows only: should you use WSL?** Because the developers have not tested BAYSOL on Windows,
-the most reliable route is WSL. In PowerShell run `wsl --install`, restart the computer when
+**Windows only: should you use WSL?** BAYSOL has been run on Windows 11, but Linux is where it
+has had the most use, so WSL is the fallback if something fails. In PowerShell run `wsl --install`, restart the computer when
 asked, open **Ubuntu** from the Start menu, and then follow every step below **as Linux**. Your
-Windows files are visible inside Ubuntu under `/mnt/c/Users/<your name>/`. If you would rather try
-plain Windows first, the steps below also cover it.
+Windows files are visible inside Ubuntu under `/mnt/c/Users/<your name>/`. If you would rather use
+plain Windows (the default), the steps below also cover it.
 
 In the rest of this guide, commands marked **macOS / Linux** go in a macOS or Linux terminal (or
 Ubuntu under WSL), and commands marked **Windows** go in PowerShell.
@@ -865,7 +1133,7 @@ LaTeX engine.) Alternatively, draw your own figures from the numbers in `res.xls
 | `no numbers found in …` | The curve file does not have three number columns. Open it and look. |
 | Results look absurd (huge χ², tiny `q` range) | Wrong `Q_UNITS`. See "What the curve file must look like". |
 | It stops at "propka" or "pdb2pqr" with a download error | These helpers are fetched on first use and need internet. Connect and rerun. |
-| (Windows) errors about a file path or a program that cannot be started | Windows is the least tested platform. Use WSL (Step 1) and follow the Linux steps. |
+| (Windows) errors about a file path or a program that cannot be started | Windows has had less use than Linux. If it persists, use WSL (Step 1) and follow the Linux steps. |
 | An error that mentions an unknown residue | Your structure has a residue name BAYSOL does not know. It looks unknown names up online, so reconnect and retry; if it persists, tell the developers the name. |
 | A log message about **undefined behaviour** or dummy atoms | Your model looks like a bead or dummy-atom model. BAYSOL expects an atomic model. |
 | It seems frozen | The first run can take many minutes with no output while code compiles. Wait; use Ctrl + C only if nothing has happened for a very long time. |
@@ -913,7 +1181,7 @@ BAYSOL is Julia, and so are the tools around it (tests, result comparison, forma
 |------|----------|---------|
 | **Julia 1.12** | the package, the tools, the unit suite, the docs build | yes (as in "Step 2" above; `JULIA=/path/to/julia` picks another) |
 | **git** | `bysl results compare` reads other revisions | for that |
-| **LuaLaTeX or XeLaTeX** (TeX Live), plus poppler for PNG/SVG | `bysl plots` | optional |
+| **LuaLaTeX or XeLaTeX** (TeX Live), plus poppler for PNG/SVG | `bysl plots`; compiling figures (the `.tex` files are written without it) | optional (the minimum: `bysl deps`) |
 
 ### One-time setup
 
@@ -948,6 +1216,9 @@ bysl <tool> --help           # the usage of one tool
 | `bysl results compare REV` | compare fitting-test results with a git revision |
 | `bysl results table --update` | regenerate the Results table in the fitting-test README |
 | `bysl fits bench` | the cold/steady benchmark (prints its plan unless `--approved`) |
+| `bysl deps` | what a developer needs (git, Node, 7-Zip, TeX, ...), what this machine has, how to install the rest |
+| `bysl pkg` | build the packaged app for this system (a long job; not yet run on Windows or macOS) |
+| `bysl audit DIR` | the libraries the binaries of a built bundle need: bundle, system, relies, MISSING |
 
 ### Where things are
 
