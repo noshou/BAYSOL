@@ -1694,8 +1694,7 @@ const JULIAC_THREADS_TEXT = "\"JULIA_NUM_THREADS\" => 1)"
 
 The Julia threads of the process that builds the image: `BAYSOL_JULIAC_THREADS` if it is
 a positive integer, else [`auto_juliac_threads`](@ref) of this machine. The workload
-fits of the julia stage took 3 h 54 min on one thread (linux-x86-64) and 9 h on Windows;
-with 4 threads 42 min (WSL, 6 cores) and 55 min (Windows).
+fits of the julia stage are the longest part of a build, and one thread makes them slow.
 """
 function juliac_threads()::Int
     n = tryparse(Int, get(ENV, "BAYSOL_JULIAC_THREADS", ""))
@@ -2489,7 +2488,7 @@ mib_text(bytes) = round(bytes / 2^20; digits = 1)
 Strips one executable with the command of [`strip_command_lines`](@ref). The Node binary
 of the terminal interface goes through here BEFORE `postject` injects the blob: any strip
 of the finished `baysol-tui` moves the injected segment and the program prints nothing
-(measured), while a stripped Node takes the blob and runs (147 to 112 MiB on linux-aarch64).
+(measured), while a stripped Node takes the blob and runs.
 
 # Returns
 `true` when stripped, `false` (with a warning in the report) when there is no `llvm-strip`.
@@ -2574,12 +2573,15 @@ function elf_load_ok(path::AbstractString)::Bool
 end
 
 """
-    strip_checked(lines, files; os = this_os(), runner = l -> rc(Cmd(l))) -> NamedTuple
+    strip_checked(lines, files; os, runner, fallback = nothing) -> NamedTuple
 
 [`run_strip`](@ref), and on Linux a check of each stripped file with
 [`elf_load_ok`](@ref): a file the strip tool left unloadable is put back as it
-was (the copies made before stripping are removed afterwards). Stripping only
-saves space, so an unstripped library is better than one that does not load.
+was (the copies made before stripping are removed afterwards), then given to the
+`fallback` strip program (`strip --strip-all`) if there is one, and put back again if
+that fails too. Every file is made writable first (the copies of JLL artifacts are
+read-only). Stripping only saves space, so an unstripped library is better than one
+that does not load.
 
 # Returns
 `(failed, restored)`: the files the tool refused, and the files that were put back.
@@ -2587,9 +2589,20 @@ saves space, so an unstripped library is better than one that does not load.
 # Exceptions
 None.
 """
-function strip_checked(lines, files; os::Symbol = this_os(), runner = l -> rc(Cmd(l)))
+function strip_checked(
+    lines,
+    files;
+    os::Symbol = this_os(),
+    runner = l -> rc(Cmd(l)),
+    fallback = nothing,
+)
     check = os === :linux
     backup(f) = f * ".pre-strip"
+    # the copies of JLL artifacts keep the read-only attribute of the artifact, and
+    # the strip tool answers "permission denied" on them (Windows)
+    for f in files
+        isfile(f) && !islink(f) && chmod(f, filemode(f) | 0o200)
+    end
     check && for f in files
         isfile(f) && !islink(f) && cp(f, backup(f); force = true)
     end
@@ -2600,6 +2613,16 @@ function strip_checked(lines, files; os::Symbol = this_os(), runner = l -> rc(Cm
             isfile(backup(f)) || continue
             if !elf_load_ok(f)
                 mv(backup(f), f; force = true)
+                # llvm-strip before 19 moves the last PT_LOAD segment off its page;
+                # the GNU strip keeps it, so it gets the file once more
+                if fallback !== nothing
+                    cp(f, backup(f); force = true)
+                    if runner([fallback, "--strip-all", f]) && elf_load_ok(f)
+                        rm(backup(f); force = true)
+                        continue
+                    end
+                    mv(backup(f), f; force = true)
+                end
                 push!(restored, f)
             else
                 rm(backup(f); force = true)
@@ -2646,7 +2669,9 @@ function strip_bundle(out::AbstractString, exes; os::Symbol = this_os(), tool = 
         )
         return false
     end
-    (; failed, restored) = strip_checked(lines, vcat(libs, bins); os)
+    # the GNU strip, where there is one, takes the libraries llvm-strip broke (Linux)
+    fallback = os === :linux ? Platform.find_tool("strip") : nothing
+    (; failed, restored) = strip_checked(lines, vcat(libs, bins); os, fallback)
     isempty(restored) || note(
         "  strip: WARNING, $(length(restored)) files put back unstripped (the strip tool " *
         "left them unloadable): " *

@@ -330,6 +330,40 @@ end
     # no check (and no copy) on the other systems
     r = P.strip_checked([["strip", good]], [good]; os = :windows, runner)
     @test isempty(r.restored) && read(good) == read(bad)
+    # the fallback strip program gets a library the first tool broke; if it breaks it too,
+    # the original is put back
+    write(good, original)
+    calls = String[]
+    function both(l)
+        push!(calls, first(l))
+        l[1] == "gnu-strip" ? write(good, original) : write(good, read(bad))
+        return true
+    end
+    r = P.strip_checked(
+        [["llvm-strip", good]], [good]; os = :linux, runner = both,
+        fallback = "gnu-strip",
+    )
+    @test isempty(r.restored) && calls == ["llvm-strip", "gnu-strip"]
+    @test !any(endswith(".pre-strip"), readdir(dir))
+    write(good, original)
+    r = P.strip_checked(
+        [["llvm-strip", good]], [good]; os = :linux,
+        runner = l -> (write(good, read(bad)); true),
+        fallback = "gnu-strip",
+    )
+    @test r.restored == [good] && read(good) == original
+    # a read-only file is made writable before it is stripped
+    ro = joinpath(dir, "ro.so")
+    write(ro, "x")
+    chmod(ro, 0o444)
+    seen = Ref(false)
+    P.strip_checked(
+        [["strip", ro]],
+        [ro];
+        os = :windows,
+        runner = l -> (seen[] = filemode(ro) & 0o200 != 0; true),
+    )
+    @test seen[]
 end
 
 @testset "juliac links with -lm" begin

@@ -20,9 +20,9 @@ fixed up front (Linux: [`MIN_FREE_SWAP_MIB`](@ref)).
 const MIN_FREE_DISK_MIB = 4096
 
 """
-RAM plus usable swap (MiB) the build needs: the juliac stage peaks near 22 GiB (10 GiB
-resident, 14 GiB swapped on Linux). On macOS and Windows the usable swap is the free space
-of the system volume above [`MIN_FREE_DISK_MIB`](@ref).
+RAM plus usable swap (MiB) the build needs: the juliac stage is the peak, and what is
+resident and what is swapped depends on the machine. On macOS and Windows the usable
+swap is the free space of the system volume above [`MIN_FREE_DISK_MIB`](@ref).
 """
 const NEED_MEMORY_MIB = 24_000
 
