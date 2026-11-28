@@ -190,7 +190,7 @@ function runSasdx52(;
     # it to 0.045 % with R̂ 1.002 and tail ESS 1316 (seed 0, 2026-11-20).
     res = BAYSOL.runModel(
         s, nSamples, nAdapt;
-        δ = 99,
+        δ = 99, rngSeed = SASDX52_FIT_SEED,
         ladder = (
             divergent = ((name = "sample c1", overrides = (SAMPLE_C1 = true,)),),
         ),

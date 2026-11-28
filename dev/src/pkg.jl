@@ -52,6 +52,7 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
                     command (default metadata: --strip-metadata; none: stock; ir adds
                     --strip-metadata --strip-ir, opt-in); recorded as `juliacStrip` in the
                     build LOG. BAYSOL_JULIAC_THREADS=N  threads of the build process
+                    (default: cores - 2, at most 8 and 1 per 3 GiB RAM; 1 under Rosetta)
                     Size reductions, all off by default, each a row of the build LOG and
                     followed by the smoke test (a Python reduction also starts the
                     frozen tools): BAYSOL_DEDUPE=identical  byte-identical files of one
@@ -1692,14 +1693,33 @@ const JULIAC_THREADS_TEXT = "\"JULIA_NUM_THREADS\" => 1)"
     juliac_threads() -> Int
 
 The Julia threads of the process that builds the image: `BAYSOL_JULIAC_THREADS` if it is
-a positive integer, else 1 under Rosetta 2 (more threads risk its garbage-collector
-hang, see the README) and 4 elsewhere (as the trace stage runs its fits). The workload
-fits of the julia stage took 3 h 54 min on one thread (linux-x86-64) and 9 h on Windows.
+a positive integer, else [`auto_juliac_threads`](@ref) of this machine. The workload
+fits of the julia stage took 3 h 54 min on one thread (linux-x86-64) and 9 h on Windows;
+with 4 threads 42 min (WSL, 6 cores) and 55 min (Windows).
 """
 function juliac_threads()::Int
     n = tryparse(Int, get(ENV, "BAYSOL_JULIAC_THREADS", ""))
     n !== nothing && n >= 1 && return n
-    return Platform.isrosetta() ? 1 : 4
+    return auto_juliac_threads(
+        Sys.CPU_THREADS,
+        Sys.total_memory();
+        rosetta = Platform.isrosetta(),
+    )
+end
+
+"""
+    auto_juliac_threads(cores, ram_bytes; rosetta = false) -> Int
+
+The dynamic gate of the default thread count of the build process: 1 under Rosetta 2
+(more threads risk its garbage-collector hang, see the README); else the cores minus 2
+(room for the driver and the system), at most 8 (the interface's own limit) and at
+most one thread per 3 GiB of RAM (each thread's fit keeps its own chains), never
+below 1. A pure function, so the tests cover any machine.
+"""
+function auto_juliac_threads(cores::Integer, ram_bytes::Integer; rosetta::Bool = false)::Int
+    rosetta && return 1
+    by_ram = fld(ram_bytes, 3 * 1024^3)
+    return clamp(min(cores - 2, 8, by_ram), 1, 8)
 end
 
 """
@@ -1742,7 +1762,8 @@ end
     patch_juliac_text(text, strip = "none") -> String
 
 The text of `juliac.jl` with the thread count of the build process read from
-`BAYSOL_JULIAC_THREADS` (default 1) and, for `strip` `metadata` or `ir`, the strip flags
+`BAYSOL_JULIAC_THREADS` (default: `auto_juliac_threads`, the cores minus 2 within RAM,
+1 under Rosetta) and, for `strip` `metadata` or `ir`, the strip flags
 in `strip_args` (see [`juliac_strip`](@ref)).
 
 # Returns
@@ -1784,7 +1805,8 @@ end
 
 A copy of the `juliac` folder of the Julia installation (with the `julia-config.jl` it
 includes) under `<work>/juliac-threads`, patched by [`patch_juliac_text`](@ref): the thread
-count of the build process is read from `BAYSOL_JULIAC_THREADS` (default 1, as before)
+count of the build process is read from `BAYSOL_JULIAC_THREADS`
+(default: `auto_juliac_threads`)
 instead of being fixed at 1, and `strip` (`none`, `metadata`, `ir`) adds strip flags to the
 compile command even without `--trim`. Everything else of `juliac.jl` is unchanged;
 `OPENBLAS_NUM_THREADS` stays 1.

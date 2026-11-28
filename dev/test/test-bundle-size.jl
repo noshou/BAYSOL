@@ -262,8 +262,9 @@ end
             mkpath(dirname(path))
             write(path, repeat("c", 5000))
         end
+        slashed(path) = replace(path, '\\' => '/')      # Windows joins with a backslash
         id(path) =
-            endswith(path, joinpath("sub", "libC.dylib")) ? "@rpath/libOther.dylib" :
+            endswith(slashed(path), "sub/libC.dylib") ? "@rpath/libOther.dylib" :
             "@rpath/libC.dylib"
         r = P.dedupe_identical(dir; dry = true, os = :macos, installname = id)
         @test "A.app/Contents/libC.dylib" in first.(r.skipped)

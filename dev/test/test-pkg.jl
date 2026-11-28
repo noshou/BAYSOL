@@ -39,9 +39,10 @@ end
         @test P.tree_memory(getpid())[1] < Sys.total_memory() ÷ 1024^2
         kill(proc)
     end
-    # the watcher ends soon after f returns, not after its whole period
-    t = @elapsed P.watch_memory(() -> sleep(0.2); period = 2)
-    @test t < 1
+    # the watcher ends soon after f returns, not after its whole period (the last sample
+    # of the Windows probe starts PowerShell, 1.5 s, so the period is long against it)
+    t = @elapsed P.watch_memory(() -> sleep(0.2); period = 20)
+    @test t < 8
     value, peak = P.watch_memory(() -> 42; period = 0.05)
     @test value == 42
     Platform.islinux() && @test peak.ram >= 0 && peak.swap >= 0
@@ -339,7 +340,18 @@ end
 end
 
 @testset "the threads of the juliac build process" begin
-    default = Platform.isrosetta() ? 1 : 4
+    GiB = 1024^3
+    @test P.auto_juliac_threads(8, 16GiB; rosetta = true) == 1
+    @test P.auto_juliac_threads(6, 13GiB) == 4          # the WSL build machine
+    @test P.auto_juliac_threads(16, 16GiB) == 5         # memory gates it
+    @test P.auto_juliac_threads(32, 128GiB) == 8        # the cap
+    @test P.auto_juliac_threads(2, 64GiB) == 1          # never below 1
+    @test P.auto_juliac_threads(1, 1GiB) == 1
+    default = P.auto_juliac_threads(
+        Sys.CPU_THREADS,
+        Sys.total_memory();
+        rosetta = Platform.isrosetta(),
+    )
     withenv("BAYSOL_JULIAC_THREADS" => nothing) do
         @test P.juliac_threads() == default
     end
