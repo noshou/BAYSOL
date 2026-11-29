@@ -637,6 +637,39 @@ function find_bytes(
 end
 
 """
+    foreach_hit(f, path, needles; chunk = 16 * 2^20)
+
+Calls `f(i, buf, r, offset)` for every occurrence of `needles[i]` in the file `path`: `r` is
+its range in the chunk `buf` and `offset` the file position (0-based) of `buf[1]`. The
+file is read in chunks with an overlap, so a match across two chunks is reported once.
+Read only.
+"""
+function foreach_hit(f, path::AbstractString, needles; chunk::Integer = 16 * 2^20)
+    isempty(needles) && return nothing
+    keep = maximum(length, needles) - 1
+    carry = UInt8[]
+    consumed = 0
+    open(path, "r") do io
+        while !eof(io)
+            fresh = read(io, chunk)
+            buf = isempty(carry) ? fresh : vcat(carry, fresh)
+            offset = consumed - length(carry)
+            for (i, n) in enumerate(needles)
+                from = 1
+                while (r = find_bytes(n, buf, from)) !== nothing
+                    # a match that ends inside the carry was reported with the last chunk
+                    last(r) > length(carry) && f(i, buf, r, offset)
+                    from = last(r) + 1
+                end
+            end
+            consumed += length(fresh)
+            carry = buf[max(1, end-keep+1):end]
+        end
+    end
+    return nothing
+end
+
+"""
     scan_file(path, needles; chunk = 16 * 2^20) -> Vector{Int}
 
 How many times each of `needles` (byte vectors) occurs in the file `path`, read in chunks
@@ -645,26 +678,124 @@ Read only.
 """
 function scan_file(path::AbstractString, needles; chunk::Integer = 16 * 2^20)::Vector{Int}
     counts = zeros(Int, length(needles))
-    isempty(needles) && return counts
-    keep = maximum(length, needles) - 1
-    carry = UInt8[]
-    open(path, "r") do io
-        while !eof(io)
-            fresh = read(io, chunk)
-            buf = isempty(carry) ? fresh : vcat(carry, fresh)
-            for (i, n) in enumerate(needles)
-                from = 1
-                while (r = find_bytes(n, buf, from)) !== nothing
-                    # a match that ends inside the carry was counted with the last chunk
-                    last(r) > length(carry) && (counts[i] += 1)
-                    from = last(r) + 1
-                end
-            end
-            carry = buf[max(1, end-keep+1):end]
-        end
-    end
+    foreach_hit((i, _, _, _) -> counts[i] += 1, path, needles; chunk)
     return counts
 end
+
+"The characters of a path a neutral replacement keeps, so it still looks like a path."
+const PATH_KEEP = UInt8['/', '\\', ':']
+
+"""
+    neutral_bytes(needle; wide = false) -> Vector{UInt8}
+
+A replacement of the same length as `needle` (a path as bytes, UTF-8 or, with `wide`,
+UTF-16LE): every byte (UTF-16 code unit) that is not `/`, `\\` or `:` becomes `x`, so
+`/home/ann` is `/xxxx/xxx`. The same length, so no offset of the file moves.
+"""
+function neutral_bytes(needle::AbstractVector{UInt8}; wide::Bool = false)::Vector{UInt8}
+    out = collect(needle)
+    if wide
+        for k in 1:2:(length(out)-1)
+            keep = out[k+1] == 0 && out[k] in PATH_KEEP
+            keep || (out[k] = UInt8('x'); out[k+1] = 0)
+        end
+    else
+        for k in eachindex(out)
+            out[k] in PATH_KEEP || (out[k] = UInt8('x'))
+        end
+    end
+    return out
+end
+
+"""
+    scrub_file(path, needles; chunk = 16 * 2^20) -> Int
+
+Overwrites every occurrence of the `label => bytes` `needles` ([`path_needles`](@ref)) in
+the file `path` by its neutral replacement ([`neutral_bytes`](@ref); a label ending in
+`(utf-16)` is a wide needle) and returns how many it replaced. The file is made writable
+first (the read-only DLLs of a JLL artifact), and a file without a hit is not opened for
+writing. The length of the file never changes. A macOS binary has to be signed again
+afterwards.
+"""
+function scrub_file(path::AbstractString, needles; chunk::Integer = 16 * 2^20)::Int
+    bytes = [last(n) for n in needles]
+    repl = [neutral_bytes(last(n); wide = endswith(first(n), "(utf-16)")) for n in needles]
+    hits = Tuple{Int,Int}[]    # (file position, needle)
+    foreach_hit((i, _, r, off) -> push!(hits, (off + first(r) - 1, i)), path, bytes; chunk)
+    isempty(hits) && return 0
+    chmod(path, filemode(path) | 0o200)
+    open(path, "r+") do io
+        for (pos, i) in hits
+            seek(io, pos)
+            write(io, repl[i])
+        end
+    end
+    return length(hits)
+end
+
+"""
+    scrub_paths(files, needles) -> Int
+
+[`scrub_file`](@ref) of each of `files` that exists; the total number replaced.
+"""
+scrub_paths(files, needles)::Int =
+    sum((scrub_file(f, needles) for f in files if isfile(f)); init = 0)
+
+"""
+    hit_contexts(path, needles; limit = 5, width = 100) -> Vector{String}
+
+The printable text around the first `limit` distinct hits of `needles` in `path` (up to
+`width` bytes each side, cut at the first non-printable byte): what a build path is part
+of (a depot package file name, an artifact folder, the work folder), so the report tells
+where the strings come from. Read only.
+"""
+function hit_contexts(
+    path::AbstractString,
+    needles;
+    limit::Integer = 5,
+    width::Integer = 100,
+)
+    seen = String[]
+    printable(b) = 0x20 <= b < 0x7f
+    try
+        foreach_hit(path, [last(n) for n in needles]) do _, buf, r, _
+            length(seen) >= limit && return
+            a = first(r)
+            while a > max(1, first(r) - width) && printable(buf[a-1])
+                a -= 1
+            end
+            z = last(r)
+            while z < min(length(buf), last(r) + width) && printable(buf[z+1])
+                z += 1
+            end
+            c = String(buf[a:z])
+            c in seen || push!(seen, c)
+        end
+    catch
+    end
+    return seen
+end
+
+"""
+Environment variables that name the person or the machine; the build process of the image
+runs without them (`scrub_env_edits`). Not the home folder (`HOME`, `USERPROFILE`): Julia
+and the depot need it.
+"""
+const IDENTITY_VARS = Regex(
+    "^(USER|USERNAME|LOGNAME|HOSTNAME|COMPUTERNAME|USERDOMAIN.*|LOGONSERVER|SESSIONNAME|" *
+    "ONEDRIVE.*|MAIL|SUDO_USER|SSH_.*)\$",
+    "i",
+)
+
+"""
+    scrub_env_edits(env = ENV) -> Vector{Pair{String,Nothing}}
+
+`name => nothing` (what `addenv` takes to remove a variable) for each variable of `env`
+whose name is in [`IDENTITY_VARS`](@ref), to merge into the environment of the juliac
+process so that nothing of the person or the machine is there for the image to keep.
+"""
+scrub_env_edits(env = ENV) =
+    [String(k) => nothing for k in sort!(collect(keys(env))) if occursin(IDENTITY_VARS, k)]
 
 """
     scan_paths(dir, needles; chunk = 16 * 2^20, top = 10) -> NamedTuple
@@ -749,12 +880,17 @@ function path_scan_step(
     mode = path_scan_mode(; env)
     PATH_SCAN_TOTAL[] = nothing
     mode == "off" && return true
-    r = scan_paths(bundle, path_needles([home, work, root]; wide = Platform.iswindows()))
+    needles = path_needles([home, work, root]; wide = Platform.iswindows())
+    r = scan_paths(bundle, needles)
     PATH_SCAN_TOTAL[] = r.total
     status, text = path_scan_decision(r.total, mode)
     note("  build paths: $text ($(r.scanned) files read)"; terminal = status !== :ok)
     for (f, n) in first(r.files, 3)
         note("      $n x $f")
+        # what the strings are part of, to find their source (a few per file)
+        for c in hit_contexts(joinpath(bundle, f), needles; limit = 4)
+            note("          " * c)
+        end
     end
     return status !== :fail
 end
@@ -1138,4 +1274,32 @@ function reset_machine_state()::Nothing
     MIN_FREE_DISK_SEEN[] = nothing
     empty!(WATCHDOG_KILLS)
     return nothing
+end
+
+"Whether `BAYSOL_PATH_SCRUB` asks for the build paths of the image to be overwritten."
+path_scrub_on(; env = ENV)::Bool = get(env, "BAYSOL_PATH_SCRUB", "") in ("1", "on", "true")
+
+"""
+    path_scrub_step(files; env = ENV, home = homedir(), work, root = Common.root()) -> Bool
+
+The build step after juliac: with `BAYSOL_PATH_SCRUB=on` overwrites the home folder, the
+work folder and the repository path in `files` ([`scrub_file`](@ref): same length, `x`
+for the letters) and notes how many. Off by default: that nothing in the image reads
+those strings back is checked by the smoke test and the smoke fits of a rebuild.
+
+# Returns
+True.
+"""
+function path_scrub_step(
+    files;
+    env = ENV,
+    home::AbstractString = homedir(),
+    work::AbstractString,
+    root::AbstractString = Common.root(),
+)::Bool
+    path_scrub_on(; env) || return true
+    needles = path_needles([home, work, root]; wide = Platform.iswindows())
+    n = scrub_paths(files, needles)
+    note("  build paths: $n strings overwritten in $(length(files)) file(s)")
+    return true
 end

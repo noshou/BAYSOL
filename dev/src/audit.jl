@@ -344,6 +344,49 @@ function expand_path(p, loader_dir, exe_dir)
 end
 
 """
+The frozen programs of a bundle, as folders relative to the root (`/` separators): the
+program of such a tree starts with its own folder (and on Windows its `.libs` folders) on
+the loader's path, so every file below it finds a library in any folder above it up to
+the tree's root and in the `*.libs` folders of those (`numpy.libs`, the folder of the
+wheels' bundled libraries), whatever its own RUNPATH says.
+"""
+const FROZEN_TREES = ["lib/pytools"]
+
+"""
+    frozen_dirs(file, root) -> Vector{String}
+
+The extra folders the loader searches for a PE or ELF `file` of a frozen tree
+([`FROZEN_TREES`](@ref)): the folders from the file's own up to the tree's root, and the
+`*.libs` folders found in each of them; none for a file outside every tree.
+"""
+function frozen_dirs(file, root)::Vector{String}
+    root = normpath(root)
+    for tree in FROZEN_TREES
+        top = normpath(joinpath(root, split(tree, '/')...))
+        f = normpath(file)
+        startswith(f, top * Base.Filesystem.path_separator) || continue
+        dirs = String[]
+        d = dirname(f)
+        while true
+            push!(dirs, d)
+            d == top && break
+            d = dirname(d)
+        end
+        for d in copy(dirs)
+            try
+                for n in sort!(readdir(d))
+                    endswith(n, ".libs") && isdir(joinpath(d, n)) &&
+                        push!(dirs, joinpath(d, n))
+                end
+            catch
+            end
+        end
+        return dirs
+    end
+    return String[]
+end
+
+"""
     candidates(needs, lib, file, root, search; inherited = String[]) -> Vector{String}
 
 The full paths where the loader of the format of `needs` would look for `lib`, imported by
@@ -366,11 +409,13 @@ function candidates(
     if n.format == :pe
         dirs = [here, root, joinpath(root, "julia")]
         append!(out, joinpath.(dirs, lib))
+        append!(out, joinpath.(frozen_dirs(file, root), lib))
     elseif n.format == :elf
         if occursin('/', lib)
             push!(out, lib)
         else
             append!(out, joinpath.(expand_path.(n.rpaths, here, root), lib))
+            append!(out, joinpath.(frozen_dirs(file, root), lib))
         end
     else
         if startswith(lib, "@rpath/")

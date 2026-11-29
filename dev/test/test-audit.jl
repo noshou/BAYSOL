@@ -196,6 +196,37 @@ end
     @test any(e -> e.status == :missing && e.lib == "@rpath/libz.1.dylib", gone)
 end
 
+@testset "frozen Python tree: libraries in a parent folder and in numpy.libs" begin
+    mktempdir() do root
+        tree = joinpath(root, "lib", "pytools")
+        mkpath(joinpath(tree, "numpy", "_core"))
+        mkpath(joinpath(tree, "numpy.libs"))
+        mkpath(joinpath(root, "other", "sub"))
+        for f in (joinpath(tree, "libz.so.1"), joinpath(tree, "python312.dll"),
+            joinpath(tree, "numpy.libs", "libscipy_openblas64_.so"),
+            joinpath(tree, "numpy", "_core", "ext.so"),
+            joinpath(root, "other", "sub", "x.so"), joinpath(root, "libz.so.1"))
+            write(f, "")
+        end
+        ext = joinpath(tree, "numpy", "_core", "ext.so")
+        elf = A.Needs(:elf, String[], String[], "")
+        status(n, lib, file) = first(A.classify(n, lib, file, root))
+        @test status(elf, "libz.so.1", ext) == :bundle
+        @test A.classify(elf, "libz.so.1", ext, root)[2] == "lib/pytools/libz.so.1"
+        @test A.classify(elf, "libscipy_openblas64_.so", ext, root)[2] ==
+              "lib/pytools/numpy.libs/libscipy_openblas64_.so"
+        pe = A.Needs(:pe, String[], String[], "")
+        @test A.classify(pe, "python312.dll", ext, root)[2] == "lib/pytools/python312.dll"
+        @test status(pe, "msvcp140.dll", ext) == :relies
+        # outside the tree nothing changes: ELF does not look in the parent folder
+        other = joinpath(root, "other", "sub", "x.so")
+        @test status(elf, "libz.so.1", other) == :missing
+        @test A.frozen_dirs(other, root) == String[]
+        # a library that is nowhere stays missing, inside the tree too
+        @test status(elf, "libnowhere.so", ext) == :missing
+    end
+end
+
 @testset "search of the loaders" begin
     root = abspath(joinpath(tempdir(), "bundle"))
     r(p...) = replace(joinpath(root, p...), '\\' => '/')

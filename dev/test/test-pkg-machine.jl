@@ -224,6 +224,62 @@ end
     end
     P.PATH_SCAN_TOTAL[] = nothing
 
+    # neutral paths: the same length, the separators kept, wide needles by code unit
+    @test String(P.neutral_bytes(Vector{UInt8}("/home/ann"))) == "/xxxx/xxx"
+    @test String(P.neutral_bytes(Vector{UInt8}("C:\\Users\\a"))) == "x:\\xxxxx\\x"
+    wn = collect(reinterpret(UInt8, transcode(UInt16, "C:\\ab")))
+    @test String(
+        transcode(UInt8, collect(reinterpret(UInt16,
+            P.neutral_bytes(wn; wide = true)))),
+    ) == "x:\\xx"
+
+    mktempdir() do d
+        home = "/home/ann"
+        img = joinpath(d, "baysol")
+        other = joinpath(d, "clean.bin")
+        # hits at the start, across a chunk border and at the end; a read-only file
+        blob = vcat(Vector{UInt8}(home), zeros(UInt8, 40), Vector{UInt8}(home * "/.julia"),
+            zeros(UInt8, 7), Vector{UInt8}(home))
+        write(img, blob)
+        write(other, "nothing here")
+        chmod(img, 0o444)
+        needles = P.path_needles([home])
+        for chunk in (5, 16, 50, 10_000)
+            chmod(img, 0o644)
+            write(img, blob)    # a fresh copy for each chunk size
+            chmod(img, 0o444)
+            @test P.scrub_file(img, needles; chunk) == 3
+            after = read(img)
+            @test length(after) == length(blob)
+            @test P.scan_file(img, [last(x) for x in needles]) ==
+                  zeros(Int, length(needles))
+            @test occursin("/xxxx/xxx/.julia", String(copy(after)))
+        end
+        @test P.scrub_file(other, needles) == 0
+        # the step is off by default, and never touches a file that is not there
+        chmod(img, 0o644)
+        write(img, blob)
+        @test P.path_scrub_step([img, joinpath(d, "none")]; env = Dict{String,String}(),
+            home, work = "/w/work-dir", root = "/r/repo-dir")
+        @test P.scan_file(img, [last(needles[1])]) == [3]
+        @test P.path_scrub_step([img, joinpath(d, "none")];
+            env = Dict("BAYSOL_PATH_SCRUB" => "on"),
+            home, work = "/w/work-dir", root = "/r/repo-dir")
+        @test P.scan_file(img, [last(needles[1])]) == [0]
+        # the report says what a hit is part of
+        write(img, blob)
+        ctx = P.hit_contexts(img, needles; limit = 5)
+        @test any(c -> endswith(c, "/.julia"), ctx) && length(ctx) == 2
+    end
+
+    # the identity variables the image build runs without
+    env = Dict("USER" => "ann", "USERNAME" => "ann", "ComputerName" => "pc",
+        "OneDriveConsumer" => "C:\\x", "HOME" => "/home/ann", "PATH" => "/bin",
+        "USERPROFILE" => "C:\\Users\\ann")
+    @test sort(first.(P.scrub_env_edits(env))) ==
+          ["ComputerName", "OneDriveConsumer", "USER", "USERNAME"]
+    @test all(isnothing, last.(P.scrub_env_edits(env)))
+
     @test P.juliac_debug_args(; env = Dict{String,String}()) ==
           ["--debug-info=0"]
     @test P.juliac_debug_args(; env = Dict("BAYSOL_JULIAC_DEBUG_INFO" => "1")) ==

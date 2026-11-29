@@ -176,6 +176,36 @@ end
     end
 end
 
+@testset "python prune on the Nuitka layout" begin
+    # the frozen tools of the 0.5.1 bundle: nothing generic matches, only numpy.fft goes
+    mktempdir() do dir
+        files = [
+            "baysol-pytools", "libpython3.12.so.1.0",
+            "libscipy_openblas64_-1b7162d6.so",
+            "numpy/_core/_multiarray_umath.so", "numpy/linalg/_umath_linalg.so",
+            "numpy/fft/_pocketfft_umath.so", "certifi/cacert.pem", "pdb2pqr/dat/AA.xml",
+            "propka/propka.cfg", "charset_normalizer/md.so",
+        ]
+        for f in files
+            mkpath(dirname(joinpath(dir, f)))
+            write(joinpath(dir, f), "x"^100)
+        end
+        r = P.prune_python(dir; globs = P.load_prune_globs(P.PY_PRUNE_FILE))
+        @test r.removed == ["numpy/fft"] && r.freed == 100
+        kept = setdiff(files, ["numpy/fft/_pocketfft_umath.so"])
+        @test all(f -> isfile(joinpath(dir, f)), kept)
+    end
+end
+
+@testset "julia prune on a juliac bundle" begin
+    # a juliac executable carries its packages: share/julia holds only artifact READMEs
+    mktempdir() do dir
+        mkpath(joinpath(dir, "artifacts", "c485"))
+        write(joinpath(dir, "artifacts", "c485", "README"), "x")
+        @test P.prune_julia(dir) == (removed = String[], freed = 0)
+    end
+end
+
 @testset "python prune" begin
     mktempdir() do dir
         make_bundle(dir)

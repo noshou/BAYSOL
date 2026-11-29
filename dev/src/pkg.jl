@@ -19,6 +19,7 @@ module PkgTool
 using ..Common
 using ..Platform: Platform
 using Dates
+using JSON3
 
 const WHO = "bysl pkg"
 
@@ -48,7 +49,9 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
     --keep-work     keep the scratch folder after the archive is written
     --dry-run       print the plan and the preflight, build nothing
 
-    Environment: BAYSOL_JULIAC_STRIP=metadata|none|ir  strip flags of the juliac compile
+    Environment: BAYSOL_UPX=on     pack `baysol`, the Python launcher with UPX (no macOS;
+                                   every start unpacks: about 5 s slower)
+                 BAYSOL_JULIAC_STRIP=metadata|none|ir  strip flags of the juliac compile
                     command (default metadata: --strip-metadata; none: stock; ir adds
                     --strip-metadata --strip-ir, opt-in); recorded as `juliacStrip` in the
                     build LOG. BAYSOL_JULIAC_THREADS=N  threads of the build process
@@ -115,6 +118,32 @@ const TRACE_ENTRIES = [
     (id = "SASDTV4", covers = "ladder class split chains", workload = false),
     (id = "SASDCE8", covers = "q blocking: built in two blocks", workload = false),
 ]
+
+"""
+The trace fits that may fail without failing the stage: compile coverage only (`workload =
+false`) and seed- or platform-sensitive at the strict gates (CLAUDE.md; SASDX52 failed on
+Windows x64 and on Linux arm64 in the 0.5.1 builds). A failure of one of them is a warning
+in the report; any other failed fit fails the stage ([`trace_failures`](@ref)).
+"""
+const TRACE_MAY_FAIL = ["SASDX52", "SASDAP8", "SASDP74"]
+
+"""
+    trace_failures(failed; tolerated = TRACE_MAY_FAIL) -> (fatal, warned)
+
+Splits the trace fits that failed (`failed`, ids) into those that fail the stage (`fatal`)
+and the allowed ones (`warned`, in `tolerated`). A fit of `WORKLOAD` is never allowed to
+fail: the image is compiled from its trace and run for real.
+
+# Returns
+Two vectors of ids, in the order of `failed`.
+
+# Exceptions
+None.
+"""
+function trace_failures(failed; tolerated = TRACE_MAY_FAIL)
+    ok(id) = id in tolerated && !(id in WORKLOAD)
+    return (filter(!ok, collect(failed)), filter(ok, collect(failed)))
+end
 
 "The entries compiled into `baysol` at build time (the `workload` rows of `TRACE_ENTRIES`)."
 const WORKLOAD = [e.id for e in TRACE_ENTRIES if e.workload]
@@ -1590,7 +1619,9 @@ workbooks, LOGs and plots land in the scratch folder and the repository's stay
 untouched), the unit suite, the Julia tests of the TUI, then every project of `WORKLOAD`
 once through the command line and once through the interface's run code
 (`trace_project_runs`), and the output variants (`trace_output_variants`). A fit that
-fails is reported and does not stop the stage; one that finished before an interruption
+fails is reported and does not stop the stage, but the stage ends in an error after
+everything ran unless every failed fit is in `TRACE_MAY_FAIL` ([`trace_failures`](@ref),
+a warning); one that finished before an interruption
 (its `<ID>.done` marker) is not run again. The merged statements are
 `<work>/statements.jl` (`merge_statements`, restricted to `app_modules`).
 """
@@ -1609,6 +1640,7 @@ function stage_trace(work)
     pending = filter(id -> fit_pending(fits, results, id),
         vcat(TRACE_FITS, Common.synthetic_ids()))
     note("  trace: $(length(pending)) fits to run")
+    failed = String[]
     for id in pending
         ok = step("fit $id",
             () -> watched(; name = "fit $id", limit_min = fit_timeout_min(),
@@ -1622,7 +1654,7 @@ function stage_trace(work)
                 end
             end)
         # only a fit that passed is done: a resume runs a failed one again
-        ok && write(joinpath(fits, id * ".done"), "")
+        ok ? write(joinpath(fits, id * ".done"), "") : push!(failed, id)
     end
     tests = joinpath(dir, "tests")
     mkpath(tests)
@@ -1657,6 +1689,18 @@ function stage_trace(work)
     statements = merge_statements(lines; allowed = app_modules())
     write(joinpath(work, "statements.jl"), join(statements, "\n") * "\n")
     note("  trace: $(length(statements)) merged statements")
+    fatal, warned = trace_failures(failed)
+    isempty(warned) || note(
+        "  trace: WARNING, tolerated failed fits (compile coverage only): " *
+        join(warned, ", "); terminal = true)
+    if !isempty(fatal)
+        # the partial work is kept: a resume reruns only the fits without a marker
+        throw(
+            ToolError(
+                "$WHO: trace fits failed: " * join(fatal, ", ") * " (logs: " *
+                join([step_log("fit $id") for id in fatal], ", ") * ")", 1),
+        )
+    end
     finish(work, "trace")
 end
 
@@ -1869,7 +1913,8 @@ function stage_julia(work, workload)
     # the thread count of the build process: `juliac.jl` fixes it
     # at 1 and overrides this environment, so `patched_juliac`
     # reads `BAYSOL_JULIAC_THREADS` instead (see `juliac_threads`)
-    env = Dict("JULIA_CPU_TARGET" => CPU_TARGET, "BAYSOL_WORKLOAD" => workload,
+    env = Dict{String,Union{String,Nothing}}(
+        "JULIA_CPU_TARGET" => CPU_TARGET, "BAYSOL_WORKLOAD" => workload,
         "BAYSOL_PYTOOLS" => pytools,
         "JULIA_LOAD_PATH" =>
             write_jll_preferences(joinpath(work, "jll-preferences"), libs),
@@ -1879,6 +1924,10 @@ function stage_julia(work, workload)
         "TMPDIR" => mkpath(joinpath(work, "tmp")),
         # Windows takes its temp folder from TMP / TEMP, not TMPDIR
         "TMP" => joinpath(work, "tmp"), "TEMP" => joinpath(work, "tmp"))
+    # nothing of the person or the machine (user, computer name, OneDrive) in the process
+    for (k, v) in scrub_env_edits()
+        env[k] = v
+    end
     # `juliac.jl` splits `JULIA_CC` like a shell would: quote the path
     Platform.islinux() && (env["JULIA_CC"] = "\"" * link_wrapper(work) * "\"")
     threads > 1 && (env["BAYSOL_JULIAC_THREADS"] = string(threads))
@@ -1898,6 +1947,8 @@ function stage_julia(work, workload)
         end
     end
     need(ok, "juliac failed (see $log)")
+    # the image comes before the strip and the signing, so a rebuilt signature is valid
+    path_scrub_step([joinpath(dir, exe("baysol"))]; work)
     isfile(log) && occursin("reference fit was skipped", read(log, String)) &&
         throw(ToolError("$WHO: a workload fit skipped its reference fit (see $log)", 1))
     finish(work, "julia")
@@ -2239,9 +2290,10 @@ Files of the frozen Python tools that propka and pdb2pqr never load, as paths re
 `lib/pytools`: `numpy/random` is imported lazily and neither tool imports it (checked on
 1CRN with the propka titration, the result is byte-identical without it). The numpy BLAS
 (`libscipy_openblas64_*`) is NOT here: `numpy/_core/_multiarray_umath.so` needs it, and
-pdb2pqr fails to import numpy without it (checked).
+pdb2pqr fails to import numpy without it (checked). `numpy/_core/_*_tests` are numpy's own
+test modules (0.3 MiB, only `numpy.testing` imports them; both tools ran without).
 """
-const PYTOOLS_SKIP = r"^numpy/random/[^/]+\.(so|dylib|pyd)$"
+const PYTOOLS_SKIP = r"^numpy/(random/[^/]+|_core/_[a-z]+_tests)\.(so|dylib|pyd)$"
 
 """
     prune_pytools(dir) -> Int
@@ -2324,6 +2376,13 @@ const STRIP_TOOL = "llvm-strip"
 "Most files one `strip` command line takes (a long list is split, never one huge line)."
 const STRIP_CHUNK = 100
 
+"""
+The names of the shared libraries to strip: `.so`, `.so.N...` with
+any dotted suffix (Julia's LLVM is `libLLVM.so.18.1jl`, whose last
+part is not a number: stripping it frees 15 MiB), `.dylib`, `.dll`.
+"""
+const STRIP_LIB_NAME = r"\.(so(\.[0-9A-Za-z_]+)*|dylib|dll)$"i
+
 "The first bytes of the files strip can handle: ELF, Mach-O (thin and fat) and PE."
 const BINARY_MAGIC = [
     UInt8[0x7f, 0x45, 0x4c, 0x46],
@@ -2371,7 +2430,7 @@ Whatever `walkdir` throws for an unreadable folder.
 function strip_targets(dir::AbstractString, exes)
     libs = String[]
     for (d, _, names) in walkdir(dir), n in names
-        occursin(r"\.(so(\.\d+)*|dylib|dll)$"i, n) || continue
+        occursin(STRIP_LIB_NAME, n) || continue
         path = joinpath(d, n)
         binary_file(path) && push!(libs, path)
     end
@@ -2772,6 +2831,9 @@ function stage_bundle(work)
             joinpath(out, exe("baysol-tui")),
             joinpath(out, "lib", "pytools", exe("baysol-pytools")),
         ])
+    # BAYSOL_UPX, off by default; packs the executables listed in `upx_targets`, after
+    # everything else that edits a binary and before the signing (pkg-size.jl)
+    upx_pack!(upx_targets(out))
     # after everything that changes a binary
     Platform.ismacos() && sign_macos(macho_files(out))
     finish(work, "bundle")
@@ -2808,13 +2870,14 @@ function make_archive(work, archive)
 end
 
 """
-    smoke_run(cmd; timeout = 60) -> (ok, output)
+    smoke_run(cmd; timeout = 60) -> (ok, output, code)
 
 Runs `cmd` and waits at most `timeout` seconds; it is killed after that.
 
 # Returns
 `ok` is true when it exited with status 0 in time; `output` is its stdout and stderr (a
-timeout adds a line saying so).
+timeout adds a line saying so); `code` is the exit status, `128 + signal` for a process a
+signal ended (a trap is 133), and `-1` for one that did not start or timed out.
 
 # Exceptions
 None: a program that cannot start is `ok = false` with the error as `output`.
@@ -2826,7 +2889,7 @@ function smoke_run(cmd::Cmd; timeout::Real = 60)
             piped = pipeline(ignorestatus(cmd); stdout = file, stderr = file)
             Base.run(piped; wait = false)
         catch e
-            return (false, "cannot start: " * sprint(showerror, e))
+            return (false, "cannot start: " * sprint(showerror, e), -1)
         end
         t0 = time()
         while process_running(proc) && time() - t0 < timeout
@@ -2836,8 +2899,9 @@ function smoke_run(cmd::Cmd; timeout::Real = 60)
         timed_out && kill(proc)
         wait(proc)
         text = read(file, String)
-        timed_out && return (false, text * "\nno answer within $timeout s")
-        return (success(proc), text)
+        timed_out && return (false, text * "\nno answer within $timeout s", -1)
+        code = proc.termsignal != 0 ? 128 + proc.termsignal : proc.exitcode
+        return (success(proc), text, code)
     finally
         rm(file; force = true)
     end
@@ -2866,6 +2930,173 @@ function smoke_test(bundle::AbstractString; timeout::Real = 60)::Bool
         "the built baysol does not start (`$program version`): $(strip(text))",
     )
     println(text)
+    return true
+end
+
+# --- smoke fits: real runs of the finished bundle
+
+"The settings every fast smoke case starts from: 100 warm-up draws, 300 in all, no retries."
+const SMOKE_FAST = ["--n-adapt", "100", "--n-samples", "300", "--ladder", "off"]
+
+"""
+The fits the smoke test runs from the finished bundle (`smoke_fits`): `(name, id, buffer,
+flags)`. `id` is the `WORKLOAD` project the case starts from, `buffer` is `nothing` (its
+own buffer), `("recipe", NAME)` (a recipe of `test/fixtures/buffer/recipes.json`, the
+templates of the interface's buffer screen) or `("custom",)` (the custom solutes of
+[`smoke_custom_rows`](@ref)); `flags` go to `baysol run`. They are small (few draws) and
+aim at code the traced fits may not reach, since the IR of the compiled code is stripped
+and a specialization that is missing from the image can then fail instead of compiling.
+"""
+const SMOKE_CASES = [
+    (name = "protein", id = "SASDMJ9", buffer = nothing,
+        flags = SMOKE_FAST),
+    (name = "dna", id = "SASDAN8", buffer = nothing,
+        flags = SMOKE_FAST),
+    (name = "protein-dna", id = "SASDAH5", buffer = nothing,
+        flags = SMOKE_FAST),
+    (name = "recipe-sec", id = "SASDMJ9", buffer = ("recipe", "SEC buffer"),
+        flags = SMOKE_FAST),
+    (name = "recipe-everything", id = "SASDMJ9", buffer = ("recipe", "Everything"),
+        flags = SMOKE_FAST),
+    (name = "recipe-customs", id = "SASDAN8", buffer = ("recipe", "Customs"),
+        flags = SMOKE_FAST),
+    (name = "custom-solutes", id = "SASDAH5", buffer = ("custom",),
+        flags = SMOKE_FAST),
+    (name = "sigma-1", id = "SASDMJ9", buffer = nothing,
+        flags = vcat(SMOKE_FAST, ["--sigma", "1"])),
+    (name = "sigma-3-seed-fresh", id = "SASDMJ9", buffer = nothing,
+        flags = vcat(SMOKE_FAST, ["--sigma", "3", "--rngSeed", "null"])),
+    (name = "chains-thickness", id = "SASDAN8", buffer = nothing,
+        flags = vcat(SMOKE_FAST, ["--nChains", "2", "--thickness", "3.2"])),
+    (name = "retry-ladder", id = "SASDMJ9", buffer = nothing,
+        flags = ["--n-adapt", "30", "--n-samples", "60"]),
+    (name = "plots-tex-sizes", id = "SASDMJ9", buffer = nothing,
+        flags = vcat(SMOKE_FAST, ["--tex", "true"])),
+]
+
+"What in the output of a run means the code failed (not a fit that missed its gates)."
+const SMOKE_CRASH = Regex(
+    "MethodError|UndefVarError|LoadError|BoundsError|StackOverflow|world age|" *
+    "no method matching|could not compile|Internal error|unsupported dynamic|TypeError|" *
+    "MissingCodeError|fatal: error thrown|no exception handler",
+)
+
+"""
+    smoke_custom_rows() -> Vector{Dict{String,Any}}
+
+The solute rows of the `custom` smoke case: a custom non-biological solute with and
+without a volume uncertainty and a custom polymer of one and of two units, as the buffer
+file of a project holds them (`kind` `custom-nonbio` and `custom-polymer`).
+
+# Returns
+The rows, ready to be the `solutes` of a `buffer.json`.
+
+# Exceptions
+None.
+"""
+function smoke_custom_rows()::Vector{Dict{String,Any}}
+    unit(label, formula, z, slope) = Dict{String,Any}(
+        "label" => label, "formula" => formula, "z" => z, "slope" => slope,
+        "sigma" => nothing)
+    return [
+        Dict{String,Any}("kind" => "custom-nonbio", "name" => "NACET",
+            "custom" => "N-acetylcysteine ethyl ester", "z" => 102, "pmv" => 118.4,
+            "sigmaPmv" => 4, "mM" => 5, "sigmaMm" => 0.1),
+        Dict{String,Any}("kind" => "custom-nonbio", "name" => "ammonium nitrate",
+            "custom" => "ammonium nitrate", "z" => 32, "pmv" => 46.7,
+            "sigmaPmv" => nothing, "mM" => 10, "sigmaMm" => 0.2),
+        Dict{String,Any}("kind" => "custom-polymer", "name" => "one-unit chain",
+            "custom" => "chain-1", "units" => [unit("A", "C2H4O", 24, 36.73)],
+            "zEnds" => 10, "pmvEnds" => 19.24, "sigmaEnds" => nothing,
+            "counts" => [22], "mM" => 0.01, "sigmaMm" => 0.0001),
+        Dict{String,Any}("kind" => "custom-polymer", "name" => "two-unit chain",
+            "custom" => "chain-2",
+            "units" => [unit("A", "C2H4O", 10, 1.0), unit("B", "C3H6O", 18, 2.0)],
+            "zEnds" => 10, "pmvEnds" => 19.24, "sigmaEnds" => nothing,
+            "counts" => [10, 5], "mM" => 0.01, "sigmaMm" => 0.0001),
+    ]
+end
+
+"""
+    smoke_buffer(project, kind, recipes) -> Nothing
+
+Rewrites `<project>/buffer.json` for a smoke case: `kind` is `("recipe", NAME)` (the
+solutes of that recipe in `recipes`, the parsed `recipes.json`) or `("custom",)`
+(`smoke_custom_rows`). The pH and its uncertainty of the file stay.
+
+# Returns
+`nothing`.
+
+# Exceptions
+A `ToolError` when the recipe is not in `recipes` or the project has no buffer file.
+"""
+function smoke_buffer(project, kind, recipes)
+    file = joinpath(project, "buffer.json")
+    need(isfile(file), "smoke: $project has no buffer.json")
+    buffer = Dict{String,Any}(
+        string(k) => v for (k, v) in JSON3.read(read(file, String))
+    )
+    if kind[1] == "recipe"
+        hit = filter(r -> r.name == kind[2], collect(recipes.recipes))
+        need(length(hit) == 1, "smoke: no recipe named $(kind[2])")
+        buffer["solutes"] = JSON3.read(JSON3.write(only(hit).solutes), Vector{Any})
+    else
+        buffer["solutes"] = smoke_custom_rows()
+    end
+    write(file, JSON3.write(buffer))
+    return nothing
+end
+
+"""
+    smoke_fits(bundle, work; timeout = 3600) -> Bool
+
+Runs every case of [`SMOKE_CASES`](@ref) with the built `baysol` of `bundle` (`baysol run
+PROJECT --temperature 20 --run-dir ...` on a copy of the project, under `<work>/smoke`)
+and checks that none of them shows a crash signature ([`SMOKE_CRASH`](@ref)) and that each
+wrote a workbook. A fit that misses its gates is not a failure here; the code failing is.
+The stripped image has no IR to compile from, so this is the check that it still works.
+
+# Returns
+True when all cases passed.
+
+# Exceptions
+A `ToolError` listing the failed cases (after all of them ran) with the end of their output.
+"""
+function smoke_fits(bundle::AbstractString, work::AbstractString; timeout::Real = 3600)
+    program = joinpath(bundle, exe("baysol"))
+    need(isfile(program), "the built program is missing: $program")
+    projects = workload_folder(work, nothing)
+    recipes = JSON3.read(
+        read(joinpath(Common.root(), "test", "fixtures", "buffer", "recipes.json"), String),
+    )
+    dir = mkpath(joinpath(work, "smoke"))
+    failed = String[]
+    for c in SMOKE_CASES
+        project = joinpath(dir, c.name)
+        rm(project; recursive = true, force = true)
+        cp(joinpath(projects, c.id), project)
+        unpack_references(project)
+        c.buffer === nothing || smoke_buffer(project, c.buffer, recipes)
+        runs = mkpath(joinpath(project, "smoke-run"))    # the run folder must exist
+        t0 = time()
+        _, text, code = smoke_run(
+            `$program run $project --temperature 20 --run-dir $runs $(c.flags)`; timeout,
+        )
+        wrote =
+            isdir(runs) && any(
+                endswith(".xlsx"), (f for (_, _, fs) in walkdir(runs) for f in fs))
+        crash = match(SMOKE_CRASH, text)
+        # a fit that misses its gates exits with 1 or 2; a signal or a timeout is a crash
+        died = code < 0 || code >= 128
+        good = wrote && crash === nothing && !died
+        secs = round(time() - t0; digits = 1)
+        note("  smoke $(c.name): $(good ? "ok" : "FAILED") ($secs s)")
+        good || push!(failed,
+            "$(c.name): $(crash === nothing ? "no workbook written" : crash.match) " *
+            "(exit $code)\n" *
+            join(last(split(text, '\n'), 12), '\n'))
+    end
+    need(isempty(failed), "smoke fits failed:\n" * join(failed, "\n---\n"))
     return true
 end
 
@@ -3177,6 +3408,12 @@ function run(argv::Vector{String})::Int
     if !failed && (only === nothing || only == "bundle")
         step("smoke (baysol version)",
             () -> smoke_test(joinpath(work, "bundle", "baysol")); top = true) ||
+            (failed = true)
+        # real fits of the finished bundle (a stripped image must still run every path)
+        failed ||
+            step("smoke fits",
+                () -> smoke_fits(joinpath(work, "bundle", "baysol"), work); top = true,
+            ) ||
             (failed = true)
         # the size of the bundle (for the build log), and the frozen tools after a reduction
         failed || size_steps(work) || (failed = true)

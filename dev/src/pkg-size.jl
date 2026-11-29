@@ -575,6 +575,9 @@ folders, the `*.md` files outside `src/`, and the build sources of `deps/`
 ([`JULIA_DEPS_SOURCES`](@ref)). Never `src/`, the `Project.toml`,
 `Manifest.toml` or `Artifacts.toml`, the artifacts, nor `deps/deps.jl`. A juliac
 executable carries its packages' code and reads none of this; `dry` only lists.
+The bundle of `bysl pkg` has no `packages/` folder (its `share/julia` holds three artifact
+READMEs), so `BAYSOL_JULIA_PRUNE=on` removes nothing there (measured, 2026-11-28): it only
+acts on a bundle that ships a depot.
 
 # Returns
 `(removed, freed)`: the paths relative to `dir` and the bytes.
@@ -927,4 +930,52 @@ function size_block_lines(archive::AbstractString)::Vector{String}
     r === nothing && return String[]
     rows = size_log_rows(r; archive = isfile(archive) ? filesize(archive) : nothing)
     return vcat(["", "--- size ---"], ["$(x.group)\t$(x.name)\t$(x.bytes)" for x in rows])
+end
+
+"""
+    upx_targets(out) -> Vector{String}
+
+The files of the bundle `out` that `BAYSOL_UPX=on` packs: the Julia executable `baysol`
+(the image is 90 % of the bundle and compresses to about 13 %) and the Python tools
+launcher `baysol-pytools` (25 MiB to 6 MiB). Not `baysol-tui` (the injected
+single-executable blob sits in a segment UPX does not know) and not the shared libraries
+(`libLLVM` packed with UPX no longer loads on arm64 Linux: "ELF load command address/offset
+not page-aligned").
+
+# Returns
+The paths, in the order they are packed.
+
+# Exceptions
+None.
+"""
+upx_targets(out::AbstractString)::Vector{String} =
+    [joinpath(out, exe("baysol")), joinpath(out, "lib", "pytools", exe("baysol-pytools"))]
+
+"""
+    upx_pack!(files; env = ENV, which = Platform.which, run = rc) -> Int
+
+Packs `files` with `upx --best --lzma` when `BAYSOL_UPX=on` (off by default: the packed
+program unpacks itself on every start, which costs seconds). Returns the bytes saved.
+
+# Returns
+The number of bytes the packing saved (0 when it is off).
+
+# Exceptions
+`ToolError` when it is on but `upx` is not on the PATH, when the system is macOS (a packed
+Mach-O cannot be signed), or when upx fails.
+"""
+function upx_pack!(files; env = ENV, which = Platform.which, run = rc)::Int
+    mode = reduction_mode("BAYSOL_UPX", ("off", "on"); env)
+    mode == "off" && return 0
+    need(!Platform.ismacos(), "BAYSOL_UPX=on: UPX packs no signed Mach-O files (macOS)")
+    upx = which("upx")
+    need(upx !== nothing, "BAYSOL_UPX=on needs `upx` on the PATH")
+    saved = 0
+    for f in files
+        before = filesize(f)
+        need(run(`$upx --best --lzma $f`), "upx failed on $f")
+        saved += before - filesize(f)
+    end
+    note("  upx: $(round(saved / 2^20; digits = 1)) MiB saved on $(length(files)) file(s)")
+    return saved
 end

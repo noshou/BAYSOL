@@ -878,8 +878,10 @@ end
         write(joinpath(dir, "numpy", "random", "mtrand.so"), "12345")
         write(joinpath(dir, "numpy", "random", "note.txt"), "x")
         write(joinpath(dir, "numpy", "_core", "_multiarray_umath.so"), "y")
+        write(joinpath(dir, "numpy", "_core", "_multiarray_tests.so"), "abc")
         write(joinpath(dir, "libscipy_openblas64_-1b7162d6.so"), "z")
-        @test P.prune_pytools(dir) == 5
+        @test P.prune_pytools(dir) == 8
+        @test !isfile(joinpath(dir, "numpy", "_core", "_multiarray_tests.so"))
         @test !isfile(joinpath(dir, "numpy", "random", "mtrand.so"))
         @test isfile(joinpath(dir, "numpy", "random", "note.txt"))
         @test isfile(joinpath(dir, "numpy", "_core", "_multiarray_umath.so"))
@@ -921,13 +923,14 @@ end
         elf = UInt8[0x7f, 0x45, 0x4c, 0x46, 1, 2, 3]
         write(joinpath(dir, "libx.so"), elf)
         write(joinpath(dir, "libx.so.1.2"), elf)
+        write(joinpath(dir, "libLLVM.so.18.1jl"), elf)    # Julia's LLVM: a non-numeric tail
         write(joinpath(dir, "libscript.so"), "GROUP ( libgcc_s.so.1 )")
         write(joinpath(dir, "readme.txt"), elf)
         write(joinpath(dir, "baysol"), elf)
         write(joinpath(dir, "baysol-tui"), elf)
         Platform.iswindows() || symlink("libx.so", joinpath(dir, "liblink.so"))
         libs, exes = P.strip_targets(dir, [joinpath(dir, "baysol"), joinpath(dir, "nope")])
-        @test basename.(libs) == ["libx.so", "libx.so.1.2"]
+        @test basename.(libs) == ["libLLVM.so.18.1jl", "libx.so", "libx.so.1.2"]
         @test basename.(exes) == ["baysol"]
         @test P.tree_bytes(dir) > 0
 
@@ -1093,6 +1096,17 @@ end
     end
 end
 
+@testset "trace fits: a failed fit fails the stage unless it is allowed" begin
+    @test P.trace_failures(String[]) == (String[], String[])
+    @test P.trace_failures(["SASDX52", "SASDAP8"]) == (String[], ["SASDX52", "SASDAP8"])
+    @test P.trace_failures(["SASDJ66", "SASDX52"]) == (["SASDJ66"], ["SASDX52"])
+    # a workload fit and a synthetic fit are never allowed, even when listed
+    @test P.trace_failures(["SASDMJ9"]; tolerated = ["SASDMJ9"]) == (["SASDMJ9"], String[])
+    @test P.trace_failures(["SYN-1"]) == (["SYN-1"], String[])
+    # the allowlist names real, non-workload entries
+    @test all(id -> id in P.TRACE_FITS && !(id in P.WORKLOAD), P.TRACE_MAY_FAIL)
+end
+
 @testset "logical cores, macOS deployment target, MiB rows" begin
     @test P.logical_cores(; os = :macos, sysctl = () -> "8\n") == 8
     @test P.logical_cores(; os = :macos, sysctl = () -> "x") == Sys.CPU_THREADS
@@ -1125,6 +1139,29 @@ end
     end
 end
 
+@testset "the smoke fits build their buffers from the recipes and custom rows" begin
+    recipes = JSON3.read(
+        read(joinpath(Dev.Common.root(), "test", "fixtures", "buffer",
+            "recipes.json"), String),
+    )
+    kinds(f) = [r["kind"] for r in JSON3.read(read(f, String))["solutes"]]
+    mktempdir() do d
+        write(joinpath(d, "buffer.json"),
+            JSON3.write(Dict("solutes" => [], "pH" => 7.0, "sigmaPh" => 0.1)))
+        P.smoke_buffer(d, ("custom",), recipes)
+        @test kinds(joinpath(d, "buffer.json")) ==
+              ["custom-nonbio", "custom-nonbio", "custom-polymer", "custom-polymer"]
+        P.smoke_buffer(d, ("recipe", "SEC buffer"), recipes)
+        @test kinds(joinpath(d, "buffer.json")) == ["nonbiological", "polymer", "polymer"]
+        @test JSON3.read(read(joinpath(d, "buffer.json"), String))["pH"] == 7.0
+        @test_throws Dev.Common.ToolError P.smoke_buffer(d, ("recipe", "nope"), recipes)
+    end
+    @test all(c -> c.id in P.WORKLOAD, P.SMOKE_CASES)
+    @test allunique(c.name for c in P.SMOKE_CASES)
+    @test occursin(P.SMOKE_CRASH, "MethodError: no method") &&
+          !occursin(P.SMOKE_CRASH, "R-hat 1.02 above the gate")
+end
+
 @testset "the macOS launcher finds its window by a unique title" begin
     text = P.MACOS_LAUNCHER
     @test startswith(text, "#!/bin/zsh")
@@ -1133,4 +1170,26 @@ end
     # the window is closed by its id, only when it has one tab and the program ended well
     @test occursin("close w saving no", text) && occursin("(count of tabs of w) is 1", text)
     Platform.ismacos() && @test P.launcher()[2] == text
+end
+
+@testset "upx_pack! is off by default and refuses without upx" begin
+    mktempdir() do d
+        f = joinpath(d, "baysol")
+        write(f, "x"^100)
+        @test P.upx_pack!([f]; env = Dict{String,String}()) == 0
+        @test_throws Dev.Common.ToolError P.upx_pack!(
+            [f]; env = Dict("BAYSOL_UPX" => "maybe"))
+        if !Platform.ismacos()
+            @test_throws Dev.Common.ToolError P.upx_pack!(
+                [f]; env = Dict("BAYSOL_UPX" => "on"), which = _ -> nothing)
+            # a fake packer that halves the file
+            fake(cmd) = (write(f, "x"^50); true)
+            @test P.upx_pack!([f]; env = Dict("BAYSOL_UPX" => "on"),
+                which = _ -> "upx", run = fake) == 50
+        end
+        @test P.upx_targets(d) == [
+            joinpath(d, P.exe("baysol")),
+            joinpath(d, "lib", "pytools", P.exe("baysol-pytools")),
+        ]
+    end
 end
