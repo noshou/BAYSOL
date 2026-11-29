@@ -937,8 +937,10 @@ end
 
 The files of the bundle `out` that `BAYSOL_UPX=on` packs: the Julia executable `baysol`
 (the image is 90 % of the bundle and compresses to about 13 %) and the Python tools
-launcher `baysol-pytools` (25 MiB to 6 MiB). Not `baysol-tui` (the injected
-single-executable blob sits in a segment UPX does not know) and not the shared libraries
+launcher `baysol-pytools` (25 MiB to 6 MiB). On Windows also `baysol-tui.exe`: postject
+puts the blob there into a PE resource, which survives the unpacking (untested; if it fails
+the smoke test says so). Not `baysol-tui` on Linux (the blob sits in a segment UPX does not
+know; `BAYSOL_TUI_PACK` is the way there) and not the shared libraries
 (`libLLVM` packed with UPX no longer loads on arm64 Linux: "ELF load command address/offset
 not page-aligned").
 
@@ -948,8 +950,17 @@ The paths, in the order they are packed.
 # Exceptions
 None.
 """
-upx_targets(out::AbstractString)::Vector{String} =
-    [joinpath(out, exe("baysol")), joinpath(out, "lib", "pytools", exe("baysol-pytools"))]
+function upx_targets(
+    out::AbstractString;
+    windows::Bool = Platform.iswindows(),
+)::Vector{String}
+    files = [
+        joinpath(out, exe("baysol")),
+        joinpath(out, "lib", "pytools", exe("baysol-pytools")),
+    ]
+    windows && push!(files, joinpath(out, "baysol-tui.exe"))
+    return files
+end
 
 """
     upx_pack!(files; env = ENV, which = Platform.which, run = rc) -> Int
@@ -1029,3 +1040,82 @@ const TUI_PACK_SCRIPT = """
     d="\$(dirname "\$(readlink -f "\$0")")"
     exec "\$d/lib/tui/node" "\$d/lib/tui/app/bin/baysol-tui.mjs" "\$@"
     """
+
+"The files of a bundle that stay outside the macOS payload (the launcher and the licence)."
+const MAC_PACK_KEEP = ("BAYSOL.command", "LICENSE")
+
+"""
+    macos_packed_launcher(text, stamp) -> String
+
+The macOS launcher `text` (see `MACOS_LAUNCHER`) with the start of the program changed: the
+program lives in `payload.tar.xz`, unpacked once into
+`~/Library/Caches/baysol/<stamp>` (`stamp` names that payload, so another build unpacks
+anew) and started from there. The unpacked files keep the ad-hoc signatures the payload
+was made with, and `tar` leaves no quarantine mark on them.
+
+# Returns
+The launcher text.
+
+# Exceptions
+`ArgumentError` when `text` has no `./baysol "\$@"` line to replace.
+"""
+function macos_packed_launcher(text::AbstractString, stamp::AbstractString)::String
+    start = "./baysol \"\$@\""
+    occursin(start, text) || throw(ArgumentError("the launcher has no `$start` line"))
+    unpack = """
+        cache="\${XDG_CACHE_HOME:-\$HOME/Library/Caches}/baysol/$stamp"
+        if [[ ! -x \$cache/baysol ]]; then
+            echo "First start: unpacking BAYSOL (once, about a minute)..."
+            tmp="\$cache.tmp.\$\$"
+            rm -rf "\$tmp"
+            if mkdir -p "\$tmp" && tar -xJf payload.tar.xz -C "\$tmp" &&
+                mv "\$tmp" "\$cache"; then
+                :
+            else
+                echo "BAYSOL: unpacking failed (is there room in the cache?)" >&2
+                rm -rf "\$tmp"
+                exit 1
+            fi
+        fi
+        "\$cache/baysol" "\$@\""""
+    return replace(text, start => unpack)
+end
+
+"""
+    mac_pack!(bundle, dest; env = ENV, run = rc, ismac = Platform.ismacos()) -> Bool
+
+With `BAYSOL_MAC_PACK=on` (macOS only, off by default) copies `bundle` into `dest`
+(`dest/baysol`) with everything except the launcher and the licence replaced by one
+`payload.tar.xz` (`xz -9e`, by the system's own `tar`), and the launcher changed by
+[`macos_packed_launcher`](@ref). UPX cannot pack signed Mach-O files, so this is the
+macOS way to the same unzipped size: the payload is made after signing, and it is
+unpacked once per build into the user's cache. Untested on macOS until the owner tests it.
+
+# Returns
+`true` when `dest` was written (the caller then packs `dest` instead of `bundle`).
+
+# Exceptions
+`ToolError` when it is on but the system is not macOS, or a step fails.
+"""
+function mac_pack!(bundle, dest; env = ENV, run = rc, ismac = Platform.ismacos())::Bool
+    reduction_mode("BAYSOL_MAC_PACK", ("off", "on"); env) == "off" && return false
+    need(ismac, "BAYSOL_MAC_PACK=on is for macOS only")
+    out = joinpath(dest, "baysol")
+    mkpath(out)
+    kept(n) = n in MAC_PACK_KEEP || endswith(n, ".icns")
+    names = filter(!kept, readdir(bundle))
+    for n in filter(kept, readdir(bundle))
+        cp(joinpath(bundle, n), joinpath(out, n))
+    end
+    payload = joinpath(out, "payload.tar.xz")
+    need(
+        run(addenv(`tar -cJf $payload -C $bundle $names`, "XZ_OPT" => "-9e -T0")),
+        "tar failed to make the payload",
+    )
+    stamp = bytes2hex(open(sha256, payload))[1:16]
+    launcher = joinpath(out, "BAYSOL.command")
+    write(launcher, macos_packed_launcher(read(launcher, String), stamp))
+    chmod(launcher, 0o755)
+    note("  mac pack: payload $(round(filesize(payload) / 2^20; digits = 1)) MiB")
+    return true
+end

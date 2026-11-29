@@ -51,6 +51,9 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
 
     Environment: BAYSOL_UPX=on     pack `baysol`, the Python launcher with UPX (no macOS;
                                    every start unpacks: about 5 s slower)
+                 BAYSOL_MAC_PACK=on  macOS: everything but the launcher in payload.tar.xz,
+                    unpacked once into ~/Library/Caches/baysol on the first start (UPX
+                    cannot pack signed Mach-O); Windows packs baysol-tui.exe with BAYSOL_UPX
                  BAYSOL_TUI_PACK=on  Linux: the interface as a UPX-packed plain Node plus
                     files (lib/tui) instead of the Node single executable: about 70 MiB
                     smaller, about 1 s slower to start
@@ -2994,6 +2997,11 @@ Packs `<work>/bundle/baysol` into the zip file `archive` (deflate at 7-Zip's max
 cores, the output format is unchanged), the folder `baysol` at its top.
 """
 function make_archive(work, archive)
+    bundle = joinpath(work, "bundle")
+    # BAYSOL_MAC_PACK, off by default: macOS only; the zip then holds the packed copy
+    packed = joinpath(work, "bundle-packed")
+    rm(packed; recursive = true, force = true)    # our own folder, rebuilt each time
+    mac_pack!(joinpath(bundle, "baysol"), packed) && (bundle = packed)
     sevenzip = find_7z()
     if sevenzip === nothing
         # macOS only: the system's own `ditto` or `zip` packs the final zip (logged)
@@ -3004,14 +3012,14 @@ function make_archive(work, archive)
         )
         ARCHIVER[] = "$(fb.kind) $(fb.path) (no 7-Zip started)"
         note("  archiver: $(ARCHIVER[])"; terminal = true)
-        cmd, dir = fallback_archive_command(fb, archive, joinpath(work, "bundle", "baysol"))
+        cmd, dir = fallback_archive_command(fb, archive, joinpath(bundle, "baysol"))
         ok = rc(Cmd(cmd; dir))
         need(ok && isfile(archive), "the archive was not written")
         return
     end
     ok = rc(
         `$sevenzip a -tzip -mm=Deflate -mx=9 -mfb=258 -mpass=15 $archive
-        $(joinpath(work, "bundle", "baysol"))`,
+        $(joinpath(bundle, "baysol"))`,
     )
     need(ok && isfile(archive), "the archive was not written")
 end

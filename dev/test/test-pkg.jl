@@ -1276,9 +1276,38 @@ end
             @test P.upx_pack!([f]; env = Dict("BAYSOL_UPX" => "on"),
                 which = _ -> "upx", run = fake) == 50
         end
-        @test P.upx_targets(d) == [
+        @test P.upx_targets(d; windows = false) == [
             joinpath(d, P.exe("baysol")),
             joinpath(d, "lib", "pytools", P.exe("baysol-pytools")),
         ]
+        @test P.upx_targets(d; windows = true)[end] == joinpath(d, "baysol-tui.exe")
     end
+end
+
+@testset "mac_pack! packs everything but the launcher and rewrites the launcher" begin
+    mktempdir() do d
+        bundle = joinpath(d, "b", "baysol")
+        mkpath(joinpath(bundle, "lib"))
+        write(joinpath(bundle, "baysol"), "x")
+        write(joinpath(bundle, "lib", "f"), "y")
+        write(joinpath(bundle, "LICENSE"), "l")
+        write(joinpath(bundle, "BAYSOL.command"), P.MACOS_LAUNCHER)
+        dest = joinpath(d, "packed")
+        @test !P.mac_pack!(bundle, dest; env = Dict{String,String}())
+        @test_throws Dev.Common.ToolError P.mac_pack!(
+            bundle, dest; env = Dict("BAYSOL_MAC_PACK" => "on"), ismac = false)
+        # a fake tar that records its arguments and writes the payload
+        seen = Ref(String[])
+        fake(cmd) = (seen[] = cmd.exec; write(cmd.exec[3], "payload"); true)
+        @test P.mac_pack!(bundle, dest; env = Dict("BAYSOL_MAC_PACK" => "on"),
+            run = fake, ismac = true)
+        out = joinpath(dest, "baysol")
+        @test sort(readdir(out)) == ["BAYSOL.command", "LICENSE", "payload.tar.xz"]
+        @test seen[][1:2] == ["tar", "-cJf"]
+        @test sort(seen[][6:end]) == ["baysol", "lib"]
+        text = read(joinpath(out, "BAYSOL.command"), String)
+        @test occursin("payload.tar.xz", text) && !occursin("\n./baysol \"\$@\"", text)
+        @test occursin("Library/Caches", text)
+    end
+    @test_throws ArgumentError P.macos_packed_launcher("no start here", "abc")
 end
