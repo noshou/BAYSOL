@@ -151,7 +151,7 @@ end
     @test sc(:elf, "libpthread.so.0") == :system
     @test sc(:elf, "/lib64/ld-linux-x86-64.so.2") == :system
     @test sc(:elf, "libstdc++.so.6") == :relies && sc(:elf, "libgcc_s.so.1") == :relies
-    @test sc(:elf, "libz.so.1") == :unknown && sc(:elf, "libcurl.so.4") == :unknown
+    @test sc(:elf, "libz.so.1") == :relies && sc(:elf, "libcurl.so.4") == :unknown
     @test sc(:macho, "/usr/lib/libSystem.B.dylib") == :system
     @test sc(:macho, "/System/Library/Frameworks/CoreFoundation.framework/X") == :system
     @test sc(:macho, "/opt/homebrew/lib/libx.dylib") == :unknown
@@ -220,7 +220,8 @@ end
         @test status(pe, "msvcp140.dll", ext) == :relies
         # outside the tree nothing changes: ELF does not look in the parent folder
         other = joinpath(root, "other", "sub", "x.so")
-        @test status(elf, "libz.so.1", other) == :missing
+        @test status(elf, "libz.so.1", other) == :relies     # not met from the bundle
+        @test status(elf, "libqq.so.1", other) == :missing
         @test A.frozen_dirs(other, root) == String[]
         # a library that is nowhere stays missing, inside the tree too
         @test status(elf, "libnowhere.so", ext) == :missing
@@ -234,7 +235,7 @@ end
         A.classify(n, lib, joinpath(root, file), root; search, has = fake_has(r.(files)))
 
     elf = A.Needs(:elf, String[], ["\$ORIGIN", "\$ORIGIN/julia"], "")
-    files = ["baysol", "julia/libjulia.so.1", "julia/libstdc++.so.6", "lib/libz.so.1"]
+    files = ["baysol", "julia/libjulia.so.1", "julia/libstdc++.so.6", "lib/libqq.so.1"]
     @test cls(elf, "libjulia.so.1", "baysol", files) == (:bundle, "julia/libjulia.so.1")
     @test cls(elf, "libc.so.6", "baysol", files) == (:system, "")
     @test cls(elf, "libstdc++.so.6", "baysol", files) == (:bundle, "julia/libstdc++.so.6")
@@ -244,14 +245,14 @@ end
     # ELF does not look beside the file unless the RUNPATH says so, nor in lib/
     none = A.Needs(:elf, String[], String[], "")
     @test cls(none, "libjulia.so.1", "baysol", files) == (:missing, "")
-    @test cls(elf, "libz.so.1", "baysol", files) == (:missing, "")
-    @test cls(elf, "libz.so.1", "baysol", files; search = [r("lib")]) ==
-          (:bundle, "lib/libz.so.1")
+    @test cls(elf, "libqq.so.1", "baysol", files) == (:missing, "")
+    @test cls(elf, "libqq.so.1", "baysol", files; search = [r("lib")]) ==
+          (:bundle, "lib/libqq.so.1")
     @test cls(elf, "libq.so", "baysol", ["baysol"]; search = [tempdir()]) == (:missing, "")
     # $ORIGIN is the folder of the file that imports
     up = A.Needs(:elf, String[], ["\$ORIGIN/.."], "")
-    @test cls(up, "libz.so.1", "lib/x.so", ["lib/x.so", "libz.so.1"]) ==
-          (:bundle, "libz.so.1")
+    @test cls(up, "libqq.so.1", "lib/x.so", ["lib/x.so", "libqq.so.1"]) ==
+          (:bundle, "libqq.so.1")
     # a library outside the bundle does not count
     elsewhere = joinpath(tempdir(), "elsewhere")
     outside = A.Needs(:elf, String[], [elsewhere], "")
@@ -355,6 +356,28 @@ end
     write_file(joinpath(pdir, "libgcc_s_seh-1.dll"), fake_pe(["KERNEL32.dll"]))
     @test run_tool("audit", pdir)[1] == 0
     @test run_tool("audit", pdir, "--strict")[1] == 1
+    # a frozen program in a folder below the root: its extension modules meet the
+    # interpreter's DLL (already loaded) and the wheels' `*.libs` folder
+    fdir = scratch_dir()
+    tools = joinpath(fdir, "lib", "pytools")
+    write_file(joinpath(fdir, "baysol.exe"), fake_pe(["KERNEL32.dll"]))
+    write_file(joinpath(tools, "tool.exe"), fake_pe(["KERNEL32.dll", "python312.dll"]))
+    write_file(joinpath(tools, "python312.dll"), fake_pe(["KERNEL32.dll"]))
+    write_file(
+        joinpath(tools, "numpy", "core.pyd"),
+        fake_pe(["python312.dll", "openblas.dll"]),
+    )
+    write_file(joinpath(tools, "numpy.libs", "openblas.dll"), fake_pe(["KERNEL32.dll"]))
+    @test run_tool("audit", fdir)[1] == 0
+    # a library that is nowhere is still missing, and the main program gets no such rule
+    write_file(
+        joinpath(tools, "numpy", "core.pyd"),
+        fake_pe(["python312.dll", "nowhere.dll"]),
+    )
+    @test run_tool("audit", fdir)[1] == 1
+    write_file(joinpath(fdir, "baysol.exe"), fake_pe(["KERNEL32.dll", "python312.dll"]))
+    write_file(joinpath(tools, "numpy", "core.pyd"), fake_pe(["python312.dll"]))
+    @test run_tool("audit", fdir)[1] == 1
     # the programs and libraries of Julia on this system
     status, out = run_tool("audit", Sys.BINDIR)
     @test status in (0, 1) && says(out, "audit of", "imports")

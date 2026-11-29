@@ -285,10 +285,10 @@ const LINUX_SYSTEM = r"""
     |^linux-vdso
     """x
 
-# Compiler runtimes that most desktop installs have and a minimal one lacks.
+# Compiler runtimes and zlib that most desktop installs have and a minimal one lacks.
 const LINUX_RELIES = r"""
     ^(libstdc\+\+\.so\.6|libgcc_s\.so\.1|libgomp\.so\.1|libatomic\.so\.1
-    |libgfortran\.so\.\d+|libquadmath\.so\.\d+)$
+    |libgfortran\.so\.\d+|libquadmath\.so\.\d+|libz\.so\.1)$
     """x
 
 """

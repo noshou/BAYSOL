@@ -366,6 +366,63 @@ end
     @test seen[]
 end
 
+@testset "pe_drop_debug cuts the trailing debug sections of a PE file" begin
+    # a minimal PE32+ file: headers (0x200), .text (0x200, address 0x1000, 0x100 long),
+    # a debug section named `dbg` (0x300, address 0x2000)
+    function pe_bytes(names)
+        d = zeros(UInt8, 0x200 + 0x200 + 0x300)
+        put(o, v, n) =
+            for i in 0:(n-1)
+                d[o+i+1] = UInt8((v >> 8i) & 0xff)
+            end
+        put(0x3c, 0x40, 4)
+        d[0x41:0x44] = UInt8[0x50, 0x45, 0, 0]
+        put(0x40 + 6, 2, 2)                          # sections
+        put(0x40 + 12, 0x400, 4)                     # symbol table
+        put(0x40 + 16, 3, 4)
+        put(0x40 + 20, 240, 2)                       # optional header size
+        opt = 0x40 + 24
+        put(opt, 0x20b, 2)
+        put(opt + 32, 0x1000, 4)                     # SectionAlignment
+        put(opt + 56, 0x5000, 4)                     # SizeOfImage
+        put(opt + 64, 0x1234, 4)                     # CheckSum
+        secs = opt + 240
+        rows = [
+            (names[1], 0x100, 0x1000, 0x200, 0x200),
+            (names[2], 0x300, 0x2000, 0x300, 0x400),
+        ]
+        for (i, (name, vsz, va, rsz, rptr)) in enumerate(rows)
+            o = secs + 40 * (i - 1)
+            d[(o+1):(o+length(name))] = Vector{UInt8}(name)
+            put(o + 8, vsz, 4)
+            put(o + 12, va, 4)
+            put(o + 16, rsz, 4)
+            put(o + 20, rptr, 4)
+        end
+        return d
+    end
+    dir = mktempdir()
+    f = joinpath(dir, "a.dll")
+    write(f, pe_bytes([".text", ".debug_info"]))
+    @test P.pe_drop_debug(f)
+    d = read(f)
+    @test length(d) == 0x400
+    @test d[0x40+6+1] == 1 && d[0x40+12+1] == 0 && d[0x40+16+1] == 0
+    @test d[0x40+24+56+1] == 0x00 && d[0x40+24+56+2] == 0x20     # SizeOfImage 0x2000
+    @test d[0x40+24+64+1] == 0 && d[0x40+24+64+2] == 0           # CheckSum
+    @test !P.pe_drop_debug(f)                                    # nothing left to drop
+    # a long section name (`/4`) is a debug section as well
+    write(f, pe_bytes([".text", "/4"]))
+    @test P.pe_drop_debug(f) && length(read(f)) == 0x400
+    # debug first, code last: not trailing, so the file is left alone
+    write(f, pe_bytes([".debug_info", ".text"]))
+    before = read(f)
+    @test !P.pe_drop_debug(f) && read(f) == before
+    write(f, "not a PE file at all")
+    @test !P.pe_drop_debug(f)
+    @test !P.pe_drop_debug(joinpath(dir, "missing.dll"))
+end
+
 @testset "juliac links with -lm" begin
     w = mktempdir()
     p = P.link_wrapper(w)

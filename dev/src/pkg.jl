@@ -2755,6 +2755,75 @@ function strip_checked(
 end
 
 """
+    pe_drop_debug(path) -> Bool
+
+Removes the DWARF sections (`.debug*`, and the `/N` names of long section names that
+MinGW uses for them) and the COFF symbol table from the PE file `path`, in place, when
+they are the LAST sections of the file in both the file and the image: the raw data is cut
+off at the end of the last other section and the header fields (`NumberOfSections`,
+symbol table pointer and count, `SizeOfImage`, `CheckSum`) are set to match. This is for the
+DLLs `llvm-strip` refuses (`libstdc++-6.dll` of Julia: "invalid SymbolTableIndex", 21 MB of
+DWARF). `false`, and the file untouched, for a file that is no PE file, has no such
+sections, has them anywhere but at the end, or whose headers do not fit.
+
+# Returns
+`true` when the file was shortened.
+
+# Exceptions
+None.
+"""
+function pe_drop_debug(path::AbstractString)::Bool
+    isfile(path) || return false
+    d = read(path)
+    n = length(d)
+    n > 0x40 || return false
+    u16(o) = o + 2 <= n ? Int(d[o+1]) | Int(d[o+2]) << 8 : -1
+    u32(o) = o + 4 <= n ? u16(o) | u16(o + 2) << 16 : -1
+    function put!(o, v, bytes)
+        for i in 0:(bytes-1)
+            d[o+i+1] = UInt8((v >> (8i)) & 0xff)
+        end
+    end
+    pe = u32(0x3c)
+    (pe > 0 && pe + 24 <= n && d[(pe+1):(pe+4)] == UInt8[0x50, 0x45, 0, 0]) || return false
+    nsec = u16(pe + 6)
+    opt = pe + 24
+    secs = opt + u16(pe + 20)
+    (nsec > 0 && secs + 40 * nsec <= n && opt + 68 <= n) || return false
+    keep = Int[]
+    drop = Int[]
+    end_raw = 0
+    img_end = 0
+    for i in 0:(nsec-1)
+        o = secs + 40i
+        name = String(d[(o+1):(o+8)])
+        isdebug = startswith(name, "/") || startswith(name, ".debug")
+        if isdebug
+            push!(drop, i)
+        else
+            push!(keep, i)
+            end_raw = max(end_raw, u32(o + 20) + u32(o + 16))
+            img_end = max(img_end, u32(o + 12) + u32(o + 8))
+        end
+    end
+    isempty(drop) && return false
+    keep == collect(0:(length(keep)-1)) || return false     # the dropped ones are last
+    (0 < end_raw <= n) || return false
+    align = u32(opt + 32)
+    align > 0 || return false
+    put!(pe + 6, length(keep), 2)
+    put!(pe + 12, 0, 4)                                   # PointerToSymbolTable
+    put!(pe + 16, 0, 4)                                   # NumberOfSymbols
+    put!(opt + 56, cld(img_end, align) * align, 4)        # SizeOfImage
+    put!(opt + 64, 0, 4)                                  # CheckSum
+    for i in drop
+        d[(secs+40i+1):(secs+40i+40)] .= 0x00
+    end
+    write(path, d[1:end_raw])
+    return true
+end
+
+"""
     strip_bundle(out, exes; os = this_os(), tool = nothing) -> Bool
 
 Strips the copies in the bundle folder `out` (never the Julia installation they came
@@ -2801,6 +2870,16 @@ function strip_bundle(out::AbstractString, exes; os::Symbol = this_os(), tool = 
         (length(restored) > 8 ? ", ..." : "");
         terminal = true,
     )
+    if os === :windows
+        # a DLL llvm-strip refuses can still lose its trailing DWARF sections
+        trimmed = [f for f in failed if endswith(lowercase(f), ".dll") && pe_drop_debug(f)]
+        failed = setdiff(failed, trimmed)
+        isempty(trimmed) || note(
+            "  strip: $(length(trimmed)) DLLs the tool refused lost their debug " *
+            "sections: " * join(basename.(first(trimmed, 8)), ", ");
+            terminal = true,
+        )
+    end
     isempty(failed) || note(
         "  strip: WARNING, $(length(failed)) files left unstripped (the tool refused " *
         "them): " *
