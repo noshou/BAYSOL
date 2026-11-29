@@ -24,7 +24,6 @@ import {
 import { tmpdir } from "node:os"
 import { basename, join, normalize } from "node:path"
 import { test } from "node:test"
-import { fileURLToPath } from "node:url"
 import { crc32 } from "node:zlib"
 import * as XLSX from "xlsx"
 import {
@@ -79,7 +78,7 @@ function snapshot(dir: string, prefix = ""): string[] {
 }
 
 /**
- * What the stand-in 7-Zip does besides passing the call on (see support/archive-stub.cjs).
+ * What the stand-in 7-Zip does besides passing the call on (see support/archive-stub.ts).
  */
 type Stub = { fail?: string; log?: string }
 
@@ -102,8 +101,9 @@ async function withTool<T>(stub: Stub, fn: () => Promise<T>): Promise<T> {
     const real = archiveTool()
     const keys = ["NODE_OPTIONS", "BAYSOL_STUB_REAL", "BAYSOL_STUB_FAIL", "BAYSOL_STUB_LOG"]
     const saved = keys.map((k) => process.env[k])
-    const preload = fileURLToPath(new URL("./support/archive-stub.cjs", import.meta.url))
-    process.env.NODE_OPTIONS = `--require ${JSON.stringify(preload.replaceAll("\\", "/"))}`
+    // `--import` takes a file URL (a plain path fails on Windows)
+    const preload = new URL("./support/archive-stub.ts", import.meta.url).href
+    process.env.NODE_OPTIONS = `--import ${JSON.stringify(preload)}`
     process.env.BAYSOL_STUB_REAL = real
     if (stub.fail === undefined) delete process.env.BAYSOL_STUB_FAIL
     else process.env.BAYSOL_STUB_FAIL = stub.fail

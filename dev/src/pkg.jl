@@ -1354,12 +1354,12 @@ end
     compress_natives(node, files, dir) -> Dict{String,String}
 
 Brotli-compresses each native file of `files` (`asset key => file`, as
-[`native_assets`](@ref) returns it) into `dir` with `dev/scripts/compress-native.mjs`, run
+[`native_assets`](@ref) returns it) into `dir` with `tui/dev/compress-native.ts`, run
 by `node`, and returns the same keys with the compressed files. The program inflates them
 on first use (`unpackNative` in `tui/src/core/native-assets.ts`).
 """
 function compress_natives(node, files, dir)
-    script = joinpath(Common.root(), "dev", "scripts", "compress-native.mjs")
+    script = joinpath(Common.root(), "tui", "dev", "compress-native.ts")
     out = Dict{String,String}()
     for (key, file) in files
         target = joinpath(dir, replace(key, "/" => "_"))

@@ -14,7 +14,7 @@
 // cache is left as it is and the file goes to this process's temporary folder instead
 // (`<tmp>/baysol/<pid>/native`, removed with the rest at exit).
 //
-// The assets are brotli-compressed by the build (`dev/scripts/compress-native.mjs`): a
+// The assets are brotli-compressed by the build (`dev/compress-native.ts`): a
 // header with the size of the original comes first, so a reuse of the extracted file
 // (the size in the stamp) costs no decompression; only a missing or stale file is inflated.
 
@@ -62,7 +62,7 @@ const MAGIC = "BRO1"
 const HEADER = 8
 
 /**
- * A compressed asset (written by `dev/scripts/compress-native.mjs`) as a [[Payload]]: the
+ * A compressed asset (written by `dev/compress-native.ts`) as a [[Payload]]: the
  * size comes from the header, the bytes are inflated only when asked for.
  *
  * @throws Error if the asset lacks the header or inflates to another size.

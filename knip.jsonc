@@ -9,9 +9,7 @@
             // looks unused to a scan of the code.
             // `postject` injects the blob into the Node single executable in `bysl pkg`
             // (`dev/src/pkg.jl`), a Julia program that knip does not read.
-            "ignoreDependencies": ["@biomejs/biome", "postject"],
-            // `compress-native.mjs` is run by `bysl pkg` with the downloaded Node (`dev/src/pkg.jl`)
-            "ignore": ["dev/scripts/compress-native.mjs"]
+            "ignoreDependencies": ["@biomejs/biome", "postject"]
         },
         "tui": {
             // `frame-worker.ts` is started by `new Worker(new URL(...))` in `store/frame-render.ts`,
