@@ -820,6 +820,22 @@ end
 end
 
 @testset "pkg: Windows and Python details of the stages" begin
+    # numpy without its OpenBLAS: Linux only, `BAYSOL_NUMPY_BLAS=on` keeps the wheel
+    mktempdir() do venv
+        site = joinpath(venv, "lib", "python$(P.PY_VERSION)", "site-packages")
+        mkpath(joinpath(site, "numpy"))
+        mkpath(joinpath(site, "numpy.libs"))
+        cmd(; kw...) = P.numpy_noblas_command("py", venv; kw...)
+        c = string(cmd(os = :linux, env = Dict{String,String}()))
+        @test occursin("--no-binary", c) && occursin("-Dblas=none", c)
+        @test occursin("-Dlapack=none", c) && occursin("--reinstall-package", c)
+        @test cmd(os = :macos, env = Dict{String,String}()) === nothing
+        @test cmd(os = :windows, env = Dict{String,String}()) === nothing
+        @test cmd(os = :linux, env = Dict("BAYSOL_NUMPY_BLAS" => "on")) === nothing
+        @test_throws Exception cmd(os = :linux, env = Dict("BAYSOL_NUMPY_BLAS" => "x"))
+        rm(joinpath(site, "numpy.libs"))     # already the source build: nothing to do
+        @test cmd(os = :linux, env = Dict{String,String}()) === nothing
+    end
     @test "patchelf" in P.py_packages(:linux)
     @test !("patchelf" in P.py_packages(:windows)) && !("patchelf" in P.py_packages(:macos))
     @test all(p -> p in P.py_packages(:linux), P.py_packages(:windows))

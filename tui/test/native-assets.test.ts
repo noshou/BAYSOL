@@ -8,7 +8,8 @@ import assert from "node:assert/strict"
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
-import { placeInCache, placeNative } from "../src/core/native-assets.js"
+import { brotliCompressSync } from "node:zlib"
+import { placeInCache, placeNative, unpackNative } from "../src/core/native-assets.js"
 import { tempDir } from "./support/fixtures.js"
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -83,4 +84,38 @@ test("a locked file leaves the cache alone and goes to the temporary folder", ()
         "v2",
     )
     assert.equal(other, join(fallback, "b.node"))
+})
+
+test("a compressed asset reports its size and inflates on demand", () => {
+    const original = Buffer.from("native bytes ".repeat(100))
+    const packed = brotliCompressSync(original)
+    const header = Buffer.alloc(8)
+    header.write("BRO1", 0, "latin1")
+    header.writeUInt32LE(original.length, 4)
+    const payload = unpackNative(new Uint8Array(Buffer.concat([header, packed])))
+    assert.equal(payload.size, original.length)
+    assert.deepEqual(Buffer.from(payload.read()), original)
+    assert.throws(() => unpackNative(new Uint8Array(Buffer.from("plain bytes here"))))
+    header.writeUInt32LE(original.length + 1, 4)
+    const lying = unpackNative(new Uint8Array(Buffer.concat([header, packed])))
+    assert.throws(() => lying.read())
+})
+
+test("a reuse of an extracted file inflates nothing; a stale one does", () => {
+    const dir = join(tempDir(), "native")
+    let reads = 0
+    const payload = (text: string) => ({
+        size: text.length,
+        read: () => {
+            reads++
+            return bytes(text)
+        },
+    })
+    const first = placeInCache(dir, "a.node", payload("abc"), "v1")
+    assert.equal(reads, 1)
+    assert.equal(placeInCache(dir, "a.node", payload("abc"), "v1"), first)
+    assert.equal(reads, 1)
+    placeInCache(dir, "a.node", payload("abcd"), "v2")
+    assert.equal(reads, 2)
+    assert.equal(readFileSync(first, "utf-8"), "abcd")
 })

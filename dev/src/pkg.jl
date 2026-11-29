@@ -1224,6 +1224,44 @@ if __name__ == "__main__":
     sys.exit(main())
 """
 
+"""
+    numpy_noblas_command(py, venv; os, env) -> Union{Cmd,Nothing}
+
+The `uv` command that replaces the numpy wheel of the build's venv with numpy built from
+its source release without BLAS and LAPACK (`-Dblas=none -Dlapack=none`), or `nothing`
+where that is not done. On Linux the wheel carries its own OpenBLAS
+(`libscipy_openblas64_*.so`, 23 MiB, 40 % of `lib/pytools`); the source build has none
+and falls back to numpy's own loops (`allow-noblas`). pdb2pqr uses numpy only for 3-vector
+geometry (`array`, `inner`, `cross`, `linalg.norm`, `arccos`), so no BLAS speed is lost.
+The macOS wheels use Accelerate (nothing bundled) and the Windows build is not done
+(it needs MSVC for numpy), so only `os === :linux`. `BAYSOL_NUMPY_BLAS=on` keeps the
+wheel. A venv that still holds the wheel (`numpy.libs` exists) gets `--reinstall-package`.
+The build needs a C compiler, which juliac needs anyway; `uv` fetches meson and ninja.
+
+# Returns
+The command, or `nothing` for another system, `BAYSOL_NUMPY_BLAS=on`, or a numpy that is
+already the source build.
+
+# Exceptions
+A `ToolError` for a value of `BAYSOL_NUMPY_BLAS` other than `on` and `off`.
+"""
+function numpy_noblas_command(
+    py::AbstractString,
+    venv::AbstractString;
+    os::Symbol = Platform.os(),
+    env = ENV,
+)
+    os === :linux || return nothing
+    reduction_mode("BAYSOL_NUMPY_BLAS", ("off", "on"); env) == "on" && return nothing
+    site = joinpath(venv, "lib", "python$PY_VERSION", "site-packages")
+    wheel = isdir(joinpath(site, "numpy.libs"))
+    isdir(joinpath(site, "numpy")) && !wheel && return nothing
+    settings = ["-Dblas=none", "-Dlapack=none", "-Dallow-noblas=true"]
+    flags = ["--config-setting=setup-args=$s" for s in settings]
+    wheel && push!(flags, "--reinstall-package", "numpy")
+    return `uv pip install --python $py --no-binary numpy $flags numpy`
+end
+
 "Stage `pytools`: propka3 and pdb2pqr as one Nuitka standalone program."
 function stage_pytools(work)
     Platform.which("uv") === nothing && need(false, "uv is needed for the Python tools")
@@ -1232,6 +1270,8 @@ function stage_pytools(work)
     ok = isdir(venv) || rc(`uv venv --python $PY_VERSION $venv`)
     ok &= rc(`uv pip install --python $py $(py_packages())`)
     need(ok, "the Python environment failed")
+    cmd = numpy_noblas_command(py, venv)
+    cmd === nothing || need(rc(cmd), "numpy without its BLAS failed to build")
     out = joinpath(work, "pytools")
     entry = joinpath(work, "baysol-pytools.py")
     write(entry, "# SPDX-License-Identifier: LGPL-3.0-or-later\n\n" * PYTOOLS_ENTRY)
@@ -1303,6 +1343,25 @@ function native_assets(modules; os = system_names()[1], arch = system_names()[2]
     return Dict{String,String}(files)
 end
 
+"""
+    compress_natives(node, files, dir) -> Dict{String,String}
+
+Brotli-compresses each native file of `files` (`asset key => file`, as
+[`native_assets`](@ref) returns it) into `dir` with `dev/scripts/compress-native.mjs`, run
+by `node`, and returns the same keys with the compressed files. The program inflates them
+on first use (`unpackNative` in `tui/src/core/native-assets.ts`).
+"""
+function compress_natives(node, files, dir)
+    script = joinpath(Common.root(), "dev", "scripts", "compress-native.mjs")
+    out = Dict{String,String}()
+    for (key, file) in files
+        target = joinpath(dir, replace(key, "/" => "_"))
+        need(rc(`$node $script $file $target`), "compressing $key")
+        out[key] = target
+    end
+    return out
+end
+
 "Stage `tui`: the esbuild bundle in the Node single executable (the natives are assets)."
 function stage_tui(work)
     tui = joinpath(Common.root(), "tui")
@@ -1345,7 +1404,11 @@ function stage_tui(work)
             joinpath(tui, "assets");
             extra = merge(
                 Dict("VERSION" => version_file),
-                native_assets(joinpath(Common.root(), "node_modules")),
+                compress_natives(
+                    node,
+                    native_assets(joinpath(Common.root(), "node_modules")),
+                    mkpath(joinpath(dir, "native-br")),
+                ),
             ),
         ),
     )

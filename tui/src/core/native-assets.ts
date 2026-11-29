@@ -13,6 +13,10 @@
 // `.node`, `.dll` or `.exe`: another copy of the program is running; a read-only cache) the
 // cache is left as it is and the file goes to this process's temporary folder instead
 // (`<tmp>/baysol/<pid>/native`, removed with the rest at exit).
+//
+// The assets are brotli-compressed by the build (`dev/scripts/compress-native.mjs`): a
+// header with the size of the original comes first, so a reuse of the extracted file
+// (the size in the stamp) costs no decompression; only a missing or stale file is inflated.
 
 import {
     chmodSync,
@@ -26,11 +30,45 @@ import {
 } from "node:fs"
 import { basename, join } from "node:path"
 import { getRawAsset, isSea } from "node:sea"
+import { brotliDecompressSync } from "node:zlib"
 import { cacheDir, version } from "./environment.js"
 import { scratchFolder } from "./scratch.js"
 
 /** Whether the program runs from the single executable (the natives are then assets). */
 export const inSingleExecutable = (): boolean => isSea()
+
+/** A native file as the cache sees it: its size, and how to get its bytes (on demand). */
+export type Payload = { size: number; read: () => Uint8Array }
+
+/** A plain byte array as a [[Payload]]; a payload stays as it is. */
+const payloadOf = (bytes: Uint8Array | Payload): Payload =>
+    bytes instanceof Uint8Array ? { size: bytes.length, read: () => bytes } : bytes
+
+/** The magic that starts a compressed asset, then the original size (uint32, LE). */
+const MAGIC = "BRO1"
+const HEADER = 8
+
+/**
+ * A compressed asset (written by `dev/scripts/compress-native.mjs`) as a [[Payload]]: the
+ * size comes from the header, the bytes are inflated only when asked for.
+ *
+ * @throws Error if the asset lacks the header or inflates to another size.
+ */
+export function unpackNative(asset: Uint8Array): Payload {
+    const view = Buffer.from(asset.buffer, asset.byteOffset, asset.byteLength)
+    if (view.length < HEADER || view.toString("latin1", 0, 4) !== MAGIC)
+        throw new Error("a native asset is not in the compressed format")
+    const size = view.readUInt32LE(4)
+    return {
+        size,
+        read: () => {
+            const raw = brotliDecompressSync(view.subarray(HEADER))
+            if (raw.length !== size)
+                throw new Error(`a native asset inflated to ${raw.length}, not ${size}`)
+            return raw
+        },
+    }
+}
 
 /** The name of the stamp file inside the native folder. */
 const STAMP = ".version"
@@ -80,20 +118,21 @@ function writeAtomic(target: string, bytes: Uint8Array | string, mode?: number):
 export function placeInCache(
     dir: string,
     name: string,
-    bytes: Uint8Array,
+    file: Uint8Array | Payload,
     current: string,
     remove: (path: string) => void = (path) =>
         rmSync(path, { recursive: true, force: true }),
 ): string {
+    const bytes = payloadOf(file)
     const target = join(dir, name)
     let stamp = readStamp(dir)
     if (
         stamp !== undefined &&
         stamp.version === current &&
-        stamp.files[name] === bytes.length
+        stamp.files[name] === bytes.size
     ) {
         try {
-            if (statSync(target).size === bytes.length) return target
+            if (statSync(target).size === bytes.size) return target
         } catch {
             // gone: extracted again below
         }
@@ -104,8 +143,8 @@ export function placeInCache(
         for (const entry of readdirSync(dir)) remove(join(dir, entry))
         stamp = { version: current, files: {} }
     }
-    writeAtomic(target, bytes, 0o755)
-    stamp.files[name] = bytes.length
+    writeAtomic(target, bytes.read(), 0o755)
+    stamp.files[name] = bytes.size
     writeAtomic(join(dir, STAMP), JSON.stringify(stamp))
     return target
 }
@@ -113,15 +152,16 @@ export function placeInCache(
 /**
  * Puts one native file in a plain folder (the temporary fallback), replacing a file there.
  */
-function placeIn(dir: string, name: string, bytes: Uint8Array): string {
+function placeIn(dir: string, name: string, file: Uint8Array | Payload): string {
+    const bytes = payloadOf(file)
     const target = join(dir, name)
     try {
-        if (statSync(target).size === bytes.length) return target
+        if (statSync(target).size === bytes.size) return target
     } catch {
         // not there yet
     }
     mkdirSync(dir, { recursive: true })
-    writeAtomic(target, bytes, 0o755)
+    writeAtomic(target, bytes.read(), 0o755)
     return target
 }
 
@@ -134,7 +174,7 @@ function placeIn(dir: string, name: string, bytes: Uint8Array): string {
  */
 export function extractNativeAsset(key: string): string {
     if (!isSea()) throw new Error(`${key}: not running from the single executable`)
-    const bytes = new Uint8Array(getRawAsset(key))
+    const bytes = unpackNative(new Uint8Array(getRawAsset(key)))
     return placeNative(
         () => join(cacheDir(), "native"),
         () => scratchFolder("native"),
@@ -156,7 +196,7 @@ export function placeNative(
     cache: () => string,
     fallback: () => string,
     name: string,
-    bytes: Uint8Array,
+    bytes: Uint8Array | Payload,
     current: string,
     remove?: (path: string) => void,
 ): string {
