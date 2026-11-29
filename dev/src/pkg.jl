@@ -78,7 +78,8 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
                     `timeouts`). BAYSOL_PKG_JOBS=N (1) runs the independent cold-depot
                     installs up to N at once when the memory allows (the first alone).
                     BAYSOL_PATH_SCAN=warn|fail|off (warn) counts home, work and repository
-                    paths in the bundle (row `buildPathStrings`).
+                    paths in the bundle (row `buildPathStrings`); BAYSOL_PATH_SCRUB=off
+                    keeps them (they are overwritten by default).
                     BAYSOL_JULIAC_DEBUG_INFO=0|1|2 sets --debug-info of the juliac Julia
                     (default 0).
 
@@ -2967,6 +2968,9 @@ function stage_bundle(work)
     Platform.ismacos() && relink_macos(
         filter(f -> basename(f) != exe("baysol-tui"), julia_files(out)),
     )
+    # the frozen tools hold a build path of their own (the Python of the build); the image
+    # was scrubbed after juliac (BAYSOL_PATH_SCRUB, on by default)
+    path_scrub_step([joinpath(out, "lib", "pytools", exe("baysol-pytools"))]; work)
     # last: every file is in place and patchelf is done; only the bundle's copies are
     # touched, never the Julia installation they came from
     strip_bundle(out,

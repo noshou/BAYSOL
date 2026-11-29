@@ -256,14 +256,19 @@ end
             @test occursin("/xxxx/xxx/.julia", String(copy(after)))
         end
         @test P.scrub_file(other, needles) == 0
-        # the step is off by default, and never touches a file that is not there
+        # the step is on by default (off with BAYSOL_PATH_SCRUB=off) and never touches a
+        # file that is not there
         chmod(img, 0o644)
         write(img, blob)
+        for off in ("off", "OFF", "0", "false", "no")
+            @test !P.path_scrub_on(; env = Dict("BAYSOL_PATH_SCRUB" => off))
+            @test P.path_scrub_step([img]; env = Dict("BAYSOL_PATH_SCRUB" => off),
+                home, work = "/w/work-dir", root = "/r/repo-dir")
+            @test P.scan_file(img, [last(needles[1])]) == [3]
+        end
+        @test P.path_scrub_on(; env = Dict{String,String}())
+        @test P.path_scrub_on(; env = Dict("BAYSOL_PATH_SCRUB" => "on"))
         @test P.path_scrub_step([img, joinpath(d, "none")]; env = Dict{String,String}(),
-            home, work = "/w/work-dir", root = "/r/repo-dir")
-        @test P.scan_file(img, [last(needles[1])]) == [3]
-        @test P.path_scrub_step([img, joinpath(d, "none")];
-            env = Dict("BAYSOL_PATH_SCRUB" => "on"),
             home, work = "/w/work-dir", root = "/r/repo-dir")
         @test P.scan_file(img, [last(needles[1])]) == [0]
         # the report says what a hit is part of

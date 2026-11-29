@@ -1276,16 +1276,23 @@ function reset_machine_state()::Nothing
     return nothing
 end
 
-"Whether `BAYSOL_PATH_SCRUB` asks for the build paths of the image to be overwritten."
-path_scrub_on(; env = ENV)::Bool = get(env, "BAYSOL_PATH_SCRUB", "") in ("1", "on", "true")
+"""
+Whether the build paths of the images are overwritten: on, unless `BAYSOL_PATH_SCRUB` is
+`off`, `0`, `false` or `no`. The strings are the build machine's home, work folder and
+repository path: nothing at run time reads them (the fits and the frozen tools of a
+scrubbed Windows and Linux image ran as before), and they say nothing useful.
+"""
+path_scrub_on(; env = ENV)::Bool =
+    !(lowercase(get(env, "BAYSOL_PATH_SCRUB", "on")) in ("off", "0", "false", "no"))
 
 """
     path_scrub_step(files; env = ENV, home = homedir(), work, root = Common.root()) -> Bool
 
-The build step after juliac: with `BAYSOL_PATH_SCRUB=on` overwrites the home folder, the
-work folder and the repository path in `files` ([`scrub_file`](@ref): same length, `x`
-for the letters) and notes how many. Off by default: that nothing in the image reads
-those strings back is checked by the smoke test and the smoke fits of a rebuild.
+The build step after juliac, and for the frozen tools in the bundle stage: overwrites the
+home folder, the work folder and the repository path in `files` ([`scrub_file`](@ref): same
+length, `x` for the letters) and notes how many, unless `BAYSOL_PATH_SCRUB=off`. That
+nothing in an image reads those strings back is checked by the smoke test and the smoke
+fits of every build.
 
 # Returns
 True.
