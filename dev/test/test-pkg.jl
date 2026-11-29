@@ -1245,6 +1245,22 @@ end
     Platform.ismacos() && @test P.launcher()[2] == text
 end
 
+@testset "tui_pack! is off by default, Linux only, needs upx" begin
+    mktempdir() do d
+        @test !P.tui_pack!(d, d; env = Dict{String,String}())
+        @test_throws Dev.Common.ToolError P.tui_pack!(
+            d, d; env = Dict("BAYSOL_TUI_PACK" => "maybe"))
+        if Platform.islinux()
+            @test_throws Dev.Common.ToolError P.tui_pack!(
+                d, d; env = Dict("BAYSOL_TUI_PACK" => "on"), which = _ -> nothing)
+        else
+            @test_throws Dev.Common.ToolError P.tui_pack!(
+                d, d; env = Dict("BAYSOL_TUI_PACK" => "on"))
+        end
+    end
+    @test occursin("lib/tui/node", P.TUI_PACK_SCRIPT)
+end
+
 @testset "upx_pack! is off by default and refuses without upx" begin
     mktempdir() do d
         f = joinpath(d, "baysol")

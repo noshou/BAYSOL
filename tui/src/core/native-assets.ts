@@ -20,6 +20,7 @@
 
 import {
     chmodSync,
+    existsSync,
     mkdirSync,
     readdirSync,
     readFileSync,
@@ -31,11 +32,23 @@ import {
 import { basename, join } from "node:path"
 import { getRawAsset, isSea } from "node:sea"
 import { brotliDecompressSync } from "node:zlib"
-import { cacheDir, version } from "./environment.js"
+import { assetPath, cacheDir, version } from "./environment.js"
 import { scratchFolder } from "./scratch.js"
 
-/** Whether the program runs from the single executable (the natives are then assets). */
-export const inSingleExecutable = (): boolean => isSea()
+/**
+ * The compressed native of a key in the packed layout (`BAYSOL_TUI_PACK`: a plain Node, the
+ * bundle and `native/` and `assets/` folders instead of the single executable). The file is
+ * named like the key with `_` for `/`.
+ */
+const packedNative = (key: string): string =>
+    join(assetPath(".."), "native", key.replaceAll("/", "_"))
+
+/**
+ * Whether the natives come with the program: as assets of the single executable, or as the
+ * files of the packed layout.
+ */
+export const inSingleExecutable = (): boolean =>
+    isSea() || existsSync(packedNative("native/resvg.node"))
 
 /** A native file as the cache sees it: its size, and how to get its bytes (on demand). */
 export type Payload = { size: number; read: () => Uint8Array }
@@ -173,8 +186,13 @@ function placeIn(dir: string, name: string, file: Uint8Array | Payload): string 
  * @throws Error if the program is not the single executable or has no such asset.
  */
 export function extractNativeAsset(key: string): string {
-    if (!isSea()) throw new Error(`${key}: not running from the single executable`)
-    const bytes = unpackNative(new Uint8Array(getRawAsset(key)))
+    if (!inSingleExecutable())
+        throw new Error(`${key}: not running from the single executable`)
+    const bytes = unpackNative(
+        isSea()
+            ? new Uint8Array(getRawAsset(key))
+            : new Uint8Array(readFileSync(packedNative(key))),
+    )
     return placeNative(
         () => join(cacheDir(), "native"),
         () => scratchFolder("native"),

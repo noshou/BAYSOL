@@ -979,3 +979,53 @@ function upx_pack!(files; env = ENV, which = Platform.which, run = rc)::Int
     note("  upx: $(round(saved / 2^20; digits = 1)) MiB saved on $(length(files)) file(s)")
     return saved
 end
+
+"""
+    tui_pack!(out, work; env = ENV, which = Platform.which, run = rc) -> Bool
+
+With `BAYSOL_TUI_PACK=on` (Linux only, off by default) puts the terminal interface into
+`out` as a UPX-packed plain `node` with the esbuild bundle, the `assets/` folder and the
+brotli-compressed natives as files below `lib/tui/`, and writes a small script
+`baysol-tui` that starts it. UPX cannot pack the Node single executable (the blob injected
+into it moves the program headers), but packs Node itself to about a sixth, so this
+layout is far smaller. Every start of the interface decompresses Node once (about a
+second); the interface is no slower afterwards.
+
+# Returns
+`true` when the layout was written (the caller then skips copying the single executable).
+
+# Exceptions
+`ToolError` when it is on but the system is not Linux, `upx` is missing, or a step fails.
+"""
+function tui_pack!(out, work; env = ENV, which = Platform.which, run = rc)::Bool
+    reduction_mode("BAYSOL_TUI_PACK", ("off", "on"); env) == "off" && return false
+    need(Platform.islinux(), "BAYSOL_TUI_PACK=on is for Linux only")
+    upx = which("upx")
+    need(upx !== nothing, "BAYSOL_TUI_PACK=on needs `upx` on the PATH")
+    tui = joinpath(work, "tui")
+    dir = joinpath(out, "lib", "tui")
+    mkpath(joinpath(dir, "app", "bin"))
+    cp(joinpath(tui, "baysol-tui.mjs"), joinpath(dir, "app", "bin", "baysol-tui.mjs"))
+    cp(joinpath(Common.root(), "tui", "assets"), joinpath(dir, "assets"))
+    cp(joinpath(tui, "VERSION"), joinpath(dir, "assets", "VERSION"))
+    cp(joinpath(tui, "native-br"), joinpath(dir, "native"))
+    homes = filter(d -> startswith(d, "node-v") && isdir(joinpath(tui, d, "bin")),
+        readdir(tui))
+    need(!isempty(homes), "no downloaded Node below $tui")
+    node = joinpath(dir, "node")
+    cp(joinpath(tui, first(homes), "bin", "node"), node)
+    strip_binary(node)
+    need(run(`$upx --best --lzma $node`), "upx failed on $node")
+    script = joinpath(out, "baysol-tui")
+    write(script, TUI_PACK_SCRIPT)
+    chmod(script, 0o755)
+    note("  tui: packed Node, $(round(filesize(node) / 2^20; digits = 1)) MiB")
+    return true
+end
+
+"The script that starts the packed interface (next to `lib/tui`)."
+const TUI_PACK_SCRIPT = """
+    #!/usr/bin/env bash
+    d="\$(dirname "\$(readlink -f "\$0")")"
+    exec "\$d/lib/tui/node" "\$d/lib/tui/app/bin/baysol-tui.mjs" "\$@"
+    """

@@ -51,6 +51,9 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
 
     Environment: BAYSOL_UPX=on     pack `baysol`, the Python launcher with UPX (no macOS;
                                    every start unpacks: about 5 s slower)
+                 BAYSOL_TUI_PACK=on  Linux: the interface as a UPX-packed plain Node plus
+                    files (lib/tui) instead of the Node single executable: about 70 MiB
+                    smaller, about 1 s slower to start
                  BAYSOL_JULIAC_STRIP=metadata|none|ir  strip flags of the juliac compile
                     command (default metadata: --strip-metadata; none: stock; ir adds
                     --strip-metadata --strip-ir, opt-in); recorded as `juliacStrip` in the
@@ -2942,8 +2945,10 @@ function stage_bundle(work)
         l in eachline(joinpath(work, "julia", "jll-libraries.tsv"))
     ]
     install_jll_libraries(joinpath(out, exe("baysol")), libs, out)
-    cp(joinpath(work, "tui", exe("baysol-tui")), joinpath(out, exe("baysol-tui")))
     mkpath(joinpath(out, "lib"))
+    # BAYSOL_TUI_PACK, off by default: a packed Node and files instead of the executable
+    tui_pack!(out, work) ||
+        cp(joinpath(work, "tui", exe("baysol-tui")), joinpath(out, exe("baysol-tui")))
     cp(joinpath(work, "pytools", "baysol-pytools.dist"), joinpath(out, "lib", "pytools"))
     freed = prune_pytools(joinpath(out, "lib", "pytools"))
     note("  pytools: $(round(freed / 2^20; digits = 1)) MiB of unused numpy files left out")
