@@ -1,6 +1,6 @@
 # Pipeline
 
-The four entry points, re-bound by the package root as `BAYSOL.seedModel`, `BAYSOL.runModel`, `BAYSOL.results`, `BAYSOL.writeLog` and `BAYSOL.printSummary` (and, for the models of one measured curve on one figure, `BAYSOL.compareResults`):
+The entry points, re-bound by the package root as `BAYSOL.seedModel`, `BAYSOL.runModel`, `BAYSOL.results`, `BAYSOL.writeLog` and `BAYSOL.printSummary` (and, for the models of one measured curve on one figure, `BAYSOL.compareResults`):
 
 ```julia
 using BAYSOL
