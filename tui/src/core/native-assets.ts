@@ -36,7 +36,7 @@ import { assetPath, cacheDir, version } from "./environment.js"
 import { scratchFolder } from "./scratch.js"
 
 /**
- * The compressed native of a key in the packed layout (`BAYSOL_TUI_PACK`: a plain Node, the
+ * The compressed native of a key in the packed layout (the Linux build: a plain Node, the
  * bundle and `native/` and `assets/` folders instead of the single executable). The file is
  * named like the key with `_` for `/`.
  */

@@ -935,12 +935,12 @@ end
 """
     upx_targets(out) -> Vector{String}
 
-The files of the bundle `out` that `BAYSOL_UPX=on` packs: the Julia executable `baysol`
+The files of the bundle `out` that [`upx_pack!`](@ref) packs: the Julia executable `baysol`
 (the image is 90 % of the bundle and compresses to about 13 %) and the Python tools
 launcher `baysol-pytools` (25 MiB to 6 MiB). On Windows also `baysol-tui.exe`: postject
 puts the blob there into a PE resource, which survives the unpacking (untested; if it fails
 the smoke test says so). Not `baysol-tui` on Linux (the blob sits in a segment UPX does not
-know; `BAYSOL_TUI_PACK` is the way there) and not the shared libraries
+know; [`tui_pack!`](@ref) is the way there) and not the shared libraries
 (`libLLVM` packed with UPX no longer loads on arm64 Linux: "ELF load command address/offset
 not page-aligned").
 
@@ -963,24 +963,23 @@ function upx_targets(
 end
 
 """
-    upx_pack!(files; env = ENV, which = Platform.which, run = rc) -> Int
+    upx_pack!(files; which = Platform.which, run = rc) -> Int
 
-Packs `files` with `upx --best --lzma` when `BAYSOL_UPX=on` (off by default: the packed
-program unpacks itself on every start, which costs seconds). Returns the bytes saved.
+Packs `files` with `upx --best --lzma` (every build: the packed program unpacks itself on
+every start, which costs seconds, and that is the price of a bundle a third of the size).
+macOS is left alone: UPX packs no signed Mach-O file, and the payload of
+[`payload_pack!`](@ref) is that system's way to a small download.
 
 # Returns
-The number of bytes the packing saved (0 when it is off).
+The number of bytes the packing saved (0 on macOS).
 
 # Exceptions
-`ToolError` when it is on but `upx` is not on the PATH, when the system is macOS (a packed
-Mach-O cannot be signed), or when upx fails.
+`ToolError` when `upx` is not on the PATH or fails.
 """
-function upx_pack!(files; env = ENV, which = Platform.which, run = rc)::Int
-    mode = reduction_mode("BAYSOL_UPX", ("off", "on"); env)
-    mode == "off" && return 0
-    need(!Platform.ismacos(), "BAYSOL_UPX=on: UPX packs no signed Mach-O files (macOS)")
+function upx_pack!(files; which = Platform.which, run = rc)::Int
+    Platform.ismacos() && return 0
     upx = which("upx")
-    need(upx !== nothing, "BAYSOL_UPX=on needs `upx` on the PATH")
+    need(upx !== nothing, "upx is needed on the PATH (the executables are UPX-packed)")
     saved = 0
     for f in files
         before = filesize(f)
@@ -992,9 +991,9 @@ function upx_pack!(files; env = ENV, which = Platform.which, run = rc)::Int
 end
 
 """
-    tui_pack!(out, work; env = ENV, which = Platform.which, run = rc) -> Bool
+    tui_pack!(out, work; which = Platform.which, run = rc) -> Bool
 
-With `BAYSOL_TUI_PACK=on` (Linux only, off by default) puts the terminal interface into
+On Linux (false elsewhere) puts the terminal interface into
 `out` as a UPX-packed plain `node` with the esbuild bundle, the `assets/` folder and the
 brotli-compressed natives as files below `lib/tui/`, and writes a small script
 `baysol-tui` that starts it. UPX cannot pack the Node single executable (the blob injected
@@ -1006,13 +1005,12 @@ second); the interface is no slower afterwards.
 `true` when the layout was written (the caller then skips copying the single executable).
 
 # Exceptions
-`ToolError` when it is on but the system is not Linux, `upx` is missing, or a step fails.
+`ToolError` when `upx` is missing or a step fails.
 """
-function tui_pack!(out, work; env = ENV, which = Platform.which, run = rc)::Bool
-    reduction_mode("BAYSOL_TUI_PACK", ("off", "on"); env) == "off" && return false
-    need(Platform.islinux(), "BAYSOL_TUI_PACK=on is for Linux only")
+function tui_pack!(out, work; which = Platform.which, run = rc)::Bool
+    Platform.islinux() || return false
     upx = which("upx")
-    need(upx !== nothing, "BAYSOL_TUI_PACK=on needs `upx` on the PATH")
+    need(upx !== nothing, "upx is needed on the PATH (the interface's Node is packed)")
     tui = joinpath(work, "tui")
     dir = joinpath(out, "lib", "tui")
     mkpath(joinpath(dir, "app", "bin"))
@@ -1119,9 +1117,9 @@ function payload_launcher(text::AbstractString)::String
 end
 
 """
-    payload_pack!(bundle, dest; env = ENV, run = rc) -> Bool
+    payload_pack!(bundle, dest; run = rc)
 
-With `BAYSOL_PAYLOAD=on` (off by default, every system) copies `bundle` into `dest`
+Copies `bundle` into `dest`
 (`dest/baysol`) with everything except the launcher, the licence and the icons replaced by
 one `payload.tar.xz` (`xz -9e`, by the system's own `tar`), and the launcher changed by
 [`payload_launcher`](@ref): the first start unpacks the payload in place and deletes it,
@@ -1130,13 +1128,12 @@ so the shipped folder is the size of the payload and the installed one is the bu
 the way to a small download on every system). Untested on macOS and Windows.
 
 # Returns
-`true` when `dest` was written (the caller then packs `dest` instead of `bundle`).
+Nothing; `dest` is written (the caller packs `dest` instead of `bundle`).
 
 # Exceptions
 `ToolError` when a step fails.
 """
-function payload_pack!(bundle, dest; env = ENV, run = rc)::Bool
-    reduction_mode("BAYSOL_PAYLOAD", ("off", "on"); env) == "off" && return false
+function payload_pack!(bundle, dest; run = rc)::Nothing
     out = joinpath(dest, "baysol")
     mkpath(out)
     kept(n) = n in PAYLOAD_KEEP || endswith(n, ".icns")
@@ -1156,5 +1153,5 @@ function payload_pack!(bundle, dest; env = ENV, run = rc)::Bool
         chmod(launcher, 0o755)
     end
     note("  payload: $(round(filesize(payload) / 2^20; digits = 1)) MiB")
-    return true
+    return nothing
 end

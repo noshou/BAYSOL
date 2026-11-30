@@ -49,14 +49,12 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
     --keep-work     keep the scratch folder after the archive is written
     --dry-run       print the plan and the preflight, build nothing
 
-    Environment: BAYSOL_UPX=on     pack `baysol`, the Python launcher with UPX (no macOS;
-                                   every start unpacks: about 5 s slower)
-                 BAYSOL_PAYLOAD=on  every system: everything but the launcher in
-                    payload.tar.xz, unpacked in place (and deleted) on the first start
-                 BAYSOL_TUI_PACK=on  Linux: the interface as a UPX-packed plain Node plus
-                    files (lib/tui) instead of the Node single executable: about 70 MiB
-                    smaller, about 1 s slower to start
-                 BAYSOL_JULIAC_STRIP=metadata|none|ir  strip flags of the juliac compile
+    Always: `baysol` and the Python launcher are UPX-packed (not on macOS; about 5 s
+    slower to start; needs `upx`), on Linux the interface is a UPX-packed plain Node plus
+    files (lib/tui) instead of the Node single executable, and the archive holds the
+    launcher and payload.tar.xz, unpacked in place (and deleted) on the first start.
+
+    Environment: BAYSOL_JULIAC_STRIP=metadata|none|ir  strip flags of the juliac compile
                     command (default metadata: --strip-metadata; none: stock; ir adds
                     --strip-metadata --strip-ir, opt-in); recorded as `juliacStrip` in the
                     build LOG. BAYSOL_JULIAC_THREADS=N  threads of the build process
@@ -1231,34 +1229,29 @@ if __name__ == "__main__":
 """
 
 """
-    numpy_noblas_command(py, venv; os, env) -> Union{Cmd,Nothing}
+    numpy_noblas_command(py, venv; os) -> Union{Cmd,Nothing}
 
-The `uv` command that replaces the numpy wheel of the build's venv with numpy built from
-its source release without BLAS and LAPACK (`-Dblas=none -Dlapack=none`), or `nothing`
-where that is not done. On Linux the wheel carries its own OpenBLAS
-(`libscipy_openblas64_*.so`, 23 MiB, 40 % of `lib/pytools`); the source build has none
-and falls back to numpy's own loops (`allow-noblas`). pdb2pqr uses numpy only for 3-vector
-geometry (`array`, `inner`, `cross`, `linalg.norm`, `arccos`), so no BLAS speed is lost.
-The macOS wheels use Accelerate (nothing bundled) and the Windows build is not done
-(it needs MSVC for numpy), so only `os === :linux`. `BAYSOL_NUMPY_BLAS=on` keeps the
-wheel. A venv that still holds the wheel (`numpy.libs` exists) gets `--reinstall-package`.
-The build needs a C compiler, which juliac needs anyway; `uv` fetches meson and ninja.
+The `uv` command that replaces the numpy wheel of the build's venv with numpy built
+from its source release without BLAS and LAPACK (`-Dblas=none -Dlapack=none`), or
+`nothing` where that is not done. On Linux the wheel carries its own OpenBLAS
+(`libscipy_openblas64_*.so`, 23 MiB, 40 % of `lib/pytools`); the source build has
+none and falls back to numpy's own loops (`allow-noblas`). pdb2pqr uses numpy only
+for 3-vector geometry (`array`, `inner`, `cross`, `linalg.norm`, `arccos`), so no
+BLAS speed is lost. The macOS wheels use Accelerate (nothing bundled) and the
+Windows build is not done (it needs MSVC for numpy), so only `os === :linux`. A venv
+that still holds the wheel (`numpy.libs` exists) gets `--reinstall-package`. The
+build needs a C compiler, which juliac needs anyway; `uv` fetches meson and ninja.
 
 # Returns
-The command, or `nothing` for another system, `BAYSOL_NUMPY_BLAS=on`, or a numpy that is
-already the source build.
+The command, or `nothing` for another system or a numpy that is already the source build.
 
-# Exceptions
-A `ToolError` for a value of `BAYSOL_NUMPY_BLAS` other than `on` and `off`.
 """
 function numpy_noblas_command(
     py::AbstractString,
     venv::AbstractString;
     os::Symbol = Platform.os(),
-    env = ENV,
 )
     os === :linux || return nothing
-    reduction_mode("BAYSOL_NUMPY_BLAS", ("off", "on"); env) == "on" && return nothing
     site = joinpath(venv, "lib", "python$PY_VERSION", "site-packages")
     wheel = isdir(joinpath(site, "numpy.libs"))
     isdir(joinpath(site, "numpy")) && !wheel && return nothing
@@ -2934,7 +2927,7 @@ function stage_bundle(work)
     ]
     install_jll_libraries(joinpath(out, exe("baysol")), libs, out)
     mkpath(joinpath(out, "lib"))
-    # BAYSOL_TUI_PACK, off by default: a packed Node and files instead of the executable
+    # Linux: a packed Node and files instead of the executable
     tui_pack!(out, work) ||
         cp(joinpath(work, "tui", exe("baysol-tui")), joinpath(out, exe("baysol-tui")))
     cp(joinpath(work, "pytools", "baysol-pytools.dist"), joinpath(out, "lib", "pytools"))
@@ -2969,7 +2962,7 @@ function stage_bundle(work)
             joinpath(out, exe("baysol-tui")),
             joinpath(out, "lib", "pytools", exe("baysol-pytools")),
         ])
-    # BAYSOL_UPX, off by default; packs the executables listed in `upx_targets`, after
+    # packs the executables listed in `upx_targets`, after
     # everything else that edits a binary and before the signing (pkg-size.jl)
     upx_pack!(upx_targets(out))
     # after everything that changes a binary
@@ -2986,10 +2979,11 @@ cores, the output format is unchanged), the folder `baysol` at its top.
 """
 function make_archive(work, archive)
     bundle = joinpath(work, "bundle")
-    # BAYSOL_PAYLOAD, off by default: the zip then holds the packed copy
+    # the zip holds the packed copy: the launcher and the payload
     packed = joinpath(work, "bundle-packed")
     rm(packed; recursive = true, force = true)    # our own folder, rebuilt each time
-    payload_pack!(joinpath(bundle, "baysol"), packed) && (bundle = packed)
+    payload_pack!(joinpath(bundle, "baysol"), packed)
+    bundle = packed
     sevenzip = find_7z()
     if sevenzip === nothing
         # macOS only: the system's own `ditto` or `zip` packs the final zip (logged)
@@ -3443,6 +3437,11 @@ function preflight(archive)
     for p in preflight_programs()
         w = Platform.which(p)
         push!(cs, (w !== nothing, "program $p", something(w, "not on PATH")))
+    end
+    # the packer is needed too (Linux and Windows; macOS cannot pack signed files)
+    if !Platform.ismacos()
+        upx = Platform.which("upx")
+        push!(cs, (upx !== nothing, "program upx", something(upx, "not on PATH")))
     end
     # the strip tool is needed, not optional: a build of hours must not end unstripped
     strip = Platform.find_tool(STRIP_TOOL)

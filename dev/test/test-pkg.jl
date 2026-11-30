@@ -877,21 +877,19 @@ end
 end
 
 @testset "pkg: Windows and Python details of the stages" begin
-    # numpy without its OpenBLAS: Linux only, `BAYSOL_NUMPY_BLAS=on` keeps the wheel
+    # numpy without its OpenBLAS: Linux only
     mktempdir() do venv
         site = joinpath(venv, "lib", "python$(P.PY_VERSION)", "site-packages")
         mkpath(joinpath(site, "numpy"))
         mkpath(joinpath(site, "numpy.libs"))
         cmd(; kw...) = P.numpy_noblas_command("py", venv; kw...)
-        c = string(cmd(os = :linux, env = Dict{String,String}()))
+        c = string(cmd(os = :linux))
         @test occursin("--no-binary", c) && occursin("-Dblas=none", c)
         @test occursin("-Dlapack=none", c) && occursin("--reinstall-package", c)
-        @test cmd(os = :macos, env = Dict{String,String}()) === nothing
-        @test cmd(os = :windows, env = Dict{String,String}()) === nothing
-        @test cmd(os = :linux, env = Dict("BAYSOL_NUMPY_BLAS" => "on")) === nothing
-        @test_throws Exception cmd(os = :linux, env = Dict("BAYSOL_NUMPY_BLAS" => "x"))
+        @test cmd(os = :macos) === nothing
+        @test cmd(os = :windows) === nothing
         rm(joinpath(site, "numpy.libs"))     # already the source build: nothing to do
-        @test cmd(os = :linux, env = Dict{String,String}()) === nothing
+        @test cmd(os = :linux) === nothing
     end
     @test "patchelf" in P.py_packages(:linux)
     @test !("patchelf" in P.py_packages(:windows)) && !("patchelf" in P.py_packages(:macos))
@@ -1245,36 +1243,28 @@ end
     Platform.ismacos() && @test P.launcher()[2] == text
 end
 
-@testset "tui_pack! is off by default, Linux only, needs upx" begin
+@testset "tui_pack! is Linux only and needs upx" begin
     mktempdir() do d
-        @test !P.tui_pack!(d, d; env = Dict{String,String}())
-        @test_throws Dev.Common.ToolError P.tui_pack!(
-            d, d; env = Dict("BAYSOL_TUI_PACK" => "maybe"))
         if Platform.islinux()
-            @test_throws Dev.Common.ToolError P.tui_pack!(
-                d, d; env = Dict("BAYSOL_TUI_PACK" => "on"), which = _ -> nothing)
+            @test_throws Dev.Common.ToolError P.tui_pack!(d, d; which = _ -> nothing)
         else
-            @test_throws Dev.Common.ToolError P.tui_pack!(
-                d, d; env = Dict("BAYSOL_TUI_PACK" => "on"))
+            @test !P.tui_pack!(d, d)
         end
     end
     @test occursin("lib/tui/node", P.TUI_PACK_SCRIPT)
 end
 
-@testset "upx_pack! is off by default and refuses without upx" begin
+@testset "upx_pack! refuses without upx and skips macOS" begin
     mktempdir() do d
         f = joinpath(d, "baysol")
         write(f, "x"^100)
-        @test P.upx_pack!([f]; env = Dict{String,String}()) == 0
-        @test_throws Dev.Common.ToolError P.upx_pack!(
-            [f]; env = Dict("BAYSOL_UPX" => "maybe"))
-        if !Platform.ismacos()
-            @test_throws Dev.Common.ToolError P.upx_pack!(
-                [f]; env = Dict("BAYSOL_UPX" => "on"), which = _ -> nothing)
+        if Platform.ismacos()
+            @test P.upx_pack!([f]) == 0
+        else
+            @test_throws Dev.Common.ToolError P.upx_pack!([f]; which = _ -> nothing)
             # a fake packer that halves the file
             fake(cmd) = (write(f, "x"^50); true)
-            @test P.upx_pack!([f]; env = Dict("BAYSOL_UPX" => "on"),
-                which = _ -> "upx", run = fake) == 50
+            @test P.upx_pack!([f]; which = _ -> "upx", run = fake) == 50
         end
         @test P.upx_targets(d; windows = false) == [
             joinpath(d, P.exe("baysol")),
@@ -1296,16 +1286,10 @@ end
         write(joinpath(bundle, "BAYSOL.command"), P.MACOS_LAUNCHER)
         write(joinpath(bundle, "baysol.cmd"), "@echo off\r\n\"%~dp0baysol.exe\" %*\r\n")
         dest = joinpath(d, "packed")
-        @test !P.payload_pack!(bundle, dest; env = Dict{String,String}())
         # a fake tar that records its arguments and writes the payload
         seen = Ref(String[])
         fake(cmd) = (seen[] = cmd.exec; write(cmd.exec[3], "payload"); true)
-        @test P.payload_pack!(
-            bundle,
-            dest;
-            env = Dict("BAYSOL_PAYLOAD" => "on"),
-            run = fake,
-        )
+        P.payload_pack!(bundle, dest; run = fake)
         out = joinpath(dest, "baysol")
         @test sort(readdir(out)) ==
               ["BAYSOL.command", "LICENSE", "baysol.cmd", "baysol.sh", "payload.tar.xz"]
@@ -1332,7 +1316,7 @@ end
         write(joinpath(bundle, "baysol-tui"), "t")
         write(joinpath(bundle, "baysol.sh"), P.launcher()[2])
         dest = joinpath(d, "packed")
-        @test P.payload_pack!(bundle, dest; env = Dict("BAYSOL_PAYLOAD" => "on"))
+        P.payload_pack!(bundle, dest)
         out = joinpath(dest, "baysol")
         @test sort(readdir(out)) == ["baysol.sh", "payload.tar.xz"]
         first = readchomp(`bash $(joinpath(out, "baysol.sh")) one`)
