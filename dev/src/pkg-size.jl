@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# `bysl pkg size`: where the bytes of a bundle are, and the opt-in reductions of the build
-# (`BAYSOL_DEDUPE`, `BAYSOL_PY_PRUNE`, `BAYSOL_JULIA_PRUNE`, all off by default). Every
+# `bysl pkg size`: where the bytes of a bundle are, and the reductions of the build (the
+# Python and Julia prunes always run; the dedupe never does in a build, the payload archive
+# makes it pointless, and only `bysl pkg size --dry-run` shows it). No environment variable
+# switches a reduction on or off: a build of a system is the same build every time. Every
 # reduction is a small function of a folder that returns what it removed and has a dry-run
 # mode, so the tests run it on a temp tree. Included into `PkgTool`.
 
@@ -10,7 +12,7 @@ using SHA: sha256
 "Files smaller than this are neither reported as duplicates nor linked (nothing to gain)."
 const DEDUPE_MIN_BYTES = 4096
 
-"The globs of the Python tools folder that `BAYSOL_PY_PRUNE=on` removes, one per line."
+"The globs of the Python tools folder that every build removes, one per line."
 const PY_PRUNE_FILE = joinpath(@__DIR__, "..", "pytools-prune.txt")
 
 "The size of a file or of a group in the report: `group`, `name` and `bytes`."
@@ -399,7 +401,7 @@ function size_command(argv::Vector{String})::Int
     foreach(println, format_size_report(r))
     if "--dry-run" in a.flags
         println("\nreductions (dry run, nothing is changed)")
-        for (k, v) in reduce_prune(dir; dry = true, force = true)
+        for (k, v) in reduce_prune(dir; dry = true)
             println("  ", rpad(k, 12), v)
         end
         for (k, v) in reduce_dedupe(dir; dry = true, force = true)
@@ -410,24 +412,6 @@ function size_command(argv::Vector{String})::Int
 end
 
 # --- the reductions
-
-"""
-    reduction_mode(name, allowed; env = ENV) -> String
-
-The value of the environment variable `name`, lower case; unset or empty is `"off"`.
-
-# Returns
-The value, one of `allowed` (which holds `"off"`).
-
-# Exceptions
-A `ToolError` for any other value.
-"""
-function reduction_mode(name::AbstractString, allowed; env = ENV)::String
-    v = lowercase(strip(get(env, name, "")))
-    isempty(v) && return "off"
-    v in allowed || fail(WHO, "$name=$v: use one of " * join(allowed, ", "))
-    return String(v)
-end
 
 """
     glob_regex(glob) -> Tuple{Regex,Bool}
@@ -518,6 +502,7 @@ function prune_python(dir::AbstractString; globs, dry::Bool = false)
     rules = glob_regex.(globs)
     removed = String[]
     freed = 0
+    isdir(dir) || return (; removed, freed)     # no frozen tools folder: nothing to do
     function scan(rel)
         here = isempty(rel) ? dir : joinpath(dir, rel)
         for name in sort(readdir(here))
@@ -558,6 +543,7 @@ None.
 """
 function julia_package_roots(dir::AbstractString)::Vector{String}
     roots = String[]
+    isdir(dir) || return roots      # a bundle without `share/julia` (Windows)
     for (d, _, _) in walkdir(dir)
         parts = splitpath(relpath(d, dir))
         length(parts) >= 3 && parts[end-2] == "packages" || continue
@@ -576,7 +562,7 @@ folders, the `*.md` files outside `src/`, and the build sources of `deps/`
 `Manifest.toml` or `Artifacts.toml`, the artifacts, nor `deps/deps.jl`. A juliac
 executable carries its packages' code and reads none of this; `dry` only lists.
 The bundle of `bysl pkg` has no `packages/` folder (its `share/julia` holds three artifact
-READMEs), so `BAYSOL_JULIA_PRUNE=on` removes nothing there (measured, 2026-11-28): it only
+READMEs), so the Julia prune removes nothing there (measured, 2026-11-28): it only
 acts on a bundle that ships a depot.
 
 # Returns
@@ -714,73 +700,56 @@ function _show(title, paths; limit = 40)
 end
 
 """
-    reduce_prune(out; env = ENV, dry = false, force = false, globs_file = PY_PRUNE_FILE)
+    reduce_prune(out; dry = false, globs_file = PY_PRUNE_FILE)
 
-Runs the removals chosen by `BAYSOL_PY_PRUNE=on` ([`prune_python`](@ref) on
-`lib/pytools`) and `BAYSOL_JULIA_PRUNE=on` ([`prune_julia`](@ref) on `share/julia`) on the
-bundle folder `out`; `force` takes both as on. With `dry` it prints what it would remove.
+Runs the removals every build makes ([`prune_python`](@ref) on `lib/pytools`, with the
+globs of `dev/pytools-prune.txt`, and [`prune_julia`](@ref) on `share/julia`) on the bundle
+folder `out`. With `dry` it prints what it would remove.
 
 # Returns
-The log rows `pyPrune` and `juliaPrune` as `name => value` (`off`, or the counts and MiB).
+The log rows `pyPrune` and `juliaPrune` as `name => value` (the counts and MiB).
 
 # Exceptions
-A `ToolError` for a bad value of a variable or a prune list line without a reason.
+A `ToolError` for a prune list line without a reason.
 """
-function reduce_prune(
-    out;
-    env = ENV,
-    dry = false,
-    force = false,
-    globs_file = PY_PRUNE_FILE,
-)
+function reduce_prune(out; dry = false, globs_file = PY_PRUNE_FILE)
     rows = Pair{String,String}[]
     text(r) =
         (dry ? "dry run: would remove " : "on: removed ") *
         "$(length(r.removed)) paths, $(_mib(r.freed)) MiB"
-    py = force ? "on" : reduction_mode("BAYSOL_PY_PRUNE", ("off", "on"); env)
-    if py == "on"
-        r = prune_python(joinpath(out, "lib", "pytools");
-            globs = load_prune_globs(globs_file), dry)
-        dry && _show("python tools:", r.removed)
-        push!(rows, "pyPrune" => text(r))
-    else
-        push!(rows, "pyPrune" => "off")
-    end
-    jl = force ? "on" : reduction_mode("BAYSOL_JULIA_PRUNE", ("off", "on"); env)
-    if jl == "on"
-        r = prune_julia(joinpath(out, "share", "julia"); dry)
-        dry && _show("julia depot:", r.removed)
-        push!(rows, "juliaPrune" => text(r))
-    else
-        push!(rows, "juliaPrune" => "off")
-    end
+    r = prune_python(joinpath(out, "lib", "pytools");
+        globs = load_prune_globs(globs_file), dry)
+    dry && _show("python tools:", r.removed)
+    push!(rows, "pyPrune" => text(r))
+    r = prune_julia(joinpath(out, "share", "julia"); dry)
+    dry && _show("julia depot:", r.removed)
+    push!(rows, "juliaPrune" => text(r))
     return rows
 end
 
 """
-    reduce_dedupe(out; env = ENV, dry = false, force = false, os, exes, installname)
+    reduce_dedupe(out; dry = false, force = false, os, exes, installname)
 
-Runs [`dedupe_identical`](@ref) on the bundle folder `out` when `BAYSOL_DEDUPE=identical`
-(`force`: always). With `dry` it prints the links it would make, and on Windows it only
-reports.
+Runs [`dedupe_identical`](@ref) on the bundle folder `out` only with `force` (what
+`bysl pkg size --dry-run` passes to show it): a build never links files, since the
+archive holds one compressed payload anyway. With `dry` it prints the links it would make,
+and on Windows it only reports.
 
 # Returns
-The log row `dedupe` as `name => value`.
+The log row `dedupe` as `name => value` (`off` without `force`).
 
 # Exceptions
-A `ToolError` for a bad value of the variable.
+None.
 """
 function reduce_dedupe(
     out;
-    env = ENV,
     dry = false,
     force = false,
     os = this_os(),
     exes = String[],
     installname = nothing,
 )
-    mode = force ? "identical" : reduction_mode("BAYSOL_DEDUPE", ("off", "identical"); env)
-    mode == "off" && return ["dedupe" => "off"]
+    force || return ["dedupe" => "off"]
     r = dedupe_identical(out; dry, os, exes, installname)
     (dry || r.mode === :report) && _show("identical copies:",
         [p * " -> " * t for (p, t) in r.items])
@@ -805,8 +774,7 @@ const SIZE_ROWS = Pair{String,String}[]
 const SIZE_REPORT = Ref{Union{Nothing,SizeReport}}(nothing)
 
 """
-Stage `bundle`, before the strip: the prunes chosen
-by the environment; their rows go to the log.
+Stage `bundle`, before the strip: the prunes (always); their rows go to the log.
 """
 function size_prune!(out)
     empty!(SIZE_ROWS)
@@ -820,7 +788,7 @@ end
 
 """
 Stage `bundle`, after the strip and before the
-signing: the dedupe chosen by the environment.
+signing: the dedupe row (`off`: a build never links files).
 """
 function size_dedupe!(out, exes)
     for (k, v) in
@@ -862,12 +830,12 @@ end
 """
     size_steps(work) -> Bool
 
-The steps after the bundle and its smoke test: measures the bundle folder (stored for the
-build log; a failure to measure is reported, never fails the build), and, when a reduction
-ran, starts the frozen Python tools ([`smoke_pytools`](@ref)).
+The step after the bundle: measures the bundle folder (stored for the build log; a failure
+to measure is reported, never fails the build). The frozen Python tools are started later,
+from the unpacked archive ([`smoke_pytools`](@ref)).
 
 # Returns
-False when the tools smoke test failed.
+True.
 
 # Exceptions
 None.
@@ -885,8 +853,7 @@ function size_steps(work::AbstractString)::Bool
             end
             true
         end; top = true)
-    reductions_active() || return true
-    return step("smoke (frozen tools)", () -> smoke_pytools(bundle); top = true)
+    return true
 end
 
 """
@@ -935,14 +902,17 @@ end
 """
     upx_targets(out) -> Vector{String}
 
-The files of the bundle `out` that [`upx_pack!`](@ref) packs: the Julia executable `baysol`
-(the image is 90 % of the bundle and compresses to about 13 %) and the Python tools
-launcher `baysol-pytools` (25 MiB to 6 MiB). On Windows also `baysol-tui.exe`: postject
-puts the blob there into a PE resource, which survives the unpacking (untested; if it fails
-the smoke test says so). Not `baysol-tui` on Linux (the blob sits in a segment UPX does not
-know; [`tui_pack!`](@ref) is the way there) and not the shared libraries
-(`libLLVM` packed with UPX no longer loads on arm64 Linux: "ELF load command address/offset
-not page-aligned").
+The files of the bundle `out` that [`upx_pack!`](@ref) packs: the Julia executable
+`baysol` (the image is 90 % of the bundle and compresses to about 13 %) and the Python
+tools launcher `baysol-pytools` (25 MiB to 6 MiB). On Windows `baysol.exe` is NOT
+packed: UPX 4.2.4 refuses it (`CantPackException: mem_size 2`: a 606 MB `.data` section,
+a TLS directory and x64 exception tables; measured on the build of 2026-11-30), and
+forcing it would risk the exception unwinding the runtime needs; there the targets are
+the Python launcher and `baysol-tui.exe` (postject puts the blob into a PE resource,
+which survives the unpacking; untested: the smoke test starts it with `--help`). Not
+`baysol-tui` on Linux (the blob sits in a segment UPX does not know; [`tui_pack!`](@ref)
+is the way there) and not the shared libraries (`libLLVM` packed with UPX no longer
+loads on arm64 Linux: "ELF load command address/offset not page-aligned").
 
 # Returns
 The paths, in the order they are packed.
@@ -954,12 +924,9 @@ function upx_targets(
     out::AbstractString;
     windows::Bool = Platform.iswindows(),
 )::Vector{String}
-    files = [
-        joinpath(out, exe("baysol")),
-        joinpath(out, "lib", "pytools", exe("baysol-pytools")),
-    ]
-    windows && push!(files, joinpath(out, "baysol-tui.exe"))
-    return files
+    pytools = joinpath(out, "lib", "pytools", exe("baysol-pytools"))
+    windows && return [pytools, joinpath(out, "baysol-tui.exe")]
+    return [joinpath(out, exe("baysol")), pytools]
 end
 
 """

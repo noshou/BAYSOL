@@ -512,17 +512,11 @@ end
     @test P.patch_juliac_text(nostrip) isa String
     @test_throws Dev.Common.ToolError P.patch_juliac_text(nostrip, "ir")
     @test_throws Dev.Common.ToolError P.patch_juliac_text(text * text, "ir")
-    withenv("BAYSOL_JULIAC_STRIP" => nothing) do
-        @test P.juliac_strip() == "metadata"
-    end
-    withenv("BAYSOL_JULIAC_STRIP" => "none") do
-        @test P.juliac_strip() == "none"
-    end
-    withenv("BAYSOL_JULIAC_STRIP" => "ir") do
-        @test P.juliac_strip() == "ir"
-    end
-    withenv("BAYSOL_JULIAC_STRIP" => "all") do
-        @test_throws Dev.Common.ToolError P.juliac_strip()
+    # fixed: no variable changes what a build strips
+    for v in (nothing, "none", "ir", "all")
+        withenv("BAYSOL_JULIAC_STRIP" => v) do
+            @test P.juliac_strip() == "metadata"
+        end
     end
 end
 
@@ -1210,6 +1204,90 @@ end
     end
 end
 
+@testset "smoke of baysol-tui --help" begin
+    help = "BAYSOL v0.5.1 name: Bayesian CRYSOL, terminal interface
+
+Usage:
+    baysol-tui
+"
+    @test P.tui_help_ok(help)
+    @test !P.tui_help_ok("")
+    @test !P.tui_help_ok("Usage: only")
+    @test !P.tui_help_ok("BAYSOL v0.5.1 and no heading")
+    @test !P.tui_help_ok("error: the blob is missing")
+    mktempdir() do d
+        @test_throws Dev.Common.ToolError P.smoke_tui(d)        # no interface there
+        write(joinpath(d, Dev.PkgTool.exe("baysol-tui")), "x")
+        # the program is run by a stand-in: nothing is spawned here
+        asked = Ref("")
+        say(text, ok = true) =
+            (cmd; timeout) -> (asked[] = join(cmd.exec, " "); (ok, text, 0))
+        @test P.smoke_tui(d; run = say(help))
+        @test endswith(asked[], "--help")
+        for (text, ok) in ((help, false), ("", true), ("error: no blob", true))
+            err = try
+                P.smoke_tui(d; run = say(text, ok))
+                nothing
+            catch e
+                e
+            end
+            @test err isa Dev.Common.ToolError &&
+                  occursin("baysol-tui does not start", err.message)
+        end
+    end
+end
+
+@testset "the shipped archive is unpacked and started like a user does" begin
+    mktempdir() do d
+        # the command of the first start, per system
+        win = P.first_start_command(d; os = :windows)
+        @test win.exec == ["cmd", "/c", "baysol.cmd", "version"] && win.dir == d
+        lin = P.first_start_command(d; os = :linux)
+        @test lin.exec == ["bash", "baysol.sh", "version"] && lin.dir == d
+        @test P.first_start_command(d; os = :macos) === nothing
+        # the first start must answer, and leave the payload unpacked
+        out = joinpath(d, "baysol")
+        mkpath(out)
+        write(joinpath(out, "payload.tar.xz"), "p")
+        unpack(cmd; timeout) = begin
+            rm(joinpath(out, "payload.tar.xz"); force = true)
+            write(joinpath(out, P.exe("baysol")), "b")
+            (true, "First start
+v0.5.2 name
+", 0)
+        end
+        @test P.first_start!(out; os = :linux, run = unpack)
+        # no version line, a failed start, a payload left behind: each is an error
+        for (run, why) in (
+            ((cmd; timeout) -> (true, "garbage", 0), "no v line"),
+            ((cmd; timeout) -> (false, "boom", 1), "failed"),
+            ((cmd; timeout) -> (true, "v1", 0), "payload not unpacked"),
+        )
+            write(joinpath(out, "payload.tar.xz"), "p")
+            rm(joinpath(out, P.exe("baysol")); force = true)
+            @test_throws Dev.Common.ToolError P.first_start!(out; os = :linux, run)
+        end
+    end
+    # unpack_shipped: a real zip with a payload; one without is refused
+    if P.find_7z() !== nothing
+        mktempdir() do d
+            work = mkpath(joinpath(d, "work"))
+            src = mkpath(joinpath(d, "src", "baysol"))
+            write(joinpath(src, "baysol.cmd"), "x")
+            write(joinpath(src, "payload.tar.xz"), "p")
+            zip = joinpath(d, "a.zip")
+            @test P.rc(`$(P.find_7z()) a -tzip $zip $src`)
+            out = P.unpack_shipped(zip, work)
+            @test out == joinpath(work, "shipped", "baysol") &&
+                  isfile(joinpath(out, "payload.tar.xz"))
+            rm(joinpath(src, "payload.tar.xz"))
+            zip2 = joinpath(d, "b.zip")
+            @test P.rc(`$(P.find_7z()) a -tzip $zip2 $src`)
+            @test_throws Dev.Common.ToolError P.unpack_shipped(zip2, work)
+        end
+    end
+end
+
 @testset "the smoke fits build their buffers from the recipes and custom rows" begin
     recipes = JSON3.read(
         read(joinpath(Dev.Common.root(), "test", "fixtures", "buffer",
@@ -1270,7 +1348,11 @@ end
             joinpath(d, P.exe("baysol")),
             joinpath(d, "lib", "pytools", P.exe("baysol-pytools")),
         ]
-        @test P.upx_targets(d; windows = true)[end] == joinpath(d, "baysol-tui.exe")
+        # Windows: UPX refuses baysol.exe (measured), so it is not a target there
+        @test P.upx_targets(d; windows = true) == [
+            joinpath(d, "lib", "pytools", P.exe("baysol-pytools")),
+            joinpath(d, "baysol-tui.exe"),
+        ]
     end
 end
 

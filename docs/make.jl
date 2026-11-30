@@ -106,6 +106,38 @@ write(
     replace(TUI_INTERNALS, "](README.md)" => "](tui.md)"),
 )
 
+# The user guides at the root (guides/*.md: install, terminal quick start, script
+# guide, known bugs, validation notes), copied into the same folder, with their
+# links to other READMEs pointed at the site's pages. The home page (the README)
+# links to them as `guides/<name>.md`, the same path on GitHub and on the site.
+const USER_GUIDES = [
+    "Install" => "install",
+    "How the code fits together" => "code-overview",
+    "Terminal quick start" => "terminal-quickstart",
+    "Script guide" => "script-guide",
+    "Known bugs" => "known-bugs",
+    "Validation notes" => "validation-notes",
+]
+for (_, file) in USER_GUIDES
+    text = read(joinpath(REPO_ROOT, "guides", file * ".md"), String)
+    # Links to the other READMEs, as they are on GitHub, become the site's pages.
+    text = replace(text, "](../tui/README.md)" => "](tui.md)")
+    text = replace(text, "](../tui/INTERNALS.md)" => "](tui-internals.md)")
+    text = replace(text, "](../setup-wizard/README.md)" => "](setup-wizard.md)")
+    text = replace(
+        text,
+        r"\]\(\.\./src/([A-Za-z-]+)/README\.md\)" =>
+            m ->
+                "](" * replace(match(r"src/([A-Za-z-]+)/", m).captures[1], "-" => "") *
+                ".md)",
+    )
+    for (_, path) in vcat(DEV_GUIDES, TEST_GUIDES)
+        text =
+            replace(text, "](../" * path * ")" => "](../testing/" * test_page(path) * ")")
+    end
+    write(joinpath(GUIDES_DIR, file * ".md"), text)
+end
+
 # The setup wizard's README (setup-wizard/README.md), copied the same way.
 cp(
     joinpath(REPO_ROOT, "setup-wizard", "README.md"),
@@ -178,6 +210,7 @@ makedocs(
     "Home" => "index.md",
     # The terminal interface guide comes first among the guides, then one per module.
     "Guides" => vcat(
+    [title => "guides/" * file * ".md" for (title, file) in USER_GUIDES],
     [
     "Terminal UI" => "guides/tui.md",
     "Terminal UI internals" => "guides/tui-internals.md",

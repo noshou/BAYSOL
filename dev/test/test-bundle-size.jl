@@ -150,12 +150,33 @@ end
     end
 end
 
-@testset "reduction switches" begin
-    @test P.reduction_mode("BAYSOL_X", ("off", "on"); env = Dict{String,String}()) == "off"
-    @test P.reduction_mode("BAYSOL_X", ("off", "on"); env = Dict("BAYSOL_X" => "ON")) ==
-          "on"
-    @test_throws Dev.Common.ToolError P.reduction_mode(
-        "BAYSOL_X", ("off", "on"); env = Dict("BAYSOL_X" => "yes"))
+@testset "the prunes skip a folder that is not there" begin
+    # the Windows bundle has no share/julia (the prune runs in every build)
+    mktempdir() do dir
+        none = joinpath(dir, "share", "julia")
+        @test P.prune_julia(none) == (removed = String[], freed = 0)
+        @test P.julia_package_roots(none) == String[]
+        @test P.prune_python(joinpath(dir, "lib", "pytools"); globs = ["**/tests/"]) ==
+              (removed = String[], freed = 0)
+        rows = Dict(P.reduce_prune(dir))        # a bundle with neither folder
+        @test startswith(rows["pyPrune"], "on: removed 0 paths")
+        @test startswith(rows["juliaPrune"], "on: removed 0 paths")
+    end
+end
+
+@testset "no environment variable switches a reduction" begin
+    # the build of a system is the same build every time: the old switches do nothing
+    mktempdir() do dir
+        make_bundle(dir)
+        withenv("BAYSOL_PY_PRUNE" => "off", "BAYSOL_JULIA_PRUNE" => "off",
+            "BAYSOL_DEDUPE" => "identical") do
+            rows = Dict(P.reduce_prune(dir))
+            @test startswith(rows["pyPrune"], "on: removed")
+            @test startswith(rows["juliaPrune"], "on: removed")
+            @test P.reduce_dedupe(dir) == ["dedupe" => "off"]
+        end
+        @test !isdefined(P, :reduction_mode)
+    end
 end
 
 @testset "glob and prune list" begin
@@ -306,20 +327,15 @@ end
 @testset "the orchestrators log a row each" begin
     mktempdir() do dir
         make_bundle(dir)
-        env = Dict{String,String}()
-        @test Dict(P.reduce_prune(dir; env)) ==
-              Dict("pyPrune" => "off", "juliaPrune" => "off")
-        @test P.reduce_dedupe(dir; env) == ["dedupe" => "off"]
+        @test P.reduce_dedupe(dir) == ["dedupe" => "off"]
         before = relset(dir)
-        rows = Dict(P.reduce_prune(dir; env = Dict("BAYSOL_PY_PRUNE" => "on"), dry = true))
+        rows = Dict(P.reduce_prune(dir; dry = true))
         @test startswith(rows["pyPrune"], "dry run: would remove") && relset(dir) == before
-        rows = Dict(P.reduce_prune(dir; env = Dict("BAYSOL_PY_PRUNE" => "on")))
-        @test startswith(rows["pyPrune"], "on: removed") && rows["juliaPrune"] == "off"
-        row =
-            P.reduce_dedupe(dir; env = Dict("BAYSOL_DEDUPE" => "identical"), os = :windows)
+        rows = Dict(P.reduce_prune(dir))
+        @test startswith(rows["pyPrune"], "on: removed")
+        @test startswith(rows["juliaPrune"], "on: removed")
+        row = P.reduce_dedupe(dir; force = true, os = :windows)
         @test contains(row[1][2], "report only")
-        @test_throws Dev.Common.ToolError P.reduce_dedupe(dir;
-            env = Dict("BAYSOL_DEDUPE" => "all"))
     end
 end
 
