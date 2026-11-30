@@ -3084,6 +3084,91 @@ function smoke_tui(bundle::AbstractString; timeout::Real = 60, run = smoke_run):
     return true
 end
 
+# --- the shipped archive: unpacked and started like a user does it
+
+"""
+    unpack_shipped(archive, work) -> String
+
+Unpacks the finished `archive` into a fresh `<work>/shipped` (7-Zip; `ditto` on a macOS
+without one) and returns the folder `baysol` in it. The files of that folder are new
+files, as the user's are; a check of the bundle folder in place is not the same (on
+Windows the system refused to start files that Julia had just written into the bundle, with
+"Access is denied", while the same bytes in an unpacked copy ran).
+
+# Returns
+The path of the unpacked `baysol` folder.
+
+# Exceptions
+`ToolError` when the unpacking fails or the archive holds no `payload.tar.xz`.
+"""
+function unpack_shipped(archive::AbstractString, work::AbstractString)::String
+    dir = joinpath(work, "shipped")
+    rm(dir; recursive = true, force = true)
+    mkpath(dir)
+    sevenzip = find_7z()
+    ok =
+        sevenzip !== nothing ? rc(`$sevenzip x -y -o$dir $archive`) :
+        rc(`ditto -x -k $archive $dir`)
+    need(ok, "unpacking the archive failed")
+    out = joinpath(dir, "baysol")
+    need(
+        isfile(joinpath(out, "payload.tar.xz")),
+        "the archive has no baysol/payload.tar.xz",
+    )
+    return out
+end
+
+"""
+    first_start_command(out; os = this_os()) -> Union{Cmd,Nothing}
+
+The command that makes the first start of the unpacked archive folder `out`: its launcher
+with `version` (it unpacks `payload.tar.xz` in place and starts the program). `nothing`
+on macOS, whose launcher drives Terminal windows: there the payload is unpacked with `tar`.
+"""
+function first_start_command(out::AbstractString; os::Symbol = this_os())
+    os === :windows && return Cmd(`cmd /c baysol.cmd version`; dir = out)
+    os === :macos && return nothing
+    return Cmd(`bash baysol.sh version`; dir = out)
+end
+
+"""
+    first_start!(out; os = this_os(), run = smoke_run, timeout = 1800) -> Bool
+
+The first start of the unpacked archive folder `out`: the launcher unpacks the payload in
+place (about a minute) and the program answers `version`. Afterwards the payload is gone
+and the program is there: the folder is an ordinary bundle.
+
+# Returns
+True.
+
+# Exceptions
+`ToolError` when the start fails, prints no `v<version>` line, or leaves the payload.
+"""
+function first_start!(
+    out::AbstractString;
+    os::Symbol = this_os(),
+    run = smoke_run,
+    timeout::Real = 1800,
+)::Bool
+    payload = joinpath(out, "payload.tar.xz")
+    cmd = first_start_command(out; os)
+    if cmd === nothing
+        need(rc(`tar -xJf $payload -C $out`), "unpacking the payload failed")
+        rm(payload; force = true)
+    else
+        ok, text = run(cmd; timeout)
+        need(
+            ok && occursin(r"v\d", text),
+            "the first start of the shipped archive failed (`$cmd`): $(strip(text))",
+        )
+    end
+    need(
+        !isfile(payload) && isfile(joinpath(out, exe("baysol"))),
+        "the first start did not unpack the payload in place",
+    )
+    return true
+end
+
 # --- smoke fits: real runs of the finished bundle
 
 "The settings every fast smoke case starts from: 100 warm-up draws, 300 in all, no retries."
@@ -3560,20 +3645,8 @@ function run(argv::Vector{String})::Int
             ok || (failed = true; break)
         end
     end
-    # the built program must start, from the finished bundle folder, before it is packed
     if !failed && (only === nothing || only == "bundle")
-        step("smoke (baysol version)",
-            () -> begin
-                bundle = joinpath(work, "bundle", "baysol")
-                smoke_test(bundle) && smoke_tui(bundle)
-            end; top = true) || (failed = true)
-        # real fits of the finished bundle (a stripped image must still run every path)
-        failed ||
-            step("smoke fits",
-                () -> smoke_fits(joinpath(work, "bundle", "baysol"), work); top = true,
-            ) ||
-            (failed = true)
-        # the size of the bundle (for the build log), and the frozen tools after a reduction
+        # the size of the bundle (for the build log)
         failed || size_steps(work) || (failed = true)
         # build paths (home folder, work folder, repository) left in the bundle
         failed ||
@@ -3585,6 +3658,27 @@ function run(argv::Vector{String})::Int
     # a full run always ends with the archive, also when `--resume` found every stage done
     if !failed && only === nothing
         step("archive (7-Zip)", () -> make_archive(work, archive); top = true) ||
+            (failed = true)
+    end
+    # the shipped archive, unpacked into new files and started like a user starts it: the
+    # launcher unpacks the payload, then the program, the interface, the frozen tools and
+    # real fits run from that copy (a stripped, packed image must still run every path)
+    if !failed && only === nothing
+        shipped = Ref("")
+        step("unpack (shipped archive)",
+            () -> (shipped[] = unpack_shipped(archive, work); true); top = true) ||
+            (failed = true)
+        failed ||
+            step("smoke (baysol version)",
+                () ->
+                    first_start!(shipped[]) && smoke_test(shipped[]) &&
+                    smoke_tui(shipped[]); top = true) ||
+            (failed = true)
+        failed ||
+            step("smoke fits", () -> smoke_fits(shipped[], work); top = true) ||
+            (failed = true)
+        failed ||
+            step("smoke (frozen tools)", () -> smoke_pytools(shipped[]); top = true) ||
             (failed = true)
     end
     note("total      $(round((time() - t_all) / 60; digits = 1)) min"; terminal = true)

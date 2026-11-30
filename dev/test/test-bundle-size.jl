@@ -150,6 +150,20 @@ end
     end
 end
 
+@testset "the prunes skip a folder that is not there" begin
+    # the Windows bundle has no share/julia (the prune runs in every build)
+    mktempdir() do dir
+        none = joinpath(dir, "share", "julia")
+        @test P.prune_julia(none) == (removed = String[], freed = 0)
+        @test P.julia_package_roots(none) == String[]
+        @test P.prune_python(joinpath(dir, "lib", "pytools"); globs = ["**/tests/"]) ==
+              (removed = String[], freed = 0)
+        rows = Dict(P.reduce_prune(dir))        # a bundle with neither folder
+        @test startswith(rows["pyPrune"], "on: removed 0 paths")
+        @test startswith(rows["juliaPrune"], "on: removed 0 paths")
+    end
+end
+
 @testset "no environment variable switches a reduction" begin
     # the build of a system is the same build every time: the old switches do nothing
     mktempdir() do dir

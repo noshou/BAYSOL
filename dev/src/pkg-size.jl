@@ -502,6 +502,7 @@ function prune_python(dir::AbstractString; globs, dry::Bool = false)
     rules = glob_regex.(globs)
     removed = String[]
     freed = 0
+    isdir(dir) || return (; removed, freed)     # no frozen tools folder: nothing to do
     function scan(rel)
         here = isempty(rel) ? dir : joinpath(dir, rel)
         for name in sort(readdir(here))
@@ -542,6 +543,7 @@ None.
 """
 function julia_package_roots(dir::AbstractString)::Vector{String}
     roots = String[]
+    isdir(dir) || return roots      # a bundle without `share/julia` (Windows)
     for (d, _, _) in walkdir(dir)
         parts = splitpath(relpath(d, dir))
         length(parts) >= 3 && parts[end-2] == "packages" || continue
@@ -828,12 +830,12 @@ end
 """
     size_steps(work) -> Bool
 
-The steps after the bundle and its smoke test: measures the bundle folder (stored for the
-build log; a failure to measure is reported, never fails the build), and, when a reduction
-ran, starts the frozen Python tools ([`smoke_pytools`](@ref)).
+The step after the bundle: measures the bundle folder (stored for the build log; a failure
+to measure is reported, never fails the build). The frozen Python tools are started later,
+from the unpacked archive ([`smoke_pytools`](@ref)).
 
 # Returns
-False when the tools smoke test failed.
+True.
 
 # Exceptions
 None.
@@ -851,8 +853,7 @@ function size_steps(work::AbstractString)::Bool
             end
             true
         end; top = true)
-    reductions_active() || return true
-    return step("smoke (frozen tools)", () -> smoke_pytools(bundle); top = true)
+    return true
 end
 
 """
@@ -901,14 +902,17 @@ end
 """
     upx_targets(out) -> Vector{String}
 
-The files of the bundle `out` that [`upx_pack!`](@ref) packs: the Julia executable `baysol`
-(the image is 90 % of the bundle and compresses to about 13 %) and the Python tools
-launcher `baysol-pytools` (25 MiB to 6 MiB). On Windows also `baysol-tui.exe`: postject
-puts the blob there into a PE resource, which survives the unpacking (untested; if it fails
-the smoke test says so). Not `baysol-tui` on Linux (the blob sits in a segment UPX does not
-know; [`tui_pack!`](@ref) is the way there) and not the shared libraries
-(`libLLVM` packed with UPX no longer loads on arm64 Linux: "ELF load command address/offset
-not page-aligned").
+The files of the bundle `out` that [`upx_pack!`](@ref) packs: the Julia executable
+`baysol` (the image is 90 % of the bundle and compresses to about 13 %) and the Python
+tools launcher `baysol-pytools` (25 MiB to 6 MiB). On Windows `baysol.exe` is NOT
+packed: UPX 4.2.4 refuses it (`CantPackException: mem_size 2`: a 606 MB `.data` section,
+a TLS directory and x64 exception tables; measured on the build of 2026-11-30), and
+forcing it would risk the exception unwinding the runtime needs; there the targets are
+the Python launcher and `baysol-tui.exe` (postject puts the blob into a PE resource,
+which survives the unpacking; untested: the smoke test starts it with `--help`). Not
+`baysol-tui` on Linux (the blob sits in a segment UPX does not know; [`tui_pack!`](@ref)
+is the way there) and not the shared libraries (`libLLVM` packed with UPX no longer
+loads on arm64 Linux: "ELF load command address/offset not page-aligned").
 
 # Returns
 The paths, in the order they are packed.
@@ -920,12 +924,9 @@ function upx_targets(
     out::AbstractString;
     windows::Bool = Platform.iswindows(),
 )::Vector{String}
-    files = [
-        joinpath(out, exe("baysol")),
-        joinpath(out, "lib", "pytools", exe("baysol-pytools")),
-    ]
-    windows && push!(files, joinpath(out, "baysol-tui.exe"))
-    return files
+    pytools = joinpath(out, "lib", "pytools", exe("baysol-pytools"))
+    windows && return [pytools, joinpath(out, "baysol-tui.exe")]
+    return [joinpath(out, exe("baysol")), pytools]
 end
 
 """
