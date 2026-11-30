@@ -10,6 +10,16 @@ macOS and Windows launchers for it are untested). Linux ARM: 1020 MiB unpacked b
 the archive holds the 159 MiB payload. The first start needs a writable folder and `tar` (`xz` on
 Linux).
 
+**Unpacking at every start (packaged app, not macOS).** A UPX-packed executable unpacks itself
+into memory each time it starts and cannot keep the result, so `baysol` takes a few seconds to
+start (about 5 s with LZMA on the ARM machine). The terminal interface hides most of it: when a
+project is opened it starts `baysol serve` in the background, shows `unpacking baysol...` where
+`run: shift+r` will appear while that goes on, and hands the run to that process on `shift+r`. It
+is ended when the project is closed or another is opened, on quit and on `^c`, and it ends by
+itself when the interface goes away. If it is not ready or failed, `shift+r` starts `baysol`
+directly and the run screen says so. One more process of `baysol` (a few GiB) is resident while a
+project is open. `baysol run` from the command line still unpacks at its start.
+
 **Fit seeds (29 November 2026).** SASDX52 and SASDAP8 ended `ladder exhausted` on Linux ARM with
 seed 0 since the own spline and hull replaced Dierckx.jl and Quickhull.jl; both take seed 1 there
 now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
@@ -175,14 +185,6 @@ were not rebuilt there.
   stage): after the kink fallback it had started its first rung (`delta 99`) within 15 minutes
   and was still in it after 28, where arm64 passes that run in about 130 s; the depth it
   reached is not recorded here.
-- *`bysl pkg --resume` skips a fit that failed*: the trace stage writes the marker of a fit
-  (`trace/fits/<id>.done`) when the fit has been run, also when it failed, and a resumed build
-  skips every fit that has one. After a build that failed because the fits failed (seen when the
-  memory guard stopped all 48 of them under Rosetta), the resume found no workbook of any fit
-  and stopped at the export of the workload projects (`no workbook (res*.xlsx): the fit has
-  not been run`). The marker should be written only for a fit that passed; a workaround is to
-  delete `trace/fits/*.done` in the work folder before resuming.
-- *`bysl pkg` does not start the program it built*, so a package that cannot start passes.
 - *`bysl audit` lists `libz` and `libpython` as missing* in the macOS bundle, where both are
   shipped and found.
 
@@ -221,9 +223,10 @@ were not rebuilt there.
   been seen to work end to end; Windows x64, Linux x86_64 and macOS x86_64 have built but are not
   validated end to end.
 - *Some texts still say that macOS is untested*, also below.
-- *Three tests of the interface fail*: `compile plots` and two of the zip64 archive tests (955
-  of 958 pass). Once a fourth failed that passed in three reruns; which one was not
-  recorded.
+- *Three tests of the interface failed on macOS* (`compile plots` and two zip64 archive tests). On
+  Linux ARM (30 November 2026) the whole suite passes (972 tests) when `/tmp` has room; with a
+  full `/tmp` (a tmpfs) about a dozen file-writing tests fail with `EDQUOT`, which is the disk, not
+  the program.
 - *Intel Macs, the figures made with TeX and the complete `bysl precommit` are untested.*
 - *Note, not a bug: the x86_64 build (Rosetta 2) and arm64 agree on what the data constrain, and
   differ on what they do not.* On 13 fitting tests, chi², `rhoE` and `c1` agree with the

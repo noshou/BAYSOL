@@ -128,4 +128,4 @@ notes/
 baysol-pkg-report.txt
 
 # the build logs of `bysl pkg` are kept (the *.log rule above matches *.LOG where the file system ignores case)
-!dev/build-logs/*.LOG
+!dev/build-logs/**/*.LOG

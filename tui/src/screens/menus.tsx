@@ -10,7 +10,15 @@
 
 import { basename, join } from "node:path"
 import { Box, Text, useApp } from "ink"
-import { type ReactNode, useCallback, useMemo, useState } from "react"
+import {
+    type ReactNode,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from "react"
 import { appDir, projectsDir, readSystem, version } from "../core/environment.js"
 import {
     copyOver,
@@ -65,7 +73,9 @@ import {
     writeProjectNotes,
 } from "../store/projects.js"
 import {
+    juliaLauncher,
     missingComponents,
+    newWarmUp,
     projectReadiness,
     RunSession,
 } from "../store/run.js"
@@ -83,6 +93,7 @@ import {
     recipeLoad,
     recipeSave,
 } from "../store/template-recipes.js"
+import { unpackingNotice } from "../store/warm-up.js"
 import { useFooterHint } from "../ui/footer-hint.js"
 import { Frame } from "../ui/frame.js"
 import {
@@ -596,6 +607,23 @@ export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
     // flips when a screen opens over this one and when it closes again
     const active = useScreenActive()
 
+    // `baysol serve` unpacks in the background while this project is open (a packaged
+    // app only); it is killed when the project is left, whichever way
+    // biome-ignore lint/correctness/useExhaustiveDependencies: one warm-up per project
+    const warm = useMemo(() => newWarmUp(), [project.dir])
+    const warmView = useSyncExternalStore(warm.subscribe, warm.snapshot)
+    const threadsAtStart = useRef(process.env.BAYSOL_THREADS)
+    useEffect(() => {
+        warm.start()
+        return () => warm.close()
+    }, [warm])
+    // a changed threads setting reaches the waiting process only by a restart
+    useEffect(() => {
+        if (!active || threadsAtStart.current === process.env.BAYSOL_THREADS) return
+        threadsAtStart.current = process.env.BAYSOL_THREADS
+        warm.restart()
+    }, [active, warm])
+
     const choose = useCallback((name: (typeof projectMenuSpec.names)[number]) => {
         setNotice(undefined)
         // another copy may have deleted the project while this menu was open
@@ -641,11 +669,19 @@ export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
         try {
             const temperature = readConditions(project.dir)?.temperature
             if (temperature === undefined) return setNotice(missingNotice(["temperature"]))
-            nav.push(<RunScreen session={RunSession.begin(project.dir, temperature)} />)
+            nav.push(
+                <RunScreen
+                    session={RunSession.begin(
+                        project.dir,
+                        temperature,
+                        warm.launcher(juliaLauncher),
+                    )}
+                />,
+            )
         } catch (error) {
             setNotice(messageOf(error, "could not start the run"))
         }
-    }, [project.dir, nav])
+    }, [project.dir, nav, warm])
 
     /** `notes: shift+n`: the project's notes list; `^w` there writes `project.json`. */
     const openNotes = useCallback(() => {
@@ -667,26 +703,36 @@ export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
     // read again when this menu comes back to the top (the screen that was open over it
     // may have changed the models or the buffer) and after every notice
     // biome-ignore lint/correctness/useExhaustiveDependencies: active, notice = re-read
+    const runnable = useMemo(() => projectReadiness(project).run, [project, active, notice])
+
+    // while the process unpacks, `unpacking baysol...` stands where shift+r will appear
+    const unpacking = unpackingNotice(runnable, warmView.phase)
     const taskbar = useMemo<TaskbarItem[]>(
         () => [
-            ...(projectReadiness(project).run
+            ...(runnable && unpacking === undefined
                 ? [{ ...taskbarKeys.run, onPress: startRun }]
                 : []),
             { ...taskbarKeys.notes, onPress: openNotes },
         ],
-        [project, active, notice, startRun, openNotes],
+        [runnable, unpacking, startRun, openNotes],
     )
 
     // while the project cannot run, a box names what is missing (shift+r replaces it)
     // biome-ignore lint/correctness/useExhaustiveDependencies: active, notice = re-read
     const missing = useMemo(() => missingComponents(project), [project, active, notice])
+    const shownUnpacking =
+        notice === undefined && missing.length === 0 ? unpacking : undefined
 
     return (
         <GridMenu
             spec={projectMenuSpec}
             header={<MenuHeader caption={`project: ${project.id}`} />}
             onChoose={choose}
-            notice={notice ?? (missing.length > 0 ? missingNotice(missing) : undefined)}
+            notice={
+                notice ??
+                (missing.length > 0 ? missingNotice(missing) : shownUnpacking)
+            }
+            noticeIsError={shownUnpacking === undefined}
             taskbar={taskbar}
             overlay={
                 choosing ? (

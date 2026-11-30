@@ -31,8 +31,25 @@ const RUN_PANEL_ROWS = 2
 /** The columns the output panel gives up: its two border columns and the padding. */
 const RUN_PANEL_COLUMNS = 4
 
-/** What the muted line says before the child has printed anything. */
+/** What the muted line says before the child has printed anything (a source checkout). */
 const WAITING = "waiting for julia..."
+
+/**
+ * What the muted line says in the packaged app: the run had no ready `baysol serve` (it
+ * was still unpacking, or it failed), so `baysol` starts directly, and its compressed
+ * executable unpacks itself in memory, once per run (not per model), before it prints.
+ */
+const UNPACKING = "starting BAYSOL directly, unpacking takes a few seconds..."
+
+/**
+ * The line shown before the child has printed anything.
+ *
+ * @param env - the environment (`BAYSOL_BUNDLE` is set by the packaged app's launcher).
+ * @returns the unpacking note of the packaged app, else the wait for julia.
+ */
+export function waitingLine(env: Record<string, string | undefined>): string {
+    return env.BAYSOL_BUNDLE ? UNPACKING : WAITING
+}
 
 /**
  * The note line under the output: what the run is doing between running and the end.
@@ -114,7 +131,7 @@ export function RunScreen({ session }: { session: RunSession }): ReactNode {
         >
             <Panel flexDirection="column" flexGrow={1} paddingX={1}>
                 {shown.length === 0 ? (
-                    <Text color={theme.mt}>{WAITING}</Text>
+                    <Text color={theme.mt}>{waitingLine(process.env)}</Text>
                 ) : (
                     shown.map((line, i) => (
                         // the tail scrolls: a line's place is its identity

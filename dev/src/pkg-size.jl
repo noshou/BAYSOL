@@ -930,12 +930,22 @@ function upx_targets(
 end
 
 """
-    upx_pack!(files; which = Platform.which, run = rc) -> Int
+The UPX method of every packed file: `--best --lzma` (the smallest practical result;
+`--ultra-brute` was judged not worth its extra hours).
+"""
+const UPX_FLAGS = ("--best", "--lzma")
+
+"""
+    upx_pack!(files; which = Platform.which, run = rc, jobs = build_cores(),
+        now = time) -> Int
 
 Packs `files` with `upx --best --lzma` (every build: the packed program unpacks itself on
 every start, which costs seconds, and that is the price of a bundle a third of the size).
-macOS is left alone: UPX packs no signed Mach-O file, and the payload of
-[`payload_pack!`](@ref) is that system's way to a small download.
+UPX is single-threaded, so up to `jobs` files are packed at once (the longest, the
+`baysol` executable, sets the wall time). macOS is left alone: UPX packs no signed Mach-O
+file, and the payload of [`payload_pack!`](@ref) is that system's way to a small download.
+
+The log gets one line per file (size before and after, seconds) and a total.
 
 # Returns
 The number of bytes the packing saved (0 on macOS).
@@ -943,17 +953,48 @@ The number of bytes the packing saved (0 on macOS).
 # Exceptions
 `ToolError` when `upx` is not on the PATH or fails.
 """
-function upx_pack!(files; which = Platform.which, run = rc)::Int
+function upx_pack!(
+    files;
+    which = Platform.which,
+    run = rc,
+    jobs::Integer = build_cores(),
+    now = time,
+)::Int
     Platform.ismacos() && return 0
     upx = which("upx")
     need(upx !== nothing, "upx is needed on the PATH (the executables are UPX-packed)")
-    saved = 0
-    for f in files
-        before = filesize(f)
-        need(run(`$upx --best --lzma $f`), "upx failed on $f")
-        saved += before - filesize(f)
+    files = collect(files)
+    flags = collect(UPX_FLAGS)
+    sizes = zeros(Int, length(files), 2)
+    seconds = zeros(Float64, length(files))
+    ok = fill(false, length(files))
+    next = Threads.Atomic{Int}(1)
+    # a small pool of tasks (an external process yields, so tasks are enough), the next file
+    # to whoever is free; the lock keeps the log lines whole
+    lk = ReentrantLock()
+    @sync for _ in 1:max(1, min(jobs, length(files)))
+        @async while true
+            i = Threads.atomic_add!(next, 1)
+            i > length(files) && break
+            f = files[i]
+            sizes[i, 1] = filesize(f)
+            t0 = now()
+            ok[i] = run(`$upx $flags $f`)
+            seconds[i] = now() - t0
+            sizes[i, 2] = ok[i] ? filesize(f) : sizes[i, 1]
+            lock(lk) do
+                note(
+                    "  upx: $(basename(f)) $(_mib(sizes[i, 1])) -> $(_mib(sizes[i, 2])) " *
+                    "MiB, $(round(seconds[i]; digits = 1)) s",
+                )
+            end
+        end
     end
-    note("  upx: $(round(saved / 2^20; digits = 1)) MiB saved on $(length(files)) file(s)")
+    for (i, f) in enumerate(files)
+        need(ok[i], "upx failed on $f")
+    end
+    saved = sum(sizes[:, 1]) - sum(sizes[:, 2])
+    note("  upx: $(_mib(saved)) MiB saved on $(length(files)) file(s), $jobs at a time")
     return saved
 end
 
@@ -991,6 +1032,7 @@ function tui_pack!(out, work; which = Platform.which, run = rc)::Bool
     node = joinpath(dir, "node")
     cp(joinpath(tui, first(homes), "bin", "node"), node)
     strip_binary(node)
+
     need(run(`$upx --best --lzma $node`), "upx failed on $node")
     script = joinpath(out, "baysol-tui")
     write(script, TUI_PACK_SCRIPT)
@@ -1110,7 +1152,12 @@ function payload_pack!(bundle, dest; run = rc)::Nothing
     end
     payload = joinpath(out, "payload.tar.xz")
     need(
-        run(addenv(`tar -cJf $payload -C $bundle $names`, "XZ_OPT" => "-9e -T0")),
+        run(
+            addenv(
+                `tar -cJf $payload -C $bundle $names`,
+                "XZ_OPT" => "-9e -T$(build_cores())",
+            ),
+        ),
         "tar failed to make the payload",
     )
     for n in ("baysol.sh", "BAYSOL.command", "baysol.cmd")

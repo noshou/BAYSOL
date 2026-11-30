@@ -79,7 +79,7 @@ The interface has been run on Linux and on Windows 11. The macOS parts (the desk
 5. `^x`, then `b` (buffer), Enter on `buffer`: `^g` for the pH and the temperature (`7.4 0.1`, then `25`), `^n` for each solute (name, concentration, ±;
    `^k` turns the unit), `^w` to save.
 6. `^x` to the project menu. A `run: shift+r` item appears at the bottom once everything is there.
-7. Press `shift+r`: the run starts at once, at the buffer's temperature.
+7. Press `shift+r`: the run starts at once, at the buffer's temperature. (In the packaged app `unpacking baysol...` stands in the place of `run: shift+r` for a few seconds after the project is opened, see [Known bugs](../guides/known-bugs.md).)
 8. Watch the run screen. When it says `done`, press Enter.
 9. `o` (open...), `open runs`, Enter on the model: the results workbook. `shift+p` shows the plots.
 10. `^l` on a run reads its log; `^x` goes back; `^x` again and `q` on the main menu quits.

@@ -27,6 +27,7 @@ usage: baysol                  the terminal interface (the setup on the first st
        baysol tui              the terminal interface
        baysol run PROJECT --temperature T [options]
                                a fit of a project folder (baysol run --help)
+       baysol serve            what the interface starts to have a run ready (stdin)
        baysol setup            the setup wizard: folders, shortcuts, uninstall
        baysol setup --advanced the wizard, in Advanced (repair, dependencies, folders)
        baysol version
@@ -61,6 +62,10 @@ function baysolMain(args::Vector{String})::Int
             BAYSOLRun.runProject(rest[1]; temperature = parse(Float64, rest[2]),
                 ui = :tui, runDir = rest[3])
             0
+        end
+    elseif cmd == "serve"  # the interface's warm-up: loaded and waiting for a run (stdin)
+        return withThreads(bundle, args) do
+            BAYSOLRun.serveProject(stdin, stdout)
         end
     elseif cmd == "setup"
         return afterSetup(bundle,

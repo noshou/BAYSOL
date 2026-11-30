@@ -1229,14 +1229,12 @@ free_memory_mib() = Int(Sys.free_memory()) ÷ 1024^2
 """
     earlier_peaks(dir) -> Dict{String,Int}
 
-[`known_peaks`](@ref) over the `*.LOG` files of the folder `dir` (the tracked build logs);
+[`known_peaks`](@ref) over the `*.LOG` files under the folder `dir` (the tracked build logs,
+one folder per release: [`all_build_logs`](@ref));
 empty when there is none.
 """
 function earlier_peaks(dir::AbstractString)::Dict{String,Int}
-    isdir(dir) || return Dict{String,Int}()
-    return known_peaks(
-        read(f, String) for f in readdir(dir; join = true) if endswith(f, ".LOG")
-    )
+    return known_peaks(read(f, String) for f in all_build_logs(dir))
 end
 
 """

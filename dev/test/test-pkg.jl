@@ -141,8 +141,11 @@ end
         push!(P.STEP_LOGS, "juliac" => log("a", text))
         push!(P.STEP_LOGS, "only a plot" => log("b", plot))
         push!(P.STEP_LOGS, "never ran" => joinpath(d, "missing.log"))
-        out = joinpath(d, "build-logs", "baysol-9.9.9-linux-arm64.LOG")
+        # neither `build-logs` nor the release folder exists yet: writing makes both
+        out = joinpath(d, "build-logs", "v9.9.9-test", "baysol-9.9.9-linux-arm64.LOG")
+        @test !isdir(dirname(out))
         P.write_build_log(out, "/somewhere/baysol-9.9.9-linux-arm64.zip")
+        @test isfile(out)
         got = read(out, String)
         @test occursin(r"^datetime\s+\t\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{4}\n"m, got)
         @test occursin(r"^archive\s+\tbaysol-9\.9\.9-linux-arm64\.zip$"m, got)
@@ -432,26 +435,27 @@ end
 
 @testset "the threads of the juliac build process" begin
     GiB = 1024^3
+    @test P.build_cores(8) == 7
+    @test P.build_cores(2) == 1
+    @test P.build_cores(1) == 1                          # never below 1
     @test P.auto_juliac_threads(8, 16GiB; rosetta = true) == 1
-    @test P.auto_juliac_threads(6, 13GiB) == 4          # the WSL build machine
-    @test P.auto_juliac_threads(16, 16GiB) == 5         # memory gates it
-    @test P.auto_juliac_threads(32, 128GiB) == 8        # the cap
-    @test P.auto_juliac_threads(2, 64GiB) == 1          # never below 1
+    @test P.auto_juliac_threads(6, 13GiB) == 5           # cores - 1, RAM is plenty
+    @test P.auto_juliac_threads(16, 16GiB) == 8          # free RAM gates it
+    @test P.auto_juliac_threads(32, 128GiB) == 31        # no fixed cap
+    @test P.auto_juliac_threads(2, 64GiB) == 1
     @test P.auto_juliac_threads(1, 1GiB) == 1
-    default = P.auto_juliac_threads(
-        Sys.CPU_THREADS,
-        Sys.total_memory();
-        rosetta = Platform.isrosetta(),
-    )
+    @test P.auto_juliac_threads(8, 0) == 1               # never below 1
+    # the default is within [1, cores - 1] whatever the free RAM is
+    default = P.juliac_threads()
     withenv("BAYSOL_JULIAC_THREADS" => nothing) do
-        @test P.juliac_threads() == default
+        @test 1 <= P.juliac_threads() <= P.build_cores()
     end
     withenv("BAYSOL_JULIAC_THREADS" => "6") do
         @test P.juliac_threads() == 6
     end
     for bad in ("0", "-2", "many", "")
         withenv("BAYSOL_JULIAC_THREADS" => bad) do
-            @test P.juliac_threads() == default
+            @test 1 <= P.juliac_threads() <= P.build_cores()
         end
     end
     # a copy of juliac.jl whose build process takes its threads from the environment
@@ -1105,6 +1109,22 @@ end
               ["baysol-0.5.1-windows-x64.LOG"]
         @test isempty(P.build_log_files(joinpath(dir, "none"), String[]))
     end
+    # one folder per release: `v<version>-<release name>/`, found whatever its name
+    mktempdir() do dir
+        for (folder, name) in ("v0.5.1-pẽnegda" => "baysol-0.5.1-linux-arm64.LOG",
+            "v0.5.2-yãoonda" => "baysol-0.5.2-windows-x64.LOG")
+            mkpath(joinpath(dir, folder))
+            write(joinpath(dir, folder, name), text)
+        end
+        write(joinpath(dir, "FINDINGS.md"), "")
+        @test basename.(P.all_build_logs(dir)) ==
+              ["baysol-0.5.1-linux-arm64.LOG", "baysol-0.5.2-windows-x64.LOG"]
+        @test basename.(P.build_log_files(dir, ["windows"])) ==
+              ["baysol-0.5.2-windows-x64.LOG"]
+        @test length(P.earlier_peaks(dir)) >= 0
+    end
+    # the release folder of this checkout: version, a hyphen, the release name
+    @test occursin(r"^v\d+\.\d+\.\d+-.+", P.build_log_folder())
 end
 
 @testset "macOS: the Mach-O files of a bundle and their signatures" begin
@@ -1341,8 +1361,23 @@ end
         else
             @test_throws Dev.Common.ToolError P.upx_pack!([f]; which = _ -> nothing)
             # a fake packer that halves the file
-            fake(cmd) = (write(f, "x"^50); true)
+            seen = String[]
+            fake(cmd) = (push!(seen, join(cmd.exec, " ")); write(f, "x"^50); true)
             @test P.upx_pack!([f]; which = _ -> "upx", run = fake) == 50
+            # the method is --best --lzma
+            @test occursin("--best --lzma", only(seen))
+            @test !occursin("timeout", only(seen))
+            # several files at once: every file packed once, a failure is an error
+            g = joinpath(d, "second")
+            write(g, "y"^80)
+            both(cmd) = (write(cmd.exec[end], "z"^10); true)
+            @test P.upx_pack!([f, g]; which = _ -> "upx", run = both, jobs = 2) ==
+                  (50 + 80) - 20
+            @test_throws Dev.Common.ToolError P.upx_pack!(
+                [f];
+                which = _ -> "upx",
+                run = _ -> false,
+            )
         end
         @test P.upx_targets(d; windows = false) == [
             joinpath(d, P.exe("baysol")),

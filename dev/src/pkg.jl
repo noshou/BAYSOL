@@ -58,8 +58,8 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
     `--debug-info=0` for juliac, the Python and Julia prunes (dev/pytools-prune.txt), the
     overwrite of the build's paths in the Julia image and the frozen tools, the scan for
     paths left (a warning). Environment: BAYSOL_JULIAC_THREADS=N  threads of the build
-                    process (default: cores - 2, at most 8 and 1 per 3 GiB RAM; 1 under
-                    Rosetta)
+                    process (default: cores - 1, within the free RAM at 2 GiB a
+                    thread; 1 under Rosetta)
                     Guards and limits (each a documented const of pkg-machine.jl):
                     BAYSOL_PKG_FIT_TIMEOUT_MIN=N (480) and BAYSOL_PKG_STEP_TIMEOUT_MIN=N
                     (360) end one trace fit or step after N minutes; BAYSOL_PKG_HANG_MIN=N
@@ -73,10 +73,11 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
                     test/docs/example/licence folders, duplicates; --archive FILE adds the
                     compressed size, --dry-run what the three reductions would remove
                     (nothing is changed)
-    log             read the build logs of `dev/build-logs/` (those whose file name contains
-                    a NAME, else all) as a short view: version, system, host, and the time
-                    and peak RAM and swap of each stage; several logs end with one
-                    comparison row each; --steps adds the steps inside a stage
+    log             read the build logs of `dev/build-logs/v<version>-<release name>/`
+                    (those whose file name contains a NAME, else all) as a short view:
+                    version, system, host, and the time and peak RAM and swap of each
+                    stage; several logs end with one comparison row each; --steps adds
+                    the steps inside a stage
 
 The stages, in order: `pytools` (propka and pdb2pqr, Nuitka), `tui` (Node single
 executable), `trace` (the fits of TRACE_ENTRIES and every synthetic fit, run on copies
@@ -1780,24 +1781,42 @@ function juliac_threads()::Int
     n !== nothing && n >= 1 && return n
     return auto_juliac_threads(
         Sys.CPU_THREADS,
-        Sys.total_memory();
+        Platform.free_memory();
         rosetta = Platform.isrosetta(),
     )
 end
 
 """
-    auto_juliac_threads(cores, ram_bytes; rosetta = false) -> Int
+    build_cores(cores = Sys.CPU_THREADS) -> Int
 
-The dynamic gate of the default thread count of the build process: 1 under Rosetta 2
-(more threads risk its garbage-collector hang, see the README); else the cores minus 2
-(room for the driver and the system), at most 8 (the interface's own limit) and at
-most one thread per 3 GiB of RAM (each thread's fit keeps its own chains), never
+The cores a build may use: all but one (the driver, the system and the user keep a core),
+never below 1. It sets the xz threads of the payload, how many executables UPX packs at once
+and (within RAM, [`auto_juliac_threads`](@ref)) the Julia threads of the build.
+"""
+build_cores(cores::Integer = Sys.CPU_THREADS)::Int = max(1, cores - 1)
+
+"""
+The memory one Julia thread of the build may need (a fit keeps its own chains): the free RAM
+at the start of the build is divided by it to cap the threads. A rough, documented figure
+from the peak RAM of the workload fits in the build LOGs, not a limit of the machine.
+"""
+const BUILD_THREAD_MEMORY_BYTES = 2 * 1024^3
+
+"""
+    auto_juliac_threads(cores, free_bytes; rosetta = false) -> Int
+
+The dynamic default of the Julia threads of the build process: 1 under Rosetta 2 (more
+threads risk its garbage-collector hang, see the README); else [`build_cores`](@ref), at
+most one thread per [`BUILD_THREAD_MEMORY_BYTES`](@ref) of the RAM free at the start, never
 below 1. A pure function, so the tests cover any machine.
 """
-function auto_juliac_threads(cores::Integer, ram_bytes::Integer; rosetta::Bool = false)::Int
+function auto_juliac_threads(
+    cores::Integer,
+    free_bytes::Integer;
+    rosetta::Bool = false,
+)::Int
     rosetta && return 1
-    by_ram = fld(ram_bytes, 3 * 1024^3)
-    return clamp(min(cores - 2, 8, by_ram), 1, 8)
+    return max(1, min(build_cores(cores), fld(free_bytes, BUILD_THREAD_MEMORY_BYTES)))
 end
 
 """
@@ -1831,10 +1850,10 @@ juliac_strip()::String = "metadata"
 """
     patch_juliac_text(text, strip = "none") -> String
 
-The text of `juliac.jl` with the thread count of the build process read from
-`BAYSOL_JULIAC_THREADS` (default: `auto_juliac_threads`, the cores minus 2 within RAM,
-1 under Rosetta) and, for `strip` `metadata` or `ir`, the strip flags
-in `strip_args` (see [`juliac_strip`](@ref)).
+The text of `juliac.jl` with the thread count of the build process read
+from `BAYSOL_JULIAC_THREADS` (default: `auto_juliac_threads`, the cores
+minus 1 within the free RAM, 1 under Rosetta) and, for `strip` `metadata`
+or `ir`, the strip flags in `strip_args` (see [`juliac_strip`](@ref)).
 
 # Returns
 The patched text.
@@ -2386,6 +2405,19 @@ function build_revision()
     rev = strip(git_output("rev-parse", "--short", "HEAD"))
     dirty = !isempty(strip(git_output("status", "--porcelain", "--untracked-files=no")))
     return dirty ? rev * "-dirty" : rev
+end
+
+"""
+    build_log_folder() -> String
+
+The folder of `dev/build-logs/` that holds the logs of this release: `v<version>-<release
+name>` of the root `Project.toml` (`v0.5.2-yãoonda`), one per release, whatever the system
+and architecture of the build.
+"""
+function build_log_folder()
+    toml = read(joinpath(Common.root(), "Project.toml"), String)
+    field(k) = match(Regex("^$k\\s*=\\s*\"([^\"]*)\"", "m"), toml)[1]
+    return "v" * field("version") * "-" * field("release_name")
 end
 
 "The version line of the root `Project.toml`: `v<version> <release_name>`."
@@ -3690,8 +3722,8 @@ function run(argv::Vector{String})::Int
         build_log = joinpath(
             Common.root(),
             BUILD_LOG_DIR...,
-            replace(basename(archive),
-                r"\.zip$" => ".LOG"),
+            build_log_folder(),
+            replace(basename(archive), r"\.zip$" => ".LOG"),
         )
         try
             write_build_log(build_log, archive)
