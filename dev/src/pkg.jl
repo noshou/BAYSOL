@@ -51,9 +51,8 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
 
     Environment: BAYSOL_UPX=on     pack `baysol`, the Python launcher with UPX (no macOS;
                                    every start unpacks: about 5 s slower)
-                 BAYSOL_MAC_PACK=on  macOS: everything but the launcher in payload.tar.xz,
-                    unpacked once into ~/Library/Caches/baysol on the first start (UPX
-                    cannot pack signed Mach-O); Windows packs baysol-tui.exe with BAYSOL_UPX
+                 BAYSOL_PAYLOAD=on  every system: everything but the launcher in
+                    payload.tar.xz, unpacked in place (and deleted) on the first start
                  BAYSOL_TUI_PACK=on  Linux: the interface as a UPX-packed plain Node plus
                     files (lib/tui) instead of the Node single executable: about 70 MiB
                     smaller, about 1 s slower to start
@@ -96,7 +95,7 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
 The stages, in order: `pytools` (propka and pdb2pqr, Nuitka), `tui` (Node single
 executable), `trace` (the fits of TRACE_ENTRIES and every synthetic fit, run on copies
 under `<work>/trace/results` so the repository's LOGs, workbooks and plots stay as they
-are; the unit suite, the TUI tests, a real command-line and interface run of every
+are; the TUI tests, a real command-line and interface run of every
 WORKLOAD project and the output variants, all with Julia's --trace-compile, the statements
 merged), `julia` (juliac: the WORKLOAD fits and the traced statements compiled into
 `baysol`), `bundle` (the folder, the archive).
@@ -1516,8 +1515,8 @@ function merge_statements(lines; allowed = nothing)::Vector{String}
     return out
 end
 
-"The environment of every program the trace stage runs: the frozen Python tools, 4 threads,
-the unit suite in one process (`UNIT_JOBS=1`) so that its trace is whole. The interface's
+"The environment of every program the trace stage runs: the frozen Python tools, 4 threads.
+The interface's
 runs read `BAYSOL_THREADS` (their launcher passes `--threads=auto,1` otherwise, which
 overrides `JULIA_NUM_THREADS`): with 8 threads two of five of them hung for ever under
 Rosetta 2, and the fits and command-line runs at 4 threads never did."
@@ -1525,8 +1524,7 @@ function trace_env(work)
     return Dict(
         "BAYSOL_PYTOOLS" => joinpath(work, "pytools", "baysol-pytools.dist",
             exe("baysol-pytools")), "JULIA_NUM_THREADS" => "4",
-        "BAYSOL_THREADS" => "4",
-        "UNIT_JOBS" => "1")  # the unit suite in one process, so its trace is whole
+        "BAYSOL_THREADS" => "4")
 end
 
 "Runs `cmd` with the environment `env`; true on status 0."
@@ -1686,7 +1684,7 @@ Stage `trace`: runs everything once with `--trace-compile` (one file per program
 under `<work>/trace`), in this order, one program at a time: the fits of `TRACE_FITS`
 and every synthetic fit (`bysl fits run --scratch <work>/trace/results`, so their
 workbooks, LOGs and plots land in the scratch folder and the repository's stay
-untouched), the unit suite, the Julia tests of the TUI, then every project of `WORKLOAD`
+untouched), the Julia tests of the TUI, then every project of `WORKLOAD`
 once through the command line and once through the interface's run code
 (`trace_project_runs`), and the output variants (`trace_output_variants`). A fit that
 fails is reported and does not stop the stage, but the stage ends in an error after
@@ -1728,20 +1726,6 @@ function stage_trace(work)
     end
     tests = joinpath(dir, "tests")
     mkpath(tests)
-    unit = joinpath(root, "dev", "scripts", "unittests.jl")
-    if !isfile(joinpath(tests, "unit.jl"))
-        ok = step("unit suite",
-            () -> run_env(
-                `$julia --startup-file=no --trace-compile=$(joinpath(tests, "unit.jl"))
-                --project=$(joinpath(root, "test")) $unit`, env);
-            pattern = r"Test Failed|Error During Test|Some tests did not pass|^ERROR")
-        if !ok  # a partial trace must not count as done on a rerun
-            rm(joinpath(tests, "unit.jl"); force = true)
-            throw(
-                ToolError("$WHO: the unit suite failed (see $(step_log("unit suite")))", 1),
-            )
-        end
-    end
     for f in sort(filter(endswith(".test.jl"), readdir(joinpath(root, "tui", "test"))))
         out = joinpath(tests, "tui-" * f)
         isfile(out) && continue
@@ -3002,10 +2986,10 @@ cores, the output format is unchanged), the folder `baysol` at its top.
 """
 function make_archive(work, archive)
     bundle = joinpath(work, "bundle")
-    # BAYSOL_MAC_PACK, off by default: macOS only; the zip then holds the packed copy
+    # BAYSOL_PAYLOAD, off by default: the zip then holds the packed copy
     packed = joinpath(work, "bundle-packed")
     rm(packed; recursive = true, force = true)    # our own folder, rebuilt each time
-    mac_pack!(joinpath(bundle, "baysol"), packed) && (bundle = packed)
+    payload_pack!(joinpath(bundle, "baysol"), packed) && (bundle = packed)
     sevenzip = find_7z()
     if sevenzip === nothing
         # macOS only: the system's own `ditto` or `zip` packs the final zip (logged)

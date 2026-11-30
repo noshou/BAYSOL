@@ -1041,68 +1041,105 @@ const TUI_PACK_SCRIPT = """
     exec "\$d/lib/tui/node" "\$d/lib/tui/app/bin/baysol-tui.mjs" "\$@"
     """
 
-"The files of a bundle that stay outside the macOS payload (the launcher and the licence)."
-const MAC_PACK_KEEP = ("BAYSOL.command", "LICENSE")
+"The launchers of the three systems, the licence and the icons stay outside the payload."
+const PAYLOAD_KEEP = ("baysol.sh", "BAYSOL.command", "baysol.cmd", "LICENSE", "icons")
 
 """
-    macos_packed_launcher(text, stamp) -> String
+The unpack step of a POSIX launcher (bash and zsh): the program is the folder's files in
+`payload.tar.xz` until the first start. They are unpacked into `.unpack`, moved up one by
+one with `baysol` last (so a `baysol` that exists means a complete unpack, and an
+interrupted one starts over), and the payload is removed: the folder is then the same as a
+bundle that was never packed, so the setup wizard, the shortcuts and the uninstall work on
+it unchanged and nothing is left outside the folder.
+"""
+const PAYLOAD_UNPACK_SH = """
+    if [[ ! -e baysol ]]; then
+        echo "First start: unpacking BAYSOL (once, about a minute)..."
+        rm -rf .unpack
+        if mkdir .unpack && tar -xJf payload.tar.xz -C .unpack &&
+            (cd .unpack && for f in *; do [[ \$f == baysol ]] || mv "\$f" ..; done) &&
+            mv .unpack/baysol baysol; then
+            rm -rf .unpack payload.tar.xz
+        else
+            echo "BAYSOL: unpacking failed (is the folder writable, is there room?)" >&2
+            rm -rf .unpack
+            exit 1
+        fi
+    fi
+    """
 
-The macOS launcher `text` (see `MACOS_LAUNCHER`) with the start of the program changed: the
-program lives in `payload.tar.xz`, unpacked once into
-`~/Library/Caches/baysol/<stamp>` (`stamp` names that payload, so another build unpacks
-anew) and started from there. The unpacked files keep the ad-hoc signatures the payload
-was made with, and `tar` leaves no quarantine mark on them.
+"The same for the Windows launcher (`tar.exe` is part of Windows 10 and later)."
+const PAYLOAD_UNPACK_CMD = join(
+    [
+        "set \"D=%~dp0\"",
+        "if not exist \"%D%baysol.exe\" (",
+        "    echo First start: unpacking BAYSOL ^(once, about a minute^)...",
+        "    rmdir /s /q \"%D%.unpack\" 2>nul",
+        "    mkdir \"%D%.unpack\"",
+        "    tar -xJf \"%D%payload.tar.xz\" -C \"%D%.unpack\" || goto :unpackfailed",
+        "    for /d %%d in (\"%D%.unpack\\*\") do move \"%%d\" \"%D%.\" >nul",
+        "    for %%f in (\"%D%.unpack\\*\") do (",
+        "        if /i not \"%%~nxf\"==\"baysol.exe\" move \"%%f\" \"%D%.\" >nul",
+        "    )",
+        "    move \"%D%.unpack\\baysol.exe\" \"%D%.\" >nul || goto :unpackfailed",
+        "    rmdir /s /q \"%D%.unpack\"",
+        "    del \"%D%payload.tar.xz\"",
+        ")",
+        "goto :start",
+        ":unpackfailed",
+        "echo BAYSOL: unpacking failed ^(is the folder writable, is there room?^) 1>&2",
+        "rmdir /s /q \"%D%.unpack\" 2>nul",
+        "exit /b 1",
+        ":start",
+        "",
+    ], "\r\n")
+
+"""
+    payload_launcher(text) -> String
+
+The launcher `text` (any of the three) with the unpack step ([`PAYLOAD_UNPACK_SH`](@ref),
+[`PAYLOAD_UNPACK_CMD`](@ref)) put before the line that starts the program.
 
 # Returns
 The launcher text.
 
 # Exceptions
-`ArgumentError` when `text` has no `./baysol "\$@"` line to replace.
+`ArgumentError` when `text` has no line that starts the program.
 """
-function macos_packed_launcher(text::AbstractString, stamp::AbstractString)::String
+function payload_launcher(text::AbstractString)::String
+    windows = "\"%~dp0baysol.exe\" %*"
+    if occursin(windows, text)
+        return replace(text, windows => PAYLOAD_UNPACK_CMD * windows)
+    end
     start = "./baysol \"\$@\""
     occursin(start, text) || throw(ArgumentError("the launcher has no `$start` line"))
-    unpack = """
-        cache="\${XDG_CACHE_HOME:-\$HOME/Library/Caches}/baysol/$stamp"
-        if [[ ! -x \$cache/baysol ]]; then
-            echo "First start: unpacking BAYSOL (once, about a minute)..."
-            tmp="\$cache.tmp.\$\$"
-            rm -rf "\$tmp"
-            if mkdir -p "\$tmp" && tar -xJf payload.tar.xz -C "\$tmp" &&
-                mv "\$tmp" "\$cache"; then
-                :
-            else
-                echo "BAYSOL: unpacking failed (is there room in the cache?)" >&2
-                rm -rf "\$tmp"
-                exit 1
-            fi
-        fi
-        "\$cache/baysol" "\$@\""""
-    return replace(text, start => unpack)
+    # `exec ./baysol ...` (Linux) or `./baysol ...` (macOS): the step goes before the line
+    m = match(r"^(exec )?\./baysol \"\$@\""m, text)
+    return replace(text, m.match => PAYLOAD_UNPACK_SH * m.match; count = 1)
 end
 
 """
-    mac_pack!(bundle, dest; env = ENV, run = rc, ismac = Platform.ismacos()) -> Bool
+    payload_pack!(bundle, dest; env = ENV, run = rc) -> Bool
 
-With `BAYSOL_MAC_PACK=on` (macOS only, off by default) copies `bundle` into `dest`
-(`dest/baysol`) with everything except the launcher and the licence replaced by one
-`payload.tar.xz` (`xz -9e`, by the system's own `tar`), and the launcher changed by
-[`macos_packed_launcher`](@ref). UPX cannot pack signed Mach-O files, so this is the
-macOS way to the same unzipped size: the payload is made after signing, and it is
-unpacked once per build into the user's cache. Untested on macOS until the owner tests it.
+With `BAYSOL_PAYLOAD=on` (off by default, every system) copies `bundle` into `dest`
+(`dest/baysol`) with everything except the launcher, the licence and the icons replaced by
+one `payload.tar.xz` (`xz -9e`, by the system's own `tar`), and the launcher changed by
+[`payload_launcher`](@ref): the first start unpacks the payload in place and deletes it,
+so the shipped folder is the size of the payload and the installed one is the bundle
+(shared libraries cannot be packed by UPX, and on macOS nothing signed can, so this is
+the way to a small download on every system). Untested on macOS and Windows.
 
 # Returns
 `true` when `dest` was written (the caller then packs `dest` instead of `bundle`).
 
 # Exceptions
-`ToolError` when it is on but the system is not macOS, or a step fails.
+`ToolError` when a step fails.
 """
-function mac_pack!(bundle, dest; env = ENV, run = rc, ismac = Platform.ismacos())::Bool
-    reduction_mode("BAYSOL_MAC_PACK", ("off", "on"); env) == "off" && return false
-    need(ismac, "BAYSOL_MAC_PACK=on is for macOS only")
+function payload_pack!(bundle, dest; env = ENV, run = rc)::Bool
+    reduction_mode("BAYSOL_PAYLOAD", ("off", "on"); env) == "off" && return false
     out = joinpath(dest, "baysol")
     mkpath(out)
-    kept(n) = n in MAC_PACK_KEEP || endswith(n, ".icns")
+    kept(n) = n in PAYLOAD_KEEP || endswith(n, ".icns")
     names = filter(!kept, readdir(bundle))
     for n in filter(kept, readdir(bundle))
         cp(joinpath(bundle, n), joinpath(out, n))
@@ -1112,10 +1149,12 @@ function mac_pack!(bundle, dest; env = ENV, run = rc, ismac = Platform.ismacos()
         run(addenv(`tar -cJf $payload -C $bundle $names`, "XZ_OPT" => "-9e -T0")),
         "tar failed to make the payload",
     )
-    stamp = bytes2hex(open(sha256, payload))[1:16]
-    launcher = joinpath(out, "BAYSOL.command")
-    write(launcher, macos_packed_launcher(read(launcher, String), stamp))
-    chmod(launcher, 0o755)
-    note("  mac pack: payload $(round(filesize(payload) / 2^20; digits = 1)) MiB")
+    for n in ("baysol.sh", "BAYSOL.command", "baysol.cmd")
+        launcher = joinpath(out, n)
+        isfile(launcher) || continue
+        write(launcher, payload_launcher(read(launcher, String)))
+        chmod(launcher, 0o755)
+    end
+    note("  payload: $(round(filesize(payload) / 2^20; digits = 1)) MiB")
     return true
 end

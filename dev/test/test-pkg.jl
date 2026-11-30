@@ -1284,30 +1284,63 @@ end
     end
 end
 
-@testset "mac_pack! packs everything but the launcher and rewrites the launcher" begin
+@testset "payload_pack! packs everything but the launcher and rewrites the launcher" begin
     mktempdir() do d
         bundle = joinpath(d, "b", "baysol")
         mkpath(joinpath(bundle, "lib"))
-        write(joinpath(bundle, "baysol"), "x")
+        write(joinpath(bundle, "baysol"), "#!/bin/sh\necho started \$1\n")
+        chmod(joinpath(bundle, "baysol"), 0o755)
         write(joinpath(bundle, "lib", "f"), "y")
         write(joinpath(bundle, "LICENSE"), "l")
+        write(joinpath(bundle, "baysol.sh"), P.launcher()[2])
         write(joinpath(bundle, "BAYSOL.command"), P.MACOS_LAUNCHER)
+        write(joinpath(bundle, "baysol.cmd"), "@echo off\r\n\"%~dp0baysol.exe\" %*\r\n")
         dest = joinpath(d, "packed")
-        @test !P.mac_pack!(bundle, dest; env = Dict{String,String}())
-        @test_throws Dev.Common.ToolError P.mac_pack!(
-            bundle, dest; env = Dict("BAYSOL_MAC_PACK" => "on"), ismac = false)
+        @test !P.payload_pack!(bundle, dest; env = Dict{String,String}())
         # a fake tar that records its arguments and writes the payload
         seen = Ref(String[])
         fake(cmd) = (seen[] = cmd.exec; write(cmd.exec[3], "payload"); true)
-        @test P.mac_pack!(bundle, dest; env = Dict("BAYSOL_MAC_PACK" => "on"),
-            run = fake, ismac = true)
+        @test P.payload_pack!(
+            bundle,
+            dest;
+            env = Dict("BAYSOL_PAYLOAD" => "on"),
+            run = fake,
+        )
         out = joinpath(dest, "baysol")
-        @test sort(readdir(out)) == ["BAYSOL.command", "LICENSE", "payload.tar.xz"]
+        @test sort(readdir(out)) ==
+              ["BAYSOL.command", "LICENSE", "baysol.cmd", "baysol.sh", "payload.tar.xz"]
         @test seen[][1:2] == ["tar", "-cJf"]
         @test sort(seen[][6:end]) == ["baysol", "lib"]
-        text = read(joinpath(out, "BAYSOL.command"), String)
-        @test occursin("payload.tar.xz", text) && !occursin("\n./baysol \"\$@\"", text)
-        @test occursin("Library/Caches", text)
+        for n in ("baysol.sh", "BAYSOL.command")
+            @test occursin("payload.tar.xz", read(joinpath(out, n), String))
+        end
+        cmd = read(joinpath(out, "baysol.cmd"), String)
+        @test occursin("payload.tar.xz", cmd) && endswith(cmd, "baysol.exe\" %*\r\n")
     end
-    @test_throws ArgumentError P.macos_packed_launcher("no start here", "abc")
+    @test_throws ArgumentError P.payload_launcher("no start here")
+end
+
+@testset "the payload launcher unpacks once, in place, and starts the program" begin
+    Sys.iswindows() && return
+    (Sys.which("tar") === nothing || Sys.which("xz") === nothing) && return
+    mktempdir() do d
+        bundle = joinpath(d, "b", "baysol")
+        mkpath(joinpath(bundle, "lib", "sub"))
+        write(joinpath(bundle, "baysol"), "#!/bin/sh\necho started \$1\n")
+        chmod(joinpath(bundle, "baysol"), 0o755)
+        write(joinpath(bundle, "lib", "sub", "f"), "y")
+        write(joinpath(bundle, "baysol-tui"), "t")
+        write(joinpath(bundle, "baysol.sh"), P.launcher()[2])
+        dest = joinpath(d, "packed")
+        @test P.payload_pack!(bundle, dest; env = Dict("BAYSOL_PAYLOAD" => "on"))
+        out = joinpath(dest, "baysol")
+        @test sort(readdir(out)) == ["baysol.sh", "payload.tar.xz"]
+        first = readchomp(`bash $(joinpath(out, "baysol.sh")) one`)
+        @test startswith(first, "First start") && endswith(first, "started one")
+        # unpacked in place, the payload gone, nothing else left behind
+        @test sort(readdir(out)) == ["baysol", "baysol-tui", "baysol.sh", "lib"]
+        @test read(joinpath(out, "lib", "sub", "f"), String) == "y"
+        # the second start only starts
+        @test readchomp(`bash $(joinpath(out, "baysol.sh")) two`) == "started two"
+    end
 end
