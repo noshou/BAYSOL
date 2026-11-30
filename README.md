@@ -13,10 +13,22 @@ Two ways to use it, both without writing code:
 
 ## Known bugs
 
-Version 0.5.1 is a proof of concept: the packaged program installs, opens and fits on Apple
-Silicon, Linux (ARM) and Windows 11, with the bugs below. They are to be fixed in 0.5.2.
-"Fixed in the source" means that the 0.5.1 macOS package built on 25 November 2026 still has
-the bug.
+Version 0.5.2 (`yãoonda`) is the second packaged pre-release. Only Linux (ARM) was built and
+checked from this source (29 November 2026); the macOS and Windows 11 packages of 0.5.1 are
+the last ones built there, and the bugs below that are marked *Fixed in the source* are still in
+them. The bundle is much smaller: UPX-packed executables (not on macOS), the interface as a
+packed Node plus files (Linux), numpy without its BLAS (Linux), and a download that holds the
+launcher and `payload.tar.xz`, which is unpacked in place on the first start (every system; the
+macOS and Windows launchers for it are untested). Linux ARM: 1020 MiB unpacked became 282 MiB, and
+the archive holds the 159 MiB payload. The first start needs a writable folder and `tar` (`xz` on
+Linux).
+
+**Fit seeds (29 November 2026).** SASDX52 and SASDAP8 ended `ladder exhausted` on Linux ARM with
+seed 0 since the own spline and hull replaced Dierckx.jl and Quickhull.jl; both take seed 1 there
+now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
+
+"Fixed in the source" below means that the 0.5.1 macOS package built on 25 November 2026 still
+has the bug.
 
 **Status on 27 November 2026 (0.5.2 work, in the source, no package built from it yet).** The
 unit tests and the checks of each change pass, and none has been run in a packaged build.
