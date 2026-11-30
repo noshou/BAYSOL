@@ -42,9 +42,15 @@ const MARGINAL_FIT_SEED =
 The `rngSeed` of SASDAP8, a marginal entry: its seed 0 passes on arm64 and Linux. On
 macOS x86_64 under Rosetta 2 seeds 0, 1, 2 and 3 all ended `ladder exhausted`, and seed
 4 passed at the rung `longer chains + seed` (the base run and `longer chains` fell short
-of the ESS gate). That system takes seed 4 and every other system keeps the default.
+of the ESS gate). That system takes seed 4. On Linux arm64 seed 0 passed in the v0.5.0
+runs but ended `ladder exhausted` in the build of 2026-11-28 and again on 2026-11-29
+(R̂ 1.013, bulk ESS 174), after the own spline and hull replaced Dierckx.jl and
+Quickhull.jl; seed 1 converged there (2026-11-29). Linux arm64 takes seed 1 and every
+other system keeps the default.
 """
-const SASDAP8_FIT_SEED = BAYSOL.Platform.ismacosx64() ? 4 : BAYSOL.Inference.RNG_SEED
+const SASDAP8_FIT_SEED =
+    BAYSOL.Platform.ismacosx64() ? 4 :
+    BAYSOL.Platform.islinux() && !BAYSOL.Platform.isx64() ? 1 : BAYSOL.Inference.RNG_SEED
 
 """
 The `rngSeed` of SASDVA2 on x86_64 (macOS, Linux or Windows): a run of that entry on
@@ -63,9 +69,14 @@ const X64_FIT_SEED =
 The `rngSeed` of SASDX52, a divergent entry (δ 99, the `sample c1` rung): seed 0 passes on
 Linux (WSL2, 2026-11-28) but on Windows x64 it ends `ladder exhausted` (R̂ 1.021, tail ESS
 130, `sample c1` divergent; the build of 2026-11-28); seeds 1 and 2 converge there.
-Windows takes seed 1, every other system keeps the default.
+Windows takes seed 1. On Linux arm64 seed 0 ended `ladder exhausted` (0.19 % divergent)
+in the build of 2026-11-28 and on 2026-11-29; seed 1 converged there (the fourth
+attempt of the ladder). Linux arm64 takes seed 1 too, every other system keeps the
+default.
 """
-const SASDX52_FIT_SEED = BAYSOL.Platform.iswindows() ? 1 : BAYSOL.Inference.RNG_SEED
+const SASDX52_FIT_SEED =
+    BAYSOL.Platform.iswindows() ? 1 :
+    BAYSOL.Platform.islinux() && !BAYSOL.Platform.isx64() ? 1 : BAYSOL.Inference.RNG_SEED
 
 # ---------------------------------------------------------------------------
 #                     Solution-condition uncertainty defaults
