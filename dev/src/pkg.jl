@@ -54,19 +54,12 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
     files (lib/tui) instead of the Node single executable, and the archive holds the
     launcher and payload.tar.xz, unpacked in place (and deleted) on the first start.
 
-    Environment: BAYSOL_JULIAC_STRIP=metadata|none|ir  strip flags of the juliac compile
-                    command (default metadata: --strip-metadata; none: stock; ir adds
-                    --strip-metadata --strip-ir, opt-in); recorded as `juliacStrip` in the
-                    build LOG. BAYSOL_JULIAC_THREADS=N  threads of the build process
-                    (default: cores - 2, at most 8 and 1 per 3 GiB RAM; 1 under Rosetta)
-                    Size reductions, all off by default, each a row of the build LOG and
-                    followed by the smoke test (a Python reduction also starts the
-                    frozen tools): BAYSOL_DEDUPE=identical  byte-identical files of one
-                    name become relative symlinks (Linux, macOS; Windows only reports;
-                    the zip must carry links: test the unpack); BAYSOL_PY_PRUNE=on
-                    removes the globs of dev/pytools-prune.txt from lib/pytools;
-                    BAYSOL_JULIA_PRUNE=on removes test, docs, *.md and build sources of
-                    the depot packages in the bundle (never src, artifacts, tomls)
+    Fixed for every build (no variable changes it): `--strip-metadata` and
+    `--debug-info=0` for juliac, the Python and Julia prunes (dev/pytools-prune.txt), the
+    overwrite of the build's paths in the Julia image and the frozen tools, the scan for
+    paths left (a warning). Environment: BAYSOL_JULIAC_THREADS=N  threads of the build
+                    process (default: cores - 2, at most 8 and 1 per 3 GiB RAM; 1 under
+                    Rosetta)
                     Guards and limits (each a documented const of pkg-machine.jl):
                     BAYSOL_PKG_FIT_TIMEOUT_MIN=N (480) and BAYSOL_PKG_STEP_TIMEOUT_MIN=N
                     (360) end one trace fit or step after N minutes; BAYSOL_PKG_HANG_MIN=N
@@ -74,11 +67,6 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
                     limit off; the killed step fails, `--resume` runs it again; row
                     `timeouts`). BAYSOL_PKG_JOBS=N (1) runs the independent cold-depot
                     installs up to N at once when the memory allows (the first alone).
-                    BAYSOL_PATH_SCAN=warn|fail|off (warn) counts home, work and repository
-                    paths in the bundle (row `buildPathStrings`); BAYSOL_PATH_SCRUB=off
-                    keeps them (they are overwritten by default).
-                    BAYSOL_JULIAC_DEBUG_INFO=0|1|2 sets --debug-info of the juliac Julia
-                    (default 0).
 
     size            where the bytes of a bundle folder are: per component and file kind,
                     the 30 largest files, Julia artifacts and packages, Python packages,
@@ -1818,35 +1806,27 @@ The text of `juliac.jl` where the strip flags of the compile command are collect
 """
 const JULIAC_STRIP_TEXT = "strip_args = String[]"
 
-"The values of `BAYSOL_JULIAC_STRIP`, see [`juliac_strip`](@ref)."
+"""
+The strip modes `patch_juliac_text` knows; a build uses `metadata` ([`juliac_strip`](@ref)).
+"""
 const JULIAC_STRIP_MODES = ("none", "metadata", "ir")
 
 """
     juliac_strip() -> String
 
-The strip mode of the juliac compile command: `BAYSOL_JULIAC_STRIP`, one of `metadata`
-(default, `--strip-metadata`: the docstrings and source metadata of methods, nothing a
-run needs), `none` (stock behaviour, nothing stripped without `--trim`) or `ir`
-(`--strip-metadata --strip-ir`: also the inference IR; opt-in, because code that must be
-inferred at run time cannot be compiled without it).
+The strip mode of the juliac compile command: `metadata` (`--strip-metadata`: the
+docstrings and source metadata of methods, nothing a run needs). Fixed: `none` (stock
+behaviour) and `ir` (`--strip-metadata --strip-ir`, also the inference IR; code that must be
+inferred at run time cannot be compiled without it) stay as arguments of
+[`patch_juliac_text`](@ref) for its tests, but no build uses them.
 
 # Returns
-The mode name.
+`"metadata"`.
 
 # Exceptions
-A `ToolError` for any other value.
+None.
 """
-function juliac_strip()::String
-    mode = get(ENV, "BAYSOL_JULIAC_STRIP", "metadata")
-    mode in JULIAC_STRIP_MODES && return mode
-    throw(
-        ToolError(
-            "$WHO: BAYSOL_JULIAC_STRIP=$mode is not one of " *
-            join(JULIAC_STRIP_MODES, ", "),
-            1,
-        ),
-    )
-end
+juliac_strip()::String = "metadata"
 
 """
     patch_juliac_text(text, strip = "none") -> String
@@ -2933,7 +2913,7 @@ function stage_bundle(work)
     cp(joinpath(work, "pytools", "baysol-pytools.dist"), joinpath(out, "lib", "pytools"))
     freed = prune_pytools(joinpath(out, "lib", "pytools"))
     note("  pytools: $(round(freed / 2^20; digits = 1)) MiB of unused numpy files left out")
-    size_prune!(out)    # BAYSOL_PY_PRUNE / BAYSOL_JULIA_PRUNE, off by default (pkg-size.jl)
+    size_prune!(out)    # the Python and Julia prunes, always (pkg-size.jl)
     copy_runtime(runtime_layout(out).libjulia)
     # only the icon of this system, and the script that starts the terminal interface
     pack_icon(joinpath(out, icon_file()), joinpath(root, "icons"))
@@ -2946,7 +2926,7 @@ function stage_bundle(work)
         filter(f -> basename(f) != exe("baysol-tui"), julia_files(out)),
     )
     # the frozen tools hold a build path of their own (the Python of the build); the image
-    # was scrubbed after juliac (BAYSOL_PATH_SCRUB, on by default)
+    # was scrubbed after juliac (always)
     path_scrub_step([joinpath(out, "lib", "pytools", exe("baysol-pytools"))]; work)
     # last: every file is in place and patchelf is done; only the bundle's copies are
     # touched, never the Julia installation they came from
@@ -2955,7 +2935,7 @@ function stage_bundle(work)
             joinpath(out, exe("baysol")),
             joinpath(out, "lib", "pytools", exe("baysol-pytools")),
         ])
-    # BAYSOL_DEDUPE, off by default; links stripped files, before the signing (pkg-size.jl)
+    # the dedupe row (never links in a build; pkg-size.jl)
     size_dedupe!(out,
         [
             joinpath(out, exe("baysol")),
@@ -3067,6 +3047,40 @@ function smoke_test(bundle::AbstractString; timeout::Real = 60)::Bool
         "the built baysol does not start (`$program version`): $(strip(text))",
     )
     println(text)
+    return true
+end
+
+"""
+    tui_help_ok(text) -> Bool
+
+Whether `text` is what `baysol-tui --help` prints: the `BAYSOL v<version>` title line and
+the `Usage:` heading (`tui/src/core/cli-help.ts`).
+"""
+tui_help_ok(text::AbstractString)::Bool =
+    occursin(r"BAYSOL v\d", text) && occursin("Usage:", text)
+
+"""
+    smoke_tui(bundle; timeout = 60, run = smoke_run) -> Bool
+
+Starts the built `baysol-tui` of the bundle folder with `--help`, which prints without a
+terminal: it proves the Node single executable (its injected blob, a UPX-packed or
+stripped file, the files beside a packed Node) starts, which `baysol version` does not.
+
+# Returns
+True when it printed the help text.
+
+# Exceptions
+A `ToolError` naming the program and what it printed when it is missing, cannot start,
+fails or prints something else.
+"""
+function smoke_tui(bundle::AbstractString; timeout::Real = 60, run = smoke_run)::Bool
+    program = joinpath(bundle, exe("baysol-tui"))
+    need(isfile(program), "the built interface is missing: $program")
+    ok, text = run(`$program --help`; timeout)
+    need(
+        ok && tui_help_ok(text),
+        "the built baysol-tui does not start (`$program --help`): $(strip(text))",
+    )
     return true
 end
 
@@ -3549,8 +3563,10 @@ function run(argv::Vector{String})::Int
     # the built program must start, from the finished bundle folder, before it is packed
     if !failed && (only === nothing || only == "bundle")
         step("smoke (baysol version)",
-            () -> smoke_test(joinpath(work, "bundle", "baysol")); top = true) ||
-            (failed = true)
+            () -> begin
+                bundle = joinpath(work, "bundle", "baysol")
+                smoke_test(bundle) && smoke_tui(bundle)
+            end; top = true) || (failed = true)
         # real fits of the finished bundle (a stripped image must still run every path)
         failed ||
             step("smoke fits",

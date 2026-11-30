@@ -50,7 +50,7 @@ unit tests and the checks of each change pass, and none has been run in a packag
 - *Chain count test:* the number of chains depends on the optima the MAP search finds, so the
   test now asks for a range, not 8.
 - *Still open:* parallel stages of `bysl pkg` and the thread patch of juliac (design), the strip-flag
-  build test (`BAYSOL_JULIAC_STRIP`, needs a quiet machine), and everything marked untested below.
+  build test (needs a quiet machine), and everything marked untested below.
   The SIGHUP test of the interface was a race in its helper process (the signal handlers were
   installed after the helper reported its folder); fixed, 5 of 5 runs pass.
 

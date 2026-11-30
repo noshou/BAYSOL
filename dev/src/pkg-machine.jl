@@ -562,27 +562,13 @@ end
 
 # --- build paths in the bundle
 
-"The values of `BAYSOL_PATH_SCAN`: what a build does when the bundle holds build paths."
-const PATH_SCAN_MODES = ("warn", "fail", "off")
-
 """
-    path_scan_mode(; env = ENV) -> String
-
-`BAYSOL_PATH_SCAN`: `warn` (default: a report line and the `buildPathStrings` LOG row),
-`fail` (the build stops) or `off` (not scanned).
-
-# Exceptions
-A `ToolError` for any other value.
+What a build does when the bundle still holds build paths: `warn` (a line
+in the report and the `buildPathStrings` row of the LOG). Fixed: the
+paths are overwritten before the scan ([`path_scrub_step`](@ref)), so a
+path that is left is news, but not a reason to lose a build of hours.
 """
-function path_scan_mode(; env = ENV)::String
-    mode = get(env, "BAYSOL_PATH_SCAN", "warn")
-    mode in PATH_SCAN_MODES && return mode
-    throw(
-        ToolError(
-            "$WHO: BAYSOL_PATH_SCAN=$mode is not one of " *
-            join(PATH_SCAN_MODES, ", "), 1),
-    )
-end
+const PATH_SCAN_MODE = "warn"
 
 """
     path_needles(paths; wide = false) -> Vector{Pair{String,Vector{UInt8}}}
@@ -844,11 +830,11 @@ end
     path_scan_decision(total, mode) -> Tuple{Symbol,String}
 
 `(:ok | :warn | :fail, text)` for `total` build-path strings found under `mode`
-([`path_scan_mode`](@ref)): none is ok, some are a warning except under `fail`, `off`
+([`PATH_SCAN_MODE`](@ref)): none is ok, some are a warning except under `fail`, `off`
 is always ok.
 """
 function path_scan_decision(total::Integer, mode::AbstractString)
-    mode == "off" && return (:ok, "not scanned (BAYSOL_PATH_SCAN=off)")
+    mode == "off" && return (:ok, "not scanned")
     total == 0 && return (:ok, "no build path in the bundle")
     text =
         "$total strings with a build path (home, work folder or repository) " *
@@ -860,7 +846,7 @@ end
 const PATH_SCAN_TOTAL = Ref{Union{Int,Nothing}}(nothing)
 
 """
-    path_scan_step(bundle; env = ENV, home = homedir(), work, root = Common.root()) -> Bool
+    path_scan_step(bundle; home = homedir(), work, root = Common.root()) -> Bool
 
 The build step after the bundle is made: scans the folder `bundle` for the home folder,
 the work folder and the repository path ([`scan_paths`](@ref)), notes the result in the
@@ -868,18 +854,16 @@ report (the three files with most hits too) and in [`PATH_SCAN_TOTAL`](@ref) for
 `buildPathStrings` LOG row.
 
 # Returns
-True unless the mode is `fail` and a path was found.
+True (the mode is `warn`).
 """
 function path_scan_step(
     bundle::AbstractString;
-    env = ENV,
     home::AbstractString = homedir(),
     work::AbstractString,
     root::AbstractString = Common.root(),
 )::Bool
-    mode = path_scan_mode(; env)
+    mode = PATH_SCAN_MODE
     PATH_SCAN_TOTAL[] = nothing
-    mode == "off" && return true
     needles = path_needles([home, work, root]; wide = Platform.iswindows())
     r = scan_paths(bundle, needles)
     PATH_SCAN_TOTAL[] = r.total
@@ -896,26 +880,20 @@ function path_scan_step(
 end
 
 """
-    juliac_debug_args(; env = ENV) -> Vector{String}
+    juliac_debug_args() -> Vector{String}
 
-`--debug-info=N` for the Julia that runs `juliac.jl`, from `BAYSOL_JULIAC_DEBUG_INFO`
-(`0`, `1` or `2`; unset: `0`, which leaves out the line tables; `1` is the stock
-level). `juliac.jl` starts the compile process with `Base.julia_cmd()`, which repeats
-the debug level of the Julia that runs it (checked: a Julia started with `-g0` gives
-`-g0` there, one without gives `-g1`), so the level reaches the compile with no
-change of `juliac.jl`. `0` leaves out the debug-info line tables of the LLVM code
-(source file names of every method that is compiled in); see the README of `dev/`
-("Build paths in the binary") for what it does not remove.
+`--debug-info=0` for the Julia that runs `juliac.jl` (fixed; `1` is the stock level
+and keeps the line tables). `juliac.jl` starts the compile process with
+`Base.julia_cmd()`, which repeats the debug level of the Julia that runs it (checked:
+a Julia started with `-g0` gives `-g0` there, one without gives `-g1`), so the level
+reaches the compile with no change of `juliac.jl`. `0` leaves out the debug-info line
+tables of the LLVM code (source file names of every method that is compiled in); see
+the README of `dev/` ("Build paths in the binary") for what it does not remove.
 
 # Exceptions
-A `ToolError` for any other value.
+None.
 """
-function juliac_debug_args(; env = ENV)::Vector{String}
-    v = get(env, "BAYSOL_JULIAC_DEBUG_INFO", "")
-    isempty(v) && return ["--debug-info=0"]
-    v in ("0", "1", "2") && return ["--debug-info=$v"]
-    throw(ToolError("$WHO: BAYSOL_JULIAC_DEBUG_INFO=$v is not 0, 1 or 2", 1))
-end
+juliac_debug_args()::Vector{String} = ["--debug-info=0"]
 
 # --- the archiver
 
@@ -1277,20 +1255,11 @@ function reset_machine_state()::Nothing
 end
 
 """
-Whether the build paths of the images are overwritten: on, unless `BAYSOL_PATH_SCRUB` is
-`off`, `0`, `false` or `no`. The strings are the build machine's home, work folder and
-repository path: nothing at run time reads them (the fits and the frozen tools of a
-scrubbed Windows and Linux image ran as before), and they say nothing useful.
-"""
-path_scrub_on(; env = ENV)::Bool =
-    !(lowercase(get(env, "BAYSOL_PATH_SCRUB", "on")) in ("off", "0", "false", "no"))
-
-"""
-    path_scrub_step(files; env = ENV, home = homedir(), work, root = Common.root()) -> Bool
+    path_scrub_step(files; home = homedir(), work, root = Common.root()) -> Bool
 
 The build step after juliac, and for the frozen tools in the bundle stage: overwrites the
 home folder, the work folder and the repository path in `files` ([`scrub_file`](@ref): same
-length, `x` for the letters) and notes how many, unless `BAYSOL_PATH_SCRUB=off`. That
+length, `x` for the letters) and notes how many. Always: no variable turns it off. That
 nothing in an image reads those strings back is checked by the smoke test and the smoke
 fits of every build.
 
@@ -1299,12 +1268,10 @@ True.
 """
 function path_scrub_step(
     files;
-    env = ENV,
     home::AbstractString = homedir(),
     work::AbstractString,
     root::AbstractString = Common.root(),
 )::Bool
-    path_scrub_on(; env) || return true
     needles = path_needles([home, work, root]; wide = Platform.iswindows())
     n = scrub_paths(files, needles)
     note("  build paths: $n strings overwritten in $(length(files)) file(s)")

@@ -512,17 +512,11 @@ end
     @test P.patch_juliac_text(nostrip) isa String
     @test_throws Dev.Common.ToolError P.patch_juliac_text(nostrip, "ir")
     @test_throws Dev.Common.ToolError P.patch_juliac_text(text * text, "ir")
-    withenv("BAYSOL_JULIAC_STRIP" => nothing) do
-        @test P.juliac_strip() == "metadata"
-    end
-    withenv("BAYSOL_JULIAC_STRIP" => "none") do
-        @test P.juliac_strip() == "none"
-    end
-    withenv("BAYSOL_JULIAC_STRIP" => "ir") do
-        @test P.juliac_strip() == "ir"
-    end
-    withenv("BAYSOL_JULIAC_STRIP" => "all") do
-        @test_throws Dev.Common.ToolError P.juliac_strip()
+    # fixed: no variable changes what a build strips
+    for v in (nothing, "none", "ir", "all")
+        withenv("BAYSOL_JULIAC_STRIP" => v) do
+            @test P.juliac_strip() == "metadata"
+        end
     end
 end
 
@@ -1207,6 +1201,39 @@ end
     end
     mktempdir() do d
         @test_throws Dev.Common.ToolError P.smoke_test(d)       # no program there
+    end
+end
+
+@testset "smoke of baysol-tui --help" begin
+    help = "BAYSOL v0.5.1 name: Bayesian CRYSOL, terminal interface
+
+Usage:
+    baysol-tui
+"
+    @test P.tui_help_ok(help)
+    @test !P.tui_help_ok("")
+    @test !P.tui_help_ok("Usage: only")
+    @test !P.tui_help_ok("BAYSOL v0.5.1 and no heading")
+    @test !P.tui_help_ok("error: the blob is missing")
+    mktempdir() do d
+        @test_throws Dev.Common.ToolError P.smoke_tui(d)        # no interface there
+        write(joinpath(d, Dev.PkgTool.exe("baysol-tui")), "x")
+        # the program is run by a stand-in: nothing is spawned here
+        asked = Ref("")
+        say(text, ok = true) =
+            (cmd; timeout) -> (asked[] = join(cmd.exec, " "); (ok, text, 0))
+        @test P.smoke_tui(d; run = say(help))
+        @test endswith(asked[], "--help")
+        for (text, ok) in ((help, false), ("", true), ("error: no blob", true))
+            err = try
+                P.smoke_tui(d; run = say(text, ok))
+                nothing
+            catch e
+                e
+            end
+            @test err isa Dev.Common.ToolError &&
+                  occursin("baysol-tui does not start", err.message)
+        end
     end
 end
 

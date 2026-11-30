@@ -173,10 +173,7 @@ end
 end
 
 @testset "build paths in the bundle" begin
-    @test P.path_scan_mode(; env = Dict{String,String}()) == "warn"
-    @test P.path_scan_mode(; env = Dict("BAYSOL_PATH_SCAN" => "fail")) == "fail"
-    @test_throws Dev.Common.ToolError P.path_scan_mode(;
-        env = Dict("BAYSOL_PATH_SCAN" => "maybe"))
+    @test P.PATH_SCAN_MODE == "warn"
     @test P.path_scan_decision(0, "fail") == (:ok, "no build path in the bundle")
     @test P.path_scan_decision(5, "warn")[1] === :warn
     @test P.path_scan_decision(5, "fail")[1] === :fail
@@ -212,14 +209,18 @@ end
         before = read(joinpath(d, "lib", "b.so"))
         # the step: read only, the result goes to the log row
         P.PATH_SCAN_TOTAL[] = nothing
-        @test P.path_scan_step(d; env = Dict("BAYSOL_PATH_SCAN" => "warn"),
+        @test P.path_scan_step(d;
             home = "/home/noso", work = "/scratch/work-dir", root = "/home/noso/BAYSOL")
         @test P.PATH_SCAN_TOTAL[] == 3
-        @test !P.path_scan_step(d; env = Dict("BAYSOL_PATH_SCAN" => "fail"),
-            home = "/home/noso", work = "/scratch/work-dir", root = "/home/noso/BAYSOL")
-        @test P.path_scan_step(d; env = Dict("BAYSOL_PATH_SCAN" => "off"),
-            home = "/home/noso", work = "/w", root = "/r") &&
-              P.PATH_SCAN_TOTAL[] === nothing
+        # no variable changes it: a scan that "fails" or is "off" in the environment is
+        # the same warning
+        withenv("BAYSOL_PATH_SCAN" => "fail") do
+            P.PATH_SCAN_TOTAL[] = nothing
+            @test P.path_scan_step(d;
+                home = "/home/noso", work = "/scratch/work-dir",
+                root = "/home/noso/BAYSOL")
+            @test P.PATH_SCAN_TOTAL[] == 3
+        end
         @test read(joinpath(d, "lib", "b.so")) == before
     end
     P.PATH_SCAN_TOTAL[] = nothing
@@ -256,21 +257,16 @@ end
             @test occursin("/xxxx/xxx/.julia", String(copy(after)))
         end
         @test P.scrub_file(other, needles) == 0
-        # the step is on by default (off with BAYSOL_PATH_SCRUB=off) and never touches a
-        # file that is not there
+        # the step always runs (no variable turns it off) and never touches a file that is
+        # not there
         chmod(img, 0o644)
         write(img, blob)
-        for off in ("off", "OFF", "0", "false", "no")
-            @test !P.path_scrub_on(; env = Dict("BAYSOL_PATH_SCRUB" => off))
-            @test P.path_scrub_step([img]; env = Dict("BAYSOL_PATH_SCRUB" => off),
+        withenv("BAYSOL_PATH_SCRUB" => "off") do
+            @test P.path_scrub_step([img, joinpath(d, "none")];
                 home, work = "/w/work-dir", root = "/r/repo-dir")
-            @test P.scan_file(img, [last(needles[1])]) == [3]
         end
-        @test P.path_scrub_on(; env = Dict{String,String}())
-        @test P.path_scrub_on(; env = Dict("BAYSOL_PATH_SCRUB" => "on"))
-        @test P.path_scrub_step([img, joinpath(d, "none")]; env = Dict{String,String}(),
-            home, work = "/w/work-dir", root = "/r/repo-dir")
         @test P.scan_file(img, [last(needles[1])]) == [0]
+        @test !isdefined(P, :path_scrub_on)
         # the report says what a hit is part of
         write(img, blob)
         ctx = P.hit_contexts(img, needles; limit = 5)
@@ -285,12 +281,10 @@ end
           ["ComputerName", "OneDriveConsumer", "USER", "USERNAME"]
     @test all(isnothing, last.(P.scrub_env_edits(env)))
 
-    @test P.juliac_debug_args(; env = Dict{String,String}()) ==
-          ["--debug-info=0"]
-    @test P.juliac_debug_args(; env = Dict("BAYSOL_JULIAC_DEBUG_INFO" => "1")) ==
-          ["--debug-info=1"]
-    @test_throws Dev.Common.ToolError P.juliac_debug_args(;
-        env = Dict("BAYSOL_JULIAC_DEBUG_INFO" => "3"))
+    @test P.juliac_debug_args() == ["--debug-info=0"]
+    withenv("BAYSOL_JULIAC_DEBUG_INFO" => "2") do
+        @test P.juliac_debug_args() == ["--debug-info=0"]    # no variable changes it
+    end
 end
 
 @testset "the archiver chain" begin
