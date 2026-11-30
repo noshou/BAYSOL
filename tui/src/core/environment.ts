@@ -145,7 +145,7 @@ function readVersion(): string {
     if (root === undefined) {
         // a packaged app has no checkout: `bysl pkg` puts the version in the executable
         try {
-            return isSea() ? readAssetText("VERSION").trim() : "unknown"
+            return readAssetText("VERSION").trim()
         } catch {
             return "unknown"
         }
@@ -372,14 +372,17 @@ export const cacheDir: () => string = lazy(() => {
  * The `assets/` folder of the checkout. A packaged app has none: its assets are inside
  * the executable (Node single-executable assets, keyed by their path below `assets/`).
  */
-const ASSETS_ROOT = join(fileURLToPath(new URL("../..", import.meta.url)), "assets")
+// a function: `version` (above) is computed while this module loads
+function assetsRoot(): string {
+    return join(fileURLToPath(new URL("../..", import.meta.url)), "assets")
+}
 
 /**
  * @returns the absolute path of a file below the checkout's `assets/` (not in a packaged
  * app).
  */
 export function assetPath(...path: string[]): string {
-    return join(ASSETS_ROOT, ...path)
+    return join(assetsRoot(), ...path)
 }
 
 /**

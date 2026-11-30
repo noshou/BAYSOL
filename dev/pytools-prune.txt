@@ -2,7 +2,11 @@
 # and pdb2pqr). One glob per line, then `# why it is safe`; a line without a reason is an
 # error. Paths are relative to lib/pytools, with `/`; a trailing `/` names folders;
 # `**/` is any number of folders; licence files are NEVER listed here (their notices must
-# ship). Nothing here was measured on a real build yet: run the smoke stage and L2b.
+# ship). Measured on the linux-arm64 0.5.1 bundle (2026-11-28): Nuitka's standalone folder
+# is already lean (29 files: no tests, docs, stubs, caches or dist-info), so the generic
+# globs below match NOTHING there and only `numpy/fft/` frees bytes (0.6 MiB); they stay for
+# a Python or Nuitka that does ship such files. `numpy/random` and numpy's own `_*_tests`
+# modules are removed always (`PYTOOLS_SKIP` in pkg.jl), not through this list.
 
 **/__pycache__/          # bytecode caches: Python rewrites them, imports use the module itself
 **/*.pyi                 # type stubs: read by type checkers, never by the interpreter
@@ -12,6 +16,7 @@
 **/doc/                  # same, singular
 **/examples/             # example scripts of third-party packages: never imported
 **/example/              # same, singular
+numpy/fft/               # numpy.fft extension: neither tool imports it (propka, pdb2pqr with --with-ph, CHARMM/PARSE/AMBER ran without it)
 **/*.dist-info/RECORD    # install manifest: read by pip and Distribution.files, not by version() or entry points
 **/*.dist-info/INSTALLER # which installer wrote the metadata: informational only
 **/*.dist-info/REQUESTED # marker file of pip: informational only

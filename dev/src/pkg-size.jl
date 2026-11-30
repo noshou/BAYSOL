@@ -575,6 +575,9 @@ folders, the `*.md` files outside `src/`, and the build sources of `deps/`
 ([`JULIA_DEPS_SOURCES`](@ref)). Never `src/`, the `Project.toml`,
 `Manifest.toml` or `Artifacts.toml`, the artifacts, nor `deps/deps.jl`. A juliac
 executable carries its packages' code and reads none of this; `dry` only lists.
+The bundle of `bysl pkg` has no `packages/` folder (its `share/julia` holds three artifact
+READMEs), so `BAYSOL_JULIA_PRUNE=on` removes nothing there (measured, 2026-11-28): it only
+acts on a bundle that ships a depot.
 
 # Returns
 `(removed, freed)`: the paths relative to `dir` and the bytes.
@@ -927,4 +930,228 @@ function size_block_lines(archive::AbstractString)::Vector{String}
     r === nothing && return String[]
     rows = size_log_rows(r; archive = isfile(archive) ? filesize(archive) : nothing)
     return vcat(["", "--- size ---"], ["$(x.group)\t$(x.name)\t$(x.bytes)" for x in rows])
+end
+
+"""
+    upx_targets(out) -> Vector{String}
+
+The files of the bundle `out` that [`upx_pack!`](@ref) packs: the Julia executable `baysol`
+(the image is 90 % of the bundle and compresses to about 13 %) and the Python tools
+launcher `baysol-pytools` (25 MiB to 6 MiB). On Windows also `baysol-tui.exe`: postject
+puts the blob there into a PE resource, which survives the unpacking (untested; if it fails
+the smoke test says so). Not `baysol-tui` on Linux (the blob sits in a segment UPX does not
+know; [`tui_pack!`](@ref) is the way there) and not the shared libraries
+(`libLLVM` packed with UPX no longer loads on arm64 Linux: "ELF load command address/offset
+not page-aligned").
+
+# Returns
+The paths, in the order they are packed.
+
+# Exceptions
+None.
+"""
+function upx_targets(
+    out::AbstractString;
+    windows::Bool = Platform.iswindows(),
+)::Vector{String}
+    files = [
+        joinpath(out, exe("baysol")),
+        joinpath(out, "lib", "pytools", exe("baysol-pytools")),
+    ]
+    windows && push!(files, joinpath(out, "baysol-tui.exe"))
+    return files
+end
+
+"""
+    upx_pack!(files; which = Platform.which, run = rc) -> Int
+
+Packs `files` with `upx --best --lzma` (every build: the packed program unpacks itself on
+every start, which costs seconds, and that is the price of a bundle a third of the size).
+macOS is left alone: UPX packs no signed Mach-O file, and the payload of
+[`payload_pack!`](@ref) is that system's way to a small download.
+
+# Returns
+The number of bytes the packing saved (0 on macOS).
+
+# Exceptions
+`ToolError` when `upx` is not on the PATH or fails.
+"""
+function upx_pack!(files; which = Platform.which, run = rc)::Int
+    Platform.ismacos() && return 0
+    upx = which("upx")
+    need(upx !== nothing, "upx is needed on the PATH (the executables are UPX-packed)")
+    saved = 0
+    for f in files
+        before = filesize(f)
+        need(run(`$upx --best --lzma $f`), "upx failed on $f")
+        saved += before - filesize(f)
+    end
+    note("  upx: $(round(saved / 2^20; digits = 1)) MiB saved on $(length(files)) file(s)")
+    return saved
+end
+
+"""
+    tui_pack!(out, work; which = Platform.which, run = rc) -> Bool
+
+On Linux (false elsewhere) puts the terminal interface into
+`out` as a UPX-packed plain `node` with the esbuild bundle, the `assets/` folder and the
+brotli-compressed natives as files below `lib/tui/`, and writes a small script
+`baysol-tui` that starts it. UPX cannot pack the Node single executable (the blob injected
+into it moves the program headers), but packs Node itself to about a sixth, so this
+layout is far smaller. Every start of the interface decompresses Node once (about a
+second); the interface is no slower afterwards.
+
+# Returns
+`true` when the layout was written (the caller then skips copying the single executable).
+
+# Exceptions
+`ToolError` when `upx` is missing or a step fails.
+"""
+function tui_pack!(out, work; which = Platform.which, run = rc)::Bool
+    Platform.islinux() || return false
+    upx = which("upx")
+    need(upx !== nothing, "upx is needed on the PATH (the interface's Node is packed)")
+    tui = joinpath(work, "tui")
+    dir = joinpath(out, "lib", "tui")
+    mkpath(joinpath(dir, "app", "bin"))
+    cp(joinpath(tui, "baysol-tui.mjs"), joinpath(dir, "app", "bin", "baysol-tui.mjs"))
+    cp(joinpath(Common.root(), "tui", "assets"), joinpath(dir, "assets"))
+    cp(joinpath(tui, "VERSION"), joinpath(dir, "assets", "VERSION"))
+    cp(joinpath(tui, "native-br"), joinpath(dir, "native"))
+    homes = filter(d -> startswith(d, "node-v") && isdir(joinpath(tui, d, "bin")),
+        readdir(tui))
+    need(!isempty(homes), "no downloaded Node below $tui")
+    node = joinpath(dir, "node")
+    cp(joinpath(tui, first(homes), "bin", "node"), node)
+    strip_binary(node)
+    need(run(`$upx --best --lzma $node`), "upx failed on $node")
+    script = joinpath(out, "baysol-tui")
+    write(script, TUI_PACK_SCRIPT)
+    chmod(script, 0o755)
+    note("  tui: packed Node, $(round(filesize(node) / 2^20; digits = 1)) MiB")
+    return true
+end
+
+"The script that starts the packed interface (next to `lib/tui`)."
+const TUI_PACK_SCRIPT = """
+    #!/usr/bin/env bash
+    d="\$(dirname "\$(readlink -f "\$0")")"
+    exec "\$d/lib/tui/node" "\$d/lib/tui/app/bin/baysol-tui.mjs" "\$@"
+    """
+
+"The launchers of the three systems, the licence and the icons stay outside the payload."
+const PAYLOAD_KEEP = ("baysol.sh", "BAYSOL.command", "baysol.cmd", "LICENSE", "icons")
+
+"""
+The unpack step of a POSIX launcher (bash and zsh): the program is the folder's files in
+`payload.tar.xz` until the first start. They are unpacked into `.unpack`, moved up one by
+one with `baysol` last (so a `baysol` that exists means a complete unpack, and an
+interrupted one starts over), and the payload is removed: the folder is then the same as a
+bundle that was never packed, so the setup wizard, the shortcuts and the uninstall work on
+it unchanged and nothing is left outside the folder.
+"""
+const PAYLOAD_UNPACK_SH = """
+    if [[ ! -e baysol ]]; then
+        echo "First start: unpacking BAYSOL (once, about a minute)..."
+        rm -rf .unpack
+        if mkdir .unpack && tar -xJf payload.tar.xz -C .unpack &&
+            (cd .unpack && for f in *; do [[ \$f == baysol ]] || mv "\$f" ..; done) &&
+            mv .unpack/baysol baysol; then
+            rm -rf .unpack payload.tar.xz
+        else
+            echo "BAYSOL: unpacking failed (is the folder writable, is there room?)" >&2
+            rm -rf .unpack
+            exit 1
+        fi
+    fi
+    """
+
+"The same for the Windows launcher (`tar.exe` is part of Windows 10 and later)."
+const PAYLOAD_UNPACK_CMD = join(
+    [
+        "set \"D=%~dp0\"",
+        "if not exist \"%D%baysol.exe\" (",
+        "    echo First start: unpacking BAYSOL ^(once, about a minute^)...",
+        "    rmdir /s /q \"%D%.unpack\" 2>nul",
+        "    mkdir \"%D%.unpack\"",
+        "    tar -xJf \"%D%payload.tar.xz\" -C \"%D%.unpack\" || goto :unpackfailed",
+        "    for /d %%d in (\"%D%.unpack\\*\") do move \"%%d\" \"%D%.\" >nul",
+        "    for %%f in (\"%D%.unpack\\*\") do (",
+        "        if /i not \"%%~nxf\"==\"baysol.exe\" move \"%%f\" \"%D%.\" >nul",
+        "    )",
+        "    move \"%D%.unpack\\baysol.exe\" \"%D%.\" >nul || goto :unpackfailed",
+        "    rmdir /s /q \"%D%.unpack\"",
+        "    del \"%D%payload.tar.xz\"",
+        ")",
+        "goto :start",
+        ":unpackfailed",
+        "echo BAYSOL: unpacking failed ^(is the folder writable, is there room?^) 1>&2",
+        "rmdir /s /q \"%D%.unpack\" 2>nul",
+        "exit /b 1",
+        ":start",
+        "",
+    ], "\r\n")
+
+"""
+    payload_launcher(text) -> String
+
+The launcher `text` (any of the three) with the unpack step ([`PAYLOAD_UNPACK_SH`](@ref),
+[`PAYLOAD_UNPACK_CMD`](@ref)) put before the line that starts the program.
+
+# Returns
+The launcher text.
+
+# Exceptions
+`ArgumentError` when `text` has no line that starts the program.
+"""
+function payload_launcher(text::AbstractString)::String
+    windows = "\"%~dp0baysol.exe\" %*"
+    if occursin(windows, text)
+        return replace(text, windows => PAYLOAD_UNPACK_CMD * windows)
+    end
+    start = "./baysol \"\$@\""
+    occursin(start, text) || throw(ArgumentError("the launcher has no `$start` line"))
+    # `exec ./baysol ...` (Linux) or `./baysol ...` (macOS): the step goes before the line
+    m = match(r"^(exec )?\./baysol \"\$@\""m, text)
+    return replace(text, m.match => PAYLOAD_UNPACK_SH * m.match; count = 1)
+end
+
+"""
+    payload_pack!(bundle, dest; run = rc)
+
+Copies `bundle` into `dest`
+(`dest/baysol`) with everything except the launcher, the licence and the icons replaced by
+one `payload.tar.xz` (`xz -9e`, by the system's own `tar`), and the launcher changed by
+[`payload_launcher`](@ref): the first start unpacks the payload in place and deletes it,
+so the shipped folder is the size of the payload and the installed one is the bundle
+(shared libraries cannot be packed by UPX, and on macOS nothing signed can, so this is
+the way to a small download on every system). Untested on macOS and Windows.
+
+# Returns
+Nothing; `dest` is written (the caller packs `dest` instead of `bundle`).
+
+# Exceptions
+`ToolError` when a step fails.
+"""
+function payload_pack!(bundle, dest; run = rc)::Nothing
+    out = joinpath(dest, "baysol")
+    mkpath(out)
+    kept(n) = n in PAYLOAD_KEEP || endswith(n, ".icns")
+    names = filter(!kept, readdir(bundle))
+    for n in filter(kept, readdir(bundle))
+        cp(joinpath(bundle, n), joinpath(out, n))
+    end
+    payload = joinpath(out, "payload.tar.xz")
+    need(
+        run(addenv(`tar -cJf $payload -C $bundle $names`, "XZ_OPT" => "-9e -T0")),
+        "tar failed to make the payload",
+    )
+    for n in ("baysol.sh", "BAYSOL.command", "baysol.cmd")
+        launcher = joinpath(out, n)
+        isfile(launcher) || continue
+        write(launcher, payload_launcher(read(launcher, String)))
+        chmod(launcher, 0o755)
+    end
+    note("  payload: $(round(filesize(payload) / 2^20; digits = 1)) MiB")
+    return nothing
 end

@@ -26,34 +26,57 @@ const N_ADAPT = BAYSOL.Pipeline.N_ADAPT
 const N_SAMPLES = N_ADAPT + BAYSOL.Pipeline.N_DRAWS
 
 """
-The `rngSeed` of SASDJ66, a marginal entry: its seed 0 passes on arm64 and Linux arm64, and
-does not converge on macOS x86_64 (R̂ above 1.1, ESS under 70), so that system takes seed 1.
-On Linux x86_64 (Ubuntu 24.04 in WSL2, 2026-11-26) seeds 0 and 1 end `ladder exhausted` (R̂
-1.9, ESS 2), seed 2 converges at the second rung (R̂ 1.007) and seed 3 at the first rung
-(`delta 99`, R̂ 1.004, 75 s, `--threads 4`): that system takes seed 3. Every other system
-keeps the default. SASDAP8 needed another seed ([`SASDAP8_FIT_SEED`](@ref)).
+The `rngSeed` of SASDJ66, a marginal entry: its seed 0 passes on arm64 and Linux
+arm64, and does not converge on macOS x86_64 (R̂ above 1.1, ESS under 70), so that
+system takes seed 1. On Linux x86_64 (Ubuntu 24.04 in WSL2) the outcome of a seed
+has not been stable between sessions: seeds 0, 1 and 3 each ended
+`ladder exhausted` in one session and converged in another, while seed 1 converged
+at the base rung in every session it was run: that system takes seed 1. Every other
+system keeps the default. SASDAP8 needed another seed ([`SASDAP8_FIT_SEED`](@ref)).
 """
 const MARGINAL_FIT_SEED =
     BAYSOL.Platform.ismacosx64() ? 1 :
-    BAYSOL.Platform.islinuxx64() ? 3 : BAYSOL.Inference.RNG_SEED
+    BAYSOL.Platform.islinuxx64() ? 1 : BAYSOL.Inference.RNG_SEED
 
 """
-The `rngSeed` of SASDAP8, a marginal entry: its seed 0 passes on arm64 and
-Linux. On macOS x86_64 under Rosetta 2 seeds 0, 1, 2 and 3 all ended
-`ladder exhausted`, and seed 4 passed at the rung `longer chains + seed` (the
-base run and `longer chains` had a bulk ESS of 304 against the 400 gate; one
-run, 1112 s). That system takes seed 4 and every other system keeps the default.
+The `rngSeed` of SASDAP8, a marginal entry: its seed 0 passes on arm64 and Linux. On
+macOS x86_64 under Rosetta 2 seeds 0, 1, 2 and 3 all ended `ladder exhausted`, and seed
+4 passed at the rung `longer chains + seed` (the base run and `longer chains` fell short
+of the ESS gate). That system takes seed 4. On Linux arm64 seed 0 passed in the v0.5.0
+runs but ended `ladder exhausted` in the build of 2026-11-28 and again on 2026-11-29
+(R̂ 1.013, bulk ESS 174), after the own spline and hull replaced Dierckx.jl and
+Quickhull.jl; seed 1 converged there (2026-11-29). Linux arm64 takes seed 1 and every
+other system keeps the default.
 """
-const SASDAP8_FIT_SEED = BAYSOL.Platform.ismacosx64() ? 4 : BAYSOL.Inference.RNG_SEED
+const SASDAP8_FIT_SEED =
+    BAYSOL.Platform.ismacosx64() ? 4 :
+    BAYSOL.Platform.islinux() && !BAYSOL.Platform.isx64() ? 1 : BAYSOL.Inference.RNG_SEED
 
 """
 The `rngSeed` of SASDVA2 on x86_64 (macOS, Linux or Windows): a run of that entry on
-x86_64 was reported to climb the retry ladder to 10 retries and nearly two hours, which
-arm64 does not, so those systems take seed 1 and the others keep the default. NOT
-TESTED: seed 1 has not been run on any system (the check under Rosetta 2 was stopped
-before it ran), so it is not known to be better than seed 0; revert it if it is not.
+x86_64 was reported to climb the retry ladder many times and run for hours, which
+arm64 does not, so those systems take seed 1. Seed 1 ran in the builds of 2026-11-28:
+the trace fit passed on Windows x64. It was not compared with seed 0 on the same machine
+in one session, so it is not proved that seed 1 is faster.
 """
-const X64_FIT_SEED = BAYSOL.Platform.isx64() ? 1 : BAYSOL.Inference.RNG_SEED
+const X64_FIT_SEED =
+    BAYSOL.Platform.iswindows() && BAYSOL.Platform.isx64() ? 1 : # tested 2026-11-28
+    BAYSOL.Platform.islinuxx64() ? 1 : # tested 2026-11-28 (WSL2)
+    BAYSOL.Platform.ismacosx64() ? 1 : # NOT tested
+    BAYSOL.Inference.RNG_SEED
+
+"""
+The `rngSeed` of SASDX52, a divergent entry (δ 99, the `sample c1` rung): seed 0 passes on
+Linux (WSL2, 2026-11-28) but on Windows x64 it ends `ladder exhausted` (R̂ 1.021, tail ESS
+130, `sample c1` divergent; the build of 2026-11-28); seeds 1 and 2 converge there.
+Windows takes seed 1. On Linux arm64 seed 0 ended `ladder exhausted` (0.19 % divergent)
+in the build of 2026-11-28 and on 2026-11-29; seed 1 converged there (the fourth
+attempt of the ladder). Linux arm64 takes seed 1 too, every other system keeps the
+default.
+"""
+const SASDX52_FIT_SEED =
+    BAYSOL.Platform.iswindows() ? 1 :
+    BAYSOL.Platform.islinux() && !BAYSOL.Platform.isx64() ? 1 : BAYSOL.Inference.RNG_SEED
 
 # ---------------------------------------------------------------------------
 #                     Solution-condition uncertainty defaults

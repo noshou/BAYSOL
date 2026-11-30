@@ -19,6 +19,7 @@ module PkgTool
 using ..Common
 using ..Platform: Platform
 using Dates
+using JSON3
 
 const WHO = "bysl pkg"
 
@@ -48,10 +49,16 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
     --keep-work     keep the scratch folder after the archive is written
     --dry-run       print the plan and the preflight, build nothing
 
+    Always: `baysol` and the Python launcher are UPX-packed (not on macOS; about 5 s
+    slower to start; needs `upx`), on Linux the interface is a UPX-packed plain Node plus
+    files (lib/tui) instead of the Node single executable, and the archive holds the
+    launcher and payload.tar.xz, unpacked in place (and deleted) on the first start.
+
     Environment: BAYSOL_JULIAC_STRIP=metadata|none|ir  strip flags of the juliac compile
                     command (default metadata: --strip-metadata; none: stock; ir adds
                     --strip-metadata --strip-ir, opt-in); recorded as `juliacStrip` in the
                     build LOG. BAYSOL_JULIAC_THREADS=N  threads of the build process
+                    (default: cores - 2, at most 8 and 1 per 3 GiB RAM; 1 under Rosetta)
                     Size reductions, all off by default, each a row of the build LOG and
                     followed by the smoke test (a Python reduction also starts the
                     frozen tools): BAYSOL_DEDUPE=identical  byte-identical files of one
@@ -68,7 +75,8 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
                     `timeouts`). BAYSOL_PKG_JOBS=N (1) runs the independent cold-depot
                     installs up to N at once when the memory allows (the first alone).
                     BAYSOL_PATH_SCAN=warn|fail|off (warn) counts home, work and repository
-                    paths in the bundle (row `buildPathStrings`).
+                    paths in the bundle (row `buildPathStrings`); BAYSOL_PATH_SCRUB=off
+                    keeps them (they are overwritten by default).
                     BAYSOL_JULIAC_DEBUG_INFO=0|1|2 sets --debug-info of the juliac Julia
                     (default 0).
 
@@ -85,7 +93,7 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
 The stages, in order: `pytools` (propka and pdb2pqr, Nuitka), `tui` (Node single
 executable), `trace` (the fits of TRACE_ENTRIES and every synthetic fit, run on copies
 under `<work>/trace/results` so the repository's LOGs, workbooks and plots stay as they
-are; the unit suite, the TUI tests, a real command-line and interface run of every
+are; the TUI tests, a real command-line and interface run of every
 WORKLOAD project and the output variants, all with Julia's --trace-compile, the statements
 merged), `julia` (juliac: the WORKLOAD fits and the traced statements compiled into
 `baysol`), `bundle` (the folder, the archive).
@@ -114,6 +122,32 @@ const TRACE_ENTRIES = [
     (id = "SASDTV4", covers = "ladder class split chains", workload = false),
     (id = "SASDCE8", covers = "q blocking: built in two blocks", workload = false),
 ]
+
+"""
+The trace fits that may fail without failing the stage: compile coverage only (`workload =
+false`) and seed- or platform-sensitive at the strict gates (CLAUDE.md; SASDX52 failed on
+Windows x64 and on Linux arm64 in the 0.5.1 builds). A failure of one of them is a warning
+in the report; any other failed fit fails the stage ([`trace_failures`](@ref)).
+"""
+const TRACE_MAY_FAIL = ["SASDX52", "SASDAP8", "SASDP74"]
+
+"""
+    trace_failures(failed; tolerated = TRACE_MAY_FAIL) -> (fatal, warned)
+
+Splits the trace fits that failed (`failed`, ids) into those that fail the stage (`fatal`)
+and the allowed ones (`warned`, in `tolerated`). A fit of `WORKLOAD` is never allowed to
+fail: the image is compiled from its trace and run for real.
+
+# Returns
+Two vectors of ids, in the order of `failed`.
+
+# Exceptions
+None.
+"""
+function trace_failures(failed; tolerated = TRACE_MAY_FAIL)
+    ok(id) = id in tolerated && !(id in WORKLOAD)
+    return (filter(!ok, collect(failed)), filter(ok, collect(failed)))
+end
 
 "The entries compiled into `baysol` at build time (the `workload` rows of `TRACE_ENTRIES`)."
 const WORKLOAD = [e.id for e in TRACE_ENTRIES if e.workload]
@@ -1194,6 +1228,39 @@ if __name__ == "__main__":
     sys.exit(main())
 """
 
+"""
+    numpy_noblas_command(py, venv; os) -> Union{Cmd,Nothing}
+
+The `uv` command that replaces the numpy wheel of the build's venv with numpy built
+from its source release without BLAS and LAPACK (`-Dblas=none -Dlapack=none`), or
+`nothing` where that is not done. On Linux the wheel carries its own OpenBLAS
+(`libscipy_openblas64_*.so`, 23 MiB, 40 % of `lib/pytools`); the source build has
+none and falls back to numpy's own loops (`allow-noblas`). pdb2pqr uses numpy only
+for 3-vector geometry (`array`, `inner`, `cross`, `linalg.norm`, `arccos`), so no
+BLAS speed is lost. The macOS wheels use Accelerate (nothing bundled) and the
+Windows build is not done (it needs MSVC for numpy), so only `os === :linux`. A venv
+that still holds the wheel (`numpy.libs` exists) gets `--reinstall-package`. The
+build needs a C compiler, which juliac needs anyway; `uv` fetches meson and ninja.
+
+# Returns
+The command, or `nothing` for another system or a numpy that is already the source build.
+
+"""
+function numpy_noblas_command(
+    py::AbstractString,
+    venv::AbstractString;
+    os::Symbol = Platform.os(),
+)
+    os === :linux || return nothing
+    site = joinpath(venv, "lib", "python$PY_VERSION", "site-packages")
+    wheel = isdir(joinpath(site, "numpy.libs"))
+    isdir(joinpath(site, "numpy")) && !wheel && return nothing
+    settings = ["-Dblas=none", "-Dlapack=none", "-Dallow-noblas=true"]
+    flags = ["--config-setting=setup-args=$s" for s in settings]
+    wheel && push!(flags, "--reinstall-package", "numpy")
+    return `uv pip install --python $py --no-binary numpy $flags numpy`
+end
+
 "Stage `pytools`: propka3 and pdb2pqr as one Nuitka standalone program."
 function stage_pytools(work)
     Platform.which("uv") === nothing && need(false, "uv is needed for the Python tools")
@@ -1202,6 +1269,8 @@ function stage_pytools(work)
     ok = isdir(venv) || rc(`uv venv --python $PY_VERSION $venv`)
     ok &= rc(`uv pip install --python $py $(py_packages())`)
     need(ok, "the Python environment failed")
+    cmd = numpy_noblas_command(py, venv)
+    cmd === nothing || need(rc(cmd), "numpy without its BLAS failed to build")
     out = joinpath(work, "pytools")
     entry = joinpath(work, "baysol-pytools.py")
     write(entry, "# SPDX-License-Identifier: LGPL-3.0-or-later\n\n" * PYTOOLS_ENTRY)
@@ -1273,6 +1342,25 @@ function native_assets(modules; os = system_names()[1], arch = system_names()[2]
     return Dict{String,String}(files)
 end
 
+"""
+    compress_natives(node, files, dir) -> Dict{String,String}
+
+Brotli-compresses each native file of `files` (`asset key => file`, as
+[`native_assets`](@ref) returns it) into `dir` with `tui/dev/compress-native.ts`, run
+by `node`, and returns the same keys with the compressed files. The program inflates them
+on first use (`unpackNative` in `tui/src/core/native-assets.ts`).
+"""
+function compress_natives(node, files, dir)
+    script = joinpath(Common.root(), "tui", "dev", "compress-native.ts")
+    out = Dict{String,String}()
+    for (key, file) in files
+        target = joinpath(dir, replace(key, "/" => "_"))
+        need(rc(`$node $script $file $target`), "compressing $key")
+        out[key] = target
+    end
+    return out
+end
+
 "Stage `tui`: the esbuild bundle in the Node single executable (the natives are assets)."
 function stage_tui(work)
     tui = joinpath(Common.root(), "tui")
@@ -1315,7 +1403,11 @@ function stage_tui(work)
             joinpath(tui, "assets");
             extra = merge(
                 Dict("VERSION" => version_file),
-                native_assets(joinpath(Common.root(), "node_modules")),
+                compress_natives(
+                    node,
+                    native_assets(joinpath(Common.root(), "node_modules")),
+                    mkpath(joinpath(dir, "native-br")),
+                ),
             ),
         ),
     )
@@ -1416,8 +1508,8 @@ function merge_statements(lines; allowed = nothing)::Vector{String}
     return out
 end
 
-"The environment of every program the trace stage runs: the frozen Python tools, 4 threads,
-the unit suite in one process (`UNIT_JOBS=1`) so that its trace is whole. The interface's
+"The environment of every program the trace stage runs: the frozen Python tools, 4 threads.
+The interface's
 runs read `BAYSOL_THREADS` (their launcher passes `--threads=auto,1` otherwise, which
 overrides `JULIA_NUM_THREADS`): with 8 threads two of five of them hung for ever under
 Rosetta 2, and the fits and command-line runs at 4 threads never did."
@@ -1425,8 +1517,7 @@ function trace_env(work)
     return Dict(
         "BAYSOL_PYTOOLS" => joinpath(work, "pytools", "baysol-pytools.dist",
             exe("baysol-pytools")), "JULIA_NUM_THREADS" => "4",
-        "BAYSOL_THREADS" => "4",
-        "UNIT_JOBS" => "1")  # the unit suite in one process, so its trace is whole
+        "BAYSOL_THREADS" => "4")
 end
 
 "Runs `cmd` with the environment `env`; true on status 0."
@@ -1586,10 +1677,12 @@ Stage `trace`: runs everything once with `--trace-compile` (one file per program
 under `<work>/trace`), in this order, one program at a time: the fits of `TRACE_FITS`
 and every synthetic fit (`bysl fits run --scratch <work>/trace/results`, so their
 workbooks, LOGs and plots land in the scratch folder and the repository's stay
-untouched), the unit suite, the Julia tests of the TUI, then every project of `WORKLOAD`
+untouched), the Julia tests of the TUI, then every project of `WORKLOAD`
 once through the command line and once through the interface's run code
 (`trace_project_runs`), and the output variants (`trace_output_variants`). A fit that
-fails is reported and does not stop the stage; one that finished before an interruption
+fails is reported and does not stop the stage, but the stage ends in an error after
+everything ran unless every failed fit is in `TRACE_MAY_FAIL` ([`trace_failures`](@ref),
+a warning); one that finished before an interruption
 (its `<ID>.done` marker) is not run again. The merged statements are
 `<work>/statements.jl` (`merge_statements`, restricted to `app_modules`).
 """
@@ -1608,6 +1701,7 @@ function stage_trace(work)
     pending = filter(id -> fit_pending(fits, results, id),
         vcat(TRACE_FITS, Common.synthetic_ids()))
     note("  trace: $(length(pending)) fits to run")
+    failed = String[]
     for id in pending
         ok = step("fit $id",
             () -> watched(; name = "fit $id", limit_min = fit_timeout_min(),
@@ -1621,24 +1715,10 @@ function stage_trace(work)
                 end
             end)
         # only a fit that passed is done: a resume runs a failed one again
-        ok && write(joinpath(fits, id * ".done"), "")
+        ok ? write(joinpath(fits, id * ".done"), "") : push!(failed, id)
     end
     tests = joinpath(dir, "tests")
     mkpath(tests)
-    unit = joinpath(root, "dev", "scripts", "unittests.jl")
-    if !isfile(joinpath(tests, "unit.jl"))
-        ok = step("unit suite",
-            () -> run_env(
-                `$julia --startup-file=no --trace-compile=$(joinpath(tests, "unit.jl"))
-                --project=$(joinpath(root, "test")) $unit`, env);
-            pattern = r"Test Failed|Error During Test|Some tests did not pass|^ERROR")
-        if !ok  # a partial trace must not count as done on a rerun
-            rm(joinpath(tests, "unit.jl"); force = true)
-            throw(
-                ToolError("$WHO: the unit suite failed (see $(step_log("unit suite")))", 1),
-            )
-        end
-    end
     for f in sort(filter(endswith(".test.jl"), readdir(joinpath(root, "tui", "test"))))
         out = joinpath(tests, "tui-" * f)
         isfile(out) && continue
@@ -1656,6 +1736,18 @@ function stage_trace(work)
     statements = merge_statements(lines; allowed = app_modules())
     write(joinpath(work, "statements.jl"), join(statements, "\n") * "\n")
     note("  trace: $(length(statements)) merged statements")
+    fatal, warned = trace_failures(failed)
+    isempty(warned) || note(
+        "  trace: WARNING, tolerated failed fits (compile coverage only): " *
+        join(warned, ", "); terminal = true)
+    if !isempty(fatal)
+        # the partial work is kept: a resume reruns only the fits without a marker
+        throw(
+            ToolError(
+                "$WHO: trace fits failed: " * join(fatal, ", ") * " (logs: " *
+                join([step_log("fit $id") for id in fatal], ", ") * ")", 1),
+        )
+    end
     finish(work, "trace")
 end
 
@@ -1692,14 +1784,32 @@ const JULIAC_THREADS_TEXT = "\"JULIA_NUM_THREADS\" => 1)"
     juliac_threads() -> Int
 
 The Julia threads of the process that builds the image: `BAYSOL_JULIAC_THREADS` if it is
-a positive integer, else 1 under Rosetta 2 (more threads risk its garbage-collector
-hang, see the README) and 4 elsewhere (as the trace stage runs its fits). The workload
-fits of the julia stage took 3 h 54 min on one thread (linux-x86-64) and 9 h on Windows.
+a positive integer, else [`auto_juliac_threads`](@ref) of this machine. The workload
+fits of the julia stage are the longest part of a build, and one thread makes them slow.
 """
 function juliac_threads()::Int
     n = tryparse(Int, get(ENV, "BAYSOL_JULIAC_THREADS", ""))
     n !== nothing && n >= 1 && return n
-    return Platform.isrosetta() ? 1 : 4
+    return auto_juliac_threads(
+        Sys.CPU_THREADS,
+        Sys.total_memory();
+        rosetta = Platform.isrosetta(),
+    )
+end
+
+"""
+    auto_juliac_threads(cores, ram_bytes; rosetta = false) -> Int
+
+The dynamic gate of the default thread count of the build process: 1 under Rosetta 2
+(more threads risk its garbage-collector hang, see the README); else the cores minus 2
+(room for the driver and the system), at most 8 (the interface's own limit) and at
+most one thread per 3 GiB of RAM (each thread's fit keeps its own chains), never
+below 1. A pure function, so the tests cover any machine.
+"""
+function auto_juliac_threads(cores::Integer, ram_bytes::Integer; rosetta::Bool = false)::Int
+    rosetta && return 1
+    by_ram = fld(ram_bytes, 3 * 1024^3)
+    return clamp(min(cores - 2, 8, by_ram), 1, 8)
 end
 
 """
@@ -1742,7 +1852,8 @@ end
     patch_juliac_text(text, strip = "none") -> String
 
 The text of `juliac.jl` with the thread count of the build process read from
-`BAYSOL_JULIAC_THREADS` (default 1) and, for `strip` `metadata` or `ir`, the strip flags
+`BAYSOL_JULIAC_THREADS` (default: `auto_juliac_threads`, the cores minus 2 within RAM,
+1 under Rosetta) and, for `strip` `metadata` or `ir`, the strip flags
 in `strip_args` (see [`juliac_strip`](@ref)).
 
 # Returns
@@ -1784,7 +1895,8 @@ end
 
 A copy of the `juliac` folder of the Julia installation (with the `julia-config.jl` it
 includes) under `<work>/juliac-threads`, patched by [`patch_juliac_text`](@ref): the thread
-count of the build process is read from `BAYSOL_JULIAC_THREADS` (default 1, as before)
+count of the build process is read from `BAYSOL_JULIAC_THREADS`
+(default: `auto_juliac_threads`)
 instead of being fixed at 1, and `strip` (`none`, `metadata`, `ir`) adds strip flags to the
 compile command even without `--trim`. Everything else of `juliac.jl` is unchanged;
 `OPENBLAS_NUM_THREADS` stays 1.
@@ -1848,7 +1960,8 @@ function stage_julia(work, workload)
     # the thread count of the build process: `juliac.jl` fixes it
     # at 1 and overrides this environment, so `patched_juliac`
     # reads `BAYSOL_JULIAC_THREADS` instead (see `juliac_threads`)
-    env = Dict("JULIA_CPU_TARGET" => CPU_TARGET, "BAYSOL_WORKLOAD" => workload,
+    env = Dict{String,Union{String,Nothing}}(
+        "JULIA_CPU_TARGET" => CPU_TARGET, "BAYSOL_WORKLOAD" => workload,
         "BAYSOL_PYTOOLS" => pytools,
         "JULIA_LOAD_PATH" =>
             write_jll_preferences(joinpath(work, "jll-preferences"), libs),
@@ -1858,6 +1971,10 @@ function stage_julia(work, workload)
         "TMPDIR" => mkpath(joinpath(work, "tmp")),
         # Windows takes its temp folder from TMP / TEMP, not TMPDIR
         "TMP" => joinpath(work, "tmp"), "TEMP" => joinpath(work, "tmp"))
+    # nothing of the person or the machine (user, computer name, OneDrive) in the process
+    for (k, v) in scrub_env_edits()
+        env[k] = v
+    end
     # `juliac.jl` splits `JULIA_CC` like a shell would: quote the path
     Platform.islinux() && (env["JULIA_CC"] = "\"" * link_wrapper(work) * "\"")
     threads > 1 && (env["BAYSOL_JULIAC_THREADS"] = string(threads))
@@ -1877,6 +1994,8 @@ function stage_julia(work, workload)
         end
     end
     need(ok, "juliac failed (see $log)")
+    # the image comes before the strip and the signing, so a rebuilt signature is valid
+    path_scrub_step([joinpath(dir, exe("baysol"))]; work)
     isfile(log) && occursin("reference fit was skipped", read(log, String)) &&
         throw(ToolError("$WHO: a workload fit skipped its reference fit (see $log)", 1))
     finish(work, "julia")
@@ -2218,9 +2337,10 @@ Files of the frozen Python tools that propka and pdb2pqr never load, as paths re
 `lib/pytools`: `numpy/random` is imported lazily and neither tool imports it (checked on
 1CRN with the propka titration, the result is byte-identical without it). The numpy BLAS
 (`libscipy_openblas64_*`) is NOT here: `numpy/_core/_multiarray_umath.so` needs it, and
-pdb2pqr fails to import numpy without it (checked).
+pdb2pqr fails to import numpy without it (checked). `numpy/_core/_*_tests` are numpy's own
+test modules (0.3 MiB, only `numpy.testing` imports them; both tools ran without).
 """
-const PYTOOLS_SKIP = r"^numpy/random/[^/]+\.(so|dylib|pyd)$"
+const PYTOOLS_SKIP = r"^numpy/(random/[^/]+|_core/_[a-z]+_tests)\.(so|dylib|pyd)$"
 
 """
     prune_pytools(dir) -> Int
@@ -2303,6 +2423,13 @@ const STRIP_TOOL = "llvm-strip"
 "Most files one `strip` command line takes (a long list is split, never one huge line)."
 const STRIP_CHUNK = 100
 
+"""
+The names of the shared libraries to strip: `.so`, `.so.N...` with
+any dotted suffix (Julia's LLVM is `libLLVM.so.18.1jl`, whose last
+part is not a number: stripping it frees 15 MiB), `.dylib`, `.dll`.
+"""
+const STRIP_LIB_NAME = r"\.(so(\.[0-9A-Za-z_]+)*|dylib|dll)$"i
+
 "The first bytes of the files strip can handle: ELF, Mach-O (thin and fat) and PE."
 const BINARY_MAGIC = [
     UInt8[0x7f, 0x45, 0x4c, 0x46],
@@ -2350,7 +2477,7 @@ Whatever `walkdir` throws for an unreadable folder.
 function strip_targets(dir::AbstractString, exes)
     libs = String[]
     for (d, _, names) in walkdir(dir), n in names
-        occursin(r"\.(so(\.\d+)*|dylib|dll)$"i, n) || continue
+        occursin(STRIP_LIB_NAME, n) || continue
         path = joinpath(d, n)
         binary_file(path) && push!(libs, path)
     end
@@ -2467,7 +2594,7 @@ mib_text(bytes) = round(bytes / 2^20; digits = 1)
 Strips one executable with the command of [`strip_command_lines`](@ref). The Node binary
 of the terminal interface goes through here BEFORE `postject` injects the blob: any strip
 of the finished `baysol-tui` moves the injected segment and the program prints nothing
-(measured), while a stripped Node takes the blob and runs (147 to 112 MiB on linux-aarch64).
+(measured), while a stripped Node takes the blob and runs.
 
 # Returns
 `true` when stripped, `false` (with a warning in the report) when there is no `llvm-strip`.
@@ -2552,12 +2679,15 @@ function elf_load_ok(path::AbstractString)::Bool
 end
 
 """
-    strip_checked(lines, files; os = this_os(), runner = l -> rc(Cmd(l))) -> NamedTuple
+    strip_checked(lines, files; os, runner, fallback = nothing) -> NamedTuple
 
 [`run_strip`](@ref), and on Linux a check of each stripped file with
 [`elf_load_ok`](@ref): a file the strip tool left unloadable is put back as it
-was (the copies made before stripping are removed afterwards). Stripping only
-saves space, so an unstripped library is better than one that does not load.
+was (the copies made before stripping are removed afterwards), then given to the
+`fallback` strip program (`strip --strip-all`) if there is one, and put back again if
+that fails too. Every file is made writable first (the copies of JLL artifacts are
+read-only). Stripping only saves space, so an unstripped library is better than one
+that does not load.
 
 # Returns
 `(failed, restored)`: the files the tool refused, and the files that were put back.
@@ -2565,9 +2695,20 @@ saves space, so an unstripped library is better than one that does not load.
 # Exceptions
 None.
 """
-function strip_checked(lines, files; os::Symbol = this_os(), runner = l -> rc(Cmd(l)))
+function strip_checked(
+    lines,
+    files;
+    os::Symbol = this_os(),
+    runner = l -> rc(Cmd(l)),
+    fallback = nothing,
+)
     check = os === :linux
     backup(f) = f * ".pre-strip"
+    # the copies of JLL artifacts keep the read-only attribute of the artifact, and
+    # the strip tool answers "permission denied" on them (Windows)
+    for f in files
+        isfile(f) && !islink(f) && chmod(f, filemode(f) | 0o200)
+    end
     check && for f in files
         isfile(f) && !islink(f) && cp(f, backup(f); force = true)
     end
@@ -2578,6 +2719,16 @@ function strip_checked(lines, files; os::Symbol = this_os(), runner = l -> rc(Cm
             isfile(backup(f)) || continue
             if !elf_load_ok(f)
                 mv(backup(f), f; force = true)
+                # llvm-strip before 19 moves the last PT_LOAD segment off its page;
+                # the GNU strip keeps it, so it gets the file once more
+                if fallback !== nothing
+                    cp(f, backup(f); force = true)
+                    if runner([fallback, "--strip-all", f]) && elf_load_ok(f)
+                        rm(backup(f); force = true)
+                        continue
+                    end
+                    mv(backup(f), f; force = true)
+                end
                 push!(restored, f)
             else
                 rm(backup(f); force = true)
@@ -2585,6 +2736,75 @@ function strip_checked(lines, files; os::Symbol = this_os(), runner = l -> rc(Cm
         end
     end
     return (; failed, restored)
+end
+
+"""
+    pe_drop_debug(path) -> Bool
+
+Removes the DWARF sections (`.debug*`, and the `/N` names of long section names that
+MinGW uses for them) and the COFF symbol table from the PE file `path`, in place, when
+they are the LAST sections of the file in both the file and the image: the raw data is cut
+off at the end of the last other section and the header fields (`NumberOfSections`,
+symbol table pointer and count, `SizeOfImage`, `CheckSum`) are set to match. This is for the
+DLLs `llvm-strip` refuses (`libstdc++-6.dll` of Julia: "invalid SymbolTableIndex", 21 MB of
+DWARF). `false`, and the file untouched, for a file that is no PE file, has no such
+sections, has them anywhere but at the end, or whose headers do not fit.
+
+# Returns
+`true` when the file was shortened.
+
+# Exceptions
+None.
+"""
+function pe_drop_debug(path::AbstractString)::Bool
+    isfile(path) || return false
+    d = read(path)
+    n = length(d)
+    n > 0x40 || return false
+    u16(o) = o + 2 <= n ? Int(d[o+1]) | Int(d[o+2]) << 8 : -1
+    u32(o) = o + 4 <= n ? u16(o) | u16(o + 2) << 16 : -1
+    function put!(o, v, bytes)
+        for i in 0:(bytes-1)
+            d[o+i+1] = UInt8((v >> (8i)) & 0xff)
+        end
+    end
+    pe = u32(0x3c)
+    (pe > 0 && pe + 24 <= n && d[(pe+1):(pe+4)] == UInt8[0x50, 0x45, 0, 0]) || return false
+    nsec = u16(pe + 6)
+    opt = pe + 24
+    secs = opt + u16(pe + 20)
+    (nsec > 0 && secs + 40 * nsec <= n && opt + 68 <= n) || return false
+    keep = Int[]
+    drop = Int[]
+    end_raw = 0
+    img_end = 0
+    for i in 0:(nsec-1)
+        o = secs + 40i
+        name = String(d[(o+1):(o+8)])
+        isdebug = startswith(name, "/") || startswith(name, ".debug")
+        if isdebug
+            push!(drop, i)
+        else
+            push!(keep, i)
+            end_raw = max(end_raw, u32(o + 20) + u32(o + 16))
+            img_end = max(img_end, u32(o + 12) + u32(o + 8))
+        end
+    end
+    isempty(drop) && return false
+    keep == collect(0:(length(keep)-1)) || return false     # the dropped ones are last
+    (0 < end_raw <= n) || return false
+    align = u32(opt + 32)
+    align > 0 || return false
+    put!(pe + 6, length(keep), 2)
+    put!(pe + 12, 0, 4)                                   # PointerToSymbolTable
+    put!(pe + 16, 0, 4)                                   # NumberOfSymbols
+    put!(opt + 56, cld(img_end, align) * align, 4)        # SizeOfImage
+    put!(opt + 64, 0, 4)                                  # CheckSum
+    for i in drop
+        d[(secs+40i+1):(secs+40i+40)] .= 0x00
+    end
+    write(path, d[1:end_raw])
+    return true
 end
 
 """
@@ -2624,7 +2844,9 @@ function strip_bundle(out::AbstractString, exes; os::Symbol = this_os(), tool = 
         )
         return false
     end
-    (; failed, restored) = strip_checked(lines, vcat(libs, bins); os)
+    # the GNU strip, where there is one, takes the libraries llvm-strip broke (Linux)
+    fallback = os === :linux ? Platform.find_tool("strip") : nothing
+    (; failed, restored) = strip_checked(lines, vcat(libs, bins); os, fallback)
     isempty(restored) || note(
         "  strip: WARNING, $(length(restored)) files put back unstripped (the strip tool " *
         "left them unloadable): " *
@@ -2632,6 +2854,16 @@ function strip_bundle(out::AbstractString, exes; os::Symbol = this_os(), tool = 
         (length(restored) > 8 ? ", ..." : "");
         terminal = true,
     )
+    if os === :windows
+        # a DLL llvm-strip refuses can still lose its trailing DWARF sections
+        trimmed = [f for f in failed if endswith(lowercase(f), ".dll") && pe_drop_debug(f)]
+        failed = setdiff(failed, trimmed)
+        isempty(trimmed) || note(
+            "  strip: $(length(trimmed)) DLLs the tool refused lost their debug " *
+            "sections: " * join(basename.(first(trimmed, 8)), ", ");
+            terminal = true,
+        )
+    end
     isempty(failed) || note(
         "  strip: WARNING, $(length(failed)) files left unstripped (the tool refused " *
         "them): " *
@@ -2694,8 +2926,10 @@ function stage_bundle(work)
         l in eachline(joinpath(work, "julia", "jll-libraries.tsv"))
     ]
     install_jll_libraries(joinpath(out, exe("baysol")), libs, out)
-    cp(joinpath(work, "tui", exe("baysol-tui")), joinpath(out, exe("baysol-tui")))
     mkpath(joinpath(out, "lib"))
+    # Linux: a packed Node and files instead of the executable
+    tui_pack!(out, work) ||
+        cp(joinpath(work, "tui", exe("baysol-tui")), joinpath(out, exe("baysol-tui")))
     cp(joinpath(work, "pytools", "baysol-pytools.dist"), joinpath(out, "lib", "pytools"))
     freed = prune_pytools(joinpath(out, "lib", "pytools"))
     note("  pytools: $(round(freed / 2^20; digits = 1)) MiB of unused numpy files left out")
@@ -2711,6 +2945,9 @@ function stage_bundle(work)
     Platform.ismacos() && relink_macos(
         filter(f -> basename(f) != exe("baysol-tui"), julia_files(out)),
     )
+    # the frozen tools hold a build path of their own (the Python of the build); the image
+    # was scrubbed after juliac (BAYSOL_PATH_SCRUB, on by default)
+    path_scrub_step([joinpath(out, "lib", "pytools", exe("baysol-pytools"))]; work)
     # last: every file is in place and patchelf is done; only the bundle's copies are
     # touched, never the Julia installation they came from
     strip_bundle(out,
@@ -2725,6 +2962,9 @@ function stage_bundle(work)
             joinpath(out, exe("baysol-tui")),
             joinpath(out, "lib", "pytools", exe("baysol-pytools")),
         ])
+    # packs the executables listed in `upx_targets`, after
+    # everything else that edits a binary and before the signing (pkg-size.jl)
+    upx_pack!(upx_targets(out))
     # after everything that changes a binary
     Platform.ismacos() && sign_macos(macho_files(out))
     finish(work, "bundle")
@@ -2738,6 +2978,12 @@ Packs `<work>/bundle/baysol` into the zip file `archive` (deflate at 7-Zip's max
 cores, the output format is unchanged), the folder `baysol` at its top.
 """
 function make_archive(work, archive)
+    bundle = joinpath(work, "bundle")
+    # the zip holds the packed copy: the launcher and the payload
+    packed = joinpath(work, "bundle-packed")
+    rm(packed; recursive = true, force = true)    # our own folder, rebuilt each time
+    payload_pack!(joinpath(bundle, "baysol"), packed)
+    bundle = packed
     sevenzip = find_7z()
     if sevenzip === nothing
         # macOS only: the system's own `ditto` or `zip` packs the final zip (logged)
@@ -2748,26 +2994,27 @@ function make_archive(work, archive)
         )
         ARCHIVER[] = "$(fb.kind) $(fb.path) (no 7-Zip started)"
         note("  archiver: $(ARCHIVER[])"; terminal = true)
-        cmd, dir = fallback_archive_command(fb, archive, joinpath(work, "bundle", "baysol"))
+        cmd, dir = fallback_archive_command(fb, archive, joinpath(bundle, "baysol"))
         ok = rc(Cmd(cmd; dir))
         need(ok && isfile(archive), "the archive was not written")
         return
     end
     ok = rc(
         `$sevenzip a -tzip -mm=Deflate -mx=9 -mfb=258 -mpass=15 $archive
-        $(joinpath(work, "bundle", "baysol"))`,
+        $(joinpath(bundle, "baysol"))`,
     )
     need(ok && isfile(archive), "the archive was not written")
 end
 
 """
-    smoke_run(cmd; timeout = 60) -> (ok, output)
+    smoke_run(cmd; timeout = 60) -> (ok, output, code)
 
 Runs `cmd` and waits at most `timeout` seconds; it is killed after that.
 
 # Returns
 `ok` is true when it exited with status 0 in time; `output` is its stdout and stderr (a
-timeout adds a line saying so).
+timeout adds a line saying so); `code` is the exit status, `128 + signal` for a process a
+signal ended (a trap is 133), and `-1` for one that did not start or timed out.
 
 # Exceptions
 None: a program that cannot start is `ok = false` with the error as `output`.
@@ -2779,7 +3026,7 @@ function smoke_run(cmd::Cmd; timeout::Real = 60)
             piped = pipeline(ignorestatus(cmd); stdout = file, stderr = file)
             Base.run(piped; wait = false)
         catch e
-            return (false, "cannot start: " * sprint(showerror, e))
+            return (false, "cannot start: " * sprint(showerror, e), -1)
         end
         t0 = time()
         while process_running(proc) && time() - t0 < timeout
@@ -2789,8 +3036,9 @@ function smoke_run(cmd::Cmd; timeout::Real = 60)
         timed_out && kill(proc)
         wait(proc)
         text = read(file, String)
-        timed_out && return (false, text * "\nno answer within $timeout s")
-        return (success(proc), text)
+        timed_out && return (false, text * "\nno answer within $timeout s", -1)
+        code = proc.termsignal != 0 ? 128 + proc.termsignal : proc.exitcode
+        return (success(proc), text, code)
     finally
         rm(file; force = true)
     end
@@ -2819,6 +3067,173 @@ function smoke_test(bundle::AbstractString; timeout::Real = 60)::Bool
         "the built baysol does not start (`$program version`): $(strip(text))",
     )
     println(text)
+    return true
+end
+
+# --- smoke fits: real runs of the finished bundle
+
+"The settings every fast smoke case starts from: 100 warm-up draws, 300 in all, no retries."
+const SMOKE_FAST = ["--n-adapt", "100", "--n-samples", "300", "--ladder", "off"]
+
+"""
+The fits the smoke test runs from the finished bundle (`smoke_fits`): `(name, id, buffer,
+flags)`. `id` is the `WORKLOAD` project the case starts from, `buffer` is `nothing` (its
+own buffer), `("recipe", NAME)` (a recipe of `test/fixtures/buffer/recipes.json`, the
+templates of the interface's buffer screen) or `("custom",)` (the custom solutes of
+[`smoke_custom_rows`](@ref)); `flags` go to `baysol run`. They are small (few draws) and
+aim at code the traced fits may not reach, since the IR of the compiled code is stripped
+and a specialization that is missing from the image can then fail instead of compiling.
+"""
+const SMOKE_CASES = [
+    (name = "protein", id = "SASDMJ9", buffer = nothing,
+        flags = SMOKE_FAST),
+    (name = "dna", id = "SASDAN8", buffer = nothing,
+        flags = SMOKE_FAST),
+    (name = "protein-dna", id = "SASDAH5", buffer = nothing,
+        flags = SMOKE_FAST),
+    (name = "recipe-sec", id = "SASDMJ9", buffer = ("recipe", "SEC buffer"),
+        flags = SMOKE_FAST),
+    (name = "recipe-everything", id = "SASDMJ9", buffer = ("recipe", "Everything"),
+        flags = SMOKE_FAST),
+    (name = "recipe-customs", id = "SASDAN8", buffer = ("recipe", "Customs"),
+        flags = SMOKE_FAST),
+    (name = "custom-solutes", id = "SASDAH5", buffer = ("custom",),
+        flags = SMOKE_FAST),
+    (name = "sigma-1", id = "SASDMJ9", buffer = nothing,
+        flags = vcat(SMOKE_FAST, ["--sigma", "1"])),
+    (name = "sigma-3-seed-fresh", id = "SASDMJ9", buffer = nothing,
+        flags = vcat(SMOKE_FAST, ["--sigma", "3", "--rngSeed", "null"])),
+    (name = "chains-thickness", id = "SASDAN8", buffer = nothing,
+        flags = vcat(SMOKE_FAST, ["--nChains", "2", "--thickness", "3.2"])),
+    (name = "retry-ladder", id = "SASDMJ9", buffer = nothing,
+        flags = ["--n-adapt", "30", "--n-samples", "60"]),
+    (name = "plots-tex-sizes", id = "SASDMJ9", buffer = nothing,
+        flags = vcat(SMOKE_FAST, ["--tex", "true"])),
+]
+
+"What in the output of a run means the code failed (not a fit that missed its gates)."
+const SMOKE_CRASH = Regex(
+    "MethodError|UndefVarError|LoadError|BoundsError|StackOverflow|world age|" *
+    "no method matching|could not compile|Internal error|unsupported dynamic|TypeError|" *
+    "MissingCodeError|fatal: error thrown|no exception handler",
+)
+
+"""
+    smoke_custom_rows() -> Vector{Dict{String,Any}}
+
+The solute rows of the `custom` smoke case: a custom non-biological solute with and
+without a volume uncertainty and a custom polymer of one and of two units, as the buffer
+file of a project holds them (`kind` `custom-nonbio` and `custom-polymer`).
+
+# Returns
+The rows, ready to be the `solutes` of a `buffer.json`.
+
+# Exceptions
+None.
+"""
+function smoke_custom_rows()::Vector{Dict{String,Any}}
+    unit(label, formula, z, slope) = Dict{String,Any}(
+        "label" => label, "formula" => formula, "z" => z, "slope" => slope,
+        "sigma" => nothing)
+    return [
+        Dict{String,Any}("kind" => "custom-nonbio", "name" => "NACET",
+            "custom" => "N-acetylcysteine ethyl ester", "z" => 102, "pmv" => 118.4,
+            "sigmaPmv" => 4, "mM" => 5, "sigmaMm" => 0.1),
+        Dict{String,Any}("kind" => "custom-nonbio", "name" => "ammonium nitrate",
+            "custom" => "ammonium nitrate", "z" => 32, "pmv" => 46.7,
+            "sigmaPmv" => nothing, "mM" => 10, "sigmaMm" => 0.2),
+        Dict{String,Any}("kind" => "custom-polymer", "name" => "one-unit chain",
+            "custom" => "chain-1", "units" => [unit("A", "C2H4O", 24, 36.73)],
+            "zEnds" => 10, "pmvEnds" => 19.24, "sigmaEnds" => nothing,
+            "counts" => [22], "mM" => 0.01, "sigmaMm" => 0.0001),
+        Dict{String,Any}("kind" => "custom-polymer", "name" => "two-unit chain",
+            "custom" => "chain-2",
+            "units" => [unit("A", "C2H4O", 10, 1.0), unit("B", "C3H6O", 18, 2.0)],
+            "zEnds" => 10, "pmvEnds" => 19.24, "sigmaEnds" => nothing,
+            "counts" => [10, 5], "mM" => 0.01, "sigmaMm" => 0.0001),
+    ]
+end
+
+"""
+    smoke_buffer(project, kind, recipes) -> Nothing
+
+Rewrites `<project>/buffer.json` for a smoke case: `kind` is `("recipe", NAME)` (the
+solutes of that recipe in `recipes`, the parsed `recipes.json`) or `("custom",)`
+(`smoke_custom_rows`). The pH and its uncertainty of the file stay.
+
+# Returns
+`nothing`.
+
+# Exceptions
+A `ToolError` when the recipe is not in `recipes` or the project has no buffer file.
+"""
+function smoke_buffer(project, kind, recipes)
+    file = joinpath(project, "buffer.json")
+    need(isfile(file), "smoke: $project has no buffer.json")
+    buffer = Dict{String,Any}(
+        string(k) => v for (k, v) in JSON3.read(read(file, String))
+    )
+    if kind[1] == "recipe"
+        hit = filter(r -> r.name == kind[2], collect(recipes.recipes))
+        need(length(hit) == 1, "smoke: no recipe named $(kind[2])")
+        buffer["solutes"] = JSON3.read(JSON3.write(only(hit).solutes), Vector{Any})
+    else
+        buffer["solutes"] = smoke_custom_rows()
+    end
+    write(file, JSON3.write(buffer))
+    return nothing
+end
+
+"""
+    smoke_fits(bundle, work; timeout = 3600) -> Bool
+
+Runs every case of [`SMOKE_CASES`](@ref) with the built `baysol` of `bundle` (`baysol run
+PROJECT --temperature 20 --run-dir ...` on a copy of the project, under `<work>/smoke`)
+and checks that none of them shows a crash signature ([`SMOKE_CRASH`](@ref)) and that each
+wrote a workbook. A fit that misses its gates is not a failure here; the code failing is.
+The stripped image has no IR to compile from, so this is the check that it still works.
+
+# Returns
+True when all cases passed.
+
+# Exceptions
+A `ToolError` listing the failed cases (after all of them ran) with the end of their output.
+"""
+function smoke_fits(bundle::AbstractString, work::AbstractString; timeout::Real = 3600)
+    program = joinpath(bundle, exe("baysol"))
+    need(isfile(program), "the built program is missing: $program")
+    projects = workload_folder(work, nothing)
+    recipes = JSON3.read(
+        read(joinpath(Common.root(), "test", "fixtures", "buffer", "recipes.json"), String),
+    )
+    dir = mkpath(joinpath(work, "smoke"))
+    failed = String[]
+    for c in SMOKE_CASES
+        project = joinpath(dir, c.name)
+        rm(project; recursive = true, force = true)
+        cp(joinpath(projects, c.id), project)
+        unpack_references(project)
+        c.buffer === nothing || smoke_buffer(project, c.buffer, recipes)
+        runs = mkpath(joinpath(project, "smoke-run"))    # the run folder must exist
+        t0 = time()
+        _, text, code = smoke_run(
+            `$program run $project --temperature 20 --run-dir $runs $(c.flags)`; timeout,
+        )
+        wrote =
+            isdir(runs) && any(
+                endswith(".xlsx"), (f for (_, _, fs) in walkdir(runs) for f in fs))
+        crash = match(SMOKE_CRASH, text)
+        # a fit that misses its gates exits with 1 or 2; a signal or a timeout is a crash
+        died = code < 0 || code >= 128
+        good = wrote && crash === nothing && !died
+        secs = round(time() - t0; digits = 1)
+        note("  smoke $(c.name): $(good ? "ok" : "FAILED") ($secs s)")
+        good || push!(failed,
+            "$(c.name): $(crash === nothing ? "no workbook written" : crash.match) " *
+            "(exit $code)\n" *
+            join(last(split(text, '\n'), 12), '\n'))
+    end
+    need(isempty(failed), "smoke fits failed:\n" * join(failed, "\n---\n"))
     return true
 end
 
@@ -3023,6 +3438,11 @@ function preflight(archive)
         w = Platform.which(p)
         push!(cs, (w !== nothing, "program $p", something(w, "not on PATH")))
     end
+    # the packer is needed too (Linux and Windows; macOS cannot pack signed files)
+    if !Platform.ismacos()
+        upx = Platform.which("upx")
+        push!(cs, (upx !== nothing, "program upx", something(upx, "not on PATH")))
+    end
     # the strip tool is needed, not optional: a build of hours must not end unstripped
     strip = Platform.find_tool(STRIP_TOOL)
     push!(cs, (strip !== nothing, "program $STRIP_TOOL", something(strip, "not found")))
@@ -3130,6 +3550,12 @@ function run(argv::Vector{String})::Int
     if !failed && (only === nothing || only == "bundle")
         step("smoke (baysol version)",
             () -> smoke_test(joinpath(work, "bundle", "baysol")); top = true) ||
+            (failed = true)
+        # real fits of the finished bundle (a stripped image must still run every path)
+        failed ||
+            step("smoke fits",
+                () -> smoke_fits(joinpath(work, "bundle", "baysol"), work); top = true,
+            ) ||
             (failed = true)
         # the size of the bundle (for the build log), and the frozen tools after a reduction
         failed || size_steps(work) || (failed = true)

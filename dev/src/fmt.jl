@@ -166,8 +166,25 @@ function format_ts(apply::Bool, paths)
             "so TypeScript layout and lint could not be checked")
         return false
     end
-    checked = run_cmd([biome, "check", apply ? ["--write"] : [], "--config-path=" * root(),
-        [in_root(f) for f in files]])
+    # a Windows `.cmd` shim runs through cmd.exe, whose command line is at most 8191
+    # characters ("The syntax of the command is incorrect"): the files go in batches
+    paths = [in_root(f) for f in files]
+    batches = Vector{String}[]
+    batch, size = String[], 0
+    for path in paths
+        if !isempty(batch) && size + length(path) + 1 > 6000
+            push!(batches, batch)
+            batch, size = String[], 0
+        end
+        push!(batch, path)
+        size += length(path) + 1
+    end
+    isempty(batch) || push!(batches, batch)
+    checked = true
+    for b in batches
+        run_cmd([biome, "check", apply ? ["--write"] : [], "--config-path=" * root(), b]) ||
+            (checked = false)
+    end
     return (apply || isempty(changed)) && checked
 end
 

@@ -2,7 +2,8 @@
 
 import { render } from "ink"
 import { App } from "./app.js"
-import { appDir, projectsDir, readSystem } from "./core/environment.js"
+import { helpRequested, helpText } from "./core/cli-help.js"
+import { appDir, projectsDir, readSystem, version } from "./core/environment.js"
 import { startScratch } from "./core/scratch.js"
 import {
     hasTerminal,
@@ -26,9 +27,12 @@ if (viewAt >= 0 && viewFile === undefined) {
     console.error("BAYSOL: --view needs a file")
     process.exit(1)
 }
-const action = startAction(hasTerminal(), system)
+const action = helpRequested(process.argv) ? "help" : startAction(hasTerminal(), system)
 
-if (action === "run") {
+if (action === "help") {
+    // before the terminal is looked at: the text goes to a pipe or a file as well
+    process.stdout.write(helpText(version))
+} else if (action === "run") {
     // the temporary files (`<tmp>/baysol/<pid>`, core/scratch.ts): the folders dead
     // processes left are swept, and the exit hook that removes this process's folder is
     // registered NOW (every normal way out ends in the `exit` event: ^c and the main

@@ -39,9 +39,10 @@ end
         @test P.tree_memory(getpid())[1] < Sys.total_memory() ÷ 1024^2
         kill(proc)
     end
-    # the watcher ends soon after f returns, not after its whole period
-    t = @elapsed P.watch_memory(() -> sleep(0.2); period = 2)
-    @test t < 1
+    # the watcher ends soon after f returns, not after its whole period (the last sample
+    # of the Windows probe starts PowerShell, 1.5 s, so the period is long against it)
+    t = @elapsed P.watch_memory(() -> sleep(0.2); period = 20)
+    @test t < 8
     value, peak = P.watch_memory(() -> 42; period = 0.05)
     @test value == 42
     Platform.islinux() && @test peak.ram >= 0 && peak.swap >= 0
@@ -329,6 +330,97 @@ end
     # no check (and no copy) on the other systems
     r = P.strip_checked([["strip", good]], [good]; os = :windows, runner)
     @test isempty(r.restored) && read(good) == read(bad)
+    # the fallback strip program gets a library the first tool broke; if it breaks it too,
+    # the original is put back
+    write(good, original)
+    calls = String[]
+    function both(l)
+        push!(calls, first(l))
+        l[1] == "gnu-strip" ? write(good, original) : write(good, read(bad))
+        return true
+    end
+    r = P.strip_checked(
+        [["llvm-strip", good]], [good]; os = :linux, runner = both,
+        fallback = "gnu-strip",
+    )
+    @test isempty(r.restored) && calls == ["llvm-strip", "gnu-strip"]
+    @test !any(endswith(".pre-strip"), readdir(dir))
+    write(good, original)
+    r = P.strip_checked(
+        [["llvm-strip", good]], [good]; os = :linux,
+        runner = l -> (write(good, read(bad)); true),
+        fallback = "gnu-strip",
+    )
+    @test r.restored == [good] && read(good) == original
+    # a read-only file is made writable before it is stripped
+    ro = joinpath(dir, "ro.so")
+    write(ro, "x")
+    chmod(ro, 0o444)
+    seen = Ref(false)
+    P.strip_checked(
+        [["strip", ro]],
+        [ro];
+        os = :windows,
+        runner = l -> (seen[] = filemode(ro) & 0o200 != 0; true),
+    )
+    @test seen[]
+end
+
+@testset "pe_drop_debug cuts the trailing debug sections of a PE file" begin
+    # a minimal PE32+ file: headers (0x200), .text (0x200, address 0x1000, 0x100 long),
+    # a debug section named `dbg` (0x300, address 0x2000)
+    function pe_bytes(names)
+        d = zeros(UInt8, 0x200 + 0x200 + 0x300)
+        put(o, v, n) =
+            for i in 0:(n-1)
+                d[o+i+1] = UInt8((v >> 8i) & 0xff)
+            end
+        put(0x3c, 0x40, 4)
+        d[0x41:0x44] = UInt8[0x50, 0x45, 0, 0]
+        put(0x40 + 6, 2, 2)                          # sections
+        put(0x40 + 12, 0x400, 4)                     # symbol table
+        put(0x40 + 16, 3, 4)
+        put(0x40 + 20, 240, 2)                       # optional header size
+        opt = 0x40 + 24
+        put(opt, 0x20b, 2)
+        put(opt + 32, 0x1000, 4)                     # SectionAlignment
+        put(opt + 56, 0x5000, 4)                     # SizeOfImage
+        put(opt + 64, 0x1234, 4)                     # CheckSum
+        secs = opt + 240
+        rows = [
+            (names[1], 0x100, 0x1000, 0x200, 0x200),
+            (names[2], 0x300, 0x2000, 0x300, 0x400),
+        ]
+        for (i, (name, vsz, va, rsz, rptr)) in enumerate(rows)
+            o = secs + 40 * (i - 1)
+            d[(o+1):(o+length(name))] = Vector{UInt8}(name)
+            put(o + 8, vsz, 4)
+            put(o + 12, va, 4)
+            put(o + 16, rsz, 4)
+            put(o + 20, rptr, 4)
+        end
+        return d
+    end
+    dir = mktempdir()
+    f = joinpath(dir, "a.dll")
+    write(f, pe_bytes([".text", ".debug_info"]))
+    @test P.pe_drop_debug(f)
+    d = read(f)
+    @test length(d) == 0x400
+    @test d[0x40+6+1] == 1 && d[0x40+12+1] == 0 && d[0x40+16+1] == 0
+    @test d[0x40+24+56+1] == 0x00 && d[0x40+24+56+2] == 0x20     # SizeOfImage 0x2000
+    @test d[0x40+24+64+1] == 0 && d[0x40+24+64+2] == 0           # CheckSum
+    @test !P.pe_drop_debug(f)                                    # nothing left to drop
+    # a long section name (`/4`) is a debug section as well
+    write(f, pe_bytes([".text", "/4"]))
+    @test P.pe_drop_debug(f) && length(read(f)) == 0x400
+    # debug first, code last: not trailing, so the file is left alone
+    write(f, pe_bytes([".debug_info", ".text"]))
+    before = read(f)
+    @test !P.pe_drop_debug(f) && read(f) == before
+    write(f, "not a PE file at all")
+    @test !P.pe_drop_debug(f)
+    @test !P.pe_drop_debug(joinpath(dir, "missing.dll"))
 end
 
 @testset "juliac links with -lm" begin
@@ -339,7 +431,18 @@ end
 end
 
 @testset "the threads of the juliac build process" begin
-    default = Platform.isrosetta() ? 1 : 4
+    GiB = 1024^3
+    @test P.auto_juliac_threads(8, 16GiB; rosetta = true) == 1
+    @test P.auto_juliac_threads(6, 13GiB) == 4          # the WSL build machine
+    @test P.auto_juliac_threads(16, 16GiB) == 5         # memory gates it
+    @test P.auto_juliac_threads(32, 128GiB) == 8        # the cap
+    @test P.auto_juliac_threads(2, 64GiB) == 1          # never below 1
+    @test P.auto_juliac_threads(1, 1GiB) == 1
+    default = P.auto_juliac_threads(
+        Sys.CPU_THREADS,
+        Sys.total_memory();
+        rosetta = Platform.isrosetta(),
+    )
     withenv("BAYSOL_JULIAC_THREADS" => nothing) do
         @test P.juliac_threads() == default
     end
@@ -774,6 +877,20 @@ end
 end
 
 @testset "pkg: Windows and Python details of the stages" begin
+    # numpy without its OpenBLAS: Linux only
+    mktempdir() do venv
+        site = joinpath(venv, "lib", "python$(P.PY_VERSION)", "site-packages")
+        mkpath(joinpath(site, "numpy"))
+        mkpath(joinpath(site, "numpy.libs"))
+        cmd(; kw...) = P.numpy_noblas_command("py", venv; kw...)
+        c = string(cmd(os = :linux))
+        @test occursin("--no-binary", c) && occursin("-Dblas=none", c)
+        @test occursin("-Dlapack=none", c) && occursin("--reinstall-package", c)
+        @test cmd(os = :macos) === nothing
+        @test cmd(os = :windows) === nothing
+        rm(joinpath(site, "numpy.libs"))     # already the source build: nothing to do
+        @test cmd(os = :linux) === nothing
+    end
     @test "patchelf" in P.py_packages(:linux)
     @test !("patchelf" in P.py_packages(:windows)) && !("patchelf" in P.py_packages(:macos))
     @test all(p -> p in P.py_packages(:linux), P.py_packages(:windows))
@@ -832,8 +949,10 @@ end
         write(joinpath(dir, "numpy", "random", "mtrand.so"), "12345")
         write(joinpath(dir, "numpy", "random", "note.txt"), "x")
         write(joinpath(dir, "numpy", "_core", "_multiarray_umath.so"), "y")
+        write(joinpath(dir, "numpy", "_core", "_multiarray_tests.so"), "abc")
         write(joinpath(dir, "libscipy_openblas64_-1b7162d6.so"), "z")
-        @test P.prune_pytools(dir) == 5
+        @test P.prune_pytools(dir) == 8
+        @test !isfile(joinpath(dir, "numpy", "_core", "_multiarray_tests.so"))
         @test !isfile(joinpath(dir, "numpy", "random", "mtrand.so"))
         @test isfile(joinpath(dir, "numpy", "random", "note.txt"))
         @test isfile(joinpath(dir, "numpy", "_core", "_multiarray_umath.so"))
@@ -875,13 +994,14 @@ end
         elf = UInt8[0x7f, 0x45, 0x4c, 0x46, 1, 2, 3]
         write(joinpath(dir, "libx.so"), elf)
         write(joinpath(dir, "libx.so.1.2"), elf)
+        write(joinpath(dir, "libLLVM.so.18.1jl"), elf)    # Julia's LLVM: a non-numeric tail
         write(joinpath(dir, "libscript.so"), "GROUP ( libgcc_s.so.1 )")
         write(joinpath(dir, "readme.txt"), elf)
         write(joinpath(dir, "baysol"), elf)
         write(joinpath(dir, "baysol-tui"), elf)
         Platform.iswindows() || symlink("libx.so", joinpath(dir, "liblink.so"))
         libs, exes = P.strip_targets(dir, [joinpath(dir, "baysol"), joinpath(dir, "nope")])
-        @test basename.(libs) == ["libx.so", "libx.so.1.2"]
+        @test basename.(libs) == ["libLLVM.so.18.1jl", "libx.so", "libx.so.1.2"]
         @test basename.(exes) == ["baysol"]
         @test P.tree_bytes(dir) > 0
 
@@ -1047,6 +1167,17 @@ end
     end
 end
 
+@testset "trace fits: a failed fit fails the stage unless it is allowed" begin
+    @test P.trace_failures(String[]) == (String[], String[])
+    @test P.trace_failures(["SASDX52", "SASDAP8"]) == (String[], ["SASDX52", "SASDAP8"])
+    @test P.trace_failures(["SASDJ66", "SASDX52"]) == (["SASDJ66"], ["SASDX52"])
+    # a workload fit and a synthetic fit are never allowed, even when listed
+    @test P.trace_failures(["SASDMJ9"]; tolerated = ["SASDMJ9"]) == (["SASDMJ9"], String[])
+    @test P.trace_failures(["SYN-1"]) == (["SYN-1"], String[])
+    # the allowlist names real, non-workload entries
+    @test all(id -> id in P.TRACE_FITS && !(id in P.WORKLOAD), P.TRACE_MAY_FAIL)
+end
+
 @testset "logical cores, macOS deployment target, MiB rows" begin
     @test P.logical_cores(; os = :macos, sysctl = () -> "8\n") == 8
     @test P.logical_cores(; os = :macos, sysctl = () -> "x") == Sys.CPU_THREADS
@@ -1079,6 +1210,29 @@ end
     end
 end
 
+@testset "the smoke fits build their buffers from the recipes and custom rows" begin
+    recipes = JSON3.read(
+        read(joinpath(Dev.Common.root(), "test", "fixtures", "buffer",
+            "recipes.json"), String),
+    )
+    kinds(f) = [r["kind"] for r in JSON3.read(read(f, String))["solutes"]]
+    mktempdir() do d
+        write(joinpath(d, "buffer.json"),
+            JSON3.write(Dict("solutes" => [], "pH" => 7.0, "sigmaPh" => 0.1)))
+        P.smoke_buffer(d, ("custom",), recipes)
+        @test kinds(joinpath(d, "buffer.json")) ==
+              ["custom-nonbio", "custom-nonbio", "custom-polymer", "custom-polymer"]
+        P.smoke_buffer(d, ("recipe", "SEC buffer"), recipes)
+        @test kinds(joinpath(d, "buffer.json")) == ["nonbiological", "polymer", "polymer"]
+        @test JSON3.read(read(joinpath(d, "buffer.json"), String))["pH"] == 7.0
+        @test_throws Dev.Common.ToolError P.smoke_buffer(d, ("recipe", "nope"), recipes)
+    end
+    @test all(c -> c.id in P.WORKLOAD, P.SMOKE_CASES)
+    @test allunique(c.name for c in P.SMOKE_CASES)
+    @test occursin(P.SMOKE_CRASH, "MethodError: no method") &&
+          !occursin(P.SMOKE_CRASH, "R-hat 1.02 above the gate")
+end
+
 @testset "the macOS launcher finds its window by a unique title" begin
     text = P.MACOS_LAUNCHER
     @test startswith(text, "#!/bin/zsh")
@@ -1087,4 +1241,90 @@ end
     # the window is closed by its id, only when it has one tab and the program ended well
     @test occursin("close w saving no", text) && occursin("(count of tabs of w) is 1", text)
     Platform.ismacos() && @test P.launcher()[2] == text
+end
+
+@testset "tui_pack! is Linux only and needs upx" begin
+    mktempdir() do d
+        if Platform.islinux()
+            @test_throws Dev.Common.ToolError P.tui_pack!(d, d; which = _ -> nothing)
+        else
+            @test !P.tui_pack!(d, d)
+        end
+    end
+    @test occursin("lib/tui/node", P.TUI_PACK_SCRIPT)
+end
+
+@testset "upx_pack! refuses without upx and skips macOS" begin
+    mktempdir() do d
+        f = joinpath(d, "baysol")
+        write(f, "x"^100)
+        if Platform.ismacos()
+            @test P.upx_pack!([f]) == 0
+        else
+            @test_throws Dev.Common.ToolError P.upx_pack!([f]; which = _ -> nothing)
+            # a fake packer that halves the file
+            fake(cmd) = (write(f, "x"^50); true)
+            @test P.upx_pack!([f]; which = _ -> "upx", run = fake) == 50
+        end
+        @test P.upx_targets(d; windows = false) == [
+            joinpath(d, P.exe("baysol")),
+            joinpath(d, "lib", "pytools", P.exe("baysol-pytools")),
+        ]
+        @test P.upx_targets(d; windows = true)[end] == joinpath(d, "baysol-tui.exe")
+    end
+end
+
+@testset "payload_pack! packs everything but the launcher and rewrites the launcher" begin
+    mktempdir() do d
+        bundle = joinpath(d, "b", "baysol")
+        mkpath(joinpath(bundle, "lib"))
+        write(joinpath(bundle, "baysol"), "#!/bin/sh\necho started \$1\n")
+        chmod(joinpath(bundle, "baysol"), 0o755)
+        write(joinpath(bundle, "lib", "f"), "y")
+        write(joinpath(bundle, "LICENSE"), "l")
+        write(joinpath(bundle, "baysol.sh"), P.launcher()[2])
+        write(joinpath(bundle, "BAYSOL.command"), P.MACOS_LAUNCHER)
+        write(joinpath(bundle, "baysol.cmd"), "@echo off\r\n\"%~dp0baysol.exe\" %*\r\n")
+        dest = joinpath(d, "packed")
+        # a fake tar that records its arguments and writes the payload
+        seen = Ref(String[])
+        fake(cmd) = (seen[] = cmd.exec; write(cmd.exec[3], "payload"); true)
+        P.payload_pack!(bundle, dest; run = fake)
+        out = joinpath(dest, "baysol")
+        @test sort(readdir(out)) ==
+              ["BAYSOL.command", "LICENSE", "baysol.cmd", "baysol.sh", "payload.tar.xz"]
+        @test seen[][1:2] == ["tar", "-cJf"]
+        @test sort(seen[][6:end]) == ["baysol", "lib"]
+        for n in ("baysol.sh", "BAYSOL.command")
+            @test occursin("payload.tar.xz", read(joinpath(out, n), String))
+        end
+        cmd = read(joinpath(out, "baysol.cmd"), String)
+        @test occursin("payload.tar.xz", cmd) && endswith(cmd, "baysol.exe\" %*\r\n")
+    end
+    @test_throws ArgumentError P.payload_launcher("no start here")
+end
+
+@testset "the payload launcher unpacks once, in place, and starts the program" begin
+    Sys.iswindows() && return
+    (Sys.which("tar") === nothing || Sys.which("xz") === nothing) && return
+    mktempdir() do d
+        bundle = joinpath(d, "b", "baysol")
+        mkpath(joinpath(bundle, "lib", "sub"))
+        write(joinpath(bundle, "baysol"), "#!/bin/sh\necho started \$1\n")
+        chmod(joinpath(bundle, "baysol"), 0o755)
+        write(joinpath(bundle, "lib", "sub", "f"), "y")
+        write(joinpath(bundle, "baysol-tui"), "t")
+        write(joinpath(bundle, "baysol.sh"), P.launcher()[2])
+        dest = joinpath(d, "packed")
+        P.payload_pack!(bundle, dest)
+        out = joinpath(dest, "baysol")
+        @test sort(readdir(out)) == ["baysol.sh", "payload.tar.xz"]
+        first = readchomp(`bash $(joinpath(out, "baysol.sh")) one`)
+        @test startswith(first, "First start") && endswith(first, "started one")
+        # unpacked in place, the payload gone, nothing else left behind
+        @test sort(readdir(out)) == ["baysol", "baysol-tui", "baysol.sh", "lib"]
+        @test read(joinpath(out, "lib", "sub", "f"), String) == "y"
+        # the second start only starts
+        @test readchomp(`bash $(joinpath(out, "baysol.sh")) two`) == "started two"
+    end
 end
