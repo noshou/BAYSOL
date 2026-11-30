@@ -902,17 +902,19 @@ end
 """
     upx_targets(out) -> Vector{String}
 
-The files of the bundle `out` that [`upx_pack!`](@ref) packs: the Julia executable
-`baysol` (the image is 90 % of the bundle and compresses to about 13 %) and the Python
-tools launcher `baysol-pytools` (25 MiB to 6 MiB). On Windows `baysol.exe` is NOT
-packed: UPX 4.2.4 refuses it (`CantPackException: mem_size 2`: a 606 MB `.data` section,
-a TLS directory and x64 exception tables; measured on the build of 2026-11-30), and
-forcing it would risk the exception unwinding the runtime needs; there the targets are
-the Python launcher and `baysol-tui.exe` (postject puts the blob into a PE resource,
-which survives the unpacking; untested: the smoke test starts it with `--help`). Not
-`baysol-tui` on Linux (the blob sits in a segment UPX does not know; [`tui_pack!`](@ref)
-is the way there) and not the shared libraries (`libLLVM` packed with UPX no longer
-loads on arm64 Linux: "ELF load command address/offset not page-aligned").
+The files of the bundle `out` that [`upx_pack!`](@ref) packs: the Julia executable `baysol`
+(the image is 90 % of the bundle and compresses to about 13 %) and the Python tools
+launcher `baysol-pytools` (25 MiB to 6 MiB). On Windows `baysol.exe` is NOT packed: UPX
+(5.3.1 as well) refuses it with `CantPackException: mem_size 2`, because UPX limits the
+data it compresses to about 683 MB (`UPX_RSIZE_MAX`, 768 MiB for the compression buffer,
+"DO NOT CHANGE" in its source) and the image of `baysol.exe` is 635 MB plus what the packer
+adds; no option helps (`--force` and the others are refused alike). There the launcher
+compresses the installed folder with NTFS instead (see [`PAYLOAD_UNPACK_CMD`](@ref)); the
+targets are the Python launcher and `baysol-tui.exe` (postject puts the blob into a PE
+resource, which survives the unpacking; untested: the smoke test starts it with `--help`).
+Not `baysol-tui` on Linux (the blob sits in a segment UPX does not know;
+[`tui_pack!`](@ref) is the way there) and not the shared libraries (`libLLVM` packed with
+UPX no longer loads on arm64 Linux: "ELF load command address/offset not page-aligned").
 
 # Returns
 The paths, in the order they are packed.
@@ -1075,7 +1077,13 @@ const PAYLOAD_UNPACK_SH = """
     fi
     """
 
-"The same for the Windows launcher (`tar.exe` is part of Windows 10 and later)."
+"""
+The same for the Windows launcher (`tar.exe` is part of Windows 10 and later). After the
+unpack the installed folder is compressed with NTFS (`compact /c /exe:lzx`, which also keeps
+`baysol.exe` small on disk: UPX cannot pack it, its input is limited to about 683 MB; a
+folder of 894 MB takes 242 MB on disk and runs as before; best effort: a volume without
+NTFS compression is left as it is).
+"""
 const PAYLOAD_UNPACK_CMD = join(
     [
         "set \"D=%~dp0\"",
@@ -1091,6 +1099,8 @@ const PAYLOAD_UNPACK_CMD = join(
         "    move \"%D%.unpack\\baysol.exe\" \"%D%.\" >nul || goto :unpackfailed",
         "    rmdir /s /q \"%D%.unpack\"",
         "    del \"%D%payload.tar.xz\"",
+        "    echo Compressing the installed files ^(once^)...",
+        "    compact /c /exe:lzx /s:\"%D%.\" /i /q >nul 2>&1",
         ")",
         "goto :start",
         ":unpackfailed",

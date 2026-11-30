@@ -1383,12 +1383,34 @@ end
             joinpath(d, P.exe("baysol")),
             joinpath(d, "lib", "pytools", P.exe("baysol-pytools")),
         ]
-        # Windows: UPX refuses baysol.exe (measured), so it is not a target there
+        # Windows: UPX cannot take baysol.exe (its input limit), so it is not a target there
         @test P.upx_targets(d; windows = true) == [
             joinpath(d, "lib", "pytools", P.exe("baysol-pytools")),
             joinpath(d, "baysol-tui.exe"),
         ]
     end
+end
+
+@testset "the Windows launcher compresses the installed folder with NTFS, best effort" begin
+    cmd = P.payload_launcher("@echo off
+\"%~dp0baysol.exe\" %*
+")
+    i = findfirst("compact /c /exe:lzx", cmd)
+    @test i !== nothing
+    # after the unpack and the removal of the payload, before the program starts
+    @test first(findfirst("del \"%D%payload.tar.xz\"", cmd)) < first(i) <
+          first(findfirst("goto :start", cmd))
+    # a failing compact never stops the start: its output and status are dropped
+    line = first(filter(l -> occursin("compact", l), split(
+        cmd,
+        "
+",
+    )))
+    @test occursin(">nul 2>&1", line) && !occursin("goto :unpackfailed", line)
+    # the other launchers have no such step
+    @test !occursin("compact", P.payload_launcher("#!/bin/bash
+exec ./baysol \"\$@\"
+"))
 end
 
 @testset "payload_pack! packs everything but the launcher and rewrites the launcher" begin
