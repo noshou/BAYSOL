@@ -141,8 +141,11 @@ end
         push!(P.STEP_LOGS, "juliac" => log("a", text))
         push!(P.STEP_LOGS, "only a plot" => log("b", plot))
         push!(P.STEP_LOGS, "never ran" => joinpath(d, "missing.log"))
-        out = joinpath(d, "build-logs", "baysol-9.9.9-linux-arm64.LOG")
+        # neither `build-logs` nor the release folder exists yet: writing makes both
+        out = joinpath(d, "build-logs", "v9.9.9-test", "baysol-9.9.9-linux-arm64.LOG")
+        @test !isdir(dirname(out))
         P.write_build_log(out, "/somewhere/baysol-9.9.9-linux-arm64.zip")
+        @test isfile(out)
         got = read(out, String)
         @test occursin(r"^datetime\s+\t\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{4}\n"m, got)
         @test occursin(r"^archive\s+\tbaysol-9\.9\.9-linux-arm64\.zip$"m, got)
@@ -432,26 +435,27 @@ end
 
 @testset "the threads of the juliac build process" begin
     GiB = 1024^3
+    @test P.build_cores(8) == 7
+    @test P.build_cores(2) == 1
+    @test P.build_cores(1) == 1                          # never below 1
     @test P.auto_juliac_threads(8, 16GiB; rosetta = true) == 1
-    @test P.auto_juliac_threads(6, 13GiB) == 4          # the WSL build machine
-    @test P.auto_juliac_threads(16, 16GiB) == 5         # memory gates it
-    @test P.auto_juliac_threads(32, 128GiB) == 8        # the cap
-    @test P.auto_juliac_threads(2, 64GiB) == 1          # never below 1
+    @test P.auto_juliac_threads(6, 13GiB) == 5           # cores - 1, RAM is plenty
+    @test P.auto_juliac_threads(16, 16GiB) == 8          # free RAM gates it
+    @test P.auto_juliac_threads(32, 128GiB) == 31        # no fixed cap
+    @test P.auto_juliac_threads(2, 64GiB) == 1
     @test P.auto_juliac_threads(1, 1GiB) == 1
-    default = P.auto_juliac_threads(
-        Sys.CPU_THREADS,
-        Sys.total_memory();
-        rosetta = Platform.isrosetta(),
-    )
+    @test P.auto_juliac_threads(8, 0) == 1               # never below 1
+    # the default is within [1, cores - 1] whatever the free RAM is
+    default = P.juliac_threads()
     withenv("BAYSOL_JULIAC_THREADS" => nothing) do
-        @test P.juliac_threads() == default
+        @test 1 <= P.juliac_threads() <= P.build_cores()
     end
     withenv("BAYSOL_JULIAC_THREADS" => "6") do
         @test P.juliac_threads() == 6
     end
     for bad in ("0", "-2", "many", "")
         withenv("BAYSOL_JULIAC_THREADS" => bad) do
-            @test P.juliac_threads() == default
+            @test 1 <= P.juliac_threads() <= P.build_cores()
         end
     end
     # a copy of juliac.jl whose build process takes its threads from the environment
@@ -1105,6 +1109,22 @@ end
               ["baysol-0.5.1-windows-x64.LOG"]
         @test isempty(P.build_log_files(joinpath(dir, "none"), String[]))
     end
+    # one folder per release: `v<version>-<release name>/`, found whatever its name
+    mktempdir() do dir
+        for (folder, name) in ("v0.5.1-pẽnegda" => "baysol-0.5.1-linux-arm64.LOG",
+            "v0.5.2-yãoonda" => "baysol-0.5.2-windows-x64.LOG")
+            mkpath(joinpath(dir, folder))
+            write(joinpath(dir, folder, name), text)
+        end
+        write(joinpath(dir, "FINDINGS.md"), "")
+        @test basename.(P.all_build_logs(dir)) ==
+              ["baysol-0.5.1-linux-arm64.LOG", "baysol-0.5.2-windows-x64.LOG"]
+        @test basename.(P.build_log_files(dir, ["windows"])) ==
+              ["baysol-0.5.2-windows-x64.LOG"]
+        @test length(P.earlier_peaks(dir)) >= 0
+    end
+    # the release folder of this checkout: version, a hyphen, the release name
+    @test occursin(r"^v\d+\.\d+\.\d+-.+", P.build_log_folder())
 end
 
 @testset "macOS: the Mach-O files of a bundle and their signatures" begin
@@ -1237,53 +1257,62 @@ Usage:
     end
 end
 
-@testset "the shipped archive is unpacked and started like a user does" begin
+@testset "the shipped archive is unpacked like a user does it" begin
+    # the payload exists only where UPX cannot pack: macOS
+    @test P.payload_wanted(:macos) && !P.payload_wanted(:windows) &&
+          !P.payload_wanted(:linux)
+    # macOS: the payload is unpacked as the launcher does, and the program must be there
     mktempdir() do d
-        # the command of the first start, per system
-        win = P.first_start_command(d; os = :windows)
-        @test win.exec == ["cmd", "/c", "baysol.cmd", "version"] && win.dir == d
-        lin = P.first_start_command(d; os = :linux)
-        @test lin.exec == ["bash", "baysol.sh", "version"] && lin.dir == d
-        @test P.first_start_command(d; os = :macos) === nothing
-        # the first start must answer, and leave the payload unpacked
-        out = joinpath(d, "baysol")
-        mkpath(out)
+        out = mkpath(joinpath(d, "baysol"))
         write(joinpath(out, "payload.tar.xz"), "p")
-        unpack(cmd; timeout) = begin
-            rm(joinpath(out, "payload.tar.xz"); force = true)
+        asked = Ref("")
+        unpack(cmd) = begin
+            asked[] = join(cmd.exec, " ")
             write(joinpath(out, P.exe("baysol")), "b")
-            (true, "First start
-v0.5.2 name
-", 0)
+            true
         end
-        @test P.first_start!(out; os = :linux, run = unpack)
-        # no version line, a failed start, a payload left behind: each is an error
-        for (run, why) in (
-            ((cmd; timeout) -> (true, "garbage", 0), "no v line"),
-            ((cmd; timeout) -> (false, "boom", 1), "failed"),
-            ((cmd; timeout) -> (true, "v1", 0), "payload not unpacked"),
-        )
-            write(joinpath(out, "payload.tar.xz"), "p")
-            rm(joinpath(out, P.exe("baysol")); force = true)
-            @test_throws Dev.Common.ToolError P.first_start!(out; os = :linux, run)
-        end
+        @test P.first_start!(out; run = unpack)
+        @test startswith(asked[], "tar -xJf") && !isfile(joinpath(out, "payload.tar.xz"))
+        # a failing tar, or a payload without the program, is an error
+        write(joinpath(out, "payload.tar.xz"), "p")
+        @test_throws Dev.Common.ToolError P.first_start!(out; run = _ -> false)
+        rm(joinpath(out, P.exe("baysol")); force = true)
+        write(joinpath(out, "payload.tar.xz"), "p")
+        @test_throws Dev.Common.ToolError P.first_start!(out; run = _ -> true)
     end
-    # unpack_shipped: a real zip with a payload; one without is refused
+    # unpack_shipped: a real zip; it must hold the payload exactly where one is expected
     if P.find_7z() !== nothing
         mktempdir() do d
             work = mkpath(joinpath(d, "work"))
-            src = mkpath(joinpath(d, "src", "baysol"))
-            write(joinpath(src, "baysol.cmd"), "x")
-            write(joinpath(src, "payload.tar.xz"), "p")
-            zip = joinpath(d, "a.zip")
-            @test P.rc(`$(P.find_7z()) a -tzip $zip $src`)
-            out = P.unpack_shipped(zip, work)
+            plain = mkpath(joinpath(d, "plain", "baysol"))
+            write(joinpath(plain, P.exe("baysol")), "x")
+            zip_plain = joinpath(d, "plain.zip")
+            @test P.rc(`$(P.find_7z()) a -tzip $zip_plain $plain`)
+            out = P.unpack_shipped(zip_plain, work; payload = false)
             @test out == joinpath(work, "shipped", "baysol") &&
-                  isfile(joinpath(out, "payload.tar.xz"))
-            rm(joinpath(src, "payload.tar.xz"))
-            zip2 = joinpath(d, "b.zip")
-            @test P.rc(`$(P.find_7z()) a -tzip $zip2 $src`)
-            @test_throws Dev.Common.ToolError P.unpack_shipped(zip2, work)
+                  isfile(joinpath(out, P.exe("baysol")))
+            @test_throws Dev.Common.ToolError P.unpack_shipped(
+                zip_plain,
+                work;
+                payload = true,
+            )
+            packed = mkpath(joinpath(d, "packed", "baysol"))
+            write(joinpath(packed, "payload.tar.xz"), "p")
+            zip_packed = joinpath(d, "packed.zip")
+            @test P.rc(`$(P.find_7z()) a -tzip $zip_packed $packed`)
+            out = P.unpack_shipped(zip_packed, work; payload = true)
+            @test isfile(joinpath(out, "payload.tar.xz"))
+            @test_throws Dev.Common.ToolError P.unpack_shipped(
+                zip_packed, work; payload = false,
+            )
+            # no program at all
+            empty = mkpath(joinpath(d, "empty", "baysol"))
+            write(joinpath(empty, "README"), "x")
+            zip_empty = joinpath(d, "empty.zip")
+            @test P.rc(`$(P.find_7z()) a -tzip $zip_empty $empty`)
+            @test_throws Dev.Common.ToolError P.unpack_shipped(
+                zip_empty, work; payload = false,
+            )
         end
     end
 end
@@ -1341,18 +1370,93 @@ end
         else
             @test_throws Dev.Common.ToolError P.upx_pack!([f]; which = _ -> nothing)
             # a fake packer that halves the file
-            fake(cmd) = (write(f, "x"^50); true)
+            seen = String[]
+            fake(cmd) = (push!(seen, join(cmd.exec, " ")); write(f, "x"^50); true)
             @test P.upx_pack!([f]; which = _ -> "upx", run = fake) == 50
+            # the method is --best --lzma
+            @test occursin("--best --lzma", only(seen))
+            @test !occursin("timeout", only(seen))
+            # several files at once: every file packed once, a failure is an error
+            g = joinpath(d, "second")
+            write(g, "y"^80)
+            both(cmd) = (write(cmd.exec[end], "z"^10); true)
+            @test P.upx_pack!([f, g]; which = _ -> "upx", run = both, jobs = 2) ==
+                  (50 + 80) - 20
+            @test_throws Dev.Common.ToolError P.upx_pack!(
+                [f];
+                which = _ -> "upx",
+                run = _ -> false,
+            )
         end
         @test P.upx_targets(d; windows = false) == [
             joinpath(d, P.exe("baysol")),
             joinpath(d, "lib", "pytools", P.exe("baysol-pytools")),
         ]
-        # Windows: UPX refuses baysol.exe (measured), so it is not a target there
+        # Windows: baysol.exe is a target again (see pe_prepare_for_upx!)
         @test P.upx_targets(d; windows = true) == [
+            joinpath(d, "baysol.exe"),
             joinpath(d, "lib", "pytools", P.exe("baysol-pytools")),
             joinpath(d, "baysol-tui.exe"),
         ]
+    end
+end
+
+@testset "pe_prepare_for_upx! lowers SizeOfInitializedData so UPX takes a Julia image" begin
+    # a minimal PE: DOS header (e_lfanew 0x40), "PE", COFF header, optional header with the
+    # magic at +0 and SizeOfInitializedData at +8
+    function pe_header(magic, initdata)
+        d = zeros(UInt8, 0x200)
+        put(o, v, n) =
+            for i in 0:(n-1)
+                d[o+i+1] = UInt8((v >> 8i) & 0xff)
+            end
+        put(0x3c, 0x40, 4)
+        d[0x41:0x44] = UInt8[0x50, 0x45, 0, 0]
+        put(0x40 + 24, magic, 2)
+        put(0x40 + 24 + 8, initdata, 4)
+        return d
+    end
+    field(path) = begin
+        d = read(path)
+        Int(d[0x40+24+8+1]) | Int(d[0x40+24+8+2]) << 8 | Int(d[0x40+24+8+3]) << 16 |
+        Int(d[0x40+24+8+4]) << 24
+    end
+    mktempdir() do dir
+        f = joinpath(dir, "a.exe")
+        # PE32+ with a 600 MB field (as `baysol.exe`):
+        # lowered to 64 KiB, nothing else changes
+        write(f, pe_header(0x020b, 665_839_104))
+        before = read(f)
+        @test P.pe_prepare_for_upx!(f)
+        @test field(f) == 0x10000
+        after = read(f)
+        @test length(after) == length(before)
+        @test after[1:(0x40+24+8)] == before[1:(0x40+24+8)]
+        @test after[(0x40+24+8+5):end] == before[(0x40+24+8+5):end]
+        # PE32 as well; a second call, a small field,
+        # a non-PE file, a missing file: no change
+        write(f, pe_header(0x010b, 5_000_000))
+        @test P.pe_prepare_for_upx!(f) && field(f) == 0x10000
+        @test !P.pe_prepare_for_upx!(f)
+        write(f, pe_header(0x020b, 1000))
+        @test !P.pe_prepare_for_upx!(f) && field(f) == 1000
+        write(f, "MZ but not a PE file at all, just text")
+        @test !P.pe_prepare_for_upx!(f)
+        @test !P.pe_prepare_for_upx!(joinpath(dir, "missing.exe"))
+        write(f, pe_header(0x0000, 665_839_104))      # no PE32 / PE32+ magic
+        @test !P.pe_prepare_for_upx!(f)
+    end
+    # upx_pack! runs `prepare` on each file before its packer, and only then
+    mktempdir() do dir
+        f = joinpath(dir, "x.exe")
+        write(f, "x"^100)
+        order = String[]
+        prepare(file) = (push!(order, "prepare " * basename(file)); false)
+        fake(cmd) = (push!(order, "upx " * basename(cmd.exec[end])); write(f, "x"^10); true)
+        if !Platform.ismacos()
+            @test P.upx_pack!([f]; which = _ -> "upx", run = fake, jobs = 1, prepare) == 90
+            @test order == ["prepare x.exe", "upx x.exe"]
+        end
     end
 end
 
@@ -1364,9 +1468,8 @@ end
         chmod(joinpath(bundle, "baysol"), 0o755)
         write(joinpath(bundle, "lib", "f"), "y")
         write(joinpath(bundle, "LICENSE"), "l")
-        write(joinpath(bundle, "baysol.sh"), P.launcher()[2])
+        write(joinpath(bundle, "baysol.sh"), P.POSIX_LAUNCHER)
         write(joinpath(bundle, "BAYSOL.command"), P.MACOS_LAUNCHER)
-        write(joinpath(bundle, "baysol.cmd"), "@echo off\r\n\"%~dp0baysol.exe\" %*\r\n")
         dest = joinpath(d, "packed")
         # a fake tar that records its arguments and writes the payload
         seen = Ref(String[])
@@ -1374,14 +1477,12 @@ end
         P.payload_pack!(bundle, dest; run = fake)
         out = joinpath(dest, "baysol")
         @test sort(readdir(out)) ==
-              ["BAYSOL.command", "LICENSE", "baysol.cmd", "baysol.sh", "payload.tar.xz"]
+              ["BAYSOL.command", "LICENSE", "baysol.sh", "payload.tar.xz"]
         @test seen[][1:2] == ["tar", "-cJf"]
         @test sort(seen[][6:end]) == ["baysol", "lib"]
         for n in ("baysol.sh", "BAYSOL.command")
             @test occursin("payload.tar.xz", read(joinpath(out, n), String))
         end
-        cmd = read(joinpath(out, "baysol.cmd"), String)
-        @test occursin("payload.tar.xz", cmd) && endswith(cmd, "baysol.exe\" %*\r\n")
     end
     @test_throws ArgumentError P.payload_launcher("no start here")
 end
@@ -1396,7 +1497,7 @@ end
         chmod(joinpath(bundle, "baysol"), 0o755)
         write(joinpath(bundle, "lib", "sub", "f"), "y")
         write(joinpath(bundle, "baysol-tui"), "t")
-        write(joinpath(bundle, "baysol.sh"), P.launcher()[2])
+        write(joinpath(bundle, "baysol.sh"), P.POSIX_LAUNCHER)
         dest = joinpath(d, "packed")
         P.payload_pack!(bundle, dest)
         out = joinpath(dest, "baysol")

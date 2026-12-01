@@ -21,7 +21,7 @@ import moment from "moment-timezone"
 import { RUN_FLOW } from "../src/core/environment.js"
 import { writeJson } from "../src/core/file-system.js"
 import { wrapLine } from "../src/core/terminal.js"
-import { runNote, visibleTail } from "../src/screens/run-screens.js"
+import { runNote, visibleTail, waitingLine } from "../src/screens/run-screens.js"
 import { type BufferRow, bufferFile, writeSolutes } from "../src/store/buffer.js"
 import { setEnergy, writeData } from "../src/store/data.js"
 import {
@@ -51,6 +51,7 @@ import {
     projectReadiness,
     quitAll,
     RunSession,
+    serveCommand,
     snapshotInputs,
     temperatureStart,
     traceFlag,
@@ -886,6 +887,11 @@ test("the packaged app runs a fit through the baysol executable beside the TUI",
     assert.equal(bundledCommand({ BAYSOL_BUNDLE: "/no/such/bundle" }, spec), undefined)
 })
 
+test("the warm-up command is `baysol serve`, only with a bundle", () => {
+    assert.equal(serveCommand({}), undefined)
+    assert.equal(serveCommand({ BAYSOL_BUNDLE: "/no/such/bundle" }), undefined)
+})
+
 test("the Julia command and arguments: values travel in ARGS, not in the code", () => {
     assert.equal(juliaCommand({}), "julia")
     assert.equal(juliaCommand({ JULIA: "/opt/julia/bin/julia" }), "/opt/julia/bin/julia")
@@ -919,4 +925,9 @@ test("runBrief: a run in as few cells as tell runs apart", () => {
         destructiveQuestion(`run ${brief}`).text,
         "delete run 14:19:18 2026-11-09? this cannot be undone!",
     )
+})
+
+test("the line before the first output names the direct start in the packaged app", () => {
+    assert.equal(waitingLine({}), "waiting for julia...")
+    assert.match(waitingLine({ BAYSOL_BUNDLE: "/opt/baysol" }), /^starting BAYSOL directly/)
 })

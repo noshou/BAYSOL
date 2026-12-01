@@ -244,6 +244,27 @@ function format_build_summary(logs::AbstractVector{<:Pair{String,BuildLog}})::Ve
 end
 
 """
+    all_build_logs(dir) -> Vector{String}
+
+The `*.LOG` files under `dir`: one folder per release (`v<version>-<release name>`, see
+[`build_log_folder`](@ref)) and, for the old flat layout, `dir` itself; sorted by path.
+
+# Returns
+The paths; empty when `dir` does not exist.
+
+# Exceptions
+None.
+"""
+function all_build_logs(dir::AbstractString)::Vector{String}
+    isdir(dir) || return String[]
+    found = String[]
+    for (root, _, files) in walkdir(dir)
+        append!(found, joinpath.(root, filter(f -> endswith(f, ".LOG"), files)))
+    end
+    return sort(found)
+end
+
+"""
     build_log_files(dir, names) -> Vector{String}
 
 The `.LOG` files of `dir`, sorted; with `names`, only those whose file name contains one of
@@ -256,11 +277,15 @@ The paths.
 None.
 """
 function build_log_files(dir::AbstractString, names)::Vector{String}
-    isdir(dir) || return String[]
-    files = sort(filter(f -> endswith(f, ".LOG"), readdir(dir)))
+    files = all_build_logs(dir)
     isempty(names) ||
-        (files = filter(f -> any(n -> occursin(lowercase(n), lowercase(f)), names), files))
-    return joinpath.(dir, files)
+        (
+            files = filter(
+                f -> any(n -> occursin(lowercase(n), lowercase(basename(f))), names),
+                files,
+            )
+        )
+    return files
 end
 
 """

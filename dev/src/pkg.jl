@@ -49,17 +49,20 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
     --keep-work     keep the scratch folder after the archive is written
     --dry-run       print the plan and the preflight, build nothing
 
-    Always: `baysol` and the Python launcher are UPX-packed (not on macOS; about 5 s
-    slower to start; needs `upx`), on Linux the interface is a UPX-packed plain Node plus
-    files (lib/tui) instead of the Node single executable, and the archive holds the
+    Always: `baysol` and the Python launcher are UPX-packed (not on macOS; about 7 s
+    slower to start; needs `upx`; on Windows x86-64 `baysol-tui.exe` too, and the
+    SizeOfInitializedData field of the PE files is lowered first, else UPX refuses a
+    Julia image), on Linux the interface is a UPX-packed plain Node plus files (lib/tui)
+    instead of the Node single executable. The archive holds the bundle folder as it is
+    (unzip and run); only on macOS, where UPX cannot pack Mach-O files, it holds the
     launcher and payload.tar.xz, unpacked in place (and deleted) on the first start.
 
     Fixed for every build (no variable changes it): `--strip-metadata` and
     `--debug-info=0` for juliac, the Python and Julia prunes (dev/pytools-prune.txt), the
     overwrite of the build's paths in the Julia image and the frozen tools, the scan for
     paths left (a warning). Environment: BAYSOL_JULIAC_THREADS=N  threads of the build
-                    process (default: cores - 2, at most 8 and 1 per 3 GiB RAM; 1 under
-                    Rosetta)
+                    process (default: cores - 1, within the free RAM at 2 GiB a
+                    thread; 1 under Rosetta)
                     Guards and limits (each a documented const of pkg-machine.jl):
                     BAYSOL_PKG_FIT_TIMEOUT_MIN=N (480) and BAYSOL_PKG_STEP_TIMEOUT_MIN=N
                     (360) end one trace fit or step after N minutes; BAYSOL_PKG_HANG_MIN=N
@@ -73,10 +76,11 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
                     test/docs/example/licence folders, duplicates; --archive FILE adds the
                     compressed size, --dry-run what the three reductions would remove
                     (nothing is changed)
-    log             read the build logs of `dev/build-logs/` (those whose file name contains
-                    a NAME, else all) as a short view: version, system, host, and the time
-                    and peak RAM and swap of each stage; several logs end with one
-                    comparison row each; --steps adds the steps inside a stage
+    log             read the build logs of `dev/build-logs/v<version>-<release name>/`
+                    (those whose file name contains a NAME, else all) as a short view:
+                    version, system, host, and the time and peak RAM and swap of each
+                    stage; several logs end with one comparison row each; --steps adds
+                    the steps inside a stage
 
 The stages, in order: `pytools` (propka and pdb2pqr, Nuitka), `tui` (Node single
 executable), `trace` (the fits of TRACE_ENTRIES and every synthetic fit, run on copies
@@ -1070,12 +1074,15 @@ function launcher()
     elseif Platform.ismacos()
         return "BAYSOL.command", MACOS_LAUNCHER
     end
-    return "baysol.sh", raw"""
-        #!/usr/bin/env bash
-        cd "$(dirname "$(readlink -f "$0")")" || exit 1
-        exec ./baysol "$@"
-        """
+    return "baysol.sh", POSIX_LAUNCHER
 end
+
+"The launcher of Linux (`baysol.sh`): the folder of the script, then the program."
+const POSIX_LAUNCHER = raw"""
+    #!/usr/bin/env bash
+    cd "$(dirname "$(readlink -f "$0")")" || exit 1
+    exec ./baysol "$@"
+    """
 
 "The semantic version of the root `Project.toml` (`0.5.0`)."
 function semver()
@@ -1780,24 +1787,42 @@ function juliac_threads()::Int
     n !== nothing && n >= 1 && return n
     return auto_juliac_threads(
         Sys.CPU_THREADS,
-        Sys.total_memory();
+        Platform.free_memory();
         rosetta = Platform.isrosetta(),
     )
 end
 
 """
-    auto_juliac_threads(cores, ram_bytes; rosetta = false) -> Int
+    build_cores(cores = Sys.CPU_THREADS) -> Int
 
-The dynamic gate of the default thread count of the build process: 1 under Rosetta 2
-(more threads risk its garbage-collector hang, see the README); else the cores minus 2
-(room for the driver and the system), at most 8 (the interface's own limit) and at
-most one thread per 3 GiB of RAM (each thread's fit keeps its own chains), never
+The cores a build may use: all but one (the driver, the system and the user keep a core),
+never below 1. It sets the xz threads of the payload, how many executables UPX packs at once
+and (within RAM, [`auto_juliac_threads`](@ref)) the Julia threads of the build.
+"""
+build_cores(cores::Integer = Sys.CPU_THREADS)::Int = max(1, cores - 1)
+
+"""
+The memory one Julia thread of the build may need (a fit keeps its own chains): the free RAM
+at the start of the build is divided by it to cap the threads. A rough, documented figure
+from the peak RAM of the workload fits in the build LOGs, not a limit of the machine.
+"""
+const BUILD_THREAD_MEMORY_BYTES = 2 * 1024^3
+
+"""
+    auto_juliac_threads(cores, free_bytes; rosetta = false) -> Int
+
+The dynamic default of the Julia threads of the build process: 1 under Rosetta 2 (more
+threads risk its garbage-collector hang, see the README); else [`build_cores`](@ref), at
+most one thread per [`BUILD_THREAD_MEMORY_BYTES`](@ref) of the RAM free at the start, never
 below 1. A pure function, so the tests cover any machine.
 """
-function auto_juliac_threads(cores::Integer, ram_bytes::Integer; rosetta::Bool = false)::Int
+function auto_juliac_threads(
+    cores::Integer,
+    free_bytes::Integer;
+    rosetta::Bool = false,
+)::Int
     rosetta && return 1
-    by_ram = fld(ram_bytes, 3 * 1024^3)
-    return clamp(min(cores - 2, 8, by_ram), 1, 8)
+    return max(1, min(build_cores(cores), fld(free_bytes, BUILD_THREAD_MEMORY_BYTES)))
 end
 
 """
@@ -1831,10 +1856,10 @@ juliac_strip()::String = "metadata"
 """
     patch_juliac_text(text, strip = "none") -> String
 
-The text of `juliac.jl` with the thread count of the build process read from
-`BAYSOL_JULIAC_THREADS` (default: `auto_juliac_threads`, the cores minus 2 within RAM,
-1 under Rosetta) and, for `strip` `metadata` or `ir`, the strip flags
-in `strip_args` (see [`juliac_strip`](@ref)).
+The text of `juliac.jl` with the thread count of the build process read
+from `BAYSOL_JULIAC_THREADS` (default: `auto_juliac_threads`, the cores
+minus 1 within the free RAM, 1 under Rosetta) and, for `strip` `metadata`
+or `ir`, the strip flags in `strip_args` (see [`juliac_strip`](@ref)).
 
 # Returns
 The patched text.
@@ -2386,6 +2411,19 @@ function build_revision()
     rev = strip(git_output("rev-parse", "--short", "HEAD"))
     dirty = !isempty(strip(git_output("status", "--porcelain", "--untracked-files=no")))
     return dirty ? rev * "-dirty" : rev
+end
+
+"""
+    build_log_folder() -> String
+
+The folder of `dev/build-logs/` that holds the logs of this release: `v<version>-<release
+name>` of the root `Project.toml` (`v0.5.2-yãoonda`), one per release, whatever the system
+and architecture of the build.
+"""
+function build_log_folder()
+    toml = read(joinpath(Common.root(), "Project.toml"), String)
+    field(k) = match(Regex("^$k\\s*=\\s*\"([^\"]*)\"", "m"), toml)[1]
+    return "v" * field("version") * "-" * field("release_name")
 end
 
 "The version line of the root `Project.toml`: `v<version> <release_name>`."
@@ -2959,11 +2997,14 @@ cores, the output format is unchanged), the folder `baysol` at its top.
 """
 function make_archive(work, archive)
     bundle = joinpath(work, "bundle")
-    # the zip holds the packed copy: the launcher and the payload
-    packed = joinpath(work, "bundle-packed")
-    rm(packed; recursive = true, force = true)    # our own folder, rebuilt each time
-    payload_pack!(joinpath(bundle, "baysol"), packed)
-    bundle = packed
+    if payload_wanted()
+        # macOS: the zip holds the launcher and the payload (UPX cannot pack Mach-O files);
+        # Windows and Linux zip the bundle folder as it is (its executables are UPX-packed)
+        packed = joinpath(work, "bundle-packed")
+        rm(packed; recursive = true, force = true)    # our own folder, rebuilt each time
+        payload_pack!(joinpath(bundle, "baysol"), packed)
+        bundle = packed
+    end
     sevenzip = find_7z()
     if sevenzip === nothing
         # macOS only: the system's own `ditto` or `zip` packs the final zip (logged)
@@ -3087,21 +3128,26 @@ end
 # --- the shipped archive: unpacked and started like a user does it
 
 """
-    unpack_shipped(archive, work) -> String
+    unpack_shipped(archive, work; payload = payload_wanted()) -> String
 
 Unpacks the finished `archive` into a fresh `<work>/shipped` (7-Zip; `ditto` on a macOS
 without one) and returns the folder `baysol` in it. The files of that folder are new
 files, as the user's are; a check of the bundle folder in place is not the same (on
 Windows the system refused to start files that Julia had just written into the bundle, with
-"Access is denied", while the same bytes in an unpacked copy ran).
+"Access is denied", while the same bytes in an unpacked copy ran). The archive must hold
+the payload exactly when `payload` is true (macOS), else the program itself.
 
 # Returns
 The path of the unpacked `baysol` folder.
 
 # Exceptions
-`ToolError` when the unpacking fails or the archive holds no `payload.tar.xz`.
+`ToolError` when the unpacking fails or the archive holds the wrong thing.
 """
-function unpack_shipped(archive::AbstractString, work::AbstractString)::String
+function unpack_shipped(
+    archive::AbstractString,
+    work::AbstractString;
+    payload::Bool = payload_wanted(),
+)::String
     dir = joinpath(work, "shipped")
     rm(dir; recursive = true, force = true)
     mkpath(dir)
@@ -3111,61 +3157,40 @@ function unpack_shipped(archive::AbstractString, work::AbstractString)::String
         rc(`ditto -x -k $archive $dir`)
     need(ok, "unpacking the archive failed")
     out = joinpath(dir, "baysol")
+    has_payload = isfile(joinpath(out, "payload.tar.xz"))
     need(
-        isfile(joinpath(out, "payload.tar.xz")),
-        "the archive has no baysol/payload.tar.xz",
+        has_payload == payload,
+        "the archive " * (
+            payload ? "has no baysol/payload.tar.xz" :
+            "holds a payload.tar.xz (not expected)"
+        ),
+    )
+    need(
+        payload || isfile(joinpath(out, exe("baysol"))),
+        "the archive has no baysol program",
     )
     return out
 end
 
 """
-    first_start_command(out; os = this_os()) -> Union{Cmd,Nothing}
+    first_start!(out; run = rc) -> Bool
 
-The command that makes the first start of the unpacked archive folder `out`: its launcher
-with `version` (it unpacks `payload.tar.xz` in place and starts the program). `nothing`
-on macOS, whose launcher drives Terminal windows: there the payload is unpacked with `tar`.
-"""
-function first_start_command(out::AbstractString; os::Symbol = this_os())
-    os === :windows && return Cmd(`cmd /c baysol.cmd version`; dir = out)
-    os === :macos && return nothing
-    return Cmd(`bash baysol.sh version`; dir = out)
-end
-
-"""
-    first_start!(out; os = this_os(), run = smoke_run, timeout = 1800) -> Bool
-
-The first start of the unpacked archive folder `out`: the launcher unpacks the payload in
-place (about a minute) and the program answers `version`. Afterwards the payload is gone
-and the program is there: the folder is an ordinary bundle.
+macOS only (the archive holds a payload there): unpacks `payload.tar.xz` into the unpacked
+archive folder `out` as the launcher does on the first start, and removes it, so the
+folder is an ordinary bundle for the smoke tests. (The launcher itself drives Terminal
+windows and cannot be started here.)
 
 # Returns
 True.
 
 # Exceptions
-`ToolError` when the start fails, prints no `v<version>` line, or leaves the payload.
+`ToolError` when the unpacking fails or the program is not there afterwards.
 """
-function first_start!(
-    out::AbstractString;
-    os::Symbol = this_os(),
-    run = smoke_run,
-    timeout::Real = 1800,
-)::Bool
+function first_start!(out::AbstractString; run = rc)::Bool
     payload = joinpath(out, "payload.tar.xz")
-    cmd = first_start_command(out; os)
-    if cmd === nothing
-        need(rc(`tar -xJf $payload -C $out`), "unpacking the payload failed")
-        rm(payload; force = true)
-    else
-        ok, text = run(cmd; timeout)
-        need(
-            ok && occursin(r"v\d", text),
-            "the first start of the shipped archive failed (`$cmd`): $(strip(text))",
-        )
-    end
-    need(
-        !isfile(payload) && isfile(joinpath(out, exe("baysol"))),
-        "the first start did not unpack the payload in place",
-    )
+    need(run(`tar -xJf $payload -C $out`), "unpacking the payload failed")
+    rm(payload; force = true)
+    need(isfile(joinpath(out, exe("baysol"))), "the payload holds no baysol program")
     return true
 end
 
@@ -3660,8 +3685,8 @@ function run(argv::Vector{String})::Int
         step("archive (7-Zip)", () -> make_archive(work, archive); top = true) ||
             (failed = true)
     end
-    # the shipped archive, unpacked into new files and started like a user starts it: the
-    # launcher unpacks the payload, then the program, the interface, the frozen tools and
+    # the shipped archive, unpacked into new files like a user does it (on macOS its payload
+    # is unpacked as the launcher does): the program, the interface, the frozen tools and
     # real fits run from that copy (a stripped, packed image must still run every path)
     if !failed && only === nothing
         shipped = Ref("")
@@ -3670,9 +3695,10 @@ function run(argv::Vector{String})::Int
             (failed = true)
         failed ||
             step("smoke (baysol version)",
-                () ->
-                    first_start!(shipped[]) && smoke_test(shipped[]) &&
-                    smoke_tui(shipped[]); top = true) ||
+                () -> begin
+                    payload_wanted() && first_start!(shipped[])
+                    smoke_test(shipped[]) && smoke_tui(shipped[])
+                end; top = true) ||
             (failed = true)
         failed ||
             step("smoke fits", () -> smoke_fits(shipped[], work); top = true) ||
@@ -3690,8 +3716,8 @@ function run(argv::Vector{String})::Int
         build_log = joinpath(
             Common.root(),
             BUILD_LOG_DIR...,
-            replace(basename(archive),
-                r"\.zip$" => ".LOG"),
+            build_log_folder(),
+            replace(basename(archive), r"\.zip$" => ".LOG"),
         )
         try
             write_build_log(build_log, archive)

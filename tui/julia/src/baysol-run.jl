@@ -44,6 +44,7 @@ include("settings-file.jl")
 include("buffer.jl")
 include("model-references.jl")
 include("cli.jl")
+include("serve.jl")
 
 # ---------------------------------------------------------------------------
 #          guardrails of the run folder (the interface relies on these)

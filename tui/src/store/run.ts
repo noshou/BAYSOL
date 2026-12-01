@@ -12,7 +12,7 @@
 // The state of the run folders on disk (status, liveness, settling) is in `projects.ts`,
 // the data of `open runs` in `run-logs.ts`.
 
-import { type ChildProcess, spawn, spawnSync } from "node:child_process"
+import { type ChildProcess, spawn } from "node:child_process"
 import { createHash } from "node:crypto"
 import {
     appendFileSync,
@@ -29,7 +29,6 @@ import { stripVTControlCharacters } from "node:util"
 import {
     cacheDir,
     exeName,
-    isWindows,
     RUN_FLOW,
     readSystem,
     repoRoot,
@@ -48,6 +47,7 @@ import { bufferFile, readConditions, readSolutes } from "./buffer.js"
 import { dataIsReady, dataJsonFile, dataTsvFile, readDataInfo } from "./data.js"
 import { modelReferencesFile } from "./model-references.js"
 import { packState, settleWrites } from "./packs.js"
+import { groupAlive, signalGroup } from "./process-group.js"
 import type { ProjectRef } from "./projects.js"
 import {
     CLAIM_FILE,
@@ -76,6 +76,8 @@ import { packRun, RUN_FILES, runCacheFolder, runModelsFolder } from "./run-archi
 import { briefError, firstErrorLine, readLogText } from "./run-logs.js"
 import { runStamp } from "./run-stamp.js"
 import { modelSettingsFile, modelStem, settingsFile } from "./settings-store.js"
+import { machineThreads } from "./threads.js"
+import { closeAllWarmUps, type WarmSpawner, WarmUp } from "./warm-up.js"
 
 // ========================================================================================
 // 1. Readiness
@@ -623,9 +625,15 @@ export function traceFlag(
     return [`--trace-compile=${join(dir, `tui-${pid}-${traceCount}.jl`)}`]
 }
 
-/** The threads of a run: `BAYSOL_THREADS` (the setup wizard's choice), else the default. */
+/**
+ * The threads of a run: `BAYSOL_THREADS` (the setup wizard's choice), else the pattern of
+ * `run_flow.json` (`auto,1`) with `auto` replaced by [[machineThreads]], the cores minus
+ * one
+ * within the free RAM, so the number follows the machine at the time of the run.
+ */
 function juliaThreads(): string {
-    return process.env.BAYSOL_THREADS || RUN_FLOW.julia.threads
+    const auto = String(machineThreads())
+    return process.env.BAYSOL_THREADS || RUN_FLOW.julia.threads.replace("auto", auto)
 }
 
 /**
@@ -634,7 +642,7 @@ function juliaThreads(): string {
  *
  * @returns the child. A Julia that cannot be started arrives as its `error` event.
  */
-const juliaLauncher: Launcher = (spec) => {
+export const juliaLauncher: Launcher = (spec) => {
     const packaged = bundledCommand(process.env, spec)
     const [command, args] = packaged ?? [
         juliaCommand(process.env),
@@ -655,6 +663,14 @@ const juliaLauncher: Launcher = (spec) => {
     })
 }
 
+/** The `baysol` executable of the bundle (`BAYSOL_BUNDLE`), or `undefined` without one. */
+function bundledExe(env: Record<string, string | undefined>): string | undefined {
+    const bundle = env.BAYSOL_BUNDLE
+    if (!bundle) return undefined
+    const exe = join(bundle, exeName(readSystem(), "baysol"))
+    return existsSync(exe) ? exe : undefined
+}
+
 /**
  * The packaged app's way to a fit: the `baysol` executable beside this program
  * (`BAYSOL_BUNDLE`) with `run-tui PROJECT TEMPERATURE RUNDIR`.
@@ -666,46 +682,44 @@ export function bundledCommand(
     env: Record<string, string | undefined>,
     spec: LaunchSpec,
 ): [string, string[]] | undefined {
-    const bundle = env.BAYSOL_BUNDLE
-    if (!bundle) return undefined
-    const exe = join(bundle, exeName(readSystem(), "baysol"))
-    if (!existsSync(exe)) return undefined
+    const exe = bundledExe(env)
+    if (exe === undefined) return undefined
     return [exe, ["run-tui", spec.projectDir, String(spec.temperature), spec.runDir]]
 }
 
 /**
- * Sends a signal to a child's whole process group. On Windows, which has no signal
- * groups, `taskkill /T` ends the tree.
+ * The warm-up process of the packaged app: `baysol serve`, which unpacks itself and waits
+ * for one JSON line on its input (the run), see [[WarmUp]].
  *
- * @param pid - the child's pid, also its group's id (it leads the group).
+ * @returns the command and its arguments, or `undefined` when there is no bundle.
  */
-function signalGroup(pid: number, signal: NodeJS.Signals): void {
-    if (isWindows(readSystem())) {
-        spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true })
-        return
-    }
-    try {
-        process.kill(-pid, signal)
-    } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ESRCH") return
-        try {
-            process.kill(pid, signal)
-        } catch {
-            // it is gone
-        }
-    }
+export function serveCommand(
+    env: Record<string, string | undefined>,
+): [string, string[]] | undefined {
+    const exe = bundledExe(env)
+    return exe === undefined ? undefined : [exe, ["serve"]]
 }
 
-/** Whether anything of a process group is still alive. */
-function groupAlive(pid: number): boolean {
-    if (isWindows(readSystem())) return false
-    try {
-        process.kill(-pid, 0)
-        return true
-    } catch (error) {
-        return (error as NodeJS.ErrnoException).code === "EPERM"
-    }
+/**
+ * The real spawner of a [[WarmUp]]: `baysol serve` in a process group of its own, with the
+ * shared cache folder (the run's own arrives with the run) and `threads`.
+ *
+ * @returns the child, or `undefined` without a bundle (a source checkout has nothing to
+ *     unpack, so nothing is warmed up).
+ */
+const serveSpawner: WarmSpawner = (threads) => {
+    const command = serveCommand(process.env)
+    if (command === undefined) return undefined
+    return spawn(command[0], command[1], {
+        detached: true,
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "pipe"],
+        env: { ...process.env, BAYSOL_CACHE: cacheDir(), JULIA_NUM_THREADS: threads },
+    })
 }
+
+/** A warm-up for one opened project: the real spawner and the threads of a run. */
+export const newWarmUp = (): WarmUp => new WarmUp(serveSpawner, juliaThreads)
 
 /**
  * Appends text to the run's `run.LOG` (made if Julia never got to). The file has one
@@ -1031,6 +1045,7 @@ export function hasActiveRuns(): boolean {
  * still going (^c, ^d, SIGHUP, SIGTERM).
  */
 export async function quitAll(reason: string): Promise<void> {
+    closeAllWarmUps()
     await Promise.all([...active].map((session) => session.abort(reason)))
     // a write of `models.7z` or `reference-fit.7z` in the background finishes first
     await settleWrites()
@@ -1042,5 +1057,6 @@ export async function quitAll(reason: string): Promise<void> {
  * backstop.
  */
 export function killAllNow(): void {
+    closeAllWarmUps()
     for (const session of active) session.killNow()
 }

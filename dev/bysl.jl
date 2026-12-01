@@ -77,7 +77,29 @@ function stop_daemon()
     return false
 end
 
+# Windows: a process started by this client inherits EVERY inheritable handle of the client,
+# not only its stdin, stdout and stderr: the ends of the caller's pipes (`bysl ... | tail`)
+# that the client itself inherited from its parents among them. The daemon lives for hours,
+# so a pipe it inherited never ends and the caller waits for ever, long after this client
+# has exited. Before the daemon is started no handle of this process stays inheritable (the
+# client's own use of them is not affected, and the stdio that `run` gives the daemon is
+# duplicated explicitly, not by inheritance).
+function uninherit_handles()
+    Platform.iswindows() || return nothing
+    flags = Ref{UInt32}(0)
+    for v in 4:4:16384
+        h = Ptr{Cvoid}(v)
+        ccall((:GetHandleInformation, "kernel32"), stdcall, Cint,
+            (Ptr{Cvoid}, Ptr{UInt32}), h, flags) == 1 || continue
+        flags[] & 0x1 == 0 && continue
+        ccall((:SetHandleInformation, "kernel32"), stdcall, Cint,
+            (Ptr{Cvoid}, UInt32, UInt32), h, 0x1, 0x0)    # HANDLE_FLAG_INHERIT off
+    end
+    return nothing
+end
+
 function start_daemon()
+    uninherit_handles()
     mkpath(STATE_DIR)
     Platform.iswindows() || chmod(STATE_DIR, 0o700)
     idle  = get(ENV, "BYSL_IDLE", "28800")

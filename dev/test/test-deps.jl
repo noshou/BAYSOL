@@ -72,7 +72,7 @@ non_tex() = Dict(
     @test all(
         n -> byname(n).required,
         ["git", "node", "npm-packages", "7z", "uv", "curl",
-            "tar", "gcc", "llvm-strip", "memory"],
+            "tar", "gcc", "llvm-strip", "upx", "memory"],
     )
 end
 

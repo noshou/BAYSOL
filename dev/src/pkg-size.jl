@@ -902,17 +902,14 @@ end
 """
     upx_targets(out) -> Vector{String}
 
-The files of the bundle `out` that [`upx_pack!`](@ref) packs: the Julia executable
-`baysol` (the image is 90 % of the bundle and compresses to about 13 %) and the Python
-tools launcher `baysol-pytools` (25 MiB to 6 MiB). On Windows `baysol.exe` is NOT
-packed: UPX 4.2.4 refuses it (`CantPackException: mem_size 2`: a 606 MB `.data` section,
-a TLS directory and x64 exception tables; measured on the build of 2026-11-30), and
-forcing it would risk the exception unwinding the runtime needs; there the targets are
-the Python launcher and `baysol-tui.exe` (postject puts the blob into a PE resource,
-which survives the unpacking; untested: the smoke test starts it with `--help`). Not
-`baysol-tui` on Linux (the blob sits in a segment UPX does not know; [`tui_pack!`](@ref)
-is the way there) and not the shared libraries (`libLLVM` packed with UPX no longer
-loads on arm64 Linux: "ELF load command address/offset not page-aligned").
+The files of the bundle `out` that [`upx_pack!`](@ref) packs: the Julia executable `baysol`
+(the image is 90 % of the bundle and compresses to about 13 %), the Python tools launcher
+`baysol-pytools` and, on Windows, `baysol-tui.exe` (postject puts the blob into a PE
+resource, which survives the unpacking; the smoke test starts it with `--help`). Not
+`baysol-tui` on Linux (the blob sits in a segment UPX does not know;
+[`tui_pack!`](@ref) is the way there) and not the shared libraries (`libLLVM` packed
+with UPX no longer loads on arm64 Linux: "ELF load command address/offset not
+page-aligned").
 
 # Returns
 The paths, in the order they are packed.
@@ -925,17 +922,71 @@ function upx_targets(
     windows::Bool = Platform.iswindows(),
 )::Vector{String}
     pytools = joinpath(out, "lib", "pytools", exe("baysol-pytools"))
-    windows && return [pytools, joinpath(out, "baysol-tui.exe")]
+    windows &&
+        return [joinpath(out, "baysol.exe"), pytools, joinpath(out, "baysol-tui.exe")]
     return [joinpath(out, exe("baysol")), pytools]
 end
 
 """
-    upx_pack!(files; which = Platform.which, run = rc) -> Int
+    pe_prepare_for_upx!(path) -> Bool
+
+Lowers the `SizeOfInitializedData` field of the PE file `path` to 64 KiB when it is larger,
+in place (the field is `opt + 8` of the optional header, PE32 and PE32+ alike). Windows
+ignores that field, but UPX adds it to the size of its input buffer
+(`xtrasize = max(SizeOfInitializedData, 64 KiB) + ...` in its `pefile.cpp`), and a Julia
+image has a `.data` section of 600 MB or more: the request went over UPX's fixed ceiling of
+768 MiB and UPX refused the file ("CantPackException: mem_size 2", every version from 4.0
+to 5.3). With the field lowered UPX packs `baysol.exe` from 635 MiB to 85 MiB, and the
+packed program runs and fits as the unpacked one does. Only for Windows x86-64 (see
+[`upx_pack!`](@ref)).
+
+# Returns
+`true` when the field was lowered, `false` for a file that is no PE file or needs no
+change.
+
+# Exceptions
+None.
+"""
+function pe_prepare_for_upx!(path::AbstractString)::Bool
+    isfile(path) || return false
+    keep = 0x10000
+    open(path, "r+") do io
+        filesize(path) > 0x40 || return false
+        seek(io, 0x3c)
+        pe = Int(read(io, UInt32))
+        (pe > 0 && pe + 32 <= filesize(path)) || return false
+        seek(io, pe)
+        read(io, UInt32) == 0x00004550 || return false           # "PE\0\0"
+        seek(io, pe + 24)
+        read(io, UInt16) in (0x010b, 0x020b) || return false     # PE32 or PE32+
+        seek(io, pe + 24 + 8)
+        current = read(io, UInt32)
+        current > keep || return false
+        seek(io, pe + 24 + 8)
+        write(io, UInt32(keep))
+        return true
+    end
+end
+
+"""
+The UPX method of every packed file: `--best --lzma` (the smallest practical result;
+`--ultra-brute` was judged not worth its extra hours).
+"""
+const UPX_FLAGS = ("--best", "--lzma")
+
+"""
+    upx_pack!(files; which = Platform.which, run = rc, jobs = build_cores(),
+        now = time, prepare = ...) -> Int
 
 Packs `files` with `upx --best --lzma` (every build: the packed program unpacks itself on
 every start, which costs seconds, and that is the price of a bundle a third of the size).
-macOS is left alone: UPX packs no signed Mach-O file, and the payload of
-[`payload_pack!`](@ref) is that system's way to a small download.
+UPX is single-threaded, so up to `jobs` files are packed at once (the longest, the
+`baysol` executable, sets the wall time). macOS is left alone: UPX packs no signed Mach-O
+file, and the payload of [`payload_pack!`](@ref) is that system's way to a small download.
+`prepare(file)` runs before each file; on Windows x86-64 it is [`pe_prepare_for_upx!`](@ref)
+(the other systems do nothing there).
+
+The log gets one line per file (size before and after, seconds) and a total.
 
 # Returns
 The number of bytes the packing saved (0 on macOS).
@@ -943,17 +994,50 @@ The number of bytes the packing saved (0 on macOS).
 # Exceptions
 `ToolError` when `upx` is not on the PATH or fails.
 """
-function upx_pack!(files; which = Platform.which, run = rc)::Int
+function upx_pack!(
+    files;
+    which = Platform.which,
+    run = rc,
+    jobs::Integer = build_cores(),
+    now = time,
+    prepare = Platform.iswindows() && Platform.isx64() ? pe_prepare_for_upx! : _ -> false,
+)::Int
     Platform.ismacos() && return 0
     upx = which("upx")
     need(upx !== nothing, "upx is needed on the PATH (the executables are UPX-packed)")
-    saved = 0
-    for f in files
-        before = filesize(f)
-        need(run(`$upx --best --lzma $f`), "upx failed on $f")
-        saved += before - filesize(f)
+    files = collect(files)
+    flags = collect(UPX_FLAGS)
+    sizes = zeros(Int, length(files), 2)
+    seconds = zeros(Float64, length(files))
+    ok = fill(false, length(files))
+    next = Threads.Atomic{Int}(1)
+    # a small pool of tasks (an external process yields, so tasks are enough), the next file
+    # to whoever is free; the lock keeps the log lines whole
+    lk = ReentrantLock()
+    @sync for _ in 1:max(1, min(jobs, length(files)))
+        @async while true
+            i = Threads.atomic_add!(next, 1)
+            i > length(files) && break
+            f = files[i]
+            sizes[i, 1] = filesize(f)
+            t0 = now()
+            prepare(f)
+            ok[i] = run(`$upx $flags $f`)
+            seconds[i] = now() - t0
+            sizes[i, 2] = ok[i] ? filesize(f) : sizes[i, 1]
+            lock(lk) do
+                note(
+                    "  upx: $(basename(f)) $(_mib(sizes[i, 1])) -> $(_mib(sizes[i, 2])) " *
+                    "MiB, $(round(seconds[i]; digits = 1)) s",
+                )
+            end
+        end
     end
-    note("  upx: $(round(saved / 2^20; digits = 1)) MiB saved on $(length(files)) file(s)")
+    for (i, f) in enumerate(files)
+        need(ok[i], "upx failed on $f")
+    end
+    saved = sum(sizes[:, 1]) - sum(sizes[:, 2])
+    note("  upx: $(_mib(saved)) MiB saved on $(length(files)) file(s), $jobs at a time")
     return saved
 end
 
@@ -991,6 +1075,7 @@ function tui_pack!(out, work; which = Platform.which, run = rc)::Bool
     node = joinpath(dir, "node")
     cp(joinpath(tui, first(homes), "bin", "node"), node)
     strip_binary(node)
+
     need(run(`$upx --best --lzma $node`), "upx failed on $node")
     script = joinpath(out, "baysol-tui")
     write(script, TUI_PACK_SCRIPT)
@@ -1006,8 +1091,8 @@ const TUI_PACK_SCRIPT = """
     exec "\$d/lib/tui/node" "\$d/lib/tui/app/bin/baysol-tui.mjs" "\$@"
     """
 
-"The launchers of the three systems, the licence and the icons stay outside the payload."
-const PAYLOAD_KEEP = ("baysol.sh", "BAYSOL.command", "baysol.cmd", "LICENSE", "icons")
+"The launchers, the licence and the icons stay outside the payload."
+const PAYLOAD_KEEP = ("baysol.sh", "BAYSOL.command", "LICENSE", "icons")
 
 """
 The unpack step of a POSIX launcher (bash and zsh): the program is the folder's files in
@@ -1033,37 +1118,11 @@ const PAYLOAD_UNPACK_SH = """
     fi
     """
 
-"The same for the Windows launcher (`tar.exe` is part of Windows 10 and later)."
-const PAYLOAD_UNPACK_CMD = join(
-    [
-        "set \"D=%~dp0\"",
-        "if not exist \"%D%baysol.exe\" (",
-        "    echo First start: unpacking BAYSOL ^(once, about a minute^)...",
-        "    rmdir /s /q \"%D%.unpack\" 2>nul",
-        "    mkdir \"%D%.unpack\"",
-        "    tar -xJf \"%D%payload.tar.xz\" -C \"%D%.unpack\" || goto :unpackfailed",
-        "    for /d %%d in (\"%D%.unpack\\*\") do move \"%%d\" \"%D%.\" >nul",
-        "    for %%f in (\"%D%.unpack\\*\") do (",
-        "        if /i not \"%%~nxf\"==\"baysol.exe\" move \"%%f\" \"%D%.\" >nul",
-        "    )",
-        "    move \"%D%.unpack\\baysol.exe\" \"%D%.\" >nul || goto :unpackfailed",
-        "    rmdir /s /q \"%D%.unpack\"",
-        "    del \"%D%payload.tar.xz\"",
-        ")",
-        "goto :start",
-        ":unpackfailed",
-        "echo BAYSOL: unpacking failed ^(is the folder writable, is there room?^) 1>&2",
-        "rmdir /s /q \"%D%.unpack\" 2>nul",
-        "exit /b 1",
-        ":start",
-        "",
-    ], "\r\n")
-
 """
     payload_launcher(text) -> String
 
-The launcher `text` (any of the three) with the unpack step ([`PAYLOAD_UNPACK_SH`](@ref),
-[`PAYLOAD_UNPACK_CMD`](@ref)) put before the line that starts the program.
+The POSIX launcher `text` with the unpack step ([`PAYLOAD_UNPACK_SH`](@ref)) put before the
+line that starts the program.
 
 # Returns
 The launcher text.
@@ -1072,16 +1131,23 @@ The launcher text.
 `ArgumentError` when `text` has no line that starts the program.
 """
 function payload_launcher(text::AbstractString)::String
-    windows = "\"%~dp0baysol.exe\" %*"
-    if occursin(windows, text)
-        return replace(text, windows => PAYLOAD_UNPACK_CMD * windows)
-    end
     start = "./baysol \"\$@\""
     occursin(start, text) || throw(ArgumentError("the launcher has no `$start` line"))
     # `exec ./baysol ...` (Linux) or `./baysol ...` (macOS): the step goes before the line
     m = match(r"^(exec )?\./baysol \"\$@\""m, text)
     return replace(text, m.match => PAYLOAD_UNPACK_SH * m.match; count = 1)
 end
+
+"""
+    payload_wanted(os = this_os()) -> Bool
+
+Whether the archive holds the payload (`payload.tar.xz` and a launcher that unpacks it on
+the first start) instead of the bundle folder: only on macOS, where UPX cannot pack the
+signed Mach-O files. On Windows and Linux UPX packs the executables, the 7-Zip archive
+holds the folder as it is, and unzipping gives the finished folder (no first start, no
+`tar` or xz).
+"""
+payload_wanted(os::Symbol = this_os())::Bool = os === :macos
 
 """
     payload_pack!(bundle, dest; run = rc)
@@ -1091,8 +1157,9 @@ Copies `bundle` into `dest`
 one `payload.tar.xz` (`xz -9e`, by the system's own `tar`), and the launcher changed by
 [`payload_launcher`](@ref): the first start unpacks the payload in place and deletes it,
 so the shipped folder is the size of the payload and the installed one is the bundle
-(shared libraries cannot be packed by UPX, and on macOS nothing signed can, so this is
-the way to a small download on every system). Untested on macOS and Windows.
+(on macOS nothing signed can be packed by UPX, so this is that system's way to a small
+download; Windows and Linux ship the UPX-packed bundle in the zip itself, see
+[`payload_wanted`](@ref)). Untested on macOS.
 
 # Returns
 Nothing; `dest` is written (the caller packs `dest` instead of `bundle`).
@@ -1110,10 +1177,15 @@ function payload_pack!(bundle, dest; run = rc)::Nothing
     end
     payload = joinpath(out, "payload.tar.xz")
     need(
-        run(addenv(`tar -cJf $payload -C $bundle $names`, "XZ_OPT" => "-9e -T0")),
+        run(
+            addenv(
+                `tar -cJf $payload -C $bundle $names`,
+                "XZ_OPT" => "-9e -T$(build_cores())",
+            ),
+        ),
         "tar failed to make the payload",
     )
-    for n in ("baysol.sh", "BAYSOL.command", "baysol.cmd")
+    for n in ("baysol.sh", "BAYSOL.command")
         launcher = joinpath(out, n)
         isfile(launcher) || continue
         write(launcher, payload_launcher(read(launcher, String)))
