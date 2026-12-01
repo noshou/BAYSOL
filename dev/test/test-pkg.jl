@@ -14,8 +14,12 @@ const P = Dev.PkgTool
 @testset "archive name" begin
     @test P.archive_name("0.5.0", "linux", "arm64") == "baysol-0.5.0-linux-arm64.zip"
     @test P.archive_name("1.2.3", "windows", "x64") == "baysol-1.2.3-windows-x64.zip"
-    @test occursin(r"^baysol-\d+\.\d+\.\d+-(linux|macos|windows)-(arm64|x64)\.zip$",
-        P.this_archive())
+    # the macOS archive is a disk image, the others are zips
+    @test P.archive_name("0.5.2", "macos", "arm64") == "baysol-0.5.2-macos-arm64.dmg"
+    @test occursin(
+        r"^baysol-\d+\.\d+\.\d+-((linux|windows)-(arm64|x64)\.zip|macos-(arm64|x64)\.dmg)$",
+        P.this_archive(),
+    )
 end
 
 @testset "memory and swap watch" begin
@@ -1257,30 +1261,71 @@ Usage:
     end
 end
 
-@testset "the shipped archive is unpacked like a user does it" begin
-    # the payload exists only where UPX cannot pack: macOS
-    @test P.payload_wanted(:macos) && !P.payload_wanted(:windows) &&
-          !P.payload_wanted(:linux)
-    # macOS: the payload is unpacked as the launcher does, and the program must be there
+@testset "the macOS disk image commands" begin
+    c = string(P.dmg_create_command("/o/a.dmg", "/w/bundle"))
+    @test occursin("hdiutil create", c) && occursin("-format ULMO", c) &&
+          occursin("-srcfolder /w/bundle", c) && occursin("-ov /o/a.dmg", c)
+    a = string(P.dmg_attach_command("/o/a.dmg", "/m"))
+    @test occursin("hdiutil attach -readonly -nobrowse -mountpoint /m", a)
+    @test !occursin("-force", string(P.dmg_detach_command("/m")))
+    @test occursin("-force", string(P.dmg_detach_command("/m"; force = true)))
+    # make_archive on macOS runs hdiutil and needs the image to exist
     mktempdir() do d
-        out = mkpath(joinpath(d, "baysol"))
-        write(joinpath(out, "payload.tar.xz"), "p")
-        asked = Ref("")
-        unpack(cmd) = begin
-            asked[] = join(cmd.exec, " ")
-            write(joinpath(out, P.exe("baysol")), "b")
+        asked = String[]
+        archive = joinpath(d, "a.dmg")
+        ok(cmd) = (push!(asked, string(cmd)); write(archive, "x"); true)
+        P.make_archive(d, archive; os = :macos, run = ok)
+        @test length(asked) == 1 && startswith(asked[1], "`hdiutil create")
+        rm(archive)
+        @test_throws Dev.Common.ToolError P.make_archive(
+            d, archive; os = :macos, run = _ -> true,
+        )
+        @test_throws Dev.Common.ToolError P.make_archive(
+            d, archive; os = :macos, run = _ -> false,
+        )
+    end
+    # unpack_shipped on macOS: mount, copy the folder out, unmount (also after a failure)
+    mktempdir() do d
+        work = mkpath(joinpath(d, "work"))
+        log = String[]
+        copy_ok(cmd) = begin
+            s = string(cmd)
+            push!(log, s)
+            if startswith(s, "`ditto")
+                out = joinpath(work, "shipped", "baysol")
+                mkpath(out)
+                write(joinpath(out, P.exe("baysol")), "b")
+            end
             true
         end
-        @test P.first_start!(out; run = unpack)
-        @test startswith(asked[], "tar -xJf") && !isfile(joinpath(out, "payload.tar.xz"))
-        # a failing tar, or a payload without the program, is an error
-        write(joinpath(out, "payload.tar.xz"), "p")
-        @test_throws Dev.Common.ToolError P.first_start!(out; run = _ -> false)
-        rm(joinpath(out, P.exe("baysol")); force = true)
-        write(joinpath(out, "payload.tar.xz"), "p")
-        @test_throws Dev.Common.ToolError P.first_start!(out; run = _ -> true)
+        out = P.unpack_shipped("/o/a.dmg", work; os = :macos, run = copy_ok)
+        @test out == joinpath(work, "shipped", "baysol") &&
+              isfile(joinpath(out, P.exe("baysol")))
+        @test occursin("hdiutil attach", log[1]) && occursin("ditto", log[2]) &&
+              occursin("hdiutil detach", log[3]) && length(log) == 3
+        # a failed copy still unmounts, then reports
+        log2 = String[]
+        failing(cmd) = (push!(log2, string(cmd)); !startswith(string(cmd), "`ditto"))
+        @test_throws Dev.Common.ToolError P.unpack_shipped(
+            "/o/a.dmg", work; os = :macos, run = failing,
+        )
+        @test any(occursin("hdiutil detach", x) for x in log2)
+        # a failed mount is an error and nothing is copied
+        @test_throws Dev.Common.ToolError P.unpack_shipped(
+            "/o/a.dmg", work; os = :macos, run = _ -> false,
+        )
+        # an image without the program
+        empty_ok(cmd) = begin
+            startswith(string(cmd), "`ditto") && mkpath(joinpath(work, "shipped", "baysol"))
+            true
+        end
+        @test_throws Dev.Common.ToolError P.unpack_shipped(
+            "/o/a.dmg", work; os = :macos, run = empty_ok,
+        )
     end
-    # unpack_shipped: a real zip; it must hold the payload exactly where one is expected
+end
+
+@testset "the shipped zip is unpacked like a user does it" begin
     if P.find_7z() !== nothing
         mktempdir() do d
             work = mkpath(joinpath(d, "work"))
@@ -1288,30 +1333,16 @@ end
             write(joinpath(plain, P.exe("baysol")), "x")
             zip_plain = joinpath(d, "plain.zip")
             @test P.rc(`$(P.find_7z()) a -tzip $zip_plain $plain`)
-            out = P.unpack_shipped(zip_plain, work; payload = false)
+            out = P.unpack_shipped(zip_plain, work; os = :linux)
             @test out == joinpath(work, "shipped", "baysol") &&
                   isfile(joinpath(out, P.exe("baysol")))
-            @test_throws Dev.Common.ToolError P.unpack_shipped(
-                zip_plain,
-                work;
-                payload = true,
-            )
-            packed = mkpath(joinpath(d, "packed", "baysol"))
-            write(joinpath(packed, "payload.tar.xz"), "p")
-            zip_packed = joinpath(d, "packed.zip")
-            @test P.rc(`$(P.find_7z()) a -tzip $zip_packed $packed`)
-            out = P.unpack_shipped(zip_packed, work; payload = true)
-            @test isfile(joinpath(out, "payload.tar.xz"))
-            @test_throws Dev.Common.ToolError P.unpack_shipped(
-                zip_packed, work; payload = false,
-            )
             # no program at all
             empty = mkpath(joinpath(d, "empty", "baysol"))
             write(joinpath(empty, "README"), "x")
             zip_empty = joinpath(d, "empty.zip")
             @test P.rc(`$(P.find_7z()) a -tzip $zip_empty $empty`)
             @test_throws Dev.Common.ToolError P.unpack_shipped(
-                zip_empty, work; payload = false,
+                zip_empty, work; os = :linux,
             )
         end
     end
@@ -1457,57 +1488,5 @@ end
             @test P.upx_pack!([f]; which = _ -> "upx", run = fake, jobs = 1, prepare) == 90
             @test order == ["prepare x.exe", "upx x.exe"]
         end
-    end
-end
-
-@testset "payload_pack! packs everything but the launcher and rewrites the launcher" begin
-    mktempdir() do d
-        bundle = joinpath(d, "b", "baysol")
-        mkpath(joinpath(bundle, "lib"))
-        write(joinpath(bundle, "baysol"), "#!/bin/sh\necho started \$1\n")
-        chmod(joinpath(bundle, "baysol"), 0o755)
-        write(joinpath(bundle, "lib", "f"), "y")
-        write(joinpath(bundle, "LICENSE"), "l")
-        write(joinpath(bundle, "baysol.sh"), P.POSIX_LAUNCHER)
-        write(joinpath(bundle, "BAYSOL.command"), P.MACOS_LAUNCHER)
-        dest = joinpath(d, "packed")
-        # a fake tar that records its arguments and writes the payload
-        seen = Ref(String[])
-        fake(cmd) = (seen[] = cmd.exec; write(cmd.exec[3], "payload"); true)
-        P.payload_pack!(bundle, dest; run = fake)
-        out = joinpath(dest, "baysol")
-        @test sort(readdir(out)) ==
-              ["BAYSOL.command", "LICENSE", "baysol.sh", "payload.tar.xz"]
-        @test seen[][1:2] == ["tar", "-cJf"]
-        @test sort(seen[][6:end]) == ["baysol", "lib"]
-        for n in ("baysol.sh", "BAYSOL.command")
-            @test occursin("payload.tar.xz", read(joinpath(out, n), String))
-        end
-    end
-    @test_throws ArgumentError P.payload_launcher("no start here")
-end
-
-@testset "the payload launcher unpacks once, in place, and starts the program" begin
-    Sys.iswindows() && return
-    (Sys.which("tar") === nothing || Sys.which("xz") === nothing) && return
-    mktempdir() do d
-        bundle = joinpath(d, "b", "baysol")
-        mkpath(joinpath(bundle, "lib", "sub"))
-        write(joinpath(bundle, "baysol"), "#!/bin/sh\necho started \$1\n")
-        chmod(joinpath(bundle, "baysol"), 0o755)
-        write(joinpath(bundle, "lib", "sub", "f"), "y")
-        write(joinpath(bundle, "baysol-tui"), "t")
-        write(joinpath(bundle, "baysol.sh"), P.POSIX_LAUNCHER)
-        dest = joinpath(d, "packed")
-        P.payload_pack!(bundle, dest)
-        out = joinpath(dest, "baysol")
-        @test sort(readdir(out)) == ["baysol.sh", "payload.tar.xz"]
-        first = readchomp(`bash $(joinpath(out, "baysol.sh")) one`)
-        @test startswith(first, "First start") && endswith(first, "started one")
-        # unpacked in place, the payload gone, nothing else left behind
-        @test sort(readdir(out)) == ["baysol", "baysol-tui", "baysol.sh", "lib"]
-        @test read(joinpath(out, "lib", "sub", "f"), String) == "y"
-        # the second start only starts
-        @test readchomp(`bash $(joinpath(out, "baysol.sh")) two`) == "started two"
     end
 end

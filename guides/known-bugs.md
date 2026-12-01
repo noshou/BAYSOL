@@ -4,11 +4,11 @@ Version 0.5.2 (`yãoonda`) is the second packaged pre-release. Only Linux (ARM) 
 checked from this source (29 November 2026); the macOS and Windows 11 packages of 0.5.1 are
 the last ones built there, and the bugs below that are marked *Fixed in the source* are still in
 them. The bundle is much smaller: UPX-packed executables (not on macOS), the interface as a
-packed Node plus files (Linux), numpy without its BLAS (Linux), and a download that holds the
-launcher and `payload.tar.xz`, which is unpacked in place on the first start (every system; the
-macOS and Windows launchers for it are untested). Linux ARM: 1020 MiB unpacked became 282 MiB, and
-the archive holds the 159 MiB payload. The first start needs a writable folder and `tar` (`xz` on
-Linux).
+packed Node plus files (Linux), numpy without its BLAS (Linux), and, on Windows, a UPX-packed
+`baysol.exe`. Linux and Windows ship a zip of the finished folder. macOS ships an LZMA-compressed
+disk image (`.dmg`, macOS 10.15 or later): copy the folder `baysol` out of it before you start the
+app (an image that is open is slow, every read is decompressed); it is untested. Linux ARM: 1020 MiB
+unpacked became 281 MiB.
 
 **Unpacking at every start (packaged app, not macOS).** A UPX-packed executable unpacks itself
 into memory each time it starts and cannot keep the result, so `baysol` takes a few seconds to

@@ -25,7 +25,8 @@ const WHO = "bysl pkg"
 
 const USAGE = """
 Build the packaged app for this system: ONE archive with the three executables, the runtime
-and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum settings).
+and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum settings; a
+`.dmg` on macOS).
 
     bysl pkg    [--out DIR] [--work DIR] [--workload DIR] [--stage NAME] [--resume]
                 [--keep-work] [--dry-run]
@@ -54,8 +55,11 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
     SizeOfInitializedData field of the PE files is lowered first, else UPX refuses a
     Julia image), on Linux the interface is a UPX-packed plain Node plus files (lib/tui)
     instead of the Node single executable. The archive holds the bundle folder as it is
-    (unzip and run); only on macOS, where UPX cannot pack Mach-O files, it holds the
-    launcher and payload.tar.xz, unpacked in place (and deleted) on the first start.
+    (unzip and run). macOS: UPX cannot pack signed Mach-O files, so the archive is an
+    LZMA-compressed disk image (`baysol-<semver>-macos-<arch>.dmg`, `hdiutil create
+    -format ULMO`, macOS 10.15 and later): it shrinks the download only; the user copies
+    the folder `baysol` out of the mounted image (running from the image is slow, every
+    read is decompressed) and it is an ordinary folder.
 
     Fixed for every build (no variable changes it): `--strip-metadata` and
     `--debug-info=0` for juliac, the Python and Julia prunes (dev/pytools-prune.txt), the
@@ -1093,10 +1097,12 @@ end
 """
     archive_name(version, os, arch) -> String
 
-The name of the archive: `baysol-<semver>-<os>-<architecture>.zip`, `os` one of `linux`,
-`macos`, `windows` and `arch` one of `arm64`, `x64`.
+The name of the archive: `baysol-<semver>-<os>-<architecture>.zip` (`.dmg` on macOS: an
+LZMA-compressed disk image), `os` one of `linux`, `macos`, `windows` and `arch` one of
+`arm64`, `x64`.
 """
-archive_name(version, os, arch) = "baysol-$version-$os-$arch.zip"
+archive_name(version, os, arch) =
+    "baysol-$version-$os-$arch." * (os == "macos" ? "dmg" : "zip")
 
 "The archive name of this system for the version in `Project.toml`."
 function this_archive()
@@ -1796,7 +1802,7 @@ end
     build_cores(cores = Sys.CPU_THREADS) -> Int
 
 The cores a build may use: all but one (the driver, the system and the user keep a core),
-never below 1. It sets the xz threads of the payload, how many executables UPX packs at once
+never below 1. It sets how many executables UPX packs at once
 and (within RAM, [`auto_juliac_threads`](@ref)) the Julia threads of the build.
 """
 build_cores(cores::Integer = Sys.CPU_THREADS)::Int = max(1, cores - 1)
@@ -2988,39 +2994,64 @@ function stage_bundle(work)
     finish(work, "bundle")
 end
 
-"""
-    make_archive(work, archive)
+"The volume name of the macOS disk image."
+const DMG_VOLUME = "BAYSOL"
 
-Packs `<work>/bundle/baysol` into the zip file `archive` (deflate at 7-Zip's maximum:
-`-mx=9 -mfb=258 -mpass=15`, which every system opens; `-mmt=on` packs the files on all
-cores, the output format is unchanged), the folder `baysol` at its top.
 """
-function make_archive(work, archive)
+    dmg_create_command(archive, bundle) -> Cmd
+
+The command that writes the macOS disk image `archive` from the folder `bundle`
+(`<work>/bundle`, which holds `baysol`, so the folder `baysol` is at the top of the volume):
+`hdiutil create ... -format ULMO`, an LZMA-compressed image (macOS 10.15 and later).
+"""
+dmg_create_command(
+    archive,
+    bundle,
+) = `hdiutil create -volname $DMG_VOLUME -srcfolder $bundle -format ULMO -ov $archive`
+
+"""
+    dmg_attach_command(archive, mountpoint) -> Cmd
+
+The command that mounts the disk image `archive` read-only at the folder `mountpoint`,
+without a Finder window.
+"""
+dmg_attach_command(
+    archive,
+    mountpoint,
+) = `hdiutil attach -readonly -nobrowse -mountpoint $mountpoint $archive`
+
+"""
+    dmg_detach_command(mountpoint; force = false) -> Cmd
+
+The command that unmounts the image at `mountpoint` (`-force` when something still holds
+it).
+"""
+dmg_detach_command(mountpoint; force::Bool = false) =
+    force ? `hdiutil detach -force $mountpoint` : `hdiutil detach $mountpoint`
+
+"""
+    make_archive(work, archive; os = this_os(), run = rc)
+
+Packs `<work>/bundle/baysol` into `archive`, the folder `baysol` at its top. Linux and
+Windows: a zip (deflate at 7-Zip's maximum: `-mx=9 -mfb=258 -mpass=15`, which every system
+opens; `-mmt=on` packs the files on all cores, the output format is unchanged). macOS: an
+LZMA-compressed disk image written by `hdiutil` ([`dmg_create_command`](@ref)); the image
+shrinks the download only, the user copies the folder out and it is an ordinary folder.
+"""
+function make_archive(work, archive; os::Symbol = this_os(), run = rc)
     bundle = joinpath(work, "bundle")
-    if payload_wanted()
-        # macOS: the zip holds the launcher and the payload (UPX cannot pack Mach-O files);
-        # Windows and Linux zip the bundle folder as it is (its executables are UPX-packed)
-        packed = joinpath(work, "bundle-packed")
-        rm(packed; recursive = true, force = true)    # our own folder, rebuilt each time
-        payload_pack!(joinpath(bundle, "baysol"), packed)
-        bundle = packed
-    end
-    sevenzip = find_7z()
-    if sevenzip === nothing
-        # macOS only: the system's own `ditto` or `zip` packs the final zip (logged)
-        fb = fallback_archiver()
-        need(
-            fb !== nothing,
-            "no 7-Zip starts (npm install gives 7zip-bin, or put 7zz on PATH)",
-        )
-        ARCHIVER[] = "$(fb.kind) $(fb.path) (no 7-Zip started)"
-        note("  archiver: $(ARCHIVER[])"; terminal = true)
-        cmd, dir = fallback_archive_command(fb, archive, joinpath(bundle, "baysol"))
-        ok = rc(Cmd(cmd; dir))
-        need(ok && isfile(archive), "the archive was not written")
+    if os === :macos
+        ARCHIVER[] = "hdiutil (ULMO)"
+        need(run(dmg_create_command(archive, bundle)), "hdiutil did not write the image")
+        need(isfile(archive), "the archive was not written")
         return
     end
-    ok = rc(
+    sevenzip = find_7z()
+    need(
+        sevenzip !== nothing,
+        "no 7-Zip starts (npm install gives 7zip-bin, or put 7zz on PATH)",
+    )
+    ok = run(
         `$sevenzip a -tzip -mm=Deflate -mx=9 -mfb=258 -mpass=15 $archive
         $(joinpath(bundle, "baysol"))`,
     )
@@ -3128,70 +3159,55 @@ end
 # --- the shipped archive: unpacked and started like a user does it
 
 """
-    unpack_shipped(archive, work; payload = payload_wanted()) -> String
+    unpack_shipped(archive, work; os = this_os(), run = rc) -> String
 
-Unpacks the finished `archive` into a fresh `<work>/shipped` (7-Zip; `ditto` on a macOS
-without one) and returns the folder `baysol` in it. The files of that folder are new
-files, as the user's are; a check of the bundle folder in place is not the same (on
+Unpacks the finished `archive` into a fresh `<work>/shipped` (7-Zip) and returns the folder
+`baysol` in it. On macOS the disk image is mounted read-only at `<work>/shipped-mount`, the
+folder `baysol` is copied out with `ditto` (what a user does by dragging it) and the image
+is unmounted again (forced when it must be), also after a failure. The files of the result
+are new files, as the user's are; a check of the bundle folder in place is not the same (on
 Windows the system refused to start files that Julia had just written into the bundle, with
-"Access is denied", while the same bytes in an unpacked copy ran). The archive must hold
-the payload exactly when `payload` is true (macOS), else the program itself.
+"Access is denied", while the same bytes in an unpacked copy ran).
 
 # Returns
 The path of the unpacked `baysol` folder.
 
 # Exceptions
-`ToolError` when the unpacking fails or the archive holds the wrong thing.
+`ToolError` when the unpacking fails or the archive holds no program.
 """
 function unpack_shipped(
     archive::AbstractString,
     work::AbstractString;
-    payload::Bool = payload_wanted(),
+    os::Symbol = this_os(),
+    run = rc,
 )::String
     dir = joinpath(work, "shipped")
     rm(dir; recursive = true, force = true)
     mkpath(dir)
-    sevenzip = find_7z()
-    ok =
-        sevenzip !== nothing ? rc(`$sevenzip x -y -o$dir $archive`) :
-        rc(`ditto -x -k $archive $dir`)
-    need(ok, "unpacking the archive failed")
     out = joinpath(dir, "baysol")
-    has_payload = isfile(joinpath(out, "payload.tar.xz"))
-    need(
-        has_payload == payload,
-        "the archive " * (
-            payload ? "has no baysol/payload.tar.xz" :
-            "holds a payload.tar.xz (not expected)"
-        ),
-    )
-    need(
-        payload || isfile(joinpath(out, exe("baysol"))),
-        "the archive has no baysol program",
-    )
+    if os === :macos
+        mount = joinpath(work, "shipped-mount")
+        rm(mount; recursive = true, force = true)
+        mkpath(mount)
+        need(run(dmg_attach_command(archive, mount)), "mounting the disk image failed")
+        try
+            need(
+                run(`ditto $(joinpath(mount, "baysol")) $out`),
+                "copying the folder out of the disk image failed",
+            )
+        finally
+            run(dmg_detach_command(mount)) || run(dmg_detach_command(mount; force = true))
+            rm(mount; recursive = true, force = true)
+        end
+    else
+        sevenzip = find_7z()
+        need(
+            sevenzip !== nothing && run(`$sevenzip x -y -o$dir $archive`),
+            "unpacking the archive failed",
+        )
+    end
+    need(isfile(joinpath(out, exe("baysol"))), "the archive has no baysol program")
     return out
-end
-
-"""
-    first_start!(out; run = rc) -> Bool
-
-macOS only (the archive holds a payload there): unpacks `payload.tar.xz` into the unpacked
-archive folder `out` as the launcher does on the first start, and removes it, so the
-folder is an ordinary bundle for the smoke tests. (The launcher itself drives Terminal
-windows and cannot be started here.)
-
-# Returns
-True.
-
-# Exceptions
-`ToolError` when the unpacking fails or the program is not there afterwards.
-"""
-function first_start!(out::AbstractString; run = rc)::Bool
-    payload = joinpath(out, "payload.tar.xz")
-    need(run(`tar -xJf $payload -C $out`), "unpacking the payload failed")
-    rm(payload; force = true)
-    need(isfile(joinpath(out, exe("baysol"))), "the payload holds no baysol program")
-    return true
 end
 
 # --- smoke fits: real runs of the finished bundle
@@ -3685,9 +3701,10 @@ function run(argv::Vector{String})::Int
         step("archive (7-Zip)", () -> make_archive(work, archive); top = true) ||
             (failed = true)
     end
-    # the shipped archive, unpacked into new files like a user does it (on macOS its payload
-    # is unpacked as the launcher does): the program, the interface, the frozen tools and
-    # real fits run from that copy (a stripped, packed image must still run every path)
+    # the shipped archive, unpacked into new files like a user does it
+    # (on macOS the disk image is mounted and the folder copied out): the
+    # program, the interface, the frozen tools and real fits run from
+    # that copy (a stripped, packed image must still run every path)
     if !failed && only === nothing
         shipped = Ref("")
         step("unpack (shipped archive)",
@@ -3696,7 +3713,6 @@ function run(argv::Vector{String})::Int
         failed ||
             step("smoke (baysol version)",
                 () -> begin
-                    payload_wanted() && first_start!(shipped[])
                     smoke_test(shipped[]) && smoke_tui(shipped[])
                 end; top = true) ||
             (failed = true)
@@ -3717,7 +3733,7 @@ function run(argv::Vector{String})::Int
             Common.root(),
             BUILD_LOG_DIR...,
             build_log_folder(),
-            replace(basename(archive), r"\.zip$" => ".LOG"),
+            replace(basename(archive), r"\.(zip|dmg)$" => ".LOG"),
         )
         try
             write_build_log(build_log, archive)

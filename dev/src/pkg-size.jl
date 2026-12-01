@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
 # `bysl pkg size`: where the bytes of a bundle are, and the reductions of the build (the
-# Python and Julia prunes always run; the dedupe never does in a build, the payload archive
-# makes it pointless, and only `bysl pkg size --dry-run` shows it). No environment variable
+# Python and Julia prunes always run; the dedupe never does in a build, and only
+# `bysl pkg size --dry-run` shows it). No environment variable
 # switches a reduction on or off: a build of a system is the same build every time. Every
 # reduction is a small function of a folder that returns what it removed and has a dry-run
 # mode, so the tests run it on a temp tree. Included into `PkgTool`.
@@ -732,7 +732,7 @@ end
 
 Runs [`dedupe_identical`](@ref) on the bundle folder `out` only with `force` (what
 `bysl pkg size --dry-run` passes to show it): a build never links files, since the
-archive holds one compressed payload anyway. With `dry` it prints the links it would make,
+archive compresses the copies anyway. With `dry` it prints the links it would make,
 and on Windows it only reports.
 
 # Returns
@@ -982,7 +982,7 @@ Packs `files` with `upx --best --lzma` (every build: the packed program unpacks 
 every start, which costs seconds, and that is the price of a bundle a third of the size).
 UPX is single-threaded, so up to `jobs` files are packed at once (the longest, the
 `baysol` executable, sets the wall time). macOS is left alone: UPX packs no signed Mach-O
-file, and the payload of [`payload_pack!`](@ref) is that system's way to a small download.
+file, and the disk image of [`make_archive`](@ref) is that system's way to a small download.
 `prepare(file)` runs before each file; on Windows x86-64 it is [`pe_prepare_for_upx!`](@ref)
 (the other systems do nothing there).
 
@@ -1090,107 +1090,3 @@ const TUI_PACK_SCRIPT = """
     d="\$(dirname "\$(readlink -f "\$0")")"
     exec "\$d/lib/tui/node" "\$d/lib/tui/app/bin/baysol-tui.mjs" "\$@"
     """
-
-"The launchers, the licence and the icons stay outside the payload."
-const PAYLOAD_KEEP = ("baysol.sh", "BAYSOL.command", "LICENSE", "icons")
-
-"""
-The unpack step of a POSIX launcher (bash and zsh): the program is the folder's files in
-`payload.tar.xz` until the first start. They are unpacked into `.unpack`, moved up one by
-one with `baysol` last (so a `baysol` that exists means a complete unpack, and an
-interrupted one starts over), and the payload is removed: the folder is then the same as a
-bundle that was never packed, so the setup wizard, the shortcuts and the uninstall work on
-it unchanged and nothing is left outside the folder.
-"""
-const PAYLOAD_UNPACK_SH = """
-    if [[ ! -e baysol ]]; then
-        echo "First start: unpacking BAYSOL (once, about a minute)..."
-        rm -rf .unpack
-        if mkdir .unpack && tar -xJf payload.tar.xz -C .unpack &&
-            (cd .unpack && for f in *; do [[ \$f == baysol ]] || mv "\$f" ..; done) &&
-            mv .unpack/baysol baysol; then
-            rm -rf .unpack payload.tar.xz
-        else
-            echo "BAYSOL: unpacking failed (is the folder writable, is there room?)" >&2
-            rm -rf .unpack
-            exit 1
-        fi
-    fi
-    """
-
-"""
-    payload_launcher(text) -> String
-
-The POSIX launcher `text` with the unpack step ([`PAYLOAD_UNPACK_SH`](@ref)) put before the
-line that starts the program.
-
-# Returns
-The launcher text.
-
-# Exceptions
-`ArgumentError` when `text` has no line that starts the program.
-"""
-function payload_launcher(text::AbstractString)::String
-    start = "./baysol \"\$@\""
-    occursin(start, text) || throw(ArgumentError("the launcher has no `$start` line"))
-    # `exec ./baysol ...` (Linux) or `./baysol ...` (macOS): the step goes before the line
-    m = match(r"^(exec )?\./baysol \"\$@\""m, text)
-    return replace(text, m.match => PAYLOAD_UNPACK_SH * m.match; count = 1)
-end
-
-"""
-    payload_wanted(os = this_os()) -> Bool
-
-Whether the archive holds the payload (`payload.tar.xz` and a launcher that unpacks it on
-the first start) instead of the bundle folder: only on macOS, where UPX cannot pack the
-signed Mach-O files. On Windows and Linux UPX packs the executables, the 7-Zip archive
-holds the folder as it is, and unzipping gives the finished folder (no first start, no
-`tar` or xz).
-"""
-payload_wanted(os::Symbol = this_os())::Bool = os === :macos
-
-"""
-    payload_pack!(bundle, dest; run = rc)
-
-Copies `bundle` into `dest`
-(`dest/baysol`) with everything except the launcher, the licence and the icons replaced by
-one `payload.tar.xz` (`xz -9e`, by the system's own `tar`), and the launcher changed by
-[`payload_launcher`](@ref): the first start unpacks the payload in place and deletes it,
-so the shipped folder is the size of the payload and the installed one is the bundle
-(on macOS nothing signed can be packed by UPX, so this is that system's way to a small
-download; Windows and Linux ship the UPX-packed bundle in the zip itself, see
-[`payload_wanted`](@ref)). Untested on macOS.
-
-# Returns
-Nothing; `dest` is written (the caller packs `dest` instead of `bundle`).
-
-# Exceptions
-`ToolError` when a step fails.
-"""
-function payload_pack!(bundle, dest; run = rc)::Nothing
-    out = joinpath(dest, "baysol")
-    mkpath(out)
-    kept(n) = n in PAYLOAD_KEEP || endswith(n, ".icns")
-    names = filter(!kept, readdir(bundle))
-    for n in filter(kept, readdir(bundle))
-        cp(joinpath(bundle, n), joinpath(out, n))
-    end
-    payload = joinpath(out, "payload.tar.xz")
-    need(
-        run(
-            addenv(
-                `tar -cJf $payload -C $bundle $names`,
-                "XZ_OPT" => "-9e -T$(build_cores())",
-            ),
-        ),
-        "tar failed to make the payload",
-    )
-    for n in ("baysol.sh", "BAYSOL.command")
-        launcher = joinpath(out, n)
-        isfile(launcher) || continue
-        write(launcher, payload_launcher(read(launcher, String)))
-        chmod(launcher, 0o755)
-    end
-    note("  payload: $(round(filesize(payload) / 2^20; digits = 1)) MiB")
-    return nothing
-end

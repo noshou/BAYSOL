@@ -295,20 +295,6 @@ end
     @test P.pick_archiver(c; probe = p -> p == "/npm/7za") == "/npm/7za"   # first fails
     @test P.pick_archiver(c; probe = _ -> true) == "/usr/bin/7z"
     @test P.pick_archiver(c; probe = _ -> false) === nothing
-    @test P.fallback_archiver(:linux; which = _ -> "/x") === nothing
-    @test P.fallback_archiver(
-        :macos;
-        which = n -> n == "zip" ? "/usr/bin/zip" : nothing,
-    ).kind ===
-          :zip
-    fb = P.fallback_archiver(:macos; which = n -> "/usr/bin/$n")
-    @test fb.kind === :ditto
-    @test P.fallback_archiver(:macos; which = _ -> nothing) === nothing
-    cmd, dir = P.fallback_archive_command(fb, "/out/a.zip", "/w/bundle/baysol")
-    @test dir == "/w/bundle" && occursin("--keepParent baysol /out/a.zip", string(cmd))
-    cmd, _ = P.fallback_archive_command((kind = :zip, path = "/usr/bin/zip"), "/o.zip",
-        "/w/bundle/baysol")
-    @test occursin("-y /o.zip baysol", string(cmd))
     # the start probe: a program that does not exist or does not say 7-Zip is not one
     @test !P.seven_zip_works("/no/such/program")
     mktempdir() do d

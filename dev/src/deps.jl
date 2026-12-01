@@ -508,16 +508,17 @@ const ITEMS = Item[
             ),
             linux = apt("llvm"))),
     Item("upx",
-        "UPX, which packs the executables of the bundle (`bysl pkg` preflight; " *
-        "developers only: the setup wizard never needs it)", true,
+        "UPX, which packs the executables of the bundle (`bysl pkg` preflight on Linux " *
+        "and Windows; macOS ships a disk image instead; developers only: the setup " *
+        "wizard never needs it)", true,
         () -> detect_program("upx"; version = ("--version",)),
         os -> per(os;
             windows = winget("UPX.UPX";
                 route = "the winget id is unchecked; or unzip a release of " *
                         "https://github.com/upx/upx/releases and put upx.exe on the PATH",
             ),
-            macos = brew("upx"),
-            linux = apt("upx-ucl"))),
+            linux = apt("upx-ucl"));
+        oses = [:linux, :windows]),
     Item("patchelf",
         "sets the RUNPATH of the Linux build (comes with the build's venv; " *
         "informational)", false,

@@ -949,39 +949,6 @@ function pick_archiver(candidates; probe = seven_zip_works)::Union{String,Nothin
     return nothing
 end
 
-"""
-    fallback_archiver(os = Platform.os(); which = Platform.which)
-        -> Union{NamedTuple,Nothing}
-
-What packs the final zip when no 7-Zip starts, macOS only: `ditto` (`ditto -c -k`, which
-Apple ships with the system), else `zip`. `(kind, path)`, or `nothing` elsewhere or when
-neither is there. It cannot unpack the `.7z` of the reference fits, so a 7-Zip is still
-needed by the stages before the archive.
-"""
-function fallback_archiver(os::Symbol = Platform.os(); which = Platform.which)
-    os === :macos || return nothing
-    for kind in (:ditto, :zip)
-        p = which(string(kind))
-        p === nothing || return (; kind, path = String(p))
-    end
-    return nothing
-end
-
-"""
-    fallback_archive_command(fb, archive, bundle_root) -> Tuple{Cmd,String}
-
-`(command, directory)` that packs the folder `bundle_root` (`<work>/bundle/baysol`) into
-`archive` with its name at the top, as the 7-Zip command does: `ditto -c -k --keepParent`
-or `zip -r -9 -y` (symbolic links kept) run in the parent of `bundle_root`.
-"""
-function fallback_archive_command(fb, archive::AbstractString, bundle_root::AbstractString)
-    top = basename(rstrip(bundle_root, ['/', '\\']))
-    parent = dirname(rstrip(bundle_root, ['/', '\\']))
-    p = fb.path
-    fb.kind === :ditto && return (`$p -c -k --keepParent $top $archive`, parent)
-    return (`$p -r -9 -y $archive $top`, parent)
-end
-
 "The 7-Zip [`find_7z`](@ref) chose and kept for the run."
 const ARCHIVER_PATH = Ref{Union{String,Nothing}}(nothing)
 

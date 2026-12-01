@@ -58,6 +58,8 @@ non_tex() = Dict(
     @test mac["rdkit"] == :ok && lin["rdkit"] == :ok && lin["ambertools"] == :ok
     @test win["patchelf"] == :na && mac["patchelf"] == :na && lin["patchelf"] == :ok
     @test win["memory"] == :na && mac["memory"] == :na && lin["memory"] == :ok
+    # UPX packs on Linux and Windows; macOS ships a disk image and never needs it
+    @test mac["upx"] == :na && lin["upx"] == :ok && win["upx"] == :ok
     # an item that cannot work is never missing, whatever its detector says
     s = D.survey(:windows; probes = probes(absent = ["rdkit", "ambertools", "patchelf"]))
     @test Dict(i.name => st for (i, st, _) in s)["rdkit"] == :unavailable

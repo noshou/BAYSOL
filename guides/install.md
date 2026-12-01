@@ -67,18 +67,25 @@ also repairs the shortcuts and **uninstalls** (the app and caches, keeping your 
 The app is signed ad hoc, not with a paid Apple Developer ID, so macOS blocks a copy that was
 downloaded with a browser or came by AirDrop, e-mail or a chat program. There are two ways.
 
+The package is a disk image, `baysol-<version>-macos-<arch>.dmg` (LZMA-compressed, macOS 10.15 or
+later). Open it, then **copy the folder `baysol` out of the image** (to your Applications folder, your
+home folder or anywhere writable) and start it from the copy; do not run it from the open image, which
+is slower (every read is decompressed) and goes away when the image is ejected.
+
 **With curl** (a file it downloads is not marked, so nothing is blocked), once the package is
 attached to the release:
 
 ```
-curl -fLO https://github.com/noshou/BAYSOL/releases/download/v0.5.1/baysol-0.5.1-macos-arm64.zip
-unzip baysol-0.5.1-macos-arm64.zip
+curl -fLO https://github.com/noshou/BAYSOL/releases/download/v0.5.2/baysol-0.5.2-macos-arm64.dmg
+hdiutil attach baysol-0.5.2-macos-arm64.dmg
+cp -R /Volumes/BAYSOL/baysol .
+hdiutil detach /Volumes/BAYSOL
 ./baysol/baysol
 ```
 
 **Downloaded in another way:** if macOS says that it cannot check the program, or that it is from
-an unidentified developer, unpack the ZIP, open Terminal in the folder it was unpacked in, remove
-the mark and start it:
+an unidentified developer, copy the folder out of the image, open Terminal in the folder you copied it to,
+remove the mark and start it:
 
 ```
 xattr -dr com.apple.quarantine baysol
