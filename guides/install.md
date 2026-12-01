@@ -12,7 +12,7 @@
 - *Julia*: install it as in Step 2 of the [script guide](script-guide.md) (`juliaup`, `winget`).
 - *Node.js*: from <https://nodejs.org> (the LTS download), or `winget install OpenJS.NodeJS` on
   Windows, or your package manager, or `nvm`. `npm` comes with it.
-- *BAYSOL*: download and unzip it as in Step 3 of the [script guide](script-guide.md), or `git clone` it, **from a
+- *BAYSOL*: download and unpack the source as in Step 3 of the [script guide](script-guide.md), or `git clone` it, **from a
   version that contains the `tui/` folder**. In the commands below the folder is `BAYSOL`.
 - *Your data*: a 3D model of your molecule (a `.cif` or `.pdb` file), your curve as a text file or
   a spreadsheet (`.xlsx`) with the columns q, I(q) and its error, and your buffer recipe (what is
@@ -62,19 +62,43 @@ written until you choose Apply). It comes back with `baysol setup` or with **shi
 also repairs the shortcuts and **uninstalls** (the app and caches, keeping your projects, or everything: type
 `delete` to confirm). The launcher passes the app's folder to the program as `BAYSOL_BUNDLE`.
 
+### Installing the packaged app on Linux
+
+The package is `baysol-<version>-linux-<arch>.tar.xz`. Unpack it anywhere writable and start it from
+there:
+
+```
+tar -xf baysol-0.5.2-linux-arm64.tar.xz
+./baysol/baysol
+```
+
+The archive is compressed for the download only; the unpacked folder is larger (see **Disk space**
+under macOS and [Known bugs](known-bugs.md) for the open install-size item).
+
+### Installing the packaged app on Windows
+
+The package is a single self-extracting program, `baysol-<version>-windows-<arch>.exe` (there is no
+zip). Double-click it and choose a folder; it unpacks the `baysol` folder there. Start `baysol.exe`
+from that folder. The program is **not signed**, so Windows SmartScreen warns that it is from an
+unknown publisher: choose *More info*, then *Run anyway*, and only for a file you got from the BAYSOL
+releases page. The unpacked folder is larger than the download.
+
 ### Installing the packaged app on macOS (Apple Silicon)
 
 The app is signed ad hoc, not with a paid Apple Developer ID, so macOS blocks a copy that was
 downloaded with a browser or came by AirDrop, e-mail or a chat program. There are two ways.
 
 The package is a disk image, `baysol-<version>-macos-<arch>.dmg` (LZMA-compressed, macOS 10.15 or
-later). Open it, then **copy the folder `baysol` out of the image** (to your Applications folder, your
-home folder or anywhere writable) and start it from the copy; do not run it from the open image, which
-is slower (every read is decompressed) and goes away when the image is ejected.
+later). Open it and double-click **Install BAYSOL.command**: it copies the folder `baysol` to
+`~/Applications/baysol` (set `BAYSOL_INSTALL_DIR` for another place; a folder that exists is never
+overwritten), stores the copy compressed on disk (`ditto --hfsCompression`, APFS reads it in place),
+clears the download mark of the copy and starts the setup wizard. If macOS refuses the script, right-click it
+and choose Open once. Do not run BAYSOL from the open image: every read is decompressed and it goes away
+when the image is ejected.
 
-**Disk space.** The image is compressed for the download only; the copied folder is not, and on a Mac it is large
-(roughly 1 GB, not yet measured). BAYSOL never writes inside this folder. Making the installed folder smaller (APFS
-compression at install time, or a mounted compressed image) is an open item, see
+**Disk space.** The image is compressed for the download; the installer's copy is stored with APFS
+compression, which saves less than the image (the ratio is not yet measured: `bysl pkg probe` on a Mac
+gives it). BAYSOL never writes inside this folder. Making it smaller still is an open item, see
 [Known bugs](known-bugs.md), macOS.
 
 **With curl** (a file it downloads is not marked, so nothing is blocked), once the package is
@@ -83,9 +107,8 @@ attached to the release:
 ```
 curl -fLO https://github.com/noshou/BAYSOL/releases/download/v0.5.2/baysol-0.5.2-macos-arm64.dmg
 hdiutil attach baysol-0.5.2-macos-arm64.dmg
-cp -R /Volumes/BAYSOL/baysol .
+"/Volumes/BAYSOL/Install BAYSOL.command"
 hdiutil detach /Volumes/BAYSOL
-./baysol/baysol
 ```
 
 **Downloaded in another way:** if macOS says that it cannot check the program, or that it is from

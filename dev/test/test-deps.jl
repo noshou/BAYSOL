@@ -60,6 +60,9 @@ non_tex() = Dict(
     @test win["memory"] == :na && mac["memory"] == :na && lin["memory"] == :ok
     # UPX packs on Linux and Windows; macOS ships a disk image and never needs it
     @test mac["upx"] == :na && lin["upx"] == :ok && win["upx"] == :ok
+    # xz compresses the Linux archive, 7z.sfx makes the Windows one
+    @test lin["xz"] == :ok && mac["xz"] == :na && win["xz"] == :na
+    @test win["7z-sfx"] == :ok && mac["7z-sfx"] == :na && lin["7z-sfx"] == :na
     # an item that cannot work is never missing, whatever its detector says
     s = D.survey(:windows; probes = probes(absent = ["rdkit", "ambertools", "patchelf"]))
     @test Dict(i.name => st for (i, st, _) in s)["rdkit"] == :unavailable
@@ -74,8 +77,26 @@ non_tex() = Dict(
     @test all(
         n -> byname(n).required,
         ["git", "node", "npm-packages", "7z", "uv", "curl",
-            "tar", "gcc", "llvm-strip", "upx", "memory"],
+            "tar", "gcc", "llvm-strip", "upx", "xz", "7z-sfx", "memory"],
     )
+end
+
+@testset "7z.sfx detection" begin
+    mktempdir() do d
+        sfx = joinpath(d, "7z.sfx")
+        @test !D.detect_7z_sfx(; env = Dict{String,String}(), hints = [d])[1]
+        touch(sfx)
+        @test D.detect_7z_sfx(; env = Dict{String,String}(), hints = [d]) == (true, sfx)
+        @test D.detect_7z_sfx(; env = Dict("BAYSOL_7Z_SFX" => sfx), hints = String[]) ==
+              (true, sfx)
+        ok, why = D.detect_7z_sfx(;
+            env = Dict("BAYSOL_7Z_SFX" => joinpath(d, "none")), hints = [d])
+        @test !ok && occursin("not a file", why)
+    end
+    _, text, _ = survey_text(:windows; absent = ["7z-sfx"])
+    @test says(text, "winget install --id 7zip.7zip", "BAYSOL_7Z_SFX")
+    _, text, _ = survey_text(:linux; absent = ["xz"])
+    @test says(text, "sudo apt-get install -y xz-utils")
 end
 
 @testset "report and exit status" begin

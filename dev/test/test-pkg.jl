@@ -12,12 +12,15 @@ using JSON3
 const P = Dev.PkgTool
 
 @testset "archive name" begin
-    @test P.archive_name("0.5.0", "linux", "arm64") == "baysol-0.5.0-linux-arm64.zip"
-    @test P.archive_name("1.2.3", "windows", "x64") == "baysol-1.2.3-windows-x64.zip"
-    # the macOS archive is a disk image, the others are zips
+    @test P.archive_name("0.5.0", "linux", "arm64") == "baysol-0.5.0-linux-arm64.tar.xz"
+    @test P.archive_name("1.2.3", "windows", "x64") == "baysol-1.2.3-windows-x64.exe"
+    # the macOS archive is a disk image, Linux a tar.xz, Windows a 7-Zip SFX exe
     @test P.archive_name("0.5.2", "macos", "arm64") == "baysol-0.5.2-macos-arm64.dmg"
     @test occursin(
-        r"^baysol-\d+\.\d+\.\d+-((linux|windows)-(arm64|x64)\.zip|macos-(arm64|x64)\.dmg)$",
+        Regex(
+            "^baysol-\\d+\\.\\d+\\.\\d+-(linux-(arm64|x64)\\.tar\\.xz|" *
+            "windows-(arm64|x64)\\.exe|macos-(arm64|x64)\\.dmg)\$",
+        ),
         P.this_archive(),
     )
 end
@@ -1274,8 +1277,19 @@ end
         asked = String[]
         archive = joinpath(d, "a.dmg")
         ok(cmd) = (push!(asked, string(cmd)); write(archive, "x"); true)
+        mkpath(joinpath(d, "bundle"))
         P.make_archive(d, archive; os = :macos, run = ok)
         @test length(asked) == 1 && startswith(asked[1], "`hdiutil create")
+        # the image carries the installer: compressed copy, the three executables, setup
+        inst = joinpath(d, "bundle", P.MACOS_INSTALLER_NAME)
+        @test isfile(inst) && Sys.isexecutable(inst)
+        text = read(inst, String)
+        @test startswith(text, "#!/bin/zsh") && occursin("applesauce compress", text) &&
+              occursin("ditto --hfsCompression", text)
+        @test all(
+            occursin(n, text) for
+            n in ("baysol-tui", "lib/pytools/baysol-pytools", "BAYSOL.command")
+        )
         rm(archive)
         @test_throws Dev.Common.ToolError P.make_archive(
             d, archive; os = :macos, run = _ -> true,
@@ -1325,25 +1339,136 @@ end
     end
 end
 
-@testset "the shipped zip is unpacked like a user does it" begin
-    if P.find_7z() !== nothing
-        mktempdir() do d
-            work = mkpath(joinpath(d, "work"))
-            plain = mkpath(joinpath(d, "plain", "baysol"))
-            write(joinpath(plain, P.exe("baysol")), "x")
-            zip_plain = joinpath(d, "plain.zip")
-            @test P.rc(`$(P.find_7z()) a -tzip $zip_plain $plain`)
-            out = P.unpack_shipped(zip_plain, work; os = :linux)
+@testset "the Windows archive: the 7z.sfx module and the commands" begin
+    mktempdir() do d
+        none = Dict{String,String}()
+        nowhere(_) = nothing
+        @test P.find_sfx_module(; env = none, which = nowhere, program_dirs = [d]) ===
+              nothing
+        # beside a program in a Program Files folder
+        sfx = joinpath(mkpath(joinpath(d, "7-Zip")), "7z.sfx")
+        write(sfx, "x")
+        @test P.find_sfx_module(;
+            env = none, which = nowhere, program_dirs = [dirname(sfx)],
+        ) == sfx
+        # beside a 7z on the PATH
+        bin = mkpath(joinpath(d, "bin"))
+        write(joinpath(bin, "7z.sfx"), "x")
+        write(joinpath(bin, "7zz"), "x")
+        which7(n) = n == "7zz" ? joinpath(bin, "7zz") : nothing
+        @test P.find_sfx_module(;
+            env = none,
+            which = which7,
+            program_dirs = [dirname(sfx)],
+        ) ==
+              joinpath(realpath(bin), "7z.sfx")
+        # the environment variable wins; a name that is no file is ignored
+        mine = joinpath(d, "mine.sfx")
+        write(mine, "x")
+        @test P.find_sfx_module(;
+            env = Dict("BAYSOL_7Z_SFX" => mine), which = which7, program_dirs = [],
+        ) == mine
+        @test P.find_sfx_module(;
+            env = Dict("BAYSOL_7Z_SFX" => joinpath(d, "nope")), which = nowhere,
+            program_dirs = [],
+        ) === nothing
+    end
+    tarc = string(P.tar_create_command("/o/a.tar.xz", "/w/bundle"))
+    @test occursin("-cf /o/a.tar.xz -C /w/bundle baysol", tarc) &&
+          occursin("xz -9e -T0", tarc)
+    c = string(P.sfx_create_command("7za", "/s/7z.sfx", "/o/a.exe", "/w/bundle"))
+    for part in ("a -t7z", "-m0=lzma2", "-mx=9", "-md=64m", "-mfb=64", "-ms=on",
+        "-mmt=on", "-sfx/s/7z.sfx", "/o/a.exe", joinpath("/w/bundle", "baysol"))
+        @test occursin(part, c)
+    end
+    # make_archive per system, with canned runners
+    mktempdir() do d
+        asked = String[]
+        archive = joinpath(d, "a.tar.xz")
+        ok(cmd) = (push!(asked, string(cmd)); write(archive, "x"); true)
+        P.make_archive(d, archive; os = :linux, run = ok)
+        @test length(asked) == 1 && startswith(asked[1], "`tar ") &&
+              occursin("xz -9e -T0", asked[1])
+        rm(archive)
+        @test_throws Dev.Common.ToolError P.make_archive(
+            d, archive; os = :linux, run = _ -> true,
+        )
+        @test_throws Dev.Common.ToolError P.make_archive(
+            d, archive; os = :linux, run = _ -> false,
+        )
+        # Windows: pack, then test; a missing module is an error, nothing is run
+        if P.find_7z() !== nothing
+            exe_path = joinpath(d, "a.exe")
+            asked = String[]
+            okw(cmd) = (push!(asked, string(cmd)); write(exe_path, "x"); true)
+            P.make_archive(d, exe_path; os = :windows, run = okw, sfx = () -> "/s/7z.sfx")
+            @test length(asked) == 2 && occursin("-sfx/s/7z.sfx", asked[1]) &&
+                  occursin(" t ", asked[2])
+            asked = String[]
+            @test_throws Dev.Common.ToolError P.make_archive(
+                d, exe_path; os = :windows, run = okw, sfx = () -> nothing,
+            )
+            @test isempty(asked)
+            # the test of the finished archive fails: an error
+            @test_throws Dev.Common.ToolError P.make_archive(
+                d, exe_path; os = :windows, sfx = () -> "/s/7z.sfx",
+                run = c -> (write(exe_path, "x"); !occursin(" t ", string(c))),
+            )
+        end
+    end
+    # unpack_shipped per system: the command it runs
+    mktempdir() do d
+        work = mkpath(joinpath(d, "work"))
+        for (os, word) in ((:linux, "`tar -xf"), (:windows, " x -y -o"))
+            log = String[]
+            run_(cmd) = begin
+                push!(log, string(cmd))
+                out = mkpath(joinpath(work, "shipped", "baysol"))
+                write(joinpath(out, P.exe("baysol")), "b")
+                true
+            end
+            if os === :linux || P.find_7z() !== nothing
+                P.unpack_shipped("/o/a", work; os, run = run_)
+                @test length(log) == 1 && occursin(word, log[1])
+                @test_throws Dev.Common.ToolError P.unpack_shipped(
+                    "/o/a", work; os, run = _ -> false,
+                )
+            end
+        end
+    end
+end
+
+@testset "the shipped archive is unpacked like a user does it" begin
+    mktempdir() do d
+        work = mkpath(joinpath(d, "work"))
+        # Linux: a real .tar.xz made like make_archive makes it
+        if Sys.islinux() && Sys.which("tar") !== nothing && Sys.which("xz") !== nothing
+            bundle = mkpath(joinpath(d, "bundle"))
+            mkpath(joinpath(bundle, "baysol"))
+            write(joinpath(bundle, "baysol", P.exe("baysol")), "x")
+            archive = joinpath(d, "a.tar.xz")
+            P.make_archive(d, archive; os = :linux)
+            @test isfile(archive)
+            out = P.unpack_shipped(archive, work; os = :linux)
             @test out == joinpath(work, "shipped", "baysol") &&
                   isfile(joinpath(out, P.exe("baysol")))
             # no program at all
-            empty = mkpath(joinpath(d, "empty", "baysol"))
+            empty = mkpath(joinpath(d, "bundle2", "baysol"))
             write(joinpath(empty, "README"), "x")
-            zip_empty = joinpath(d, "empty.zip")
-            @test P.rc(`$(P.find_7z()) a -tzip $zip_empty $empty`)
+            archive2 = joinpath(d, "empty.tar.xz")
+            @test P.rc(P.tar_create_command(archive2, joinpath(d, "bundle2")))
             @test_throws Dev.Common.ToolError P.unpack_shipped(
-                zip_empty, work; os = :linux,
+                archive2, work; os = :linux,
             )
+        end
+        # Windows path: 7-Zip opens a .7z (an SFX exe is a .7z behind a stub)
+        if P.find_7z() !== nothing
+            plain = mkpath(joinpath(d, "plain", "baysol"))
+            write(joinpath(plain, P.exe("baysol")), "x")
+            sevenz = joinpath(d, "plain.7z")
+            @test P.rc(`$(P.find_7z()) a -t7z $sevenz $plain`)
+            out = P.unpack_shipped(sevenz, work; os = :windows)
+            @test isfile(joinpath(out, P.exe("baysol")))
         end
     end
 end

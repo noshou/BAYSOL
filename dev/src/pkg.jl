@@ -25,14 +25,16 @@ const WHO = "bysl pkg"
 
 const USAGE = """
 Build the packaged app for this system: ONE archive with the three executables, the runtime
-and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum settings; a
-`.dmg` on macOS).
+and the icons, one per system: `baysol-<semver>-linux-<arch>.tar.xz` (`xz -9e`),
+`baysol-<semver>-windows-<arch>.exe` (a 7-Zip self-extracting archive, LZMA2 at the maximum)
+and `baysol-<semver>-macos-<arch>.dmg`.
 
     bysl pkg    [--out DIR] [--work DIR] [--workload DIR] [--stage NAME] [--resume]
                 [--keep-work] [--dry-run]
     bysl pkg log [NAME...] [--steps]
     bysl pkg size DIR [--archive FILE] [--dry-run]
-    bysl pkg probe DIR [--images] [--runs N] [--work DIR]
+    bysl pkg probe DIR [--images] [--runs N] [--work DIR] [--applesauce PATH]
+                [--afsctool PATH]
 
     --out DIR      the folder the archive is written to (default: the folder you run
                     this from)
@@ -55,14 +57,20 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
     folder: it copies it plain and with `ditto --hfsCompression`, then reports allocated
     size, copy time, `baysol version` start time and `codesign --verify`; with --images it
     also builds ULFO (LZFSE) and ULMO (LZMA) images and times attach and a start from the
-    mount. It changes nothing in DIR and removes its scratch folder.
+    mount. With `applesauce` / `afsctool` (on the PATH, or --applesauce / --afsctool PATH)
+    it also compresses plain copies in place with each (LZFSE, ZLIB, LZVN) and reports the
+    compress time and the `compressed` flag; every variant lists the allocated size of
+    `baysol`, `baysol-tui` and `baysol-pytools`. It changes nothing in DIR and removes its
+    scratch folder.
 
     Always: `baysol` and the Python launcher are UPX-packed (not on macOS; about 7 s
     slower to start; needs `upx`; on Windows x86-64 `baysol-tui.exe` too, and the
     SizeOfInitializedData field of the PE files is lowered first, else UPX refuses a
     Julia image), on Linux the interface is a UPX-packed plain Node plus files (lib/tui)
     instead of the Node single executable. The archive holds the bundle folder as it is
-    (unzip and run). macOS: UPX cannot pack signed Mach-O files, so the archive is an
+    (unpack and run; the Windows .exe unpacks itself and needs 7-Zip's `7z.sfx` module at
+    build time: `BAYSOL_7Z_SFX`, or beside `7z` on the PATH or in Program Files).
+    macOS: UPX cannot pack signed Mach-O files, so the archive is an
     LZMA-compressed disk image (`baysol-<semver>-macos-<arch>.dmg`, `hdiutil create
     -format ULMO`, macOS 10.15 and later): it shrinks the download only; the user copies
     the folder `baysol` out of the mounted image (running from the image is slow, every
@@ -1104,12 +1112,14 @@ end
 """
     archive_name(version, os, arch) -> String
 
-The name of the archive: `baysol-<semver>-<os>-<architecture>.zip` (`.dmg` on macOS: an
-LZMA-compressed disk image), `os` one of `linux`, `macos`, `windows` and `arch` one of
-`arm64`, `x64`.
+The name of the archive: `baysol-<semver>-<os>-<architecture>.<ext>`, `os`
+one of `linux`, `macos`, `windows` and `arch` one of `arm64`, `x64`. The
+extension is `tar.xz` on Linux, `exe` on Windows (a 7-Zip self-extracting
+archive) and `dmg` on macOS (an LZMA-compressed disk image).
 """
 archive_name(version, os, arch) =
-    "baysol-$version-$os-$arch." * (os == "macos" ? "dmg" : "zip")
+    "baysol-$version-$os-$arch." *
+    (os == "macos" ? "dmg" : os == "windows" ? "exe" : "tar.xz")
 
 "The archive name of this system for the version in `Project.toml`."
 function this_archive()
@@ -1147,6 +1157,42 @@ function find_7z()
     ARCHIVER[] = pick === nothing ? nothing : "7-Zip $pick"
     return pick
 end
+
+"""
+    find_sfx_module(; env = ENV, which = Platform.which, program_dirs = ...)
+        -> Union{String,Nothing}
+
+The 7-Zip self-extractor module `7z.sfx` the Windows archive is made with (the npm
+package `7zip-bin` does not ship it). In order: the file named by the environment
+variable `BAYSOL_7Z_SFX` (when it exists), the folder of a `7z` or `7zz` on the PATH,
+the folders `program_dirs` (default: `7-Zip` in `ProgramFiles` and `ProgramFiles(x86)`).
+`nothing` when there is none, which the caller reports; there is no other fallback.
+"""
+function find_sfx_module(;
+    env = ENV,
+    which = Platform.which,
+    program_dirs = _program_files_dirs(),
+)::Union{String,Nothing}
+    named = get(env, "BAYSOL_7Z_SFX", "")
+    isempty(named) || isfile(named) && return String(named)
+    dirs = String[]
+    for n in ("7z", "7zz")
+        p = which(n)
+        p === nothing || push!(dirs, dirname(realpath(p)), dirname(p))
+    end
+    append!(dirs, program_dirs)
+    for d in dirs
+        f = joinpath(d, "7z.sfx")
+        isfile(f) && return f
+    end
+    return nothing
+end
+
+"The `7-Zip` folders of `ProgramFiles` and `ProgramFiles(x86)` (those that are set)."
+_program_files_dirs() = [
+    joinpath(ENV[v], "7-Zip") for
+    v in ("ProgramFiles", "ProgramFiles(x86)") if haskey(ENV, v)
+]
 
 """
     node_tool(name; modules = joinpath(Common.root(), "node_modules")) -> String
@@ -3004,6 +3050,71 @@ end
 "The volume name of the macOS disk image."
 const DMG_VOLUME = "BAYSOL"
 
+"The file name of the installer script at the top of the macOS disk image."
+const MACOS_INSTALLER_NAME = "Install BAYSOL.command"
+
+"""
+The zsh text of [`MACOS_INSTALLER_NAME`](@ref): copies the folder `baysol` of the disk image
+to `~/Applications/baysol` (or `BAYSOL_INSTALL_DIR`) and stores the copy compressed by APFS
+(read in place; the signature and the bytes stay intact). It offers to install `applesauce`
+(GPL, not shipped: Homebrew installs it on the user's Mac) to do it, with the codec of
+`BAYSOL_CODEC` (default `ZLIB`, level 9); without it, or when the user says no, the plain
+`ditto --hfsCompression` does it. It checks that the three executables came out compressed,
+offers to remove `applesauce` again when it installed it (default yes), and starts the
+copy's `BAYSOL.command`, which opens the setup wizard on the first run. A folder that exists
+is never overwritten.
+"""
+const MACOS_INSTALLER = raw"""
+#!/bin/zsh
+src="${0:A:h}/baysol"
+dest="${BAYSOL_INSTALL_DIR:-$HOME/Applications/baysol}"
+codec="${BAYSOL_CODEC:-ZLIB}"
+# ask NAME-OF-QUESTION DEFAULT(y|n): Enter takes the default
+ask() {
+    local prompt="$1" def="$2" reply
+    read -r "reply?$prompt [$([[ $def == y ]] && echo Y/n || echo y/N)] "
+    reply="${reply:l}"
+    [[ -z $reply ]] && reply=$def
+    [[ $reply == y || $reply == yes ]]
+}
+if [[ -e $dest ]]; then
+    echo "$dest already exists: run its setup (Uninstall) or remove it, then install again."
+    exit 1
+fi
+installed_here=0
+if ! command -v applesauce >/dev/null 2>&1; then
+    if command -v brew >/dev/null 2>&1 &&
+        ask "Install applesauce (GPL-3.0, via Homebrew) to compress BAYSOL better?" y; then
+        brew install Dr-Emann/homebrew-tap/applesauce && installed_here=1
+    fi
+fi
+echo "Installing BAYSOL into $dest (stored compressed on disk) ..."
+mkdir -p "${dest:h}" || exit 1
+if command -v applesauce >/dev/null 2>&1; then
+    levelflag=()
+    [[ $codec == ZLIB ]] && levelflag=(-l 9)
+    ditto "$src" "$dest" && applesauce compress -c "$codec" $levelflag "$dest"
+else
+    ditto --hfsCompression "$src" "$dest"
+fi
+if (( $? != 0 )); then
+    echo "Copying failed; removing the partial copy."
+    rm -rf "$dest"
+    exit 1
+fi
+# the three executables must carry the APFS `compressed` flag
+for f in baysol baysol-tui lib/pytools/baysol-pytools; do
+    /bin/ls -lO "$dest/$f" | grep -q compressed ||
+        echo "note: $f is stored uncompressed (the volume may not support APFS compression)"
+done
+if (( installed_here )) && ask "Remove applesauce again?" y; then
+    brew uninstall applesauce
+fi
+# the copy of a downloaded image carries the quarantine mark: the user chose to install
+xattr -dr com.apple.quarantine "$dest" 2>/dev/null
+exec "$dest/BAYSOL.command" "$@"
+"""
+
 """
     dmg_create_command(archive, bundle) -> Cmd
 
@@ -3037,32 +3148,81 @@ dmg_detach_command(mountpoint; force::Bool = false) =
     force ? `hdiutil detach -force $mountpoint` : `hdiutil detach $mountpoint`
 
 """
-    make_archive(work, archive; os = this_os(), run = rc)
-
-Packs `<work>/bundle/baysol` into `archive`, the folder `baysol` at its top. Linux and
-Windows: a zip (deflate at 7-Zip's maximum: `-mx=9 -mfb=258 -mpass=15`, which every system
-opens; `-mmt=on` packs the files on all cores, the output format is unchanged). macOS: an
-LZMA-compressed disk image written by `hdiutil` ([`dmg_create_command`](@ref)); the image
-shrinks the download only, the user copies the folder out and it is an ordinary folder.
+The `tar` command that writes the Linux archive
+`archive` from `bundle` (`xz -9e`, all cores).
 """
-function make_archive(work, archive; os::Symbol = this_os(), run = rc)
+tar_create_command(
+    archive,
+    bundle,
+) = `tar -I $("xz -9e -T0") -cf $archive -C $bundle baysol`
+
+"""
+The command that writes the Windows self-extracting archive `archive` from `bundle` (LZMA2
+at the maximum, solid, all cores; `sfx` is the `7z.sfx` module).
+"""
+sfx_create_command(
+    sevenzip,
+    sfx,
+    archive,
+    bundle,
+) = `$sevenzip a -t7z -m0=lzma2 -mx=9 -md=64m -mfb=64 -ms=on -mmt=on $("-sfx" * sfx)
+    $archive $(joinpath(bundle, "baysol"))`
+
+"""
+    make_archive(work, archive; os = this_os(), run = rc, sfx = find_sfx_module)
+
+Packs `<work>/bundle/baysol` into `archive`, the folder `baysol` at its top. Linux: a
+`.tar.xz` ([`tar_create_command`](@ref)). Windows: a 7-Zip self-extracting `.exe`
+([`sfx_create_command`](@ref), tested with `7za t` afterwards); `sfx()` finds the module
+`7z.sfx` ([`find_sfx_module`](@ref)). macOS: an LZMA-compressed disk image written by
+`hdiutil` ([`dmg_create_command`](@ref)); the image shrinks the download only, the user
+copies the folder out and it is an ordinary folder.
+
+# Returns
+`nothing`.
+
+# Exceptions
+`ToolError` when a tool is missing (no 7-Zip, no `7z.sfx`), fails or writes no file.
+"""
+function make_archive(
+    work,
+    archive;
+    os::Symbol = this_os(),
+    run = rc,
+    sfx = find_sfx_module,
+)
     bundle = joinpath(work, "bundle")
     if os === :macos
         ARCHIVER[] = "hdiutil (ULMO)"
+        installer = joinpath(bundle, MACOS_INSTALLER_NAME)
+        write(installer, MACOS_INSTALLER)
+        chmod(installer, 0o755)
         need(run(dmg_create_command(archive, bundle)), "hdiutil did not write the image")
+    elseif os === :windows
+        sevenzip = find_7z()
+        need(
+            sevenzip !== nothing,
+            "no 7-Zip starts (npm install gives 7zip-bin, or put 7zz on PATH)",
+        )
+        module_path = sfx()
+        need(
+            module_path !== nothing,
+            "no 7z.sfx module found (set BAYSOL_7Z_SFX, or install 7-Zip: the npm " *
+            "7zip-bin does not ship it)",
+        )
+        ARCHIVER[] = "7-Zip SFX (LZMA2) $sevenzip"
+        need(
+            run(sfx_create_command(sevenzip, module_path, archive, bundle)),
+            "7-Zip did not write the archive",
+        )
         need(isfile(archive), "the archive was not written")
-        return
+        need(run(`$sevenzip t $archive`), "the archive does not pass 7-Zip's test")
+    else
+        ARCHIVER[] = "tar + xz -9e"
+        need(run(tar_create_command(archive, bundle)), "tar did not write the archive")
     end
-    sevenzip = find_7z()
-    need(
-        sevenzip !== nothing,
-        "no 7-Zip starts (npm install gives 7zip-bin, or put 7zz on PATH)",
-    )
-    ok = run(
-        `$sevenzip a -tzip -mm=Deflate -mx=9 -mfb=258 -mpass=15 $archive
-        $(joinpath(bundle, "baysol"))`,
-    )
-    need(ok && isfile(archive), "the archive was not written")
+    need(isfile(archive), "the archive was not written")
+    return
 end
 
 """
@@ -3168,8 +3328,9 @@ end
 """
     unpack_shipped(archive, work; os = this_os(), run = rc) -> String
 
-Unpacks the finished `archive` into a fresh `<work>/shipped` (7-Zip) and returns the folder
-`baysol` in it. On macOS the disk image is mounted read-only at `<work>/shipped-mount`, the
+Unpacks the finished `archive` into a fresh `<work>/shipped` and returns the folder `baysol`
+in it: `tar -xf` on Linux, 7-Zip on Windows (it opens the self-extracting `.exe` without
+running it). On macOS the disk image is mounted read-only at `<work>/shipped-mount`, the
 folder `baysol` is copied out with `ditto` (what a user does by dragging it) and the image
 is unmounted again (forced when it must be), also after a failure. The files of the result
 are new files, as the user's are; a check of the bundle folder in place is not the same (on
@@ -3206,12 +3367,14 @@ function unpack_shipped(
             run(dmg_detach_command(mount)) || run(dmg_detach_command(mount; force = true))
             rm(mount; recursive = true, force = true)
         end
-    else
+    elseif os === :windows
         sevenzip = find_7z()
         need(
             sevenzip !== nothing && run(`$sevenzip x -y -o$dir $archive`),
             "unpacking the archive failed",
         )
+    else
+        need(run(`tar -xf $archive -C $dir`), "unpacking the archive failed")
     end
     need(isfile(joinpath(out, exe("baysol"))), "the archive has no baysol program")
     return out
@@ -3603,6 +3766,16 @@ function preflight(archive)
     )
     seven = find_7z()
     push!(cs, (seven !== nothing, "program 7-Zip", something(seven, "not found")))
+    if Platform.iswindows()
+        sfx = find_sfx_module()
+        push!(
+            cs,
+            (sfx !== nothing, "module 7z.sfx", something(sfx, "BAYSOL_7Z_SFX not set")),
+        )
+    elseif Platform.islinux()
+        xz = Platform.which("xz")
+        push!(cs, (xz !== nothing, "program xz", something(xz, "not on PATH")))
+    end
     push!(
         cs,
         (isdir(joinpath(Common.root(), "node_modules")), "npm packages (node_modules)",
@@ -3706,7 +3879,7 @@ function run(argv::Vector{String})::Int
     end
     # a full run always ends with the archive, also when `--resume` found every stage done
     if !failed && only === nothing
-        step("archive (7-Zip)", () -> make_archive(work, archive); top = true) ||
+        step("archive", () -> make_archive(work, archive); top = true) ||
             (failed = true)
     end
     # the shipped archive, unpacked into new files like a user does it
@@ -3741,7 +3914,7 @@ function run(argv::Vector{String})::Int
             Common.root(),
             BUILD_LOG_DIR...,
             build_log_folder(),
-            replace(basename(archive), r"\.(zip|dmg)$" => ".LOG"),
+            replace(basename(archive), r"\.(tar\.xz|exe|dmg)$" => ".LOG"),
         )
         try
             write_build_log(build_log, archive)

@@ -65,6 +65,47 @@ end
     end
 end
 
+@testset "the probe tries applesauce and afsctool on copies" begin
+    @test string(P.probe_tool_command(:applesauce, "/a/as", "LZFSE", "/o")) ==
+          "`/a/as compress -c LZFSE /o`"
+    @test string(P.probe_tool_command(:afsctool, "/a/af", "ZLIB", "/o")) ==
+          "`/a/af -c -T ZLIB /o`"
+    @test_throws ArgumentError P.probe_tool_command(:x, "/x", "ZLIB", "/o")
+    mktempdir() do d
+        bundle = mkpath(joinpath(d, "b"))
+        write(joinpath(bundle, P.exe("baysol")), "x")
+        write(joinpath(bundle, P.exe("baysol-tui")), "x")
+        work = mkpath(joinpath(d, "w"))
+        seen = String[]
+        run(cmd) = (push!(seen, string(cmd)); !occursin("-c LZVN", string(cmd)))
+        capture(cmd) =
+            startswith(string(cmd), "`du") ? "7\tout\n" :
+            "-rwx------ 1 u s compressed 1 Jan 1 baysol"
+        rows = P.compression_probe(bundle, work; runs = 1, run, capture,
+            applesauce = "/a/as", afsctool = nothing)
+        whats = [r.what for r in rows]
+        @test any(startswith(s, "`/a/as compress -c ZLIB") for s in seen)
+        @test any(startswith(s, "`/a/as compress -c LZFSE") for s in seen)
+        @test "applesauce-zlib: compress" in whats
+        @test "applesauce-zlib copy (allocated)" in whats
+        # a failing compression leaves no variant, only its row
+        @test "applesauce-lzvn: compress" in whats
+        @test !("applesauce-lzvn copy (allocated)" in whats)
+        # afsctool is absent: one note row, nothing run
+        note = rows[findfirst(==("afsctool"), whats)]
+        @test startswith(note.note, "skipped")
+        @test !any(occursin("afsctool", s) for s in seen)
+        # per-program sizes for every variant, only for the programs present
+        @test "plain: $(P.exe("baysol")) (allocated)" in whats
+        @test "applesauce-lzfse: $(P.exe("baysol-tui")) (allocated)" in whats
+        @test !any(occursin("pytools", w) for w in whats)
+        @test "applesauce-lzfse: program flagged compressed" in whats
+        @test "plain: program flagged compressed" ∉ whats
+        @test rows[findfirst(==("plain: $(P.exe("baysol")) (allocated)"), whats)].bytes ==
+              7 * 1024
+    end
+end
+
 @testset "the probe command refuses outside macOS" begin
     if !Sys.isapple()
         @test_throws Dev.Common.ToolError P.probe_command(["/tmp"])

@@ -115,6 +115,26 @@ which_script(name) =
 # Folders of the system's installers (empty where the variable does not exist).
 program_files() = [get(ENV, "ProgramFiles", ""), get(ENV, "ProgramW6432", "")]
 
+# The 7-Zip SFX module `7z.sfx`, which `bysl pkg` puts in front of the Windows archive: the
+# file named by `BAYSOL_7Z_SFX`, else one beside an installed 7-Zip (the npm 7zip-bin has
+# none). `hints` are the folders to look in, `env` the environment.
+function detect_7z_sfx(;
+    env = ENV,
+    hints = [
+        joinpath.(program_files(), "7-Zip")
+        dirname.(filter(!isnothing, [Platform.which("7z"), Platform.which("7zz")]))
+    ],
+)
+    file = get(env, "BAYSOL_7Z_SFX", "")
+    isempty(file) || return isfile(file) ? (true, file) :
+           (false, "BAYSOL_7Z_SFX names $file, which is not a file")
+    for dir in hints
+        f = joinpath(dir, "7z.sfx")
+        isfile(f) && return true, f
+    end
+    return false, "no 7z.sfx beside a 7-Zip installation and BAYSOL_7Z_SFX is not set"
+end
+
 function detect_julia()
     note =
         VERSION.major == 1 && VERSION.minor == 12 ? "" :
@@ -519,6 +539,21 @@ const ITEMS = Item[
             ),
             linux = apt("upx-ucl"));
         oses = [:linux, :windows]),
+    Item("xz",
+        "xz, which compresses the Linux release archive `.tar.xz` (`bysl pkg` " *
+        "preflight on Linux)", true,
+        () -> detect_program("xz"; version = ("--version",)),
+        os -> apt("xz-utils"); oses = [:linux]),
+    Item("7z-sfx",
+        "the 7-Zip SFX module `7z.sfx`, which comes with a full 7-Zip install or the " *
+        "7-Zip \"extra\" package, for the self-extracting Windows archive `.exe` (`bysl pkg` " *
+        "preflight on Windows; the npm 7zip-bin lacks it; BAYSOL_7Z_SFX points at it)",
+        true,
+        detect_7z_sfx,
+        os -> winget("7zip.7zip";
+            route = "installs 7-Zip with 7z.sfx in C:\\Program Files\\7-Zip; or set " *
+                    "BAYSOL_7Z_SFX to the path of a 7z.sfx",
+        ); oses = [:windows]),
     Item("patchelf",
         "sets the RUNPATH of the Linux build (comes with the build's venv; " *
         "informational)", false,

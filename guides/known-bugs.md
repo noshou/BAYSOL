@@ -5,7 +5,7 @@ checked from this source (29 November 2026); the macOS and Windows 11 packages o
 the last ones built there, and the bugs below that are marked *Fixed in the source* are still in
 them. The bundle is much smaller: UPX-packed executables (not on macOS), the interface as a
 packed Node plus files (Linux), numpy without its BLAS (Linux), and, on Windows, a UPX-packed
-`baysol.exe`. Linux and Windows ship a zip of the finished folder. macOS ships an LZMA-compressed
+`baysol.exe`. Linux ships a `.tar.xz` of the finished folder and Windows a 7-Zip self-extracting `.exe`. macOS ships an LZMA-compressed
 disk image (`.dmg`, macOS 10.15 or later): copy the folder `baysol` out of it before you start the
 app (an image that is open is slow, every read is decompressed); it is untested. Linux ARM: 1020 MiB
 unpacked became 281 MiB.
