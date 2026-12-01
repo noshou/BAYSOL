@@ -1257,53 +1257,62 @@ Usage:
     end
 end
 
-@testset "the shipped archive is unpacked and started like a user does" begin
+@testset "the shipped archive is unpacked like a user does it" begin
+    # the payload exists only where UPX cannot pack: macOS
+    @test P.payload_wanted(:macos) && !P.payload_wanted(:windows) &&
+          !P.payload_wanted(:linux)
+    # macOS: the payload is unpacked as the launcher does, and the program must be there
     mktempdir() do d
-        # the command of the first start, per system
-        win = P.first_start_command(d; os = :windows)
-        @test win.exec == ["cmd", "/c", "baysol.cmd", "version"] && win.dir == d
-        lin = P.first_start_command(d; os = :linux)
-        @test lin.exec == ["bash", "baysol.sh", "version"] && lin.dir == d
-        @test P.first_start_command(d; os = :macos) === nothing
-        # the first start must answer, and leave the payload unpacked
-        out = joinpath(d, "baysol")
-        mkpath(out)
+        out = mkpath(joinpath(d, "baysol"))
         write(joinpath(out, "payload.tar.xz"), "p")
-        unpack(cmd; timeout) = begin
-            rm(joinpath(out, "payload.tar.xz"); force = true)
+        asked = Ref("")
+        unpack(cmd) = begin
+            asked[] = join(cmd.exec, " ")
             write(joinpath(out, P.exe("baysol")), "b")
-            (true, "First start
-v0.5.2 name
-", 0)
+            true
         end
-        @test P.first_start!(out; os = :linux, run = unpack)
-        # no version line, a failed start, a payload left behind: each is an error
-        for (run, why) in (
-            ((cmd; timeout) -> (true, "garbage", 0), "no v line"),
-            ((cmd; timeout) -> (false, "boom", 1), "failed"),
-            ((cmd; timeout) -> (true, "v1", 0), "payload not unpacked"),
-        )
-            write(joinpath(out, "payload.tar.xz"), "p")
-            rm(joinpath(out, P.exe("baysol")); force = true)
-            @test_throws Dev.Common.ToolError P.first_start!(out; os = :linux, run)
-        end
+        @test P.first_start!(out; run = unpack)
+        @test startswith(asked[], "tar -xJf") && !isfile(joinpath(out, "payload.tar.xz"))
+        # a failing tar, or a payload without the program, is an error
+        write(joinpath(out, "payload.tar.xz"), "p")
+        @test_throws Dev.Common.ToolError P.first_start!(out; run = _ -> false)
+        rm(joinpath(out, P.exe("baysol")); force = true)
+        write(joinpath(out, "payload.tar.xz"), "p")
+        @test_throws Dev.Common.ToolError P.first_start!(out; run = _ -> true)
     end
-    # unpack_shipped: a real zip with a payload; one without is refused
+    # unpack_shipped: a real zip; it must hold the payload exactly where one is expected
     if P.find_7z() !== nothing
         mktempdir() do d
             work = mkpath(joinpath(d, "work"))
-            src = mkpath(joinpath(d, "src", "baysol"))
-            write(joinpath(src, "baysol.cmd"), "x")
-            write(joinpath(src, "payload.tar.xz"), "p")
-            zip = joinpath(d, "a.zip")
-            @test P.rc(`$(P.find_7z()) a -tzip $zip $src`)
-            out = P.unpack_shipped(zip, work)
+            plain = mkpath(joinpath(d, "plain", "baysol"))
+            write(joinpath(plain, P.exe("baysol")), "x")
+            zip_plain = joinpath(d, "plain.zip")
+            @test P.rc(`$(P.find_7z()) a -tzip $zip_plain $plain`)
+            out = P.unpack_shipped(zip_plain, work; payload = false)
             @test out == joinpath(work, "shipped", "baysol") &&
-                  isfile(joinpath(out, "payload.tar.xz"))
-            rm(joinpath(src, "payload.tar.xz"))
-            zip2 = joinpath(d, "b.zip")
-            @test P.rc(`$(P.find_7z()) a -tzip $zip2 $src`)
-            @test_throws Dev.Common.ToolError P.unpack_shipped(zip2, work)
+                  isfile(joinpath(out, P.exe("baysol")))
+            @test_throws Dev.Common.ToolError P.unpack_shipped(
+                zip_plain,
+                work;
+                payload = true,
+            )
+            packed = mkpath(joinpath(d, "packed", "baysol"))
+            write(joinpath(packed, "payload.tar.xz"), "p")
+            zip_packed = joinpath(d, "packed.zip")
+            @test P.rc(`$(P.find_7z()) a -tzip $zip_packed $packed`)
+            out = P.unpack_shipped(zip_packed, work; payload = true)
+            @test isfile(joinpath(out, "payload.tar.xz"))
+            @test_throws Dev.Common.ToolError P.unpack_shipped(
+                zip_packed, work; payload = false,
+            )
+            # no program at all
+            empty = mkpath(joinpath(d, "empty", "baysol"))
+            write(joinpath(empty, "README"), "x")
+            zip_empty = joinpath(d, "empty.zip")
+            @test P.rc(`$(P.find_7z()) a -tzip $zip_empty $empty`)
+            @test_throws Dev.Common.ToolError P.unpack_shipped(
+                zip_empty, work; payload = false,
+            )
         end
     end
 end
@@ -1383,34 +1392,72 @@ end
             joinpath(d, P.exe("baysol")),
             joinpath(d, "lib", "pytools", P.exe("baysol-pytools")),
         ]
-        # Windows: UPX cannot take baysol.exe (its input limit), so it is not a target there
+        # Windows: baysol.exe is a target again (see pe_prepare_for_upx!)
         @test P.upx_targets(d; windows = true) == [
+            joinpath(d, "baysol.exe"),
             joinpath(d, "lib", "pytools", P.exe("baysol-pytools")),
             joinpath(d, "baysol-tui.exe"),
         ]
     end
 end
 
-@testset "the Windows launcher compresses the installed folder with NTFS, best effort" begin
-    cmd = P.payload_launcher("@echo off
-\"%~dp0baysol.exe\" %*
-")
-    i = findfirst("compact /c /exe:lzx", cmd)
-    @test i !== nothing
-    # after the unpack and the removal of the payload, before the program starts
-    @test first(findfirst("del \"%D%payload.tar.xz\"", cmd)) < first(i) <
-          first(findfirst("goto :start", cmd))
-    # a failing compact never stops the start: its output and status are dropped
-    line = first(filter(l -> occursin("compact", l), split(
-        cmd,
-        "
-",
-    )))
-    @test occursin(">nul 2>&1", line) && !occursin("goto :unpackfailed", line)
-    # the other launchers have no such step
-    @test !occursin("compact", P.payload_launcher("#!/bin/bash
-exec ./baysol \"\$@\"
-"))
+@testset "pe_prepare_for_upx! lowers SizeOfInitializedData so UPX takes a Julia image" begin
+    # a minimal PE: DOS header (e_lfanew 0x40), "PE", COFF header, optional header with the
+    # magic at +0 and SizeOfInitializedData at +8
+    function pe_header(magic, initdata)
+        d = zeros(UInt8, 0x200)
+        put(o, v, n) =
+            for i in 0:(n-1)
+                d[o+i+1] = UInt8((v >> 8i) & 0xff)
+            end
+        put(0x3c, 0x40, 4)
+        d[0x41:0x44] = UInt8[0x50, 0x45, 0, 0]
+        put(0x40 + 24, magic, 2)
+        put(0x40 + 24 + 8, initdata, 4)
+        return d
+    end
+    field(path) = begin
+        d = read(path)
+        Int(d[0x40+24+8+1]) | Int(d[0x40+24+8+2]) << 8 | Int(d[0x40+24+8+3]) << 16 |
+        Int(d[0x40+24+8+4]) << 24
+    end
+    mktempdir() do dir
+        f = joinpath(dir, "a.exe")
+        # PE32+ with a 600 MB field (as `baysol.exe`):
+        # lowered to 64 KiB, nothing else changes
+        write(f, pe_header(0x020b, 665_839_104))
+        before = read(f)
+        @test P.pe_prepare_for_upx!(f)
+        @test field(f) == 0x10000
+        after = read(f)
+        @test length(after) == length(before)
+        @test after[1:(0x40+24+8)] == before[1:(0x40+24+8)]
+        @test after[(0x40+24+8+5):end] == before[(0x40+24+8+5):end]
+        # PE32 as well; a second call, a small field,
+        # a non-PE file, a missing file: no change
+        write(f, pe_header(0x010b, 5_000_000))
+        @test P.pe_prepare_for_upx!(f) && field(f) == 0x10000
+        @test !P.pe_prepare_for_upx!(f)
+        write(f, pe_header(0x020b, 1000))
+        @test !P.pe_prepare_for_upx!(f) && field(f) == 1000
+        write(f, "MZ but not a PE file at all, just text")
+        @test !P.pe_prepare_for_upx!(f)
+        @test !P.pe_prepare_for_upx!(joinpath(dir, "missing.exe"))
+        write(f, pe_header(0x0000, 665_839_104))      # no PE32 / PE32+ magic
+        @test !P.pe_prepare_for_upx!(f)
+    end
+    # upx_pack! runs `prepare` on each file before its packer, and only then
+    mktempdir() do dir
+        f = joinpath(dir, "x.exe")
+        write(f, "x"^100)
+        order = String[]
+        prepare(file) = (push!(order, "prepare " * basename(file)); false)
+        fake(cmd) = (push!(order, "upx " * basename(cmd.exec[end])); write(f, "x"^10); true)
+        if !Platform.ismacos()
+            @test P.upx_pack!([f]; which = _ -> "upx", run = fake, jobs = 1, prepare) == 90
+            @test order == ["prepare x.exe", "upx x.exe"]
+        end
+    end
 end
 
 @testset "payload_pack! packs everything but the launcher and rewrites the launcher" begin
@@ -1421,9 +1468,8 @@ end
         chmod(joinpath(bundle, "baysol"), 0o755)
         write(joinpath(bundle, "lib", "f"), "y")
         write(joinpath(bundle, "LICENSE"), "l")
-        write(joinpath(bundle, "baysol.sh"), P.launcher()[2])
+        write(joinpath(bundle, "baysol.sh"), P.POSIX_LAUNCHER)
         write(joinpath(bundle, "BAYSOL.command"), P.MACOS_LAUNCHER)
-        write(joinpath(bundle, "baysol.cmd"), "@echo off\r\n\"%~dp0baysol.exe\" %*\r\n")
         dest = joinpath(d, "packed")
         # a fake tar that records its arguments and writes the payload
         seen = Ref(String[])
@@ -1431,14 +1477,12 @@ end
         P.payload_pack!(bundle, dest; run = fake)
         out = joinpath(dest, "baysol")
         @test sort(readdir(out)) ==
-              ["BAYSOL.command", "LICENSE", "baysol.cmd", "baysol.sh", "payload.tar.xz"]
+              ["BAYSOL.command", "LICENSE", "baysol.sh", "payload.tar.xz"]
         @test seen[][1:2] == ["tar", "-cJf"]
         @test sort(seen[][6:end]) == ["baysol", "lib"]
         for n in ("baysol.sh", "BAYSOL.command")
             @test occursin("payload.tar.xz", read(joinpath(out, n), String))
         end
-        cmd = read(joinpath(out, "baysol.cmd"), String)
-        @test occursin("payload.tar.xz", cmd) && endswith(cmd, "baysol.exe\" %*\r\n")
     end
     @test_throws ArgumentError P.payload_launcher("no start here")
 end
@@ -1453,7 +1497,7 @@ end
         chmod(joinpath(bundle, "baysol"), 0o755)
         write(joinpath(bundle, "lib", "sub", "f"), "y")
         write(joinpath(bundle, "baysol-tui"), "t")
-        write(joinpath(bundle, "baysol.sh"), P.launcher()[2])
+        write(joinpath(bundle, "baysol.sh"), P.POSIX_LAUNCHER)
         dest = joinpath(d, "packed")
         P.payload_pack!(bundle, dest)
         out = joinpath(dest, "baysol")
