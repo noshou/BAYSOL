@@ -32,6 +32,7 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
                 [--keep-work] [--dry-run]
     bysl pkg log [NAME...] [--steps]
     bysl pkg size DIR [--archive FILE] [--dry-run]
+    bysl pkg probe DIR [--images] [--runs N] [--work DIR]
 
     --out DIR      the folder the archive is written to (default: the folder you run
                     this from)
@@ -49,6 +50,12 @@ and the icons, `baysol-<semver>-<os>-<arch>.zip` (deflate, 7-Zip maximum setting
                     of starting cold; stages with a marker are skipped
     --keep-work     keep the scratch folder after the archive is written
     --dry-run       print the plan and the preflight, build nothing
+
+    probe (macOS only) measures what transparent compression does to an UNPACKED bundle
+    folder: it copies it plain and with `ditto --hfsCompression`, then reports allocated
+    size, copy time, `baysol version` start time and `codesign --verify`; with --images it
+    also builds ULFO (LZFSE) and ULMO (LZMA) images and times attach and a start from the
+    mount. It changes nothing in DIR and removes its scratch folder.
 
     Always: `baysol` and the Python launcher are UPX-packed (not on macOS; about 7 s
     slower to start; needs `upx`; on Windows x86-64 `baysol-tui.exe` too, and the
@@ -3612,6 +3619,7 @@ function run(argv::Vector{String})::Int
     end
     isempty(argv) || argv[1] != "log" || return log_command(argv[2:end])
     isempty(argv) || argv[1] != "size" || return size_command(argv[2:end])
+    isempty(argv) || argv[1] != "probe" || return probe_command(argv[2:end])
     a = split_args(WHO, ["--out", "--work", "--workload", "--stage"],
         ["--dry-run", "--keep-work", "--resume"], argv)
     isempty(a.specs) || fail(WHO, "unexpected argument $(first(a.specs))")
@@ -3754,6 +3762,7 @@ function run(argv::Vector{String})::Int
 end
 
 include("pkg-size.jl")
+include("pkg-probe.jl")
 include("pkg-log.jl")
 include("pkg-machine.jl")
 

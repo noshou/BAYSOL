@@ -311,6 +311,10 @@ After the first build, check (each command reads files only):
 
 Still uncertain, to look at in the first failure: `llvm-strip` on the Nuitka PE files; `uv`'s Python build under Nuitka on Windows; whether `libjulia-internal.dll` finds the JLL DLLs beside the exe through the default DLL search (the first `baysol.exe run` shows it); `addenv("PATH" => ...)` when the real variable is spelled `Path`.
 
+### Compression probe for macOS (`pkg-probe.jl`)
+
+`bysl pkg probe DIR [--images] [--runs N] [--work DIR]` (macOS only) measures what transparent compression does to an UNPACKED bundle folder, so one run on a Mac decides the install-size route (2026-12-01). The goal is the size of the INSTALLED, read-only `baysol` folder, not the download (the macOS `.dmg` only shrinks the download); precompilation must never break, so only transparent compression is allowed, never removing or rewriting runtime parts. The open item and its routes are in `guides/known-bugs.md` (macOS). It copies `DIR` plain and with `ditto --hfsCompression` and reports the allocated size (`du -sk`), the copy time, the median `baysol version` start, whether the program carries the `compressed` flag, and `codesign --verify --strict`; with `--images` it builds `ULFO` (LZFSE) and `ULMO` (LZMA) images and times the attach and a start from the mount. It changes nothing in `DIR` and removes its own scratch folder. The file cache is not purged (that needs root), so the start times are warm. Pure logic with canned-runner tests in `dev/test/test-pkg-probe.jl`; only a Mac runs the real commands, and none of it has run on one yet.
+
 ### Machine guards, timeouts, archiver, build paths and parallel jobs (`pkg-machine.jl`)
 
 All of it is in `dev/src/pkg-machine.jl`, as pure functions with canned-input tests in `dev/test/test-pkg-machine.jl`. Only Linux has run the real probes; the macOS and Windows ones follow the documented output of `ps`, `diskstat` and PowerShell and are untested on a real machine.

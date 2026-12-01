@@ -190,6 +190,23 @@ were not rebuilt there.
 
 **macOS**
 
+- *TODO, open. GOAL (owner, 2026-12-01): reduce the size of the INSTALLED `baysol` folder, never just
+  the download; the folder is read-only (nothing is written inside it). It is large on macOS (about
+  1 GB; not measured, the 0.5.1 LOGs do not record it).* macOS has no UPX, and the `.dmg` (LZMA, `ULMO`) shrinks only the download. Hard rule:
+  precompilation must not break, so nothing that removes or rewrites runtime parts (`libLLVM`,
+  `libjulia-codegen`, stdlibs, pkgimages, `juliac --trim`) without the owner's approval. Routes to
+  try, in order: (1) APFS transparent compression applied while the folder is written
+  (`ditto --hfsCompression`, LZFSE/zlib; read in place, no second copy; lost by a Finder copy, so
+  it needs an install step in `BAYSOL.command` or the setup wizard); (2) keep a `ULFO` (LZFSE)
+  image as the install and mount it read-only at launch (smaller install, costs an attach and
+  slower first reads). An LZMA/LZFSE "split" does not shrink the install: only a codec the
+  system reads in place counts, LZMA only helps the download. On Linux, a zlib-class codec
+  made `sys.so` 24 % and `libLLVM` 35 % of their size, xz 14 % and 22 %. Next step: run
+  `bysl pkg probe <unpacked baysol folder> --images` on a Mac and read the sizes, the start
+  times (compressed against plain, against the mount), the `compressed` flag and `codesign`
+  result; then decide and implement the install step, and update `guides/install.md`. Details:
+  `dev/README.md` (compression probe).
+
 - *Quitting still leaves a window that says `[Process completed]`.* The launcher of the package
   (`launcher` in `dev/src/pkg.jl`) should close its own Terminal window after a clean end, but
   the window stays. The cause is not confirmed. One fault found: the launcher takes the first

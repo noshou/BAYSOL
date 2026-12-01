@@ -72,6 +72,11 @@ later). Open it, then **copy the folder `baysol` out of the image** (to your App
 home folder or anywhere writable) and start it from the copy; do not run it from the open image, which
 is slower (every read is decompressed) and goes away when the image is ejected.
 
+**Disk space.** The image is compressed for the download only; the copied folder is not, and on a Mac it is large
+(roughly 1 GB, not yet measured). BAYSOL never writes inside this folder. Making the installed folder smaller (APFS
+compression at install time, or a mounted compressed image) is an open item, see
+[Known bugs](known-bugs.md), macOS.
+
 **With curl** (a file it downloads is not marked, so nothing is blocked), once the package is
 attached to the release:
 
