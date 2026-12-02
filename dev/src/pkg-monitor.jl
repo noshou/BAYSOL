@@ -35,9 +35,11 @@ const MONITOR_WALK_EVERY = 5
 
 """
 The monitor: the `reader` (`(pids, n) -> Int`, the bytes resident in the first `n`
-of `pids`), the processes of the open stage (`pids`, `npids`, both changed only
-under `lock`), the highest sample of the stage (`peak`, bytes) and the intervals
-between its samples (`gaps`, ms). `busy` is set while the sampler reads.
+of `pids`; it may also answer [`swap_used`](@ref), a machine-level gauge the
+sampler keeps the stage's peak of in `swap_peak`, from the level `swap_start` at
+the stage's start), the processes of the open stage (`pids`, `npids`, both changed
+only under `lock`), the highest sample of the stage (`peak`, bytes) and the
+intervals between its samples (`gaps`, ms). `busy` is set while the sampler reads.
 """
 mutable struct MemoryMonitor{R}
     reader::R
@@ -53,6 +55,10 @@ mutable struct MemoryMonitor{R}
     gaps::Vector{Float32}
     task::Union{Task,Nothing}
     own_thread::Bool
+    swap_start::Threads.Atomic{Int}
+    swap_peak::Threads.Atomic{Int}
+    swap_os_start::Threads.Atomic{Int}
+    commit_peak::Threads.Atomic{Int}
 end
 
 """
@@ -69,6 +75,32 @@ list yet, appends them and returns the new count. The default finds
 none: a system that keeps the tree itself (a cgroup) needs no walk.
 """
 discover_new!(::Any, pids::Vector{Int}, n::Int) = n
+
+"""
+    swap_used(reader) -> Int
+
+The bytes of the machine's swap (pagefile) in use now, or -1 for a reader that has no such
+gauge. The sampler reads it every tick; the figure is machine-wide.
+"""
+swap_used(::Any) = -1
+
+"""
+    swap_os_peak(reader) -> Int
+
+The highest swap level (bytes) the OS itself has kept since it started (not
+resettable), or -1 for a reader that has none. Read at the start and at the end of a
+stage: when it rose, the new value is the exact highest level of the stage, spikes
+between two ticks included; when it did not, the stage stayed at or below it.
+"""
+swap_os_peak(::Any) = -1
+
+"""
+    last_commit(reader) -> Int
+
+The commit charge (bytes) of the processes the reader read at its last call, or -1 for a
+reader that has none. The sampler keeps the highest one of the stage.
+"""
+last_commit(::Any) = -1
 
 """
 Forgets what a reader kept for the previous stage
@@ -108,6 +140,10 @@ function monitor_loop(m::MemoryMonitor)
             end
             v = n == 0 ? 0 : m.reader(m.pids, n)
             v > m.peak[] && (m.peak[] = v)
+            sw = swap_used(m.reader)
+            sw > m.swap_peak[] && (m.swap_peak[] = sw)
+            cm = last_commit(m.reader)
+            cm > m.commit_peak[] && (m.commit_peak[] = cm)
             k += 1
             @inbounds m.gaps[(k-1)%MONITOR_RING+1] = Float32((now - last) / 1.0e6)
             Threads.atomic_add!(m.samples, 1)
@@ -181,7 +217,9 @@ function open_monitor(
         Threads.Atomic{Int}(0), Threads.SpinLock(), Threads.Atomic{Bool}(true),
         Threads.Atomic{Bool}(true), Threads.Atomic{Bool}(false), Threads.Atomic{Int}(0),
         Threads.Atomic{Int}(0), zeros(Float32, MONITOR_RING), nothing,
-        Threads.nthreads(:default) > 0)
+        Threads.nthreads(:default) > 0, Threads.Atomic{Int}(-1),
+        Threads.Atomic{Int}(-1),
+        Threads.Atomic{Int}(-1), Threads.Atomic{Int}(-1))
     # the self-check: the reader must see this process, with the window open (the warm-up)
     m.pids[1] = Int(own_pid)
     m.npids[] = 1
@@ -215,6 +253,10 @@ function open_monitor(
     m.npids[] = 0
     m.peak[] = 0
     m.samples[] = 0
+    m.swap_start[] = -1
+    m.swap_peak[] = -1
+    m.swap_os_start[] = -1
+    m.commit_peak[] = -1
     monitor_reset!(reader)
     line =
         "memory monitor ready: $(round(Int, period * 1000)) ms tick (achieved p50 " *
@@ -250,6 +292,12 @@ function monitor_begin!(m::MemoryMonitor)
     unlock(m.lock)
     m.peak[] = 0
     m.samples[] = 0
+    # the swap gauge: the level at the start of the stage, from which its peak is kept
+    start = swap_used(m.reader)
+    m.swap_start[] = start
+    m.swap_peak[] = start
+    m.swap_os_start[] = swap_os_peak(m.reader)
+    m.commit_peak[] = -1
     monitor_reset!(m.reader)
     m.window[] = true
     return nothing
@@ -280,12 +328,17 @@ end
 """
     monitor_end!(m) -> NamedTuple
 
-Closes the window and returns what the sampler saw: `peak` (MiB, the highest sum of the
-resident sizes of the stage's processes at one moment), `processes` (how many it saw),
-`peaks` (the peak resident bytes of each process, by pid, where the reader keeps them),
-`samples`, the achieved interval `p50`, `p99` and `max` in ms, and `degraded` (the 99th
-percentile above [`MONITOR_DEGRADED_FACTOR`](@ref) periods). It waits for two more ticks
-first, so the end of the stage is in a sample.
+Closes the window and returns what the sampler saw: `peak` (MiB, the highest sum of
+the resident sizes of the stage's processes at one moment), `processes` (how many it
+saw), `peaks` (the peak resident bytes of each process, by pid, where the reader
+keeps them), `samples`, `swap_start` and `swap_peak` (MiB, the machine's swap in use
+at the start of the stage and its highest level during it; `nothing` for a reader
+with no such gauge), `commit_peak` (MiB, the highest sum of the commit charge of the
+stage's processes at one moment), `swap_exact` (the OS's own peak counter rose, so
+`swap_peak` is exact), `swap_upper` (the OS's peak since it started, when it did not
+rise: the stage stayed at or below it), the achieved interval `p50`, `p99` and `max`
+in ms, and `degraded` (the 99th percentile above [`MONITOR_DEGRADED_FACTOR`](@ref)
+periods). It waits for two more ticks first, so the end of the stage is in a sample.
 """
 function monitor_end!(m::MemoryMonitor)
     s0 = m.samples[]
@@ -299,11 +352,21 @@ function monitor_end!(m::MemoryMonitor)
     gaps = sort!(m.gaps[1:n])
     p99 = percentile(gaps, 0.99)
     peaks = copy(reader_peaks(m.reader))
+    # the sampler is idle now: the OS's own high-water mark of the swap, read once more
+    os_end = m.swap_os_start[] < 0 ? -1 : swap_os_peak(m.reader)
+    swap_exact = os_end > m.swap_os_start[] && m.swap_os_start[] >= 0
+    swap_peak = swap_exact ? max(m.swap_peak[], os_end) : m.swap_peak[]
+    swap_upper = os_end >= 0 && !swap_exact ? max(os_end, m.swap_peak[]) : -1
     return (
         peak = m.peak[] ÷ 1024^2,
         processes = max(m.npids[], length(peaks)),
         peaks = peaks,
         samples = m.samples[],
+        swap_start = m.swap_start[] < 0 ? nothing : m.swap_start[] ÷ 1024^2,
+        swap_peak = swap_peak < 0 ? nothing : swap_peak ÷ 1024^2,
+        commit_peak = m.commit_peak[] < 0 ? nothing : m.commit_peak[] ÷ 1024^2,
+        swap_exact = swap_exact,
+        swap_upper = swap_upper < 0 ? nothing : swap_upper ÷ 1024^2,
         p50 = percentile(gaps, 0.5),
         p99 = p99,
         max = isempty(gaps) ? 0.0 : Float64(last(gaps)),
@@ -344,14 +407,48 @@ mutable struct WindowsResidentReader
     snap_pid::Vector{UInt32}
     snap_ppid::Vector{UInt32}
     known::Vector{Bool}
+    pagefile::Vector{UInt8}
+    pagefile_len::Base.RefValue{UInt32}
+    commit_sum::Int
 end
 WindowsResidentReader() = WindowsResidentReader(
     Dict{Int,Ptr{Cvoid}}(), Dict{Int,Int}(), zeros(UInt64, 12), zeros(UInt8, 568),
     zeros(UInt32, 8192), zeros(UInt32, 8192), zeros(Bool, 8192),
+    zeros(UInt8, 4096), Ref{UInt32}(0), 0,
 )
+
+"""
+The pagefile bytes in use on this machine (`NtQuerySystemInformation`,
+`SystemPageFileInformation`: one entry per pagefile with its size, pages in use and peak, in
+pages of 4 KiB); -1 when the call fails. No administrator right is needed.
+"""
+swap_used(r::WindowsResidentReader)::Int = pagefile_bytes(r, 8)
+
+"The highest pagefile level the OS has kept since it started (the `PeakUsage` field)."
+swap_os_peak(r::WindowsResidentReader)::Int = pagefile_bytes(r, 12)
+
+# the sum over the pagefiles of the 4-byte field at `field` (8: pages in use, 12: peak)
+function pagefile_bytes(r::WindowsResidentReader, field::Int)::Int
+    st = ccall((:NtQuerySystemInformation, "ntdll"), Int32,
+        (UInt32, Ptr{UInt8}, UInt32, Ptr{UInt32}), 18, r.pagefile, 4096, r.pagefile_len)
+    st == 0 || return -1
+    pages = 0
+    off = 0
+    GC.@preserve r begin
+        while off + 16 <= length(r.pagefile)
+            p = pointer(r.pagefile) + off
+            pages += Int(unsafe_load(Ptr{UInt32}(p + field)))
+            next = Int(unsafe_load(Ptr{UInt32}(p)))
+            next == 0 && break
+            off += next
+        end
+    end
+    return pages * 4096
+end
 
 function (r::WindowsResidentReader)(pids::Vector{Int}, n::Int)::Int
     total = 0
+    commit = 0
     @inbounds for i in 1:n
         pid = pids[i]
         h = get(r.handles, pid, C_NULL)
@@ -368,12 +465,16 @@ function (r::WindowsResidentReader)(pids::Vector{Int}, n::Int)::Int
         # PROCESS_MEMORY_COUNTERS: cb + PageFaultCount, PeakWorkingSetSize, WorkingSetSize
         if ok != 0
             total += Int(r.buf[3])
+            commit += Int(r.buf[8])    # PagefileUsage: the commit charge
             peak = Int(r.buf[2])
             peak > get(r.peaks, pid, 0) && (r.peaks[pid] = peak)
         end
     end
+    r.commit_sum = commit
     return total
 end
+
+last_commit(r::WindowsResidentReader) = r.commit_sum
 
 function discover_new!(r::WindowsResidentReader, pids::Vector{Int}, n::Int)::Int
     n == 0 && return n
@@ -444,6 +545,53 @@ end
 release!(::Any) = nothing
 
 """
+    merge_swap(fig, mfig) -> NamedTuple
+
+`fig` with the machine's swap peak of the stage when the monitor's reader has the
+gauge ([`swap_used`](@ref)); the figure is machine-wide, so every other program's
+swapping counts in it, and its source names the level at the start of the stage.
+"""
+function merge_swap(fig, mfig)
+    hasproperty(mfig, :swap_peak) && mfig.swap_peak !== nothing || return fig
+    exact = hasproperty(mfig, :swap_exact) && mfig.swap_exact
+    upper = hasproperty(mfig, :swap_upper) ? mfig.swap_upper : nothing
+    what =
+        "machine-wide pagefile in use; $(mfig.swap_start) MiB at the start of the stage; " *
+        (
+            exact ? "the OS peak counter rose, so this is the exact highest level" :
+            "sampled $(round(Int, MONITOR_PERIOD * 1000)) ms" *
+            (upper === nothing ? "" : ", at most $upper MiB (the OS peak, not exceeded)")
+        )
+    return merge(
+        fig,
+        (swap = mfig.swap_peak, swap_quality = exact ? "measured" : "partial",
+            swap_source = what),
+    )
+end
+
+"""
+    merge_commit(fig, mfig) -> NamedTuple
+
+`fig` with the sampled commit peak where it is higher than the account's own figure (the
+job's `PeakJobMemoryUsed`): a stage whose heavy processes were not inside the job (they left
+it, or started before they were assigned) would otherwise report a commit far below its
+resident memory. The sampled figure is a concurrent peak over every process found.
+"""
+function merge_commit(fig, mfig)
+    hasproperty(fig, :commit) && hasproperty(mfig, :commit_peak) || return fig
+    sampled = mfig.commit_peak
+    sampled === nothing && return fig
+    fig.commit !== nothing && sampled <= fig.commit && return fig
+    ms = round(Int, MONITOR_PERIOD * 1000)
+    part = fig.commit !== nothing ? "; the job held only part of them" : ""
+    return merge(
+        fig,
+        (commit = sampled, commit_quality = "partial",
+            commit_source = "sampled $ms ms over the stage's processes" * part),
+    )
+end
+
+"""
     merge_monitor(fig, mfig) -> NamedTuple
 
 The stage figure `fig` (of [`finish_stage`](@ref)) completed with what the monitor `mfig`
@@ -453,6 +601,7 @@ by their parent), and the physical figure is the SUM over every process of the s
 that already exited included. A figure without per-process peaks is returned as it is.
 """
 function merge_monitor(fig, mfig)
+    fig = merge_commit(merge_swap(fig, mfig), mfig)
     hasproperty(fig, :pid_peaks) && !isempty(mfig.peaks) || return fig
     merged = copy(fig.pid_peaks)
     for (pid, v) in mfig.peaks

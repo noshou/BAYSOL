@@ -4513,6 +4513,15 @@ function memcheck_checks(os::Symbol, tree, spike; tree_mon = nothing, spike_mon 
                 figure = "concurrent, sampled", value = spike_mon.peak, known = m,
                 pass = ok(spike_mon.peak, m)),
         )
+        # the pagefile gauge: it must answer (a level, in MiB; how much swap the machine
+        # uses is not ours to know, so the check is that there is a figure at all)
+        tree_mon !== nothing && hasproperty(tree_mon, :swap_peak) &&
+            push!(
+                checks,
+                (stage = "tree", figure = "swap gauge readable", value = tree_mon.swap_peak,
+                    known = 0,
+                    pass = tree_mon.swap_peak !== nothing && tree_mon.swap_peak >= 0),
+            )
     elseif os === :macos
         # the footprint is RAM plus compressed memory, summed over the processes' lifetime
         # peaks (the owner's rule); the resident size is the concurrent sample

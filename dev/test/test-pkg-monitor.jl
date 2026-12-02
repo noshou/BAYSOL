@@ -228,3 +228,140 @@ end
         @test istaskdone(acc.watcher)
     end
 end
+
+# a fake reader with a swap gauge and the OS's own peak of it
+struct SwapReader
+    swap::Base.RefValue{Int}
+    os_peak::Base.RefValue{Int}
+end
+SwapReader(swap) = SwapReader(swap, Ref(typemax(Int) ÷ 4))
+(r::SwapReader)(pids, n) = n == 0 ? 0 : 5 * 2^20
+P.swap_used(r::SwapReader) = r.swap[]
+P.swap_os_peak(r::SwapReader) = r.os_peak[]
+
+@testset "the swap gauge: the level at the start of the stage and its peak" begin
+    swap = Ref(100 * 2^20)
+    m, _ = P.open_monitor(SwapReader(swap); period = 0.005)
+    try
+        P.monitor_begin!(m)
+        P.monitor_register!(m, 1)
+        sleep(0.05)
+        swap[] = 700 * 2^20
+        sleep(0.05)
+        swap[] = 300 * 2^20           # back down: the peak stays
+        sleep(0.05)
+        fig = P.monitor_end!(m)
+        @test fig.swap_start == 100 && fig.swap_peak == 700
+        # the next stage starts from the level of that moment
+        P.monitor_begin!(m)
+        sleep(0.03)
+        fig2 = P.monitor_end!(m)
+        @test fig2.swap_start == 300 && fig2.swap_peak == 300
+    finally
+        P.close_monitor!(m)
+    end
+    # a reader with no gauge: no swap figure, and nothing is added to the stage figure
+    m2, _ = P.open_monitor(fake_reader(Ref(1 * 2^20)); period = 0.005)
+    try
+        P.monitor_begin!(m2)
+        P.monitor_register!(m2, 1)
+        sleep(0.03)
+        fig3 = P.monitor_end!(m2)
+        @test fig3.swap_start === nothing && fig3.swap_peak === nothing
+        @test P.merge_swap((ram = 1,), fig3) == (ram = 1,)
+    finally
+        P.close_monitor!(m2)
+    end
+end
+
+@testset "the OS's own swap peak closes the gap between two ticks" begin
+    swap = Ref(100 * 2^20)
+    reader = SwapReader(swap, Ref(500 * 2^20))      # the OS peak since it started
+    m, _ = P.open_monitor(reader; period = 0.005)
+    try
+        # the OS peak does not rise: the stage stayed at or below it
+        P.monitor_begin!(m)
+        P.monitor_register!(m, 1)
+        sleep(0.04)
+        fig = P.monitor_end!(m)
+        @test !fig.swap_exact && fig.swap_upper == 500 && fig.swap_peak == 100
+        # the OS peak rises to 900 MiB while no tick saw it (a spike between two ticks)
+        P.monitor_begin!(m)
+        P.monitor_register!(m, 1)
+        sleep(0.02)
+        reader.os_peak[] = 900 * 2^20
+        sleep(0.02)
+        fig2 = P.monitor_end!(m)
+        @test fig2.swap_exact && fig2.swap_peak == 900 && fig2.swap_upper === nothing
+        base = (ram = 1, ram_quality = "partial", ram_source = "x")
+        line = P.memory_line(P.merge_swap(base, fig2))
+        @test occursin("swap 900 MiB (measured: machine-wide pagefile in use", line)
+        @test occursin("the OS peak counter rose, so this is the exact highest level", line)
+        line1 = P.memory_line(P.merge_swap(base, fig))
+        @test occursin("swap 100 MiB (partial:", line1) &&
+              occursin("at most 500 MiB (the OS peak, not exceeded)", line1)
+    finally
+        P.close_monitor!(m)
+    end
+end
+
+@testset "the swap figure of a stage is machine-wide and says so" begin
+    fig = (ram = 5, ram_quality = "partial", ram_source = "x", swap = nothing,
+        swap_quality = "n/a", swap_source = "no per-stage swap counter on Windows")
+    mfig = (swap_start = 151, swap_peak = 3210)
+    merged = P.merge_swap(fig, mfig)
+    @test merged.swap == 3210 && merged.swap_quality == "partial"
+    line = P.memory_line(merged)
+    @test occursin(
+        "swap 3210 MiB (partial: machine-wide pagefile in use; 151 MiB at the " *
+        "start of the stage; sampled 10 ms)", line)
+end
+
+@testset "the Windows swap gauge reads the pagefile" begin
+    if !Platform.iswindows()
+        skipped("the Windows pagefile gauge", "reads ntdll: Windows only")
+    else
+        r = P.WindowsResidentReader()
+        v = P.swap_used(r)
+        @test v >= 0                              # a call that failed would give -1
+        @test v % 4096 == 0                       # whole pages
+        @test P.swap_os_peak(r) >= v              # the OS peak is never below the level
+        @test v <= 256 * 2^30                     # not larger than any pagefile
+    end
+end
+
+@testset "the commit of a stage: the job's figure, unless the sampler saw more" begin
+    job = (
+        commit = 1472,
+        commit_quality = "measured",
+        commit_source = "job PeakJobMemoryUsed",
+    )
+    # the sampled commit is lower: the job's figure stays
+    kept = P.merge_commit(job, (commit_peak = 900,))
+    @test kept === job
+    # the job held a tiny part of a big stage (1 MiB against 1745 MiB sampled)
+    small = merge(job, (commit = 1,))
+    fixed = P.merge_commit(small, (commit_peak = 1745,))
+    @test fixed.commit == 1745 && fixed.commit_quality == "partial"
+    @test occursin("the job held only part of them", fixed.commit_source)
+    # no job figure at all: the sampled one, without that remark
+    none = merge(job, (commit = nothing, commit_quality = "n/a"))
+    @test !occursin("job held", P.merge_commit(none, (commit_peak = 300,)).commit_source)
+    # a monitor without a gauge, or a figure without commit: nothing changes
+    @test P.merge_commit(job, (commit_peak = nothing,)) === job
+    @test P.merge_commit((ram = 1,), (commit_peak = 5,)) == (ram = 1,)
+end
+
+@testset "the Windows reader keeps the commit charge of the processes it read" begin
+    if !Platform.iswindows()
+        skipped("the Windows commit sum", "reads kernel32: Windows only")
+    else
+        r = P.WindowsResidentReader()
+        pids = zeros(Int, 4)
+        pids[1] = getpid()
+        resident = r(pids, 1)
+        @test P.last_commit(r) > 10 * 2^20       # this process has committed memory
+        @test resident > 0
+        P.release!(r)
+    end
+end
