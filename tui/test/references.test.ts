@@ -9,7 +9,6 @@ import {
     mkdirSync,
     readFileSync,
     rmSync,
-    utimesSync,
     writeFileSync,
 } from "node:fs"
 import { join } from "node:path"
@@ -300,23 +299,18 @@ test("references: copies adding the same stem both succeed, with different names
 // 3. The current reference
 // ========================================================================================
 
-test("the project's one reference: the named file, else the newest usable one", () => {
+test("the project's one reference: the file the entry names, when it is usable", () => {
     const dir = project()
     assert.equal(currentReference(dir, ""), undefined)
-    // an older folder with several curves: the one changed last is the reference
     const folder = referencesDir(dir)
     mkdirSync(folder, { recursive: true })
     writeFileSync(join(folder, "a.tsv"), "0.1\t5\n0.2\t4\n")
     writeFileSync(join(folder, "b.tsv"), "0.1\t5\n0.2\t4\n")
     writeFileSync(join(folder, "bad.tsv"), "nothing\n")
-    utimesSync(join(folder, "a.tsv"), 100, 100)
-    utimesSync(join(folder, "b.tsv"), 200, 200)
-    utimesSync(join(folder, "bad.tsv"), 300, 300)
-    assert.equal(currentReference(dir, "")?.file, "b.tsv")
-    // the file the entry names wins, and a name that is gone falls back to the newest
+    assert.equal(currentReference(dir, ""), undefined)
     assert.equal(currentReference(dir, "a.tsv")?.file, "a.tsv")
-    assert.equal(currentReference(dir, "gone.tsv")?.file, "b.tsv")
-    assert.equal(currentReference(dir, "bad.tsv")?.file, "b.tsv")
+    assert.equal(currentReference(dir, "gone.tsv"), undefined)
+    assert.equal(currentReference(dir, "bad.tsv"), undefined)
 })
 
 test("references: added and removed in the background through the archive", async () => {

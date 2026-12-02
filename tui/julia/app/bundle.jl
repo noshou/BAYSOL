@@ -108,6 +108,8 @@ What follows the wizard: the interface or a shell when the user chose to launch
 one. The status `UNINSTALLED` goes on as it is when the interface started the
 wizard (`noLaunch()`, the interface sets `BAYSOL_NO_LAUNCH`), because the
 interface quits on it; for a user who ran `baysol setup` it is 0, a success.
+`baysol setup --installer` does not come here: its status goes out as the wizard gives it
+(0 saved, `SETUP_CANCELLED` 23, `UNINSTALLED` 22, 130, 1).
 """
 function afterSetup(bundle::AbstractString, status::Integer)::Int
     status == SetupWizard.LAUNCH_TUI && return startTui(bundle, String[])

@@ -2061,8 +2061,30 @@ _opt_values(a, flag) = [a[i+1] for (i, x) in enumerate(a) if x == flag && i < le
 "The arguments `a` must hold at least `n` positional values."
 _need(a, n, what) = length(a) >= n || fail(WHO, "usage: $what")
 
+"The AmberTools programs `run` and `batch` start, under `AMBERHOME/bin`."
+const AMBER_PROGRAMS = ("antechamber", "parmchk2", "tleap", "rism3d.snglpnt")
+
+"The [`AMBER_PROGRAMS`](@ref) that are not in `home/bin` (a Windows `.exe` counts)."
+missing_amber(home = amber_home()) = String[
+    p for p in AMBER_PROGRAMS if
+    !isfile(joinpath(home, "bin", p)) && !isfile(joinpath(home, "bin", p * ".exe"))
+]
+
+"Stops a command that needs AmberTools, before it starts, when the programs are not there."
+function require_amber()
+    gone = missing_amber()
+    isempty(gone) && return
+    where = joinpath(amber_home(), "bin")
+    fail(
+        WHO,
+        "AmberTools is not installed: no " * join(gone, ", ") * " in " * where *
+        " (set AMBERHOME, or see `bysl deps`)",
+    )
+end
+
 function cmd_run(a)
     _need(a, 4, "run NAME SMILES NCONF CHARGE [--seed N]")
+    require_amber()
     seed = parse(Int, _opt(a, "--seed", "1"))
     return run_molecule(
         a[1], a[2], parse(Int, a[3]), parse(Int, a[4]), seed) === nothing ? 1 : 0
@@ -2072,6 +2094,7 @@ function cmd_batch(a)
     _need(a, 1, "batch FILE.tsv [--tier T ...] [--nice N]")
     nice = parse(Int, _opt(a, "--nice", "0"))
     0 <= nice <= 19 || fail(WHO, "--nice must be 0 to 19")
+    require_amber()
     return isempty(batch(a[1], _opt_values(a, "--tier"); nice)) ? 0 : 1
 end
 

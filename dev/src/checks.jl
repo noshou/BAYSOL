@@ -61,6 +61,7 @@ end
 module Precommit
 
 using ...Common
+using ...Deps: Deps
 
 const WHO = "bysl precommit"
 
@@ -208,8 +209,22 @@ function run_one(action)
     return (ok ? "ok" : "FAILED", time() - t0)
 end
 
+"""
+    require_test_tools(absent) -> Nothing
+
+Fails, naming each tool of `absent` (see `Deps.missing_test_tools`), when the tests would
+need a program this machine lacks.
+"""
+function require_test_tools(absent)
+    isempty(absent) && return nothing
+    fail(WHO,
+        "the tests need " * join(absent, ", ") * ", which " *
+        (length(absent) == 1 ? "is" : "are") * " missing: install " *
+        (length(absent) == 1 ? "it" : "them") * " (run `bysl deps` for the commands)")
+end
+
 "The tool's main program for the argument list `argv`; returns the exit status."
-function run(argv::Vector{String})::Int
+function run(argv::Vector{String}; absent = Deps.missing_test_tools)::Int
     if any(a -> a in ("--help", "-h"), argv)
         usage(USAGE)
         return 0
@@ -219,6 +234,7 @@ function run(argv::Vector{String})::Int
         fail(WHO, "unknown option $(argv[unknown]) (one of: --quick, --dry-run, --threads)")
     quick = "--quick" in argv
     dry = "--dry-run" in argv
+    dry || require_test_tools(absent())
     julia = (dry || quick) ? "julia" : find_julia()
     results = Tuple{String,String,Float64}[]
     for (name, is_quick, action) in steps(julia)

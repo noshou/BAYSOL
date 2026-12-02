@@ -8,17 +8,18 @@ using Dev: Platform
 using TOML
 using Dev
 using JSON3
+using .Main.Helpers
 
 const P = Dev.PkgTool
 
 @testset "archive name" begin
-    @test P.archive_name("0.5.0", "linux", "arm64") == "baysol-0.5.0-linux-arm64.tar.xz"
+    @test P.archive_name("0.5.0", "linux", "arm64") == "baysol-0.5.0-linux-arm64.run"
     @test P.archive_name("1.2.3", "windows", "x64") == "baysol-1.2.3-windows-x64.exe"
-    # the macOS archive is a disk image, Linux a tar.xz, Windows a 7-Zip SFX exe
+    # the macOS archive is a disk image, Linux a .run script, Windows a 7-Zip SFX exe
     @test P.archive_name("0.5.2", "macos", "arm64") == "baysol-0.5.2-macos-arm64.dmg"
     @test occursin(
         Regex(
-            "^baysol-\\d+\\.\\d+\\.\\d+-(linux-(arm64|x64)\\.tar\\.xz|" *
+            "^baysol-\\d+\\.\\d+\\.\\d+-(linux-(arm64|x64)\\.run|" *
             "windows-(arm64|x64)\\.exe|macos-(arm64|x64)\\.dmg)\$",
         ),
         P.this_archive(),
@@ -45,6 +46,8 @@ end
         @test P.tree_memory()[1] >= 0
         @test P.tree_memory(getpid())[1] < Sys.total_memory() ÷ 1024^2
         kill(proc)
+    else
+        skipped("the memory of a child process", "reads /proc: Linux only")
     end
     # the watcher ends soon after f returns, not after its whole period (the last sample
     # of the Windows probe starts PowerShell, 1.5 s, so the period is long against it)
@@ -58,6 +61,8 @@ end
         _, p2 = P.watch_memory(
             () -> (run(`sleep 0.5`); nothing); period = 0.1)
         @test p2.ram > 0
+    else
+        skipped("the memory of a child seen by the watcher", "reads /proc: Linux only")
     end
 end
 
@@ -66,7 +71,9 @@ end
         P.LOG_DIR[] = d
         empty!(P.REPORT)
         P.REAL_OUT[] = devnull
-        @test P.step("quiet", () -> (println("x"); run(`echo child-output`); true))
+        julia = joinpath(Sys.BINDIR, Base.julia_exename())
+        say(text) = `$julia --startup-file=no -e $("println(\"$text\")")`
+        @test P.step("quiet", () -> (println("x"); run(say("child-output")); true))
         @test occursin("child-output", read(joinpath(d, "quiet.log"), String))
         @test !P.step("false", () -> false)
         @test !P.step("throws", () -> error("boom"))
@@ -437,7 +444,12 @@ end
     w = mktempdir()
     p = P.link_wrapper(w)
     @test isfile(p) && endswith(read(p, String), "exec gcc \"\$@\" -lm\n")
-    Sys.iswindows() || @test Sys.isexecutable(p)
+    if Platform.iswindows()
+        skipped("the executable bit of the link wrapper",
+            "Windows files carry no Unix mode")
+    else
+        @test Sys.isexecutable(p)
+    end
 end
 
 @testset "the threads of the juliac build process" begin
@@ -923,7 +935,9 @@ end
         mkpath(joinpath(work, "logs"))
         @test P.looks_like_work(work)
         @test P.looks_like_work(work * "/")
-        Platform.iswindows() && @test P.looks_like_work(work * "\\")
+        Platform.iswindows() ? @test(P.looks_like_work(work * "\\")) :
+        skipped("a work folder with a trailing backslash",
+            "a backslash separates folders on Windows only")
     end
 end
 
@@ -1004,7 +1018,13 @@ end
         write(joinpath(dir, "readme.txt"), elf)
         write(joinpath(dir, "baysol"), elf)
         write(joinpath(dir, "baysol-tui"), elf)
-        Platform.iswindows() || symlink("libx.so", joinpath(dir, "liblink.so"))
+        try
+            symlink("libx.so", joinpath(dir, "liblink.so"))
+        catch e
+            Platform.iswindows() || rethrow()
+            skipped("the symbolic link among the strip targets",
+                "creating a link needs a Windows privilege: $(sprint(showerror, e))")
+        end
         libs, exes = P.strip_targets(dir, [joinpath(dir, "baysol"), joinpath(dir, "nope")])
         @test basename.(libs) == ["libLLVM.so.18.1jl", "libx.so", "libx.so.1.2"]
         @test basename.(exes) == ["baysol"]
@@ -1025,7 +1045,8 @@ end
     mktempdir() do dir
         @test P.unpack_references(dir) == 0       # no archive: nothing to unpack
         sz = P.find_7z()
-        if sz !== nothing
+        sz === nothing && error("install 7z: run `bysl deps`")
+        begin
             stage = mkpath(joinpath(dir, "stage"))
             write(joinpath(stage, "CRYSOL_fit1.tsv"), "0.1\t1.0\t0.1\n")
             archive = joinpath(dir, "reference-fit.7z")
@@ -1216,16 +1237,15 @@ end
 end
 
 @testset "smoke test of the built program" begin
-    ok, text = P.smoke_run(`echo v1.2 hello`)
+    julia = joinpath(Sys.BINDIR, Base.julia_exename())
+    ok, text = P.smoke_run(`$julia --startup-file=no -e "println(\"v1.2 hello\")"`)
     @test ok && occursin("v1.2", text)
-    ok, text = P.smoke_run(`false`)
+    ok, text = P.smoke_run(`$julia --startup-file=no -e "exit(1)"`)
     @test !ok
     ok, text = P.smoke_run(Cmd(["/nonexistent/baysol-xyz"]))
     @test !ok && occursin("cannot start", text)
-    if !Sys.iswindows()
-        t = @elapsed (r = P.smoke_run(`sleep 5`; timeout = 0.3))
-        @test !r[1] && t < 3 && occursin("no answer", r[2])
-    end
+    t = @elapsed (r = P.smoke_run(`$julia --startup-file=no -e "sleep(8)"`; timeout = 0.3))
+    @test !r[1] && t < 6 && occursin("no answer", r[2])
     mktempdir() do d
         @test_throws Dev.Common.ToolError P.smoke_test(d)       # no program there
     end
@@ -1339,114 +1359,1035 @@ end
     end
 end
 
-@testset "the Windows archive: the 7z.sfx module and the commands" begin
-    mktempdir() do d
-        none = Dict{String,String}()
-        nowhere(_) = nothing
-        @test P.find_sfx_module(; env = none, which = nowhere, program_dirs = [d]) ===
-              nothing
-        # beside a program in a Program Files folder
-        sfx = joinpath(mkpath(joinpath(d, "7-Zip")), "7z.sfx")
-        write(sfx, "x")
-        @test P.find_sfx_module(;
-            env = none, which = nowhere, program_dirs = [dirname(sfx)],
-        ) == sfx
-        # beside a 7z on the PATH
-        bin = mkpath(joinpath(d, "bin"))
-        write(joinpath(bin, "7z.sfx"), "x")
-        write(joinpath(bin, "7zz"), "x")
-        which7(n) = n == "7zz" ? joinpath(bin, "7zz") : nothing
-        @test P.find_sfx_module(;
-            env = none,
-            which = which7,
-            program_dirs = [dirname(sfx)],
-        ) ==
-              joinpath(realpath(bin), "7z.sfx")
-        # the environment variable wins; a name that is no file is ignored
-        mine = joinpath(d, "mine.sfx")
-        write(mine, "x")
-        @test P.find_sfx_module(;
-            env = Dict("BAYSOL_7Z_SFX" => mine), which = which7, program_dirs = [],
-        ) == mine
-        @test P.find_sfx_module(;
-            env = Dict("BAYSOL_7Z_SFX" => joinpath(d, "nope")), which = nowhere,
-            program_dirs = [],
-        ) === nothing
-    end
-    tarc = string(P.tar_create_command("/o/a.tar.xz", "/w/bundle"))
-    @test occursin("-cf /o/a.tar.xz -C /w/bundle baysol", tarc) &&
-          occursin("xz -9e -T0", tarc)
-    c = string(P.sfx_create_command("7za", "/s/7z.sfx", "/o/a.exe", "/w/bundle"))
-    for part in ("a -t7z", "-m0=lzma2", "-mx=9", "-md=64m", "-mfb=64", "-ms=on",
-        "-mmt=on", "-sfx/s/7z.sfx", "/o/a.exe", joinpath("/w/bundle", "baysol"))
-        @test occursin(part, c)
-    end
-    # make_archive per system, with canned runners
-    mktempdir() do d
+@testset "the macOS package route is taken only for :macos" begin
+    @test P.macos_package_tools() == ["hdiutil", "ditto"]
+    # make_archive and unpack_shipped never run hdiutil or ditto for another system
+    for os in (:linux, :windows)
         asked = String[]
-        archive = joinpath(d, "a.tar.xz")
-        ok(cmd) = (push!(asked, string(cmd)); write(archive, "x"); true)
-        P.make_archive(d, archive; os = :linux, run = ok)
-        @test length(asked) == 1 && startswith(asked[1], "`tar ") &&
-              occursin("xz -9e -T0", asked[1])
-        rm(archive)
-        @test_throws Dev.Common.ToolError P.make_archive(
-            d, archive; os = :linux, run = _ -> true,
-        )
-        @test_throws Dev.Common.ToolError P.make_archive(
-            d, archive; os = :linux, run = _ -> false,
-        )
-        # Windows: pack, then test; a missing module is an error, nothing is run
-        if P.find_7z() !== nothing
-            exe_path = joinpath(d, "a.exe")
-            asked = String[]
-            okw(cmd) = (push!(asked, string(cmd)); write(exe_path, "x"); true)
-            P.make_archive(d, exe_path; os = :windows, run = okw, sfx = () -> "/s/7z.sfx")
-            @test length(asked) == 2 && occursin("-sfx/s/7z.sfx", asked[1]) &&
-                  occursin(" t ", asked[2])
-            asked = String[]
-            @test_throws Dev.Common.ToolError P.make_archive(
-                d, exe_path; os = :windows, run = okw, sfx = () -> nothing,
+        rec(cmd) = (push!(asked, string(cmd)); true)
+        mktempdir() do d
+            mkpath(joinpath(d, "bundle"))
+            try
+                P.make_archive(
+                    d, joinpath(d, "a.pkg"); os, run = rec, makensis = () -> nothing,
+                )
+            catch
+            end
+            try
+                P.unpack_shipped(joinpath(d, "a.pkg"), d; os, run = rec)
+            catch
+            end
+        end
+        @test !any(occursin(t, c) for c in asked for t in P.macos_package_tools())
+    end
+    asked = String[]
+    mktempdir() do d
+        mkpath(joinpath(d, "bundle"))
+        try
+            P.make_archive(
+                d, joinpath(d, "a.dmg"); os = :macos,
+                run = c -> (push!(asked, string(c)); true),
             )
-            @test isempty(asked)
-            # the test of the finished archive fails: an error
-            @test_throws Dev.Common.ToolError P.make_archive(
-                d, exe_path; os = :windows, sfx = () -> "/s/7z.sfx",
-                run = c -> (write(exe_path, "x"); !occursin(" t ", string(c))),
-            )
+        catch
         end
     end
-    # unpack_shipped per system: the command it runs
+    @test any(occursin("hdiutil", c) for c in asked)
+end
+
+@testset "macOS installer: the Homebrew URL is the one of the setup wizard" begin
+    wizard = join(Platform.bootstrap(:macos).command, " ")
+    m = match(r"(https://\S+/Homebrew/install/HEAD)/install\.sh", wizard)
+    @test m !== nothing
+    m === nothing || @test occursin("brew_url=\"$(m.captures[1])\"", P.MACOS_INSTALLER)
+    @test occursin("run_official install.sh", P.MACOS_INSTALLER)
+    @test !occursin("NONINTERACTIVE", P.MACOS_INSTALLER)
+    # iTerm2: the same Homebrew route as the wizard's
+    @test Dev.Platform.install_command("iterm2", :brew) ==
+          ["brew", "install", "--cask", "iterm2"]
+    @test occursin("\"\$brew_bin\" install --cask iterm2", P.MACOS_INSTALLER)
+end
+
+@testset "macOS installer: the commands are generated from the package table" begin
+    text = P.MACOS_INSTALLER
+    @test occursin("@MANAGERS@", P.MACOS_INSTALLER_TEMPLATE)
+    @test !occursin("@MANAGERS@", text)
+    @test occursin(Dev.Platform.zsh_macos_managers(P.MACOS_INSTALLER_TOOLS), text)
+    @test occursin("pm_known=(brew port)", text)
+    @test Dev.Platform.homebrew_scripts_url() ==
+          match(r"https://\S+/Homebrew/install/HEAD", text).match
+    # every macOS command of the rows used here is in the text, once, and nowhere typed
+    # by hand: the template has none of them
+    for tool in P.MACOS_INSTALLER_TOOLS, m in Dev.Platform.MANAGERS[:macos]
+        cmd = Dev.Platform.install_command(tool, m)
+        cmd === nothing && continue
+        words = join(cmd[2:end], " ")
+        @test count(words, text) == 1
+        @test !occursin(words, P.MACOS_INSTALLER_TEMPLATE)
+        @test occursin(
+            "$m:$tool) pm_cmd=(" *
+            (m in Dev.Platform.ADMIN_MANAGERS ? "sudo " : "") *
+            "\"\$$(m)_bin\" $words)", text)
+    end
+    # applesauce is Homebrew only; MacPorts has no package of it
+    @test Dev.Platform.install_command("applesauce", :port) === nothing
+    @test !occursin("port:applesauce", text) && occursin("brew:applesauce", text)
+    # the order of the managers is the table's
+    @test Dev.Platform.MANAGERS[:macos] == [:brew, :port]
+end
+
+@testset "macOS installer: the eject of the image and the delete of the .dmg" begin
+    text = P.MACOS_INSTALLER
+    exec_at = findfirst("rc=0\nif (( ! nosetup ))", text)
+    start_at = findfirst("# The image is found from its mount point", text)
+    @test exec_at !== nothing && start_at !== nothing
+    @test !occursin("exec \"\$dest", text)   # a child, never a hand-over
+    block = text[start_at.start:(exec_at.start-1)]
+    # the pieces, in order: after the copy, the wizard as a child, then the eject
+    pieces = [
+        "[[ \$(uname) != Darwin ]]",
+        "keep=0\nnosetup=0\nargs=()",
+        "--keep) keep=1",
+        "--no-setup) nosetup=1",
+        "set -- \"\${args[@]}\"",
+        "src=\"\${0:A:h}/baysol\"",
+        "had_brew=0\nhad_applesauce=0\napplesauce_here=0",
+        "typeset -r had_brew had_applesauce",
+        "du -sk",
+        "df -k",
+        "ask \"Install Homebrew",
+        "ask \"Install applesauce",
+        "ditto --hfsCompression",
+        "ask \"Remove applesauce again",
+        "ask \"Install iTerm2",
+        "ask \"Remove Homebrew again",
+        "xattr -dr com.apple.quarantine",
+        "mount=\"\${0:A:h}\"",
+        "hdiutil info 2>/dev/null",
+        "ENVIRON[\"M\"]",
+        "rc=0\nif (( ! nosetup ))",
+        "\"\$dest/BAYSOL.command\" setup --installer \"\$@\"\n    rc=\$?",
+        "if (( rc == 0 && ! keep )) && [[ -n \$img && -e \$img ]]",
+        "echo \"Ejecting the BAYSOL image and deleting \$img ...\"",
+        "while kill -0 \$me",
+        "hdiutil detach \"\$mount\" -force",
+        "rm -f \"\$img\"",
+        "&!\nfi\nexit \$rc",
+    ]
+    at = [first(findfirst(p, text)) for p in pieces]
+    @test issorted(at) && allunique(at)
+    @test endswith(strip(text), "&!\nfi\nexit \$rc")
+    # no fixed delay orders the eject: the job waits until this process has exited
+    @test !occursin("sleep 3", text) && occursin("kill -0 \$me", text)
+    @test all(length(l) <= 92 for l in split(text, '\n'))
+
+    info(img, mount; first = true, decoy = true) = begin
+        dev = "/dev/disk4s2        \tApple_HFS                      \t"
+        real = [
+            "image-path      : $img",
+            "image-alias     : $img",
+            "shadow-path     : <none>",
+            "image-type      : read-only disk image",
+            "writeable       : FALSE",
+            "/dev/disk4          \tApple_partition_scheme         \t",
+            "/dev/disk4s1        \tApple_partition_map            \t",
+            dev * mount,
+        ]
+        first || (real = [real[(end-2):end]; real[1:(end-3)]])
+        other = [
+            "image-path      : /Users/x/Downloads/other.dmg",
+            "image-type      : read-only disk image",
+            "/dev/disk5s1        \tApple_HFS                      \t" * mount * " 1",
+        ]
+        sep = "================================================"
+        head = ["framework       : 654.60.1", "driver          : 10.0.0", "images"]
+        blocks = decoy ? [other, real] : [real]
+        join([head; vcat([[sep; b] for b in blocks]...)], "\n") * "\n"
+    end
+    # the awk program alone
+    awk_text = match(r"awk '\n(.*?)'\)\n"s, block).captures[1]
+    awk = need_tool("awk")
     mktempdir() do d
-        work = mkpath(joinpath(d, "work"))
-        for (os, word) in ((:linux, "`tar -xf"), (:windows, " x -y -o"))
-            log = String[]
-            run_(cmd) = begin
-                push!(log, string(cmd))
-                out = mkpath(joinpath(work, "shipped", "baysol"))
-                write(joinpath(out, P.exe("baysol")), "b")
-                true
+        prog = joinpath(d, "p.awk")
+        write(prog, awk_text)
+        run_awk(inf, mount) = begin
+            f = joinpath(d, "info.txt")
+            write(f, inf)
+            cmd = addenv(`$awk -f $prog`, "M" => mount, "MSYS2_ENV_CONV_EXCL" => "M")
+            chomp(read(pipeline(cmd; stdin = f), String))
+        end
+        img = "/Users/x/Down loads/baysol 0.5.2 macos.dmg"
+        for m in ("/Volumes/BAYSOL", "/Volumes/BAYSOL 1", "/Volumes/a b/BAYSOL")
+            for first in (true, false), decoy in (true, false)
+                @test run_awk(info(img, m; first, decoy), m) == img
             end
-            if os === :linux || P.find_7z() !== nothing
-                P.unpack_shipped("/o/a", work; os, run = run_)
-                @test length(log) == 1 && occursin(word, log[1])
-                @test_throws Dev.Common.ToolError P.unpack_shipped(
-                    "/o/a", work; os, run = _ -> false,
+        end
+        # no match: another mount point, a longer one, a shorter one, nothing at all
+        @test run_awk(info(img, "/Volumes/BAYSOL 1"), "/Volumes/BAYSOL") == ""
+        @test run_awk(
+            info(img, "/Volumes/BAYSOL"; decoy = false), "/Volumes/BAYSOL 1",
+        ) == ""
+        @test run_awk(info(img, "/Volumes/X/BAYSOL"), "/Volumes/BAYSOL") == ""
+        @test run_awk("", "/Volumes/BAYSOL") == ""
+        # a mount point with regex characters is compared as text
+        @test run_awk(info(img, "/Volumes/B.YSOL"), "/Volumes/BAYSOL") == ""
+    end
+    # the script run for real by zsh, with fake programs (Julia shims, see shell-tools.jl)
+    # for the tools that only macOS (or Homebrew) has; all log into one file
+    zsh = need_tool("zsh")
+    mktempdir() do d0
+        d = realpath(d0)
+        installer = joinpath(d, "Install BAYSOL.command")
+        write(installer, text)
+        @test success(`$zsh -n $(Platform.posix_path(installer))`)
+        # one case: the installer runs from a folder that stands for the mounted image
+        n = Ref(0)
+        run_case(;
+            args = String[], answers = "", listed = true, present = true,
+            free = 1_000_000, need = 1000, sauce = false, brew = :present,
+            ditto_fail = false, dest_exists = false, formulae = "", casks = "",
+            deps = "", port = false, port_fail = false,
+            sauce_fail = false, uname = "Darwin", iterm_app = true, cask_fail = false,
+            child_rc = 0, child_signal = false, env = Pair{String,String}[],
+        ) = begin
+            n[] += 1
+            case = mkpath(joinpath(d, "case$(n[])"))
+            mount = slash(mkpath(joinpath(case, "Volumes", "BAYSOL 1")))
+            folder = mkpath(joinpath(mount, "baysol"))
+            dest = slash(joinpath(case, "Apps", "baysol"))
+            dest_exists && (mkpath(dest); write(joinpath(dest, "mine.txt"), "m"))
+            iterm_app && mkpath(joinpath(case, "Applications", "iTerm.app"))
+            img = slash(joinpath(mkpath(joinpath(case, "Down loads")), "baysol 0.5.2.dmg"))
+            present && write(img, "x")
+            inf = joinpath(case, "info.txt")
+            # hdiutil lists the mount point as the script (the zsh of the system) writes it
+            listed_at = listed ? mount : joinpath(case, "elsewhere")
+            write(inf, info(img, Platform.posix_path(listed_at)))
+            fake = mkpath(joinpath(case, "fakebin"))
+            sauce_dir = mkpath(joinpath(case, "sauce"))
+            logfile = joinpath(case, "log.txt")
+            sh = Shims(joinpath(case, "shim"); log = logfile)
+            lines(text, rest...) =
+                isempty(text) ? Any[rest...] : Any[["print", text * "\n"], rest...]
+            # brew: the answers of the queries (no log), then what it is asked to do
+            brew_rules = [
+                rule(; args = ["--version"]),
+                rule(["print", "true\n"]; args = ["shellenv"]),
+                rule(["print", "/opt/fakebrew\n"]; args = ["--prefix"]),
+                rule(
+                    lines(formulae,
+                        ["print_if_exists", joinpath(sauce_dir, "applesauce"),
+                            "applesauce\n"])...; args = ["list", "--formula"]),
+                rule(lines(casks)...; args = ["list", "--cask"]),
+                rule(lines(deps)...; args = ["deps"]),
+                rule(["log"]; args = ["install", "--cask"], rc = cask_fail ? 1 : 0),
+                rule(["log"],
+                    (sauce_fail ? Any[] : Any[["launcher", sauce_dir, "applesauce"]])...;
+                    args = ["install"], rc = sauce_fail ? 1 : 0),
+                rule(["log"], ["remove", joinpath(sauce_dir, "applesauce")];
+                    args = ["uninstall"]),
+                rule(["log"]),
+            ]
+            sauce_rules =
+                [rule(["print", "1.0\n"]; args = ["--version"]), rule(["log"])]
+            sauce ? fake!(sh, sauce_dir, "applesauce", sauce_rules) :
+            rules!(sh, "applesauce", sauce_rules)
+            # brew: :present (on the PATH), :install (absent; the fake official
+            # installer creates it), :fail (absent; the fake installer fails)
+            brew === :present ? fake!(sh, fake, "brew", brew_rules) :
+            rules!(sh, "brew", brew_rules)
+            ni = "homebrew-install NI={env:NONINTERACTIVE}"
+            fake!(
+                sh,
+                fake,
+                "homebrew-install",
+                [
+                    brew === :fail ? rule(["log", ni]; rc = 1) :
+                    rule(["log", ni], ["launcher", fake, "brew"])],
+            )
+            fake!(sh, fake, "homebrew-uninstall",
+                [rule(["log", "homebrew-uninstall"], ["remove", joinpath(fake, "brew")])])
+            fake!(
+                sh,
+                fake,
+                "curl",
+                [
+                    rule(["log"], ["print", "homebrew-uninstall\n"]; has = "uninstall.sh"),
+                    rule(["log"], ["print", "homebrew-install\n"]; has = "install.sh"),
+                    rule(["log"])],
+            )
+            fake!(sh, fake, "ditto",
+                [
+                    ditto_fail ? rule(["log"], ["mkdir_last"]; rc = 1) :
+                    rule(["log"], ["copy_args"]),
+                ])
+            fake!(
+                sh,
+                fake,
+                "hdiutil",
+                [rule(["print_file", inf]; args = ["info"]),
+                    rule(["log"]; args = ["detach"])],
+            )
+            fake!(
+                sh,
+                fake,
+                "df",
+                [
+                    rule(["print",
+                        "Filesystem 1024-blocks Used Available Capacity Mounted on\n" *
+                        "/dev/disk1s1 9999999 1 $free 1% /\n"]),
+                ],
+            )
+            fake!(sh, fake, "du", [rule(["print", "$need\t{arg2}\n"])])
+            fake!(sh, fake, "uname", [rule(["print", "$uname\n"])])
+            # MacPorts is there only with port = true; sudo logs, then runs its command
+            port && fake!(sh, fake, "port", [rule(["log"]; rc = port_fail ? 1 : 0)])
+            # sudo logs and stands for the port command it runs (its fake logs nothing)
+            fake!(
+                sh,
+                fake,
+                "sudo",
+                [
+                    rule(["log"], ["log", "port {arg2} {arg3} {arg4}"];
+                        rc = port_fail ? 1 : 0),
+                ],
+            )
+            # the stand-in wizard: logs when it starts and ends and whether the image
+            # file is still there, prints its arguments, ends with its status or is
+            # killed by a signal
+            fake!(
+                sh,
+                folder,
+                "BAYSOL.command",
+                [
+                    rule(["log", "child-start"],
+                        ["log_exists", img, "child-image-present", "child-image-gone"],
+                        ["print", "ARGS\n"], ["print_args"],
+                        (child_signal ? Any[["kill", 9]] : Any[])...,
+                        ["log", "child-end"]; rc = child_rc),
+                ],
+            )
+            script = joinpath(mount, "Install BAYSOL.command")
+            write(script, text)
+            ans = joinpath(case, "answers.txt")
+            write(ans, answers)
+            outf = joinpath(case, "out.txt")
+            cmd = addenv(
+                Cmd([zsh, Platform.posix_path(script), args...]),
+                # the tools of the zsh's own installation first: the awk of Git for Windows
+                # run by the zsh of MSYS2 gets no environment variables
+                "PATH" => tools_path(fake, sauce_dir, dirname(zsh)),
+                "HOME" => case,
+                "BAYSOL_INSTALL_DIR" => dest,
+                env...,
+            )
+            piped = pipeline(ignorestatus(cmd); stdin = ans, stdout = outf)
+            proc = run(pipeline(piped; stderr = devnull))
+            # the detached job is short (a 0.2 s poll); give it time to finish
+            started =
+                proc.exitcode == 0 && listed && present && !("--keep" in args) &&
+                !("--help" in args) && !dest_exists && uname == "Darwin"
+            # Windows reports a file whose delete is pending as `EACCES`: that is gone
+            there(p) =
+                try
+                    isfile(p)
+                catch e
+                    e isa Base.IOError ? false : rethrow()
+                end
+            for _ in 1:100
+                started && !there(img) && occursin("hdiutil", read(logfile, String)) &&
+                    break
+                sleep(0.05)
+            end
+            !started && sleep(0.3)
+            (;
+                out = read(outf, String), code = proc.exitcode, img, mount, dest,
+                log = read(logfile, String), gone = !there(img),
+                src = slash(joinpath(mount, "baysol")),
+            )
+        end
+        at_(r, s) = (i = findfirst(s, r.log); i === nothing ? 0 : first(i))
+        has(r, s) = occursin(s, r.log)
+        said(r, s) = occursin(s, r.out)
+        # Homebrew's usual homes are looked up too: the cases that start without
+        # Homebrew need a machine that has none there
+        no_home =
+            !isfile("/opt/homebrew/bin/brew") && !isfile("/usr/local/bin/brew") &&
+            !isfile("/opt/local/bin/port")
+        # THE RULE (the matrix below): its cases do not depend on any other case, so they
+        # run in the background, four at a time. A fake
+        # program is a Julia start (0.2 s), and one case calls about 15 of them.
+        # Where applesauce is there nothing is asked (the answers and a failing install
+        # change nothing): one case per Homebrew state. Where it is absent, a failing
+        # `brew install` matters only when applesauce is asked for and accepted: not for
+        # the answer no, not when Homebrew itself failed.
+        states = no_home ? (:present, :install, :fail) : (:present,)
+        combos = [
+            (brew, sauce, mode, sfail) for brew in states, sauce in (false, true),
+            mode in (:enter, :yes, :no), sfail in (false, true) if
+            !(sauce && (mode !== :enter || sfail)) &&
+                !(sfail && (mode === :no || brew === :fail))
+        ]
+        gate = Base.Semaphore(4)
+        matrix = Dict(
+            c => @async(
+                Base.acquire(gate) do
+                    brew, sauce, mode, sfail = c
+                    answers = mode === :enter ? "" : mode === :yes ? "y\n"^8 : "n\n"^8
+                    run_case(; brew, sauce, sauce_fail = sfail, answers)
+                end
+            ) for c in combos
+        )
+        # the cases are independent: they run in the background, four at a time. A task
+        # does not inherit the test set of its parent, so it is handed this one.
+        jobs = Task[]
+        stack = task_local_storage(:__BASETESTNEXT__)
+        section(f) = push!(jobs, @async begin
+            task_local_storage(:__BASETESTNEXT__, stack)
+            Base.acquire(f, gate)
+        end)
+        cask = "brew install --cask iterm2\n"
+        section() do
+            # not macOS: refuses, does nothing
+            r = run_case(; uname = "Linux")
+            @test r.code == 1 && said(r, "macOS only") && r.log == "" && !isdir(r.dest)
+            # default (Homebrew there, applesauce not): copy, compress, remove what was
+            # installed here, then eject
+            r = run_case(; need = 1000, free = 1100)       # exactly the margin: enough
+            @test r.code == 0 && isfile(joinpath(r.dest, "BAYSOL.command"))
+            @test !said(r, "Only")
+            @test 0 < at_(r, "brew install Dr-Emann/homebrew-tap/applesauce") <
+                  at_(r, "ditto $(r.src) $(r.dest)") <
+                  at_(r, "applesauce compress -c ZLIB -l 9 $(r.dest)") <
+                  at_(r, "brew uninstall applesauce") < at_(r, "hdiutil detach")
+            @test !has(r, "hfsCompression") && !has(r, "curl")
+            @test has(r, "hdiutil detach $(r.mount) -force\n") && r.gone
+            @test said(r, "Ejecting the BAYSOL image and deleting $(r.img) ...")
+            @test occursin("ARGS\nsetup\n--installer\n", r.out)
+            # applesauce declined: ditto compresses, nothing installed or removed
+            r = run_case(; answers = "n\n")
+            @test has(r, "ditto --hfsCompression $(r.src) $(r.dest)")
+            @test !has(r, "brew") && !has(r, "applesauce") && r.code == 0
+            @test !said(r, "Remove")
+            # installed here, removal declined: it stays, with the way to remove it
+            r = run_case(; answers = "y\nn\n")
+            @test has(r, "brew install") && has(r, "applesauce compress")
+            @test !has(r, "brew uninstall") && said(r, "brew uninstall applesauce")
+            # a copy fails: partial copy removed, exit 1, no hand-over, no eject
+            r = run_case(; ditto_fail = true)
+            @test r.code == 1 && !isdir(r.dest) && said(r, "enough room")
+            @test !said(r, "ARGS") && !has(r, "hdiutil") && !r.gone
+            # an existing folder is never touched
+            r = run_case(; dest_exists = true)
+            @test r.code == 1 && read(joinpath(r.dest, "mine.txt"), String) == "m"
+            @test r.log == "" && !r.gone
+            # too little room for copy-then-compress: ditto route, one line why, and no
+            # question, no download, no install, whatever is installed
+            r = run_case(; need = 1000, free = 1099, sauce = true)
+            @test said(r, "Only 1099 KiB free for 1000 KiB")
+            @test has(r, "ditto --hfsCompression $(r.src) $(r.dest)")
+            @test !has(r, "applesauce") && !has(r, "brew")
+            @test !said(r, "Install applesauce") && !said(r, "Install Homebrew")
+            r = run_case(; need = 1000, free = 5, brew = :install)
+            @test said(r, "Only 5 KiB free") && !has(r, "brew") && !has(r, "curl")
+            @test !said(r, "Install Homebrew") && !said(r, "Install applesauce")
+            # the image file is gone, or the script was copied out of the image
+            r = run_case(; present = false)
+            @test r.code == 0 && !said(r, "Ejecting") && !has(r, "hdiutil")
+            r = run_case(; listed = false)
+            @test r.code == 0 && !said(r, "Ejecting") && !has(r, "hdiutil") && !r.gone
+        end
+        section() do
+            # --keep in any position: installs, leaves image and file, passes the rest on
+            for a in (
+                ["--keep", "x y", "-z"], ["x y", "--keep", "-z"], ["x y", "-z", "--keep"],
+            )
+                r = run_case(; args = a)
+                @test r.code == 0 && occursin("ARGS\nsetup\n--installer\nx y\n-z\n", r.out)
+                @test !has(r, "hdiutil") && !r.gone && isdir(r.dest) && !said(r, "Ejecting")
+                # --keep is about the image only: what was installed here is still offered
+                @test said(r, "Remove applesauce again")
+            end
+            # without --keep the other arguments reach the wizard unchanged, in order
+            r = run_case(; args = ["b", "--a c", ""])
+            @test occursin("ARGS\nsetup\n--installer\nb\n--a c\n\n", r.out)
+            @test has(r, "hdiutil") && r.gone
+            # --help lists the switches and stops before anything is done
+            r = run_case(; args = ["--help"])
+            @test said(r, "--keep") && said(r, "--no-setup") && r.code == 0
+            @test r.log == "" && !isdir(r.dest)
+
+        end
+        section() do
+            # THE WIZARD AS A CHILD: the image goes only after it exited with 0
+            after(r, a, b) = 0 < at_(r, a) < at_(r, b)
+            r = run_case()
+            @test r.code == 0 && has(r, "child-start\nchild-image-present\nchild-end\n")
+            @test after(r, "child-end", "hdiutil detach") && r.gone
+            @test occursin("ARGS\nsetup\n--installer\n", r.out)
+            @test count("child-start", r.log) == 1
+            # every other outcome keeps the image and its file and ends with that status;
+            # 130 and 22 are the wizard's ^c and uninstall, 23 a cancelled setup
+            for rc in (23, 22, 130, 1, 134)
+                r = run_case(; child_rc = rc)
+                @test r.code == rc && has(r, "child-end") && !has(r, "hdiutil")
+                @test !r.gone && isdir(r.dest) && !said(r, "Ejecting")
+                @test said(r, "The setup did not finish (status $rc)")
+            end
+            # a wizard killed by a signal (status 137): the same
+            r = run_case(; child_signal = true)
+            @test r.code == 137 && has(r, "child-start") && !has(r, "child-end")
+            @test !has(r, "hdiutil") && !r.gone
+            # --keep: the wizard runs, nothing is deleted, whatever it answers
+            r = run_case(; args = ["--keep"])
+            @test r.code == 0 && has(r, "child-end") && !has(r, "hdiutil") && !r.gone
+            # --no-setup, in any position: no wizard, the image goes at once
+            for a in (["--no-setup"], ["x y", "--no-setup"], ["--no-setup", "x y"])
+                r = run_case(; args = a)
+                @test r.code == 0 && !has(r, "child") && !said(r, "ARGS")
+                @test has(r, "hdiutil detach") && r.gone && isdir(r.dest)
+            end
+            r = run_case(; args = ["--no-setup", "--keep"])
+            @test !has(r, "child") && !has(r, "hdiutil") && !r.gone
+            # a failed copy starts no wizard and keeps everything
+            r = run_case(; ditto_fail = true)
+            @test r.code == 1 && !has(r, "child") && !has(r, "hdiutil") && !r.gone
+            # an existing folder: no wizard either
+            r = run_case(; dest_exists = true)
+            @test r.code == 1 && !has(r, "child") && !r.gone
+
+        end
+        section() do
+            # applesauce is there but not on the PATH: Homebrew lists it, so it counts
+            r = run_case(; formulae = "applesauce")
+            @test !said(r, "Install applesauce") && !said(r, "Install Homebrew")
+            @test !said(r, "Remove") && !has(r, "brew")
+            @test has(r, "ditto --hfsCompression $(r.src) $(r.dest)")
+        end
+        section() do
+            # iTerm2 through Homebrew (the cases above have it installed already: skipped
+            # silently). Enter installs, with the exact wizard command; never removed.
+            r = run_case(; iterm_app = false, sauce = true)
+            @test has(r, cask) && r.code == 0 && said(r, "Install iTerm2 (shows BAYSOL")
+            @test !has(r, "uninstall") && !said(r, "iTerm2 was not installed")
+            @test has(r, "hdiutil detach") && occursin("ARGS\nsetup\n--installer\n", r.out)
+            r = run_case(; iterm_app = false, sauce = true, answers = "n\n")
+            @test !has(r, "iTerm2\n") && !has(r, "--cask") && r.code == 0
+            r = run_case(; sauce = true)               # installed already: no question
+            @test !said(r, "iTerm2") && !has(r, "--cask")
+            # --keep does not affect it
+            r = run_case(; iterm_app = false, sauce = true, args = ["--keep"])
+            @test has(r, cask) && !has(r, "hdiutil")
+            # a failing cask install: a note, the install still succeeds and hands over
+            r = run_case(; iterm_app = false, sauce = true, cask_fail = true)
+            @test r.code == 0 && said(r, "iTerm2 was not installed")
+            @test has(r, "hdiutil detach") && isdir(r.dest)
+            @test occursin("ARGS\nsetup\n--installer\n", r.out)
+            # no room: no Homebrew work at all, one line about the wizard
+            r = run_case(; iterm_app = false, free = 5)
+            @test !has(r, "--cask") && said(r, "setup wizard offers it")
+        end
+        section() do
+            # MacPorts and BAYSOL_PACKAGE_MANAGER: iTerm2 comes through the preferred
+            # installed manager (a sudo command is shown first), the other one is the
+            # fallback; applesauce is always Homebrew's
+            both = (; iterm_app = false, sauce = true, port = true)
+            pref(m) = ["BAYSOL_PACKAGE_MANAGER" => m]
+            port_cmd = "port -N install iTerm2"
+            r = run_case(; both...)                       # brew first, as the table says
+            @test r.code == 0 && has(r, cask) && !has(r, "port") && !has(r, "sudo")
+            @test said(r, "iTerm2 is installed with: ") && !said(r, "sudo asks")
+            r = run_case(; both..., env = pref("port"))   # preferred: port, sudo shown
+            @test r.code == 0 && !has(r, "--cask") && has(r, "\nport -N install iTerm2\n")
+            @test 0 < at_(r, "sudo ") < at_(r, "\nport -N install iTerm2\n")
+            @test said(r, "iTerm2 is installed with: sudo ") && said(r, port_cmd)
+            @test said(r, "(sudo asks for your password.)") && has(r, "hdiutil detach")
+            @test occursin("ARGS\nsetup\n--installer\n", r.out)
+            r = run_case(; both..., env = pref("port"), answers = "n\n")  # the sudo no
+            @test r.code == 0 && !has(r, "port") && !has(r, "sudo") && !has(r, "--cask")
+            # brew fails, port is the fallback: its sudo command is shown and asked again
+            r = run_case(; both..., cask_fail = true)
+            @test has(r, cask) && said(r, "note: iTerm2 was not installed with brew.")
+            @test 0 < at_(r, cask) < at_(r, "sudo ") < at_(r, "\nport -N install iTerm2\n")
+            @test said(r, "iTerm2 with port instead: sudo ") && !said(r, "offers it later")
+            r = run_case(; both..., cask_fail = true, answers = "y\nn\n")
+            @test has(r, cask) && !has(r, "port") && said(r, "wizard offers it later")
+            r = run_case(; both..., cask_fail = true, port_fail = true)
+            @test said(r, "not installed with brew") && said(r, "not installed with port")
+            @test said(r, "wizard offers it later") && r.code == 0 && isdir(r.dest)
+            # a value that is no manager, or a manager that is not installed: ignored
+            r = run_case(; both..., env = pref("apt"))
+            @test said(r, "BAYSOL_PACKAGE_MANAGER=apt is not one of: brew port; ignored")
+            @test has(r, cask) && !has(r, "sudo")
+            r = run_case(; both..., port = false, env = pref("port"))
+            @test said(r, "the package manager port is not installed; ignored")
+            @test has(r, cask) && !said(r, "is not one of")
+            r = run_case(; both..., env = pref(""))
+            @test !said(r, "ignored") && has(r, cask)
+            if no_home
+                # port only: Homebrew is offered for applesauce; declined, ditto compresses
+                # and iTerm2 comes through port
+                r = run_case(; iterm_app = false, brew = :fail, port = true,
+                    answers = "n\n")
+                @test said(r, "Install Homebrew (to get applesauce)?") && !has(r, "curl")
+                @test has(r, "ditto --hfsCompression $(r.src) $(r.dest)")
+                @test has(r, "\nport -N install iTerm2\n") && !has(r, "--cask")
+                @test !said(r, "Remove") && r.code == 0
+                # accepted: applesauce through Homebrew; then brew is first for iTerm2,
+                # port when preferred
+                r = run_case(; iterm_app = false, brew = :install, port = true,
+                    answers = "y\ny\nn\ny\n")
+                @test has(r, "brew install Dr-Emann/homebrew-tap/applesauce")
+                @test has(r, cask) && !has(r, "port") && !has(r, "homebrew-uninstall")
+                r = run_case(; iterm_app = false, brew = :install, port = true,
+                    answers = "y\ny\nn\ny\n", env = pref("port"))
+                @test has(r, "brew install Dr-Emann/homebrew-tap/applesauce")
+                @test has(r, "\nport -N install iTerm2\n") && !has(r, "--cask")
+                @test said(r, "Homebrew stays (applesauce is installed in it)")
+                # port only, brew preferred: a note
+                r = run_case(; iterm_app = false, brew = :fail, port = true,
+                    answers = "n\n", env = pref("brew"))
+                @test said(r, "the package manager brew is not installed; ignored")
+                @test has(r, "\nport -N install iTerm2\n")
+                # no manager at all: Homebrew is offered, declined, ditto, the note
+                r = run_case(; iterm_app = false, brew = :fail, answers = "n\n")
+                @test said(r, "Install Homebrew (to get applesauce)?") && !has(r, "curl")
+                @test has(r, "ditto --hfsCompression $(r.src) $(r.dest)")
+                @test !has(r, "port") && !has(r, "--cask")
+                @test !said(r, "iTerm2 is installed")
+                @test said(r, "setup wizard offers it") && r.code == 0 && r.gone
+            end
+        end
+        section() do
+            # an exported applesauce_here / brew_here / had_* changes nothing
+            fake_env = [
+                "applesauce_here" => "1", "brew_here" => "1",
+                "had_brew" => "0", "had_applesauce" => "0",
+            ]
+            r = run_case(; sauce = true, env = fake_env, answers = "y\ny\ny\n")
+            @test !said(r, "Remove") && !has(r, "uninstall") && !has(r, "curl")
+            r = run_case(; env = fake_env, answers = "y\ny\ny\n")  # Homebrew there
+            @test said(r, "Remove applesauce again") && !said(r, "Remove Homebrew")
+            @test has(r, "brew uninstall applesauce") && count("uninstall", r.log) == 1
+        end
+        if no_home
+            section() do
+                # Homebrew declined: no download, the ditto route, nothing to remove
+                r = run_case(; brew = :install, answers = "n\n")
+                @test !has(r, "curl") && !has(r, "brew") && !said(r, "Remove")
+                @test has(r, "ditto --hfsCompression $(r.src) $(r.dest)")
+                # installed here (the installer's own prompts, no NONINTERACTIVE), the
+                # applesauce removed on Enter, Homebrew kept on Enter
+                r = run_case(; brew = :install)
+                @test 0 < at_(r, "homebrew-install NI=\n") <
+                      at_(r, "brew install Dr-Emann/homebrew-tap/applesauce") <
+                      at_(r, "ditto $(r.src) $(r.dest)") <
+                      at_(r, "applesauce compress -c ZLIB -l 9 $(r.dest)") <
+                      at_(r, "brew uninstall applesauce") < at_(r, "hdiutil detach")
+                @test said(r, "may download the Command Line Tools")
+                @test said(r, "Remove Homebrew again (this installer installed it)? [y/N]")
+                @test said(r, "Homebrew stays. Remove it later") && !has(r, "uninstall.sh")
+                @test !has(r, "homebrew-uninstall")
+                @test occursin("ARGS\nsetup\n--installer\n", r.out)
+                # yes to both, applesauce first and Homebrew after it
+                r = run_case(; brew = :install, answers = "y\ny\ny\ny\n")
+                @test 0 < at_(r, "brew uninstall applesauce") <
+                      at_(r, "homebrew-uninstall") <
+                      at_(r, "hdiutil detach")
+                @test said(r, "Removing Homebrew from /opt/fakebrew")
+                # applesauce kept: Homebrew stays too (it holds the applesauce)
+                r = run_case(; brew = :install, answers = "y\ny\nn\ny\n")
+                @test !has(r, "brew uninstall") && !has(r, "homebrew-uninstall")
+                @test said(r, "Homebrew stays (applesauce is installed in it)")
+            end
+            section() do
+                # something else lives in Homebrew now: an explicit yes removes nothing
+                for (fm, cs, dp, gone) in (
+                    ("git\nwget", "", "", false),         # other formulae
+                    ("", "firefox", "", false),           # a cask
+                    ("zstd\ngit", "", "zstd", false),     # a dependency and another one
+                    ("zstd", "", "zstd", true),           # applesauce's own dependency
                 )
+                    r = run_case(;
+                        brew = :install, formulae = fm, casks = cs, deps = dp,
+                        answers = "y\ny\ny\ny\n",
+                    )
+                    @test has(r, "homebrew-uninstall") == gone
+                    @test said(r, "something else") == !gone
+                    @test has(r, "brew uninstall applesauce")
+                end
+            end
+            section() do
+                # Homebrew declined: iTerm2 is skipped with the note about the wizard
+                r = run_case(; brew = :install, iterm_app = false, answers = "n\n")
+                @test !has(r, "--cask") && said(r, "setup wizard offers it")
+                # iTerm2 installed in this run through the Homebrew of this run: that
+                # Homebrew is not offered for removal
+                r = run_case(;
+                    brew = :install, iterm_app = false, answers = "y
+    y
+    y
+    y
+    y
+    ",
+                )
+                @test has(r, cask) && !said(r, "Remove Homebrew again")
+                @test said(r, "Homebrew stays (iTerm2 was installed through it)")
+                @test !has(r, "homebrew-uninstall") && !has(r, "uninstall --cask")
+                # iTerm2 declined: the Homebrew prompt is back (Enter keeps it)
+                r = run_case(; brew = :install, iterm_app = false, answers = "y\ny\ny\nn\n")
+                @test !has(r, "--cask") && said(r, "Remove Homebrew again")
+                @test !has(r, "homebrew-uninstall")
+                # the cask install fails: Homebrew is offered as without iTerm2
+                r = run_case(; brew = :install, iterm_app = false, cask_fail = true)
+                @test said(r, "Remove Homebrew again") && r.code == 0
+                # the Homebrew installer fails: ditto route, nothing removed, no prompt
+                r = run_case(; brew = :fail)
+                @test has(r, "ditto --hfsCompression $(r.src) $(r.dest)") && r.code == 0
+                @test !has(r, "uninstall") && !said(r, "Remove") && isdir(r.dest)
+            end
+        end
+        foreach(wait, jobs)
+        foreach(wait, values(matrix))
+        # THE RULE: a tool is offered for removal only when this run installed it, each
+        # alone. applesauce: Enter removes; Homebrew: Enter keeps, only yes removes.
+        # Matrix: Homebrew (there / absent and installed by the fake official script /
+        # absent and its install fails) x applesauce (there or not) x answers (Enter,
+        # all yes, all no) x `brew install` ok or failing (the redundant ones left out)
+        for (brew, sauce, mode, sfail) in combos
+            let r = fetch(matrix[(brew, sauce, mode, sfail)])
+                install_yes = mode !== :no
+                asks_hb = !sauce && brew !== :present
+                hb_ok = asks_hb && install_yes && brew === :install
+                asks_ap = !sauce && (brew === :present || hb_ok)
+                ap_ok = asks_ap && install_yes && !sfail
+                @testset "brew=$brew sauce=$sauce mode=$mode sfail=$sfail" begin
+                    @test r.code == 0
+                    @test said(r, "Install Homebrew") == asks_hb
+                    @test has(r, "homebrew-install") == (asks_hb && install_yes)
+                    @test said(r, "Install applesauce") == asks_ap
+                    @test has(r, "brew install Dr-Emann") == (asks_ap && install_yes)
+                    # each removal prompt exists only for a tool installed here
+                    @test said(r, "Remove applesauce again") == ap_ok
+                    @test said(r, "Remove Homebrew again") == hb_ok
+                    # applesauce goes on Enter; Homebrew only on an explicit yes
+                    @test has(r, "brew uninstall applesauce") == ap_ok
+                    @test has(r, "homebrew-uninstall") == (hb_ok && mode === :yes)
+                    @test count("brew uninstall", r.log) == (ap_ok ? 1 : 0)
+                    # nothing at all for a tool that was already there
+                    sauce && @test !has(r, "brew uninstall") && !said(r, "Remove app")
+                    brew === :present && @test !said(r, "Remove Homebrew") &&
+                          !has(r, "homebrew-uninstall")
+                    mode === :enter && @test !has(r, "homebrew-uninstall")
+                    @test has(r, "hdiutil detach") && r.gone
+                end
             end
         end
     end
 end
 
-@testset "the shipped archive is unpacked like a user does it" begin
+@testset "the Windows installer: makensis, the script and the commands" begin
+    mktempdir() do d
+        none = Dict{String,String}()
+        nowhere(_) = nothing
+        @test P.find_makensis(; env = none, which = nowhere, program_dirs = [d]) ===
+              nothing
+        # in a Program Files folder
+        nsis = joinpath(mkpath(joinpath(d, "NSIS")), "makensis.exe")
+        write(nsis, "x")
+        @test P.find_makensis(;
+            env = none, which = nowhere, program_dirs = [dirname(nsis)],
+        ) == nsis
+        # on the PATH wins over the folders
+        @test P.find_makensis(;
+            env = none, which = n -> n == "makensis" ? "/p/makensis" : nothing,
+            program_dirs = [dirname(nsis)],
+        ) == "/p/makensis"
+        # the environment variable wins; a name that is no file is ignored
+        mine = joinpath(d, "mine.exe")
+        write(mine, "x")
+        @test P.find_makensis(;
+            env = Dict("BAYSOL_MAKENSIS" => mine), which = n -> "/p/makensis",
+            program_dirs = [],
+        ) == mine
+        @test P.find_makensis(;
+            env = Dict("BAYSOL_MAKENSIS" => joinpath(d, "nope")), which = nowhere,
+            program_dirs = [],
+        ) === nothing
+    end
+    verbatim(c) = c.flags & Base.UV_PROCESS_WINDOWS_VERBATIM_ARGUMENTS != 0
+    @test P.windows_installer_tools() == ["makensis"]
+    tarc = string(P.tar_create_command("/o/a.tar.xz", "/w/bundle"))
+    @test occursin("-cf /o/a.tar.xz -C /w/bundle baysol", tarc) &&
+          occursin("xz -9e -T0", tarc)
+    # Windows: GNU tar must not read `C:\...` as a file on the host `C`
+    forced(sys) = occursin("--force-local",
+        string(P.tar_create_command("/o/a.tar.xz", "/w/bundle"; system = sys)))
+    @test forced(:windows) && !forced(:linux) && !forced(:macos)
+    # the script: filled in, the settings and the rules of the installer
+    s = P.nsis_script("C:\\w\\bundle\\baysol\\", "C:\\o\\baysol-1.2.3-windows-x64.exe";
+        version = "1.2.3")
+    for part in ("SetCompressor /SOLID lzma", "SetCompressorDictSize 64",
+        "RequestExecutionLevel user", "InstallDir \"\$EXEDIR\"", "Page directory",
+        "OutFile \"C:\\o\\baysol-1.2.3-windows-x64.exe\"",
+        "File /r \"C:\\w\\bundle\\baysol\\*.*\"", "Name \"BAYSOL 1.2.3\"",
+        "\"--keep\"", "\"/KEEP\"", "SetErrorLevel 2", "Abort", "GetCommandLineW",
+        "ExecShell \"\" \"\$SYSDIR\\cmd.exe\" \$0 SW_HIDE", "del /F /Q \"\$EXEPATH\"",
+        "Function .onInstSuccess")
+        @test occursin(part, s)
+    end
+    @test !occursin(r"@(SOURCE|OUT|VERSION|BS)@", s)
+    # no uninstaller, registry, shortcuts or prompt of its own on the success path
+    for bad in ("WriteUninstaller", "WriteReg", "CreateShortCut", "MessageBox MB_YESNO")
+        @test !occursin(bad, s)
+    end
+    # the delete is only in .onInstSuccess, behind the keep switch
+    ok_part = split(s, "Function .onInstSuccess")[2]
+    @test occursin("\$Keep = 0", ok_part) && occursin("del /F", ok_part)
+    @test !occursin("del /F", split(s, "Function .onInstSuccess")[1])
+    c = string(P.nsis_create_command("makensis", "/w/installer.nsi"))
+    @test occursin("makensis -V2 /w/installer.nsi", c)
+    # the silent run: verbatim, /D= last and unquoted, another working directory
+    cmd = P.nsis_run_command("C:\\a b\\i.exe", "C:\\c d\\x"; keep = true, cwd = "/tmp")
+    @test cmd.exec == ["C:\\a b\\i.exe", "/S", "--keep", "/NOSETUP", "/D=C:\\c d\\x"]
+    @test verbatim(cmd) && cmd.dir == "/tmp"
+    @test P.nsis_run_command("i", "d"; keep = false).exec ==
+          ["i", "/S", "/NOSETUP", "/D=d"]
+    @test P.nsis_run_command("i", "d"; keep = false, nosetup = false).exec ==
+          ["i", "/S", "/D=d"]
+    # the autolaunch: the wizard runs after the files, as a waited console child, unless
+    # /S or /NOSETUP; the delete is scheduled only when it exited with 0, never with /KEEP
+    for part in ("\"/NOSETUP\"", "Var NoSetup", "Var Delete")
+        @test occursin(part, s)
+    end
+    files_at = first(findfirst("File /r", s))
+    child = "ExecWait '\"\$INSTDIR\\baysol\\baysol.exe\" setup --installer' \$5"
+    wait_at = first(findfirst(child, s))
+    fail_at = first(findfirst("StrCpy \$Delete 0", s))
+    done_at = first(findfirst("SectionEnd", s))
+    success_at = first(findfirst("Function .onInstSuccess", s))
+    sched_at = first(findfirst("ExecShell", s))
+    @test files_at < wait_at < fail_at < done_at < success_at < sched_at
+    section = s[files_at:done_at]
+    @test occursin("\${IfNot} \${Silent}\n  \${AndIf} \$NoSetup = 0", section)
+    @test occursin("\${If} \$5 != \"0\"", section)   # "error" (no start) is not 0 either
+    @test occursin("\${If} \$Keep = 0\n  \${AndIf} \$Delete = 1", ok_part)
+    @test !occursin(r"ping -n [3-9]|Sleep", s)       # no fixed delay in front of the delete
+    @test !occursin("MessageBox", split(s, "Function .onInstSuccess")[2])
+    @test !occursin(r"Page (custom|finish)|CheckBox|MUI_FINISHPAGE_RUN", s)  # no checkbox
+    @test all(length(l) <= 92 for l in split(s, '\n'))
+    # the hidden delete helper, run for real on Windows against a locked file: it retries
+    # until the file is really gone, which happens when the program that holds it has ended
+    helper = match(r"StrCpy \$0 '(for /L .*?)'\n    StrCpy \$1 '(.*?)'\n"s, s)
+    @test helper !== nothing
+    Platform.iswindows() || skipped("the hidden delete helper of the Windows installer",
+        "runs cmd.exe against a locked executable: Windows only")
+    if helper !== nothing && Platform.iswindows()
+        mktempdir() do d
+            locked = joinpath(d, "locked copy.exe")
+            ping = joinpath(get(ENV, "SystemRoot", "C:\\Windows"), "System32", "ping.exe")
+            cp(ping, locked)
+            line = replace(helper[1] * helper[2], "\$EXEPATH" => locked)
+            holder = run(pipeline(`$locked -n 4 127.0.0.1`; stdout = devnull); wait = false)
+            sleep(0.5)
+            @test process_running(holder) && isfile(locked)   # a running file cannot go
+            t0 = time()
+            hidden = run(
+                Cmd(Cmd(["cmd.exe", "/S", "/C", "\"" * line * "\""]);
+                    windows_verbatim = true); wait = false)
+            sleep(1.5)
+            @test isfile(locked) && process_running(holder)   # still held: still there
+            wait(holder)
+            wait(hidden)
+            @test !isfile(locked)                                # gone once released
+            @test success(hidden) && time() - t0 < 30            # bounded
+            # a file that is already gone: nothing to do, the helper ends at once
+            line2 = replace(helper[1] * helper[2], "\$EXEPATH" => joinpath(d, "none.exe"))
+            t1 = time()
+            @test success(
+                Cmd(Cmd(["cmd.exe", "/S", "/C", "\"" * line2 * "\""]);
+                    windows_verbatim = true),
+            )
+            @test time() - t1 < 10
+        end
+    end
+    # the sizes of a tree
+    mktempdir() do d
+        mkpath(joinpath(d, "a", "b"))
+        write(joinpath(d, "a", "b", "f"), "123")
+        write(joinpath(d, "g"), "12")
+        @test P.tree_sizes(d) == Dict("a/b/f" => 3, "g" => 2)
+        @test isempty(P.tree_sizes(joinpath(d, "nope")))
+    end
+    # the smoke test of the finished installer: a canned runner that behaves, or not
+    mktempdir() do d
+        bundle = mkpath(joinpath(d, "baysol"))
+        write(joinpath(bundle, "baysol.exe"), "exe")
+        write(joinpath(mkpath(joinpath(bundle, "lib")), "x.dll"), "dll")
+        exe = joinpath(d, "a.exe")
+        write(exe, "x")
+        function runner(; unpack = true, delete = true, ok = true, small = false,
+            keeps = true)
+            return function (cmd; timeout = 0)
+                args = cmd.exec
+                dest = args[end][4:end]
+                @test args[2] == "/S" && startswith(args[end], "/D=") && verbatim(cmd)
+                @test occursin(' ', args[1]) && occursin(' ', dest)
+                @test cmd.dir != d && isdir(cmd.dir)
+                if unpack
+                    mkpath(dest)
+                    cp(bundle, joinpath(dest, "baysol"))
+                    small && write(joinpath(dest, "baysol", "lib", "x.dll"), "d")
+                end
+                keep = "--keep" in args
+                (delete && !keep || !keeps && keep) && rm(args[1])
+                return (ok, "out", ok ? 0 : 2)
+            end
+        end
+        smoke(; kw...) = P.nsis_smoke(exe, bundle; wait_gone = 1, kw...)
+        @test smoke(run = runner())[1]
+        @test !smoke(run = runner(delete = false))[1]            # stayed
+        @test !smoke(run = runner(keeps = false))[1]             # --keep deleted it
+        @test !smoke(run = runner(unpack = false))[1]            # nothing written
+        @test !smoke(run = runner(small = true))[1]              # a size differs
+        @test !smoke(run = runner(ok = false))[1]                # status 2
+        @test isfile(exe)   # only the copies are ever run or deleted
+    end
+    # the gates: the preflight rows and make_archive reach the installer on Windows only
+    @test [r[2] for r in P.installer_checks(:windows; find = () -> "/n/makensis")] ==
+          ["program makensis"]
+    @test P.installer_checks(:windows; find = () -> "/n/makensis")[1][1]
+    @test !P.installer_checks(:windows; find = () -> nothing)[1][1]
+    for os in (:linux, :macos)
+        @test isempty(P.installer_checks(os; find = () -> error("never reached")))
+    end
+    # make_archive per system, with canned runners
+    mktempdir() do d
+        asked = String[]
+        archive = joinpath(d, "a.run")
+        ok(cmd) = (push!(asked, string(cmd)); write(archive * ".payload", "x"); true)
+        never(_...) = error("the Windows installer is never reached on Linux")
+        P.make_archive(d, archive; os = :linux, run = ok, makensis = never, smoke = never)
+        @test length(asked) == 1 && startswith(asked[1], "`tar ") &&
+              occursin("xz -9e -T0", asked[1])
+        @test startswith(read(archive, String), P.linux_run_header()) &&
+              endswith(read(archive, String), "x") && !isfile(archive * ".payload")
+        rm(archive)
+        @test_throws Dev.Common.ToolError P.make_archive(
+            d, archive; os = :linux, run = _ -> true, makensis = never, smoke = never,
+        )
+        @test_throws Dev.Common.ToolError P.make_archive(
+            d, archive; os = :linux, run = _ -> false, makensis = never, smoke = never,
+        )
+        # Windows: compile, then test the installer; no makensis is an error, nothing is run
+        exe_path = joinpath(d, "baysol-1.2.3-windows-x64.exe")
+        folder = mkpath(joinpath(d, "bundle", "baysol"))
+        write(joinpath(folder, "baysol.exe"), "x")
+        asked = String[]
+        okw(cmd) = (push!(asked, string(cmd)); write(exe_path, "x"); true)
+        smoked = []
+        smoke_ok(f, b) = (push!(smoked, (f, b)); (true, ""))
+        P.make_archive(
+            d, exe_path; os = :windows, run = okw, makensis = () -> "/n/makensis",
+            smoke = smoke_ok,
+        )
+        @test length(asked) == 1 && occursin("/n/makensis -V2", asked[1]) &&
+              occursin("installer.nsi", asked[1])
+        @test smoked == [(exe_path, folder)]
+        script = read(joinpath(d, "installer.nsi"), String)
+        @test occursin("Name \"BAYSOL 1.2.3\"", script) &&
+              occursin(abspath(folder), script) && occursin(abspath(exe_path), script)
+        asked = String[]
+        @test_throws Dev.Common.ToolError P.make_archive(
+            d, exe_path; os = :windows, run = okw, makensis = () -> nothing,
+            smoke = smoke_ok,
+        )
+        @test isempty(asked)
+        # makensis fails, or writes no file: an error
+        @test_throws Dev.Common.ToolError P.make_archive(
+            d, exe_path; os = :windows, run = _ -> false, makensis = () -> "/n/m",
+            smoke = smoke_ok,
+        )
+        @test_throws Dev.Common.ToolError P.make_archive(
+            d, exe_path; os = :windows, run = _ -> true, makensis = () -> "/n/m",
+            smoke = smoke_ok,
+        )
+        # the smoke test of the installer fails: an error
+        @test_throws Dev.Common.ToolError P.make_archive(
+            d, exe_path; os = :windows, run = okw, makensis = () -> "/n/m",
+            smoke = (_, _) -> (false, "it stayed"),
+        )
+    end
+    # live, with a real makensis when there is one (a tiny bundle): the installer unpacks
+    # the same files, deletes itself, and keeps itself with --keep (the smoke test does it)
+    real = P.Platform.iswindows() ? P.find_makensis() : nothing
+    P.Platform.iswindows() && real === nothing &&
+        error("install makensis: run `bysl deps`")
+    P.Platform.iswindows() ||
+        skipped("the real NSIS installer", "makensis builds it on Windows")
+    if real !== nothing
+        mktempdir() do d
+            work = joinpath(d, "work dir")
+            mkpath(joinpath(work, "bundle", "baysol", "sub"))
+            write(joinpath(work, "bundle", "baysol", "baysol.exe"), "x")
+            write(joinpath(work, "bundle", "baysol", "sub", "a.txt"), "y")
+            exe = joinpath(work, "baysol-0.0.1-windows-x64.exe")
+            P.make_archive(work, exe; os = :windows)   # includes the smoke test
+            @test isfile(exe) && filesize(exe) > 10_000
+            # a /D= folder NSIS cannot use is refused: status 2, the file stays, no folder
+            blocker = joinpath(d, "blocker")
+            write(blocker, "x")
+            inst = joinpath(d, "bad copy.exe")
+            cp(exe, inst)
+            ok, _, code = P.smoke_run(
+                P.nsis_run_command(inst, joinpath(blocker, "sub"); keep = false);
+                timeout = 120,
+            )
+            sleep(1)
+            @test !ok && code == 2 && isfile(inst) && !ispath(joinpath(blocker, "sub"))
+        end
+    end
+    # unpack_shipped per system: the command it runs
     mktempdir() do d
         work = mkpath(joinpath(d, "work"))
-        # Linux: a real .tar.xz made like make_archive makes it
-        if Sys.islinux() && Sys.which("tar") !== nothing && Sys.which("xz") !== nothing
+        src = joinpath(d, "a.run")
+        write(src, "x")
+        sh_word = "`env BAYSOL_IN_TERMINAL=1 sh "
+        for (os, word, n) in ((:linux, sh_word, 2), (:windows, " /S --keep ", 1))
+            log = String[]
+            run_(cmd) = begin
+                push!(log, string(cmd))
+                # a canned `.run`: removes its copy unless --keep
+                if os === :linux && !("--keep" in cmd.exec)
+                    rm(cmd.exec[4])
+                end
+                out = mkpath(joinpath(work, "shipped", "baysol"))
+                write(joinpath(out, P.exe("baysol")), "b")
+                true
+            end
+            P.unpack_shipped(src, work; os, run = run_)
+            @test length(log) == n && occursin(word, log[1])
+            @test_throws Dev.Common.ToolError P.unpack_shipped(
+                src, work; os, run = _ -> false,
+            )
+        end
+        # Linux: a copy that is still there after the run is an error
+        @test_throws Dev.Common.ToolError P.unpack_shipped(
+            src, work; os = :linux, run = _ -> true,
+        )
+    end
+end
+
+@testset "the shipped archive is unpacked like a user does it" begin
+    foreach(need_tool, ("sh", "tar", "xz", "tail"))
+    old_path = tools_on_path!()
+    mktempdir() do d
+        work = mkpath(joinpath(d, "work"))
+        # a real .run made like make_archive makes it (the archive of Linux, any system)
+        begin
             bundle = mkpath(joinpath(d, "bundle"))
             mkpath(joinpath(bundle, "baysol"))
             write(joinpath(bundle, "baysol", P.exe("baysol")), "x")
-            archive = joinpath(d, "a.tar.xz")
+            archive = joinpath(d, "a.run")
             P.make_archive(d, archive; os = :linux)
             @test isfile(archive)
             out = P.unpack_shipped(archive, work; os = :linux)
@@ -1455,22 +2396,313 @@ end
             # no program at all
             empty = mkpath(joinpath(d, "bundle2", "baysol"))
             write(joinpath(empty, "README"), "x")
-            archive2 = joinpath(d, "empty.tar.xz")
-            @test P.rc(P.tar_create_command(archive2, joinpath(d, "bundle2")))
+            archive2 = joinpath(d, "empty.run")
+            payload2 = joinpath(d, "empty.payload")
+            @test P.rc(P.tar_create_command(payload2, joinpath(d, "bundle2")))
+            P.write_run(archive2, payload2)
             @test_throws Dev.Common.ToolError P.unpack_shipped(
                 archive2, work; os = :linux,
             )
         end
-        # Windows path: 7-Zip opens a .7z (an SFX exe is a .7z behind a stub)
-        if P.find_7z() !== nothing
-            plain = mkpath(joinpath(d, "plain", "baysol"))
-            write(joinpath(plain, P.exe("baysol")), "x")
-            sevenz = joinpath(d, "plain.7z")
-            @test P.rc(`$(P.find_7z()) a -t7z $sevenz $plain`)
-            out = P.unpack_shipped(sevenz, work; os = :windows)
-            @test isfile(joinpath(out, P.exe("baysol")))
+    end
+    restore_path!(old_path)
+end
+
+@testset "the Linux .run file: header, build and a real run" begin
+    # the header's skip is its own length (a fixed point), written without zero padding
+    header = P.linux_run_header()
+    @test !occursin("@SKIP@", header) && startswith(header, "#!/bin/sh\n")
+    skip = parse(Int, match(r"^skip=(\d+)$"m, header)[1])
+    @test skip == ncodeunits(header) && isascii(header) && endswith(header, "exit \$rc\n")
+    @test !occursin(r"^skip=0\d"m, header)
+    @test P.linux_run_header("a @SKIP@ b") == "a 5 b"
+    @test_throws Dev.Common.ToolError P.linux_run_header("no placeholder")
+    @test count(==('\n'), header) < 220  # the install hints of every manager are in it
+    old_in_terminal = get(ENV, "BAYSOL_IN_TERMINAL", nothing)
+    # the real runs below never relaunch (WSLg sets DISPLAY)
+    ENV["BAYSOL_IN_TERMINAL"] = "1"
+    # a tiny .run from a tiny payload: header, then the payload bytes, mode 755
+    mktempdir() do d
+        payload = joinpath(d, "p.tar.xz")
+        bytes = UInt8[0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00, 0x00, 0xff, 0x0a]
+        write(payload, bytes)
+        run_file = joinpath(d, "a.run")
+        P.write_run(run_file, payload)
+        blob = read(run_file)
+        @test blob[1:skip] == Vector{UInt8}(codeunits(header)) &&
+              blob[(skip+1):end] == bytes
+        if Platform.iswindows()
+            skipped("the mode 755 of the .run file", "Windows files carry no Unix mode")
+        else
+            @test filemode(run_file) & 0o777 == 0o755
         end
     end
+    sh = need_tool("sh")
+    foreach(need_tool, ("tar", "xz", "tail"))
+    sp = Platform.posix_path
+    shcmd(f, args...) = Cmd([sh, sp(f), String[sp(a) for a in args]...])
+    old_path = tools_on_path!()
+    begin
+        mktempdir() do d
+            bundle = mkpath(joinpath(d, "bundle", "baysol"))
+            write(joinpath(bundle, "baysol"), "program")
+            payload = joinpath(d, "p.tar.xz")
+            @test P.rc(P.tar_create_command(payload, joinpath(d, "bundle")))
+            good = joinpath(d, "good.run")
+            P.write_run(good, payload)
+            fresh(name) = (f = joinpath(d, name); cp(good, f); f)
+            read_ok(cmd) = success(pipeline(cmd; stdout = devnull, stderr = devnull))
+            # unpack into DIR, then the file is gone
+            f = fresh("one.run")
+            dest = joinpath(d, "dest one")      # a folder name with a space
+            @test read_ok(shcmd(f, "--no-setup", dest))
+            @test read(joinpath(dest, "baysol", "baysol"), String) == "program"
+            @test !ispath(f)
+            # --keep: the file stays
+            f = fresh("two.run")
+            dest = joinpath(d, "dest-two")
+            @test read_ok(shcmd(f, "--keep", "--no-setup", dest))
+            @test isfile(joinpath(dest, "baysol", "baysol")) && isfile(f)
+            # --keep after DIR is a switch, not the DIR
+            f = fresh("two-b.run")
+            dest = joinpath(d, "dest-two-b")
+            @test read_ok(shcmd(f, dest, "--no-setup", "--keep"))
+            @test isfile(joinpath(dest, "baysol", "baysol")) && isfile(f)
+            @test !ispath(joinpath(d, "--keep"))
+            # DIR defaults to the current folder (the file is run by its relative name)
+            f = fresh("three.run")
+            here = mkpath(joinpath(d, "here"))
+            @test read_ok(Cmd(shcmd("../three.run", "--no-setup"); dir = here))
+            @test isfile(joinpath(here, "baysol", "baysol")) && !ispath(f)
+            # --help prints the usage and touches nothing
+            f = fresh("four.run")
+            out = read(shcmd(f, "--help"), String)
+            @test occursin("usage:", out) && occursin("tar -xJ", out) && isfile(f)
+            # a corrupt payload: exit 1, the file stays
+            f = joinpath(d, "bad.run")
+            P.write_run(f, payload)
+            data = read(f)
+            data[skip+(length(data)-skip)÷2] ⊻= 0xff
+            write(f, data)
+            err = joinpath(d, "err.txt")
+            bad = run(
+                pipeline(ignorestatus(shcmd(f, joinpath(d, "dest-bad")));
+                    stdout = devnull, stderr = err),
+            )
+            @test bad.exitcode == 1
+            @test isfile(f) && occursin("kept", read(err, String))
+
+            # --- the wizard as a child: the file goes only after it exited with 0
+            # the fake `baysol` is a Julia shim behind an sh launcher: it logs, checks that
+            # the .run file is still there, and ends as the rules of each run say
+            fake_root = mkpath(joinpath(d, "fake-bundle"))
+            wiz = Shims(joinpath(d, "wizard-shim"))
+            fake!(wiz, joinpath(fake_root, "baysol"), "baysol")
+            fake_payload = joinpath(d, "fake.tar.xz")
+            @test P.rc(P.tar_create_command(fake_payload, fake_root))
+            fake_good = joinpath(d, "fake-good.run")
+            P.write_run(fake_good, fake_payload)
+            fake_n = Ref(0)
+            function with_child(args...; rc = 0, signal = "", good = fake_good)
+                fake_n[] += 1
+                f = joinpath(d, "fake-$(fake_n[]).run")
+                cp(good, f)
+                dest = joinpath(d, "fake-dest-$(fake_n[])")
+                wiz.log = joinpath(d, "fake-$(fake_n[]).log")
+                rules!(
+                    wiz,
+                    "baysol",
+                    [
+                        rule(["log", "child-start {args}"],
+                            ["log_exists", f, "child-run-present", "child-run-gone"],
+                            (
+                                isempty(signal) ? Any[] : Any[["kill", parse(Int, signal)]]
+                            )...,
+                            ["sleep", 0.3], ["log", "child-end"]; rc),
+                    ],
+                )
+                p = run(
+                    pipeline(ignorestatus(shcmd(f, args..., dest));
+                        stdout = devnull, stderr = devnull),
+                )
+                return (; code = p.exitcode, kept = isfile(f), dest,
+                    log = shim_log(wiz))
+            end
+            started = "child-start setup --installer"
+            r = with_child()
+            @test r.code == 0 && !r.kept && isdir(joinpath(r.dest, "baysol"))
+            # the file was there while the wizard ran, and is gone after it ended
+            @test r.log == [started, "child-run-present", "child-end"]
+            for rc in (23, 22, 130, 1)
+                r = with_child(; rc)
+                @test r.code == rc && r.kept && last(r.log) == "child-end"
+            end
+            for sig in ("9", "6")   # killed, aborted: the file stays
+                r = with_child(; signal = sig)
+                @test r.code != 0 && r.kept && r.log == [started, "child-run-present"]
+            end
+            r = with_child("--keep")
+            @test r.code == 0 && r.kept && last(r.log) == "child-end"
+            r = with_child("--keep"; rc = 23)
+            @test r.code == 23 && r.kept
+            r = with_child("--no-setup")
+            @test r.code == 0 && !r.kept && isempty(r.log)
+            @test isdir(joinpath(r.dest, "baysol"))
+            r = with_child("--no-setup", "--keep")
+            @test r.code == 0 && r.kept && isempty(r.log)
+            # a failed unpack starts no wizard and keeps the file
+            fake_bad = joinpath(d, "fake-bad.run")
+            P.write_run(fake_bad, fake_payload)
+            data = read(fake_bad)
+            data[skip+(length(data)-skip)÷2] ⊻= 0xff
+            write(fake_bad, data)
+            r = with_child(; good = fake_bad)
+            @test r.code == 1 && r.kept && isempty(r.log)
+            # a wizard that cannot start (no execute bit) keeps the file
+            fake_dead = joinpath(d, "dead-bundle")
+            dead_exe = joinpath(mkpath(joinpath(fake_dead, "baysol")), "baysol")
+            write(dead_exe, "#!/bin/sh\n")
+            chmod(dead_exe, 0o644)
+            dead_payload = joinpath(d, "dead.tar.xz")
+            @test P.rc(P.tar_create_command(dead_payload, fake_dead))
+            dead_run = joinpath(d, "dead.run")
+            P.write_run(dead_run, dead_payload)
+            if Platform.iswindows()
+                skipped("a wizard without the execute bit keeps the file",
+                    "Git Bash starts any file that begins with #!; there is no mode bit")
+            else
+                r = with_child(; good = dead_run)
+                @test r.code != 0 && r.kept && isempty(r.log)
+            end
+            # the usage names the switch; the script arms no timer or scheduler
+            @test occursin("--no-setup", read(shcmd(fake_good, "--help"), String))
+            @test !occursin(r"\b(sleep|cron|systemd|nohup)\b", header)
+
+            # --- relaunch in a terminal: PATH shims stand in for the mechanisms
+            tool_dirs = isolated_tools(joinpath(d, "tools"),
+                ("sh", "env", "tail", "tar", "xz", "mktemp", "sed", "rm", "chmod",
+                    "mkdir", "cat"))
+            logf = joinpath(d, "launch.log")
+            # a launcher that records itself and its arguments, then runs the command
+            function shim(dir, name; fail = false, exec = Any[["exec_args", false]])
+                s = Shims(joinpath(d, "shims", basename(dir), name); log = logf)
+                body = Any[["log", "launcher:$name"], ["log_args", "arg:"]]
+                fake!(s, dir, name, [fail ? rule(body...; rc = 1) : rule(body..., exec...)])
+            end
+            # the stand-in for the -e style launchers: drop the -e, run the rest
+            dash_e = Any[["exec_args", true]]
+            # gio launch FILE: log the desktop file, then run its Exec line as a desktop
+            # does (undo the file-level escapes, then the shell reads the quoted words)
+            gio_exec = Any[["gio_exec"]]
+            enter = joinpath(d, "enter.txt")
+            write(enter, "\n")
+            function relaunch(f, args...; shims, term = nothing, display = ":0",
+                wayland = nothing, guard = nothing, wait = nothing, home = d,
+                setup = false)
+                rm(logf; force = true)
+                out = joinpath(d, "out.txt")
+                extra = setup ? String[] : ["--no-setup"]
+                cmd = addenv(shcmd(f, args..., extra...),
+                    "PATH" => join([tool_dirs; shims], Platform.PATH_SEP),
+                    "HOME" => home,
+                    "TERMINAL" => term, "DISPLAY" => display,
+                    "WAYLAND_DISPLAY" => wayland, "BAYSOL_IN_TERMINAL" => guard,
+                    "BAYSOL_RUN_WAIT" => wait)
+                p = run(
+                    pipeline(ignorestatus(cmd); stdin = enter, stdout = out,
+                        stderr = out),
+                )
+                log = isfile(logf) ? readlines(logf) : String[]
+                return p.exitcode, read(out, String), log
+            end
+            all_shims = joinpath(d, "all")
+            shim(all_shims, "myterm"; exec = dash_e)
+            shim(all_shims, "xdg-terminal-exec")
+            shim(all_shims, "x-terminal-emulator"; exec = dash_e)
+            shim(all_shims, "gio"; exec = gio_exec)
+            weird = joinpath(d, "my dir")
+            mkpath(weird)
+            # a double quote cannot be in a Windows file name
+            q = Platform.iswindows() ? "" : "\"q\" "
+            Platform.iswindows() && skipped("a double quote in the .run file name",
+                "Windows file names cannot hold it")
+            name = joinpath(weird, "we ird $(q)\$x's.run")
+            dest = joinpath(d, "de st $(q)\$y")
+            fresh_at(path) = (cp(good, path; force = true); path)
+
+            # 1. $TERMINAL first; arguments and the path with spaces arrive unchanged
+            f = fresh_at(name)
+            code, out, log = relaunch(f, "--keep", dest; shims = [all_shims],
+                term = "myterm")
+            @test code == 0 && log[1] == "launcher:myterm" &&
+                  count(startswith("launcher:"), log) == 1
+            @test "arg:env" in log && "arg:sh" in log && "arg:$(slash(f))" in log &&
+                  "arg:--keep" in log && "arg:$(slash(dest))" in log
+            @test isfile(joinpath(dest, "baysol", "baysol")) && isfile(f)
+            @test occursin("Press Enter to close this window.", out) &&
+                  occursin("kept $(slash(f))", out)
+            # without --keep the relaunched run removes the file and still waits
+            f = fresh_at(name)
+            code, out, log = relaunch(f, dest; shims = [all_shims], term = "myterm")
+            @test code == 0 && !ispath(f) && occursin("Press Enter", out) &&
+                  occursin("removed $(slash(f))", out)
+            # $TERMINAL set but not found: the next mechanism (xdg-terminal-exec)
+            f = fresh_at(name)
+            code, out, log = relaunch(f, "--keep", dest; shims = [all_shims],
+                term = "no-such-terminal")
+            @test log[1] == "launcher:xdg-terminal-exec" && code == 0
+            # a launcher that fails: the next one is tried
+            only_x = joinpath(d, "failing")
+            shim(only_x, "xdg-terminal-exec"; fail = true)
+            shim(only_x, "x-terminal-emulator"; exec = dash_e)
+            code, out, log = relaunch(f, "--keep", dest; shims = [only_x])
+            @test "launcher:xdg-terminal-exec" in log &&
+                  "launcher:x-terminal-emulator" in log
+            # 3. x-terminal-emulator alone (and WAYLAND_DISPLAY instead of DISPLAY)
+            only_xte = joinpath(d, "xte")
+            shim(only_xte, "x-terminal-emulator"; exec = dash_e)
+            code, out, log = relaunch(f, "--keep", dest; shims = [only_xte],
+                display = nothing, wayland = "wayland-0")
+            @test log[1] == "launcher:x-terminal-emulator" && "arg:-e" in log && code == 0
+            # 4. gio launch of a temporary .desktop file, quoted for any path
+            only_gio = joinpath(d, "giodir")
+            shim(only_gio, "gio"; exec = gio_exec)
+            f = fresh_at(name)
+            code, out, log = relaunch(f, dest; shims = [only_gio])
+            @test log[1] == "launcher:gio" && "arg:launch" in log
+            @test "Terminal=true" in log && "Type=Application" in log &&
+                  any(startswith("Exec=env BAYSOL_IN_TERMINAL=1"), log)
+            desktop = only(filter(startswith("desktop:"), log))[9:end]
+            @test !ispath(desktop) && !ispath(dirname(desktop))
+            @test code == 0 && !ispath(f) && isfile(joinpath(dest, "baysol", "baysol"))
+            @test occursin("Press Enter", out)
+            # the loop guard: a set BAYSOL_IN_TERMINAL never relaunches (no waiting either)
+            f = fresh_at(name)
+            code, out, log = relaunch(f, "--keep", dest; shims = [all_shims],
+                term = "myterm", guard = "1")
+            @test code == 0 && isempty(log) && !occursin("Press Enter", out) && isfile(f)
+            # no graphical session: no relaunch
+            code, out, log = relaunch(f, "--keep", dest; shims = [all_shims],
+                term = "myterm", display = nothing)
+            @test code == 0 && isempty(log) && !occursin("Press Enter", out)
+            # nothing available: exit 1, the file stays, one line in the log
+            f = fresh_at(name)
+            home = mkpath(joinpath(d, "home"))
+            code, out, log = relaunch(f, dest; shims = String[], home)
+            @test code == 1 && isfile(f) && isempty(log)
+            lines = readlines(joinpath(home, "baysol-install.log"))
+            @test length(lines) == 1 && occursin("no terminal could be opened", lines[1])
+            @test occursin("no terminal could be opened", out)
+            # the relaunched run waits also after a failure, and keeps the file
+            code, out, log = relaunch(joinpath(d, "bad.run"), joinpath(d, "dest-bad2");
+                shims = String[], guard = "1", wait = "1")
+            @test occursin("kept", out) && occursin("Press Enter", out) &&
+                  isfile(joinpath(d, "bad.run"))
+        end
+    end
+    restore_path!(old_path)
+    old_in_terminal === nothing ? delete!(ENV, "BAYSOL_IN_TERMINAL") :
+    (ENV["BAYSOL_IN_TERMINAL"] = old_in_terminal)
 end
 
 @testset "the smoke fits build their buffers from the recipes and custom rows" begin
@@ -1503,7 +2735,82 @@ end
     @test occursin("baysol-launch-", text)
     # the window is closed by its id, only when it has one tab and the program ended well
     @test occursin("close w saving no", text) && occursin("(count of tabs of w) is 1", text)
-    Platform.ismacos() && @test P.launcher()[2] == text
+    Platform.ismacos() ? @test(P.launcher()[2] == text) :
+    skipped("the launcher of this system is the macOS one", "macOS only")
+    # The window closes for the statuses that need nothing read: 0 (clean end), 130 (^c)
+    # and 22 (uninstalled). 23 (a cancelled `setup --installer`) keeps it open: the
+    # installer prints there that the image and its file stay. 1 and the rest stay too.
+    cond = match(r"if \[\[ \$window == <-> && \( (.*?) \) \]\]; then", text)
+    @test cond !== nothing
+    codes = [parse(Int, m[1]) for m in eachmatch(r"\$code == (\d+)", cond[1])]
+    @test Set(codes) == Set([0, 130, 22])
+    @test !(23 in codes) && !(1 in codes)
+end
+
+@testset "bundle icons: its own system's icon only, at the bundle root" begin
+    function bundle(; ico = nothing, icns = nothing, sizes = String[], icons = false,
+        deep = true)
+        d = mktempdir()
+        ico === nothing || write(joinpath(d, "baysol.ico"), ico)
+        icns === nothing || write(joinpath(d, "baysol.icns"), icns)
+        icons && mkpath(joinpath(d, "icons"))
+        for sz in sizes
+            mkpath(joinpath(d, "icons", "hicolor", sz))
+            write(joinpath(d, "icons", "hicolor", sz, "baysol.png"), "png")
+        end
+        if deep   # third-party files inside the runtime folders are never looked at
+            for rel in ("julia/share/julia/icon.png", "julia/share/julia/favicon.ico",
+                "lib/pytools/site-packages/x/app.icns", "lib/pytools/icons/hicolor/a.png")
+                mkpath(joinpath(d, dirname(rel)))
+                write(joinpath(d, rel), "x")
+            end
+        end
+        return d
+    end
+    probs = P.bundle_icon_problems
+    @test P.icon_file(:windows) == "baysol.ico" && P.icon_file(:macos) == "baysol.icns"
+    @test P.icon_file(:linux) == "icons" && P.icon_file() == P.icon_file(Platform.os())
+    # ok cases (the third-party icon files deep inside are ignored)
+    @test isempty(probs(bundle(; ico = "i"), :windows))
+    @test isempty(probs(bundle(; icns = "i"), :macos))
+    @test isempty(probs(bundle(; sizes = ["16x16", "512x512@2"]), :linux))
+    @test P.check_bundle_icons(bundle(; ico = "i"), :windows)
+    # its own icon missing or empty
+    for (b, os) in ((bundle(), :windows), (bundle(), :macos), (bundle(), :linux),
+        (bundle(; icons = true), :linux))
+        p = probs(b, os)
+        @test length(p) == 1 && occursin("has no icon", p[1])
+    end
+    @test occursin("is empty", only(probs(bundle(; ico = ""), :windows)))
+    @test occursin("is empty", only(probs(bundle(; icns = ""), :macos)))
+    b = bundle(; sizes = ["16x16", "32x32"])
+    write(joinpath(b, "icons", "hicolor", "32x32", "baysol.png"), "")
+    p = probs(b, :linux)
+    @test length(p) == 1 && occursin("is empty", p[1]) && occursin("32x32", p[1])
+    # a foreign icon entry at the root is an error, each one
+    @test occursin("baysol.icns", only(probs(bundle(; ico = "i", icns = "x"), :windows)))
+    p = probs(bundle(; ico = "i", icons = true), :windows)
+    @test length(p) == 1 && occursin("icons", p[1])
+    @test occursin("baysol.ico", only(probs(bundle(; icns = "i", ico = "x"), :macos)))
+    @test occursin("icons", only(probs(bundle(; icns = "i", icons = true), :macos)))
+    @test occursin("baysol.ico",
+        only(probs(bundle(; sizes = ["16x16"], ico = "x"), :linux)))
+    @test occursin("baysol.icns",
+        only(probs(bundle(; sizes = ["16x16"], icns = "x"), :linux)))
+    @test length(probs(bundle(; ico = "i", icns = "x", icons = true), :windows)) == 2
+    @test_throws Dev.Common.ToolError P.check_bundle_icons(bundle(; icns = "x"), :windows)
+    err = try
+        P.check_bundle_icons(bundle(; ico = "i", icns = "x"), :windows)
+    catch e
+        sprint(showerror, e)
+    end
+    @test occursin("baysol.icns", err) && occursin("windows", err)
+    @test probs(bundle(), :other) == ["no icon rule for the system other"]
+    # the build of this system packs a bundle that passes
+    mktempdir() do dir
+        P.pack_icon(joinpath(dir, P.icon_file()), joinpath(Dev.Common.root(), "icons"))
+        @test isempty(probs(dir, Platform.os() === :other ? :linux : Platform.os()))
+    end
 end
 
 @testset "tui_pack! is Linux only and needs upx" begin

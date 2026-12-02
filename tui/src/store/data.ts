@@ -85,8 +85,7 @@ export type EnergyUnit = "eV" | "keV" | "nm" | "A"
 export const energyUnitsList: readonly EnergyUnit[] = ["nm", "A", "eV", "keV"]
 
 /**
- * The unit a NEW energy is entered in (a wavelength in nm is the most common). A
- * `data.json` without the field is older and holds eV: readers default to eV, not this.
+ * The unit a NEW energy is entered in (a wavelength in nm is the most common).
  */
 export const DEFAULT_ENERGY_UNIT: EnergyUnit = "nm"
 

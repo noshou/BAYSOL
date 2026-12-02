@@ -5,7 +5,7 @@ checked from this source (29 November 2026); the macOS and Windows 11 packages o
 the last ones built there, and the bugs below that are marked *Fixed in the source* are still in
 them. The bundle is much smaller: UPX-packed executables (not on macOS), the interface as a
 packed Node plus files (Linux), numpy without its BLAS (Linux), and, on Windows, a UPX-packed
-`baysol.exe`. Linux ships a `.tar.xz` of the finished folder and Windows a 7-Zip self-extracting `.exe`. macOS ships an LZMA-compressed
+`baysol.exe`. Linux ships a self-extracting `.run` file of the finished folder and Windows a 7-Zip self-extracting `.exe`. macOS ships an LZMA-compressed
 disk image (`.dmg`, macOS 10.15 or later): copy the folder `baysol` out of it before you start the
 app (an image that is open is slow, every read is decompressed); it is untested. Linux ARM: 1020 MiB
 unpacked became 281 MiB.
@@ -227,10 +227,11 @@ were not rebuilt there.
   It should be Yes or No, and Yes should set the spacing to 1.0. Terminal has no scripting for
   it; importing a profile with that spacing is to be tried.
 - *`The icon opens it in:` says `Automatic (iTerm2 now)`*: the `(iTerm2 now)` should go.
-- *Uninstalling leaves the icon in the Dock* (macOS only: on Linux with GNOME `_unpin` removes
-  the pin), where it points to the deleted `BAYSOL.app`. The uninstall should remove every Dock
-  entry of `org.baysol.app`, also one the user dragged there (the wizard makes none and so lists
-  none in its manifest).
+- *Dock pin on macOS, pending a check on a real Mac.* The wizard adds `BAYSOL.app` to the Dock
+  (`defaults write com.apple.dock persistent-apps -array-add`, then `killall Dock`) only when no Dock
+  entry of `org.baysol.app` names that path, and uninstall removes every entry of `org.baysol.app`.
+  The Dock list is read with `PlistBuddy` from the plist file; whether `cfprefsd` has written a
+  `defaults write` to that file before the next read is not verified.
 - *The app icon is clipped.* The icon works, but its artwork has to be redone for macOS.
   Changed in the source (27 November 2026), pending a check on macOS: the macOS build now
   ships the hand-made `icons/icon.icns` verbatim instead of an `.icns` built from the PNG sizes.

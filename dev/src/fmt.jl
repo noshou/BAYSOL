@@ -120,10 +120,15 @@ end
 # --- Julia (the external formatter) and TypeScript
 
 "The Julia files under `paths`, formatted (`apply`) or checked with JuliaFormatter."
-format_julia(apply::Bool, paths) = run_cmd([find_julia(), "--startup-file=no",
-    "--project=" * joinpath(Common.REPO, "test", "format"),
-    joinpath(Common.REPO, "dev", "scripts", "format.jl"),
-    apply ? "--apply" : "--check", paths])
+format_julia(apply::Bool, paths) = run_cmd(
+    vcat(
+        [find_julia(), "--startup-file=no",
+            "--project=" * joinpath(Common.REPO, "test", "format"),
+            joinpath(Common.REPO, "dev", "scripts", "format.jl"),
+            apply ? "--apply" : "--check"],
+        # the script lists the files through git when the root is a git checkout
+        Common.git_files() === nothing ? String[] : ["--git"], paths),
+)
 
 # The Biome command: `BIOME` if set, else `node_modules/.bin/biome` in the root or in a
 # folder just below it, else `biome` on the PATH; `nothing` if there is none.
@@ -457,6 +462,34 @@ end
 # source: `.txt`, `.tsv`, `.json`, `.dat`, `.pdb`, `.fit`); prints each offender and
 # returns false, or returns true.
 function check_path_names()
+    listed = Common.git_files()
+    bad = listed === nothing ? walked_name_problems() : listed_name_problems(listed)
+    sort!(bad)
+    foreach(b -> println(WHO, ": not kebab-case: ", b), bad)
+    return isempty(bad)
+end
+
+# The offending names among the files git lists (ignored files are not in the list).
+function listed_name_problems(listed)::Vector{String}
+    bad = Set{String}()
+    skipped(p) =
+        any(s -> p == s || startswith(p, s * "/"), NAME_SKIP_DIRS) ||
+        occursin("/node_modules/", "/" * p)
+    for p in listed
+        parts = split(p, '/')
+        (first(parts) in NAME_ROOTS && !skipped(p)) || continue
+        for i in 2:(length(parts)-1)
+            kebab_name(parts[i]) || push!(bad, join(parts[1:i], "/") * "/")
+        end
+        f = last(parts)
+        any(e -> endswith(f, e), NAME_CHECKED_EXTENSIONS) || continue
+        kebab_name(f) || push!(bad, p)
+    end
+    return collect(bad)
+end
+
+# The same check by walking the folders, for a root that is not a git checkout.
+function walked_name_problems()::Vector{String}
     bad = String[]
     for top in NAME_ROOTS
         base = in_root(top)
@@ -476,9 +509,7 @@ function check_path_names()
             end
         end
     end
-    sort!(bad)
-    foreach(b -> println(WHO, ": not kebab-case: ", b), bad)
-    return isempty(bad)
+    return bad
 end
 
 # Checks the release name in the Project.toml at the root of the repository: prints the

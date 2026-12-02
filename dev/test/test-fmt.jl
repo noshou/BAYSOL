@@ -82,10 +82,8 @@ end
 
 @testset "check lists and apply repairs, in an isolated folder" begin
     dir = scratch_dir()
-    # a program that succeeds and does nothing: a batch file on Windows, a script elsewhere
-    stub = joinpath(dir, Platform.iswindows() ? "biome-stub.cmd" : "biome-stub")
-    write(stub, Platform.iswindows() ? "@exit /b 0\r\n" : "#!/bin/sh\nexit 0\n")
-    chmod(stub, 0o755)
+    # a program that succeeds and does nothing: a Julia shim
+    stub = runnable(fake!(Shims(joinpath(dir, "shim")), dir, "biome-stub"))
     write_file(joinpath(dir, "a.ts"), "export {}  \n\n\n")
     write_file(joinpath(dir, "types.d.ts"), "declare const x: number\t\n")
     write_file(joinpath(dir, "b.ts"), "// $SPDX\n\nexport {}\n")
@@ -242,22 +240,21 @@ using Dev
 using Dev.Common
 using .Main.Helpers
 
-# A stand-in for Biome that records its arguments and exits with `STUB_EXIT`.
-function stub(dir)
-    path = joinpath(dir, "biome-stub")
-    write(path, "#!/bin/sh\necho \"\$@\" >> \"\$STUB_LOG\"\nexit \${STUB_EXIT:-0}\n")
-    chmod(path, 0o755)
-    return path
+# A stand-in for Biome (a Julia shim) that records its arguments in `<dir>/calls.log` and
+# exits with `rc`.
+function stub(dir; rc = 0)
+    shims = Shims(joinpath(dir, "shim"); log = joinpath(dir, "calls.log"))
+    return runnable(fake!(shims, dir, "biome-stub", [rule(["log", "{args}"]; rc)]))
 end
 
 SPDX = "SPDX-License-Identifier: LGPL-3.0-or-later"
 
-if !Platform.iswindows()
+begin
     @testset "TypeScript layout and lint are Biome's: how it is called" begin
         dir = scratch_dir()
         log = joinpath(dir, "calls.log")
         write_file(joinpath(dir, "a.ts"), "// $SPDX\n\nexport {}\n")
-        withenv("BIOME" => stub(dir), "STUB_LOG" => log, "STUB_EXIT" => "0") do
+        withenv("BIOME" => stub(dir)) do
             @test run_tool("fmt", "--check", "--ts", dir)[1] == 0
             @test run_tool("fmt", "--ts", dir)[1] == 0
         end
@@ -265,9 +262,10 @@ if !Platform.iswindows()
         @test length(calls) == 2
         @test startswith(calls[1], "check --config-path=") && !occursin("--write", calls[1])
         @test startswith(calls[2], "check --write --config-path=")
-        @test all(c -> occursin(joinpath(dir, "a.ts"), c), calls)
+        # the tool names the file by a path relative to the repository
+        @test all(c -> occursin(slash(joinpath(basename(dir), "a.ts")), slash(c)), calls)
         # a failure of Biome fails the step
-        withenv("BIOME" => stub(dir), "STUB_LOG" => log, "STUB_EXIT" => "1") do
+        withenv("BIOME" => stub(dir; rc = 1)) do
             @test run_tool("fmt", "--check", "--ts", dir)[1] == 1
         end
     end
@@ -276,10 +274,10 @@ if !Platform.iswindows()
         dir = scratch_dir()
         log = joinpath(dir, "calls.log")
         write_file(joinpath(dir, "c.jl"), "x = 1\n")
-        withenv("BIOME" => stub(dir), "STUB_LOG" => log) do
+        withenv("BIOME" => stub(dir)) do
             @test run_tool("fmt", "--check", "--ts", dir)[1] == 0
         end
-        @test !ispath(log)
+        @test isempty(read(log, String))
     end
 
     @testset "TypeScript files without Biome installed fail with a message" begin
@@ -303,6 +301,7 @@ end
 
 module TReflow
 using Test
+using Dev: Platform
 using Dev.Common
 using Dev.Fmt
 using .Main.Helpers
@@ -446,6 +445,48 @@ end
         @test occursin("src/badName.jl", text)
         @test occursin("dev/snake_case/", text)
         @test !occursin("good-name", text) && !occursin("data.JSON", text)
+    finally
+        Common.ROOT_OVERRIDE[] = nothing
+    end
+end
+
+@testset "the file lists skip every file that git ignores" begin
+    Platform.find_tool("git") === nothing && error("install git: run `bysl deps`")
+    dir = scratch_dir()
+    run(Cmd(`git init -q`; dir))
+    write_file(
+        joinpath(dir, ".gitignore"),
+        ".claude/\nignored/\n*.local.jl\nsrc/badName.jl\n",
+    )
+    write_file(joinpath(dir, "tracked.jl"), "x = 1\n")
+    # untracked, not ignored
+    write_file(joinpath(dir, "src", "fresh.ts"), "export {}\n")
+    # ignored: no name check
+    write_file(joinpath(dir, "src", "badName.jl"), "x = 1\n")
+    write_file(joinpath(dir, "src", "otherBad.jl"), "x = 1\n")       # not ignored: flagged
+    write_file(joinpath(dir, "ignored", "hidden.jl"), "x = 1\n")
+    write_file(joinpath(dir, "skip.local.jl"), "x = 1\n")
+    write_file(joinpath(dir, ".claude", "worktrees", "w", "p.jl"), "x = 1\n")
+    run(Cmd(`git add tracked.jl`; dir))
+    Common.ROOT_OVERRIDE[] = dir
+    try
+        @test Common.code_files(dir) == ["src/fresh.ts", "src/otherBad.jl", "tracked.jl"]
+        @test Common.code_files(joinpath(dir, "src")) == ["src/fresh.ts", "src/otherBad.jl"]
+        @test Common.code_files(joinpath(dir, "ignored", "hidden.jl")) == String[]
+        @test Common.code_files(joinpath(dir, ".claude")) == String[]
+        text = capture_stdout(() -> Fmt.check_path_names())
+        @test occursin("src/otherBad.jl", text) && !occursin("badName", text)
+    finally
+        Common.ROOT_OVERRIDE[] = nothing
+    end
+    # outside a git checkout the folder walk is used (SKIP_DIRS apply)
+    plain = scratch_dir()
+    write_file(joinpath(plain, "a.jl"), "x = 1\n")
+    write_file(joinpath(plain, "node_modules", "b.jl"), "x = 1\n")
+    Common.ROOT_OVERRIDE[] = plain
+    try
+        @test Common.git_files() === nothing
+        @test Common.code_files(plain) == ["a.jl"]
     finally
         Common.ROOT_OVERRIDE[] = nothing
     end

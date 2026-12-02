@@ -25,7 +25,8 @@ const WHO = "bysl pkg"
 
 const USAGE = """
 Build the packaged app for this system: ONE archive with the three executables, the runtime
-and the icons, one per system: `baysol-<semver>-linux-<arch>.tar.xz` (`xz -9e`),
+and the icons, one per system: `baysol-<semver>-linux-<arch>.run` (a self-extracting
+script with an `xz -9e` payload),
 `baysol-<semver>-windows-<arch>.exe` (a 7-Zip self-extracting archive, LZMA2 at the maximum)
 and `baysol-<semver>-macos-<arch>.dmg`.
 
@@ -68,8 +69,10 @@ and `baysol-<semver>-macos-<arch>.dmg`.
     SizeOfInitializedData field of the PE files is lowered first, else UPX refuses a
     Julia image), on Linux the interface is a UPX-packed plain Node plus files (lib/tui)
     instead of the Node single executable. The archive holds the bundle folder as it is
-    (unpack and run; the Windows .exe unpacks itself and needs 7-Zip's `7z.sfx` module at
-    build time: `BAYSOL_7Z_SFX`, or beside `7z` on the PATH or in Program Files).
+    (unpack and run; the Windows .exe is an NSIS installer that unpacks the folder, runs
+    `baysol setup --installer` and deletes itself when that exits 0, `--keep` keeps it,
+    `/NOSETUP` skips the wizard, and needs `makensis` at build time: `BAYSOL_MAKENSIS`, or
+    on the PATH or in Program Files).
     macOS: UPX cannot pack signed Mach-O files, so the archive is an
     LZMA-compressed disk image (`baysol-<semver>-macos-<arch>.dmg`, `hdiutil create
     -format ULMO`, macOS 10.15 and later): it shrinks the download only; the user copies
@@ -737,8 +740,8 @@ end
 
 "The pretty name of the operating system (Linux: `PRETTY_NAME` of `os-release`)."
 function os_description()::String
-    if Sys.islinux() && isfile("/etc/os-release")
-        m = match(r"^PRETTY_NAME=\"?([^\"\n]*)"m, read("/etc/os-release", String))
+    if Platform.islinux()
+        m = match(r"^PRETTY_NAME=\"?([^\"\n]*)"m, Platform.read_osrelease())
         m === nothing || return String(m[1])
     end
     return string(Sys.KERNEL)
@@ -833,8 +836,69 @@ wizard copies into the user's `hicolor` theme). [`pack_icon`](@ref) writes it: o
 is the hand-made `icons/icon.icns` verbatim, on Windows an `.ico` and on Linux the PNG
 sizes of `icons/` as they are.
 """
-icon_file() =
-    Platform.iswindows() ? "baysol.ico" : Platform.ismacos() ? "baysol.icns" : "icons"
+icon_file(os::Symbol = Platform.os()) =
+    os === :windows ? "baysol.ico" : os === :macos ? "baysol.icns" : "icons"
+
+"""
+    bundle_icon_problems(bundle, os = Platform.os()) -> Vector{String}
+
+What is wrong with the icon entries at the root of the unpacked bundle folder `bundle` of
+the system `os`: its own icon ([`icon_file`](@ref)) must exist and not be empty (Linux:
+at least one `icons/hicolor/<size>/baysol.png`, every one non-empty), and the icon
+entries of the other systems (`baysol.ico`, `baysol.icns`, `icons`) must be absent. Only
+these root-level entries are looked at, never a folder inside the bundle (`julia/`,
+`lib/pytools`), whose third-party files may carry any icon.
+
+# Returns
+One line per problem; empty when the bundle is right.
+"""
+function bundle_icon_problems(bundle::AbstractString,
+    os::Symbol = Platform.os())::Vector{String}
+    os in (:windows, :macos, :linux) || return ["no icon rule for the system $os"]
+    problems = String[]
+    own = icon_file(os)
+    path = joinpath(bundle, own)
+    if os === :linux
+        pngs = String[]
+        hicolor = joinpath(path, "hicolor")
+        folders = isdir(hicolor) ? sort(readdir(hicolor)) : String[]
+        for size in folders
+            png = joinpath(hicolor, size, "baysol.png")
+            isfile(png) && push!(pngs, png)
+        end
+        isempty(pngs) &&
+            push!(problems, "the bundle has no icon: no $own/hicolor/<size>/baysol.png")
+        for png in pngs
+            filesize(png) > 0 || push!(problems, "the icon is empty: $png")
+        end
+    elseif !isfile(path)
+        push!(problems, "the bundle has no icon: $path is missing")
+    elseif filesize(path) == 0
+        push!(problems, "the icon is empty: $path")
+    end
+    for other in (:windows, :macos, :linux)
+        other === os && continue
+        entry = icon_file(other)
+        entry == own && continue
+        ispath(joinpath(bundle, entry)) &&
+            push!(problems, "the $os bundle carries the icon of $other: $entry")
+    end
+    return problems
+end
+
+"""
+    check_bundle_icons(bundle, os = this_os()) -> Bool
+
+Fails with every problem of [`bundle_icon_problems`](@ref) in the message.
+
+# Exceptions
+`ToolError` when the bundle is wrong.
+"""
+function check_bundle_icons(bundle::AbstractString, os::Symbol = this_os())::Bool
+    problems = bundle_icon_problems(bundle, os)
+    need(isempty(problems), "icon check of $bundle: " * join(problems, "; "))
+    return true
+end
 
 "The largest side of an `.ico` entry (the directory byte is 0 for 256)."
 const ICO_MAX = 256
@@ -1114,12 +1178,12 @@ end
 
 The name of the archive: `baysol-<semver>-<os>-<architecture>.<ext>`, `os`
 one of `linux`, `macos`, `windows` and `arch` one of `arm64`, `x64`. The
-extension is `tar.xz` on Linux, `exe` on Windows (a 7-Zip self-extracting
-archive) and `dmg` on macOS (an LZMA-compressed disk image).
+extension is `run` on Linux (a self-extracting shell script), `exe` on Windows (a 7-Zip
+self-extracting archive) and `dmg` on macOS (an LZMA-compressed disk image).
 """
 archive_name(version, os, arch) =
     "baysol-$version-$os-$arch." *
-    (os == "macos" ? "dmg" : os == "windows" ? "exe" : "tar.xz")
+    (os == "macos" ? "dmg" : os == "windows" ? "exe" : "run")
 
 "The archive name of this system for the version in `Project.toml`."
 function this_archive()
@@ -1159,39 +1223,35 @@ function find_7z()
 end
 
 """
-    find_sfx_module(; env = ENV, which = Platform.which, program_dirs = ...)
+    find_makensis(; env = ENV, which = Platform.which, program_dirs = ...)
         -> Union{String,Nothing}
 
-The 7-Zip self-extractor module `7z.sfx` the Windows archive is made with (the npm
-package `7zip-bin` does not ship it). In order: the file named by the environment
-variable `BAYSOL_7Z_SFX` (when it exists), the folder of a `7z` or `7zz` on the PATH,
-the folders `program_dirs` (default: `7-Zip` in `ProgramFiles` and `ProgramFiles(x86)`).
-`nothing` when there is none, which the caller reports; there is no other fallback.
+The NSIS compiler `makensis` the Windows installer is made with. In order: the file named
+by the environment variable `BAYSOL_MAKENSIS` (when it exists), `makensis` on the PATH
+(`which`), then the folders `program_dirs` (default: `NSIS` in `ProgramFiles(x86)` and
+`ProgramFiles`; a portable unpacked NSIS can be named with the variable). `nothing` when
+there is none, which the caller reports; there is no other fallback.
 """
-function find_sfx_module(;
+function find_makensis(;
     env = ENV,
     which = Platform.which,
-    program_dirs = _program_files_dirs(),
+    program_dirs = _nsis_dirs(),
 )::Union{String,Nothing}
-    named = get(env, "BAYSOL_7Z_SFX", "")
+    named = get(env, "BAYSOL_MAKENSIS", "")
     isempty(named) || isfile(named) && return String(named)
-    dirs = String[]
-    for n in ("7z", "7zz")
-        p = which(n)
-        p === nothing || push!(dirs, dirname(realpath(p)), dirname(p))
-    end
-    append!(dirs, program_dirs)
-    for d in dirs
-        f = joinpath(d, "7z.sfx")
+    p = which("makensis")
+    p === nothing || return String(p)
+    for d in program_dirs
+        f = joinpath(d, "makensis.exe")
         isfile(f) && return f
     end
     return nothing
 end
 
-"The `7-Zip` folders of `ProgramFiles` and `ProgramFiles(x86)` (those that are set)."
-_program_files_dirs() = [
-    joinpath(ENV[v], "7-Zip") for
-    v in ("ProgramFiles", "ProgramFiles(x86)") if haskey(ENV, v)
+"The `NSIS` folders of `ProgramFiles(x86)` and `ProgramFiles` (those that are set)."
+_nsis_dirs() = [
+    joinpath(ENV[v], "NSIS") for
+    v in ("ProgramFiles(x86)", "ProgramFiles") if haskey(ENV, v)
 ]
 
 """
@@ -3060,37 +3120,184 @@ to `~/Applications/baysol` (or `BAYSOL_INSTALL_DIR`) and stores the copy compres
 (GPL, not shipped: Homebrew installs it on the user's Mac) to do it, with the codec of
 `BAYSOL_CODEC` (default `ZLIB`, level 9); without it, or when the user says no, the plain
 `ditto --hfsCompression` does it. It checks that the three executables came out compressed,
-offers to remove `applesauce` again when it installed it (default yes), and starts the
-copy's `BAYSOL.command`, which opens the setup wizard on the first run. A folder that exists
-is never overwritten.
+offers to remove `applesauce` again when it installed it (default yes), and runs the
+copy's `BAYSOL.command setup --installer` as a child (the setup wizard), waiting for it to
+exit. A folder that exists is never overwritten. It refuses to run on anything but macOS.
+Order: `--keep` and `--no-setup` are parsed first; the free room of the volume of the
+destination is compared with the folder size plus
+10 percent (too little: `ditto --hfsCompression` only, no question); Homebrew and
+`applesauce` are offered (default yes) when missing, Homebrew with its official installer
+(`applesauce` comes from Homebrew only, also on a Mac that has only MacPorts);
+each is offered for removal again only when this run installed it (applesauce: default
+yes; Homebrew: default no, and not when anything else lives in it). The starting state is
+recorded read-only; a Homebrew or applesauce that was there is never removed. iTerm2 is
+offered (default yes, never removed; a failure never fails the install, and a Homebrew
+that brought iTerm2 is not offered for removal) through the preferred package manager:
+`BAYSOL_PACKAGE_MANAGER` (`brew` or `port`, when installed; any other value is ignored
+with a note), else the first installed of `Platform.MANAGERS[:macos]`; when its command
+fails the other manager is tried. MacPorts runs with `sudo`: the exact command is shown
+before the question. The text `@MANAGERS@` is generated by
+[`Platform.zsh_macos_managers`](@ref) (the order, the commands and the Homebrew URL come
+from `platform.jl`). The image is ejected and
+its `.dmg` file deleted without asking, by a detached job that waits until the script has
+exited (the script runs from the image), only when the wizard exited with status 0 (setup
+accepted) or `--no-setup` skipped it. The statuses 23 (cancelled), 22 (uninstalled), 130,
+1, a crash or a signal keep the image and the file, as does `--keep`; the script exits
+with the wizard's status. A failed copy starts no wizard. Other arguments go on to
+`BAYSOL.command setup --installer`.
 """
-const MACOS_INSTALLER = raw"""
+const MACOS_INSTALLER_TEMPLATE = raw"""
 #!/bin/zsh
+if [[ $(uname) != Darwin ]]; then
+    echo "This installer is for macOS only."
+    exit 1
+fi
+# --keep: leave the disk image mounted and its file in place. --no-setup: do not start the
+# setup wizard. Every other argument goes on to BAYSOL.command, in order.
+keep=0
+nosetup=0
+args=()
+for arg in "$@"; do
+    case $arg in
+        --keep) keep=1 ;;
+        --no-setup) nosetup=1 ;;
+        -h|--help)
+            echo "usage: Install BAYSOL.command [--keep] [--no-setup] [arguments]"
+            echo "  --keep      do not eject the disk image and do not delete the .dmg file"
+            echo "  --no-setup  do not start the setup wizard after the install"
+            echo "The wizard runs after the install; the image is ejected and its file"
+            echo "deleted when it finishes with the setup accepted (or with --no-setup)."
+            exit 0 ;;
+        *) args+=("$arg") ;;
+    esac
+done
+set -- "${args[@]}"
 src="${0:A:h}/baysol"
 dest="${BAYSOL_INSTALL_DIR:-$HOME/Applications/baysol}"
 codec="${BAYSOL_CODEC:-ZLIB}"
 # ask NAME-OF-QUESTION DEFAULT(y|n): Enter takes the default
 ask() {
     local prompt="$1" def="$2" reply
-    read -r "reply?$prompt [$([[ $def == y ]] && echo Y/n || echo y/N)] "
+    print -rn -- "$prompt [$([[ $def == y ]] && echo Y/n || echo y/N)] "
+    read -r reply
+    [[ -t 0 ]] || print
     reply="${reply:l}"
     [[ -z $reply ]] && reply=$def
     [[ $reply == y || $reply == yes ]]
+}
+@MANAGERS@
+# preference: BAYSOL_PACKAGE_MANAGER names one of pm_known, any other value is ignored
+pm_pref=${BAYSOL_PACKAGE_MANAGER:-}
+if [[ -n $pm_pref ]] && (( ! ${pm_known[(Ie)$pm_pref]} )); then
+    echo "note: BAYSOL_PACKAGE_MANAGER=$pm_pref is not one of: $pm_known; ignored"
+    pm_pref=
+fi
+# pm_refresh: pm_list holds the installed managers, the preferred one first, and
+# brew_bin and port_bin their paths
+pm_list=()
+pm_refresh() {
+    local m p
+    pm_list=()
+    for m in $pm_known; do
+        p=$(pm_path $m) && { typeset -g ${m}_bin=$p; pm_list+=($m) }
+    done
+    if [[ -n $pm_pref ]]; then
+        if (( ${pm_list[(Ie)$pm_pref]} )); then
+            pm_list=($pm_pref ${pm_list:#$pm_pref})
+        else
+            echo "note: the package manager $pm_pref is not installed; ignored"
+        fi
+    fi
+    return 0
+}
+# run_official SCRIPT: the official Homebrew script as brew.sh gives it, with its own
+# prompts (the setup wizard runs the same URL); an empty download must not count as success
+run_official() {
+    local body
+    body=$(curl -fsSL "$brew_url/$1") && [[ -n $body ]] && /bin/bash -c "$body"
+}
+# find_brew: the path of brew, on the PATH or in its usual homes
+find_brew() { pm_path brew }
+# The state before this script installs anything. applesauce and Homebrew are offered for
+# removal again only when this run installed them; when a check is unsure the tool counts
+# as already there. Both had_* are read-only; applesauce_here and brew_here start at 0
+# here, whatever the environment holds, and are set only below, after a successful
+# install of this run.
+had_brew=0
+had_applesauce=0
+applesauce_here=0
+brew_here=0
+b0=$(find_brew) && had_brew=1
+if command -v applesauce >/dev/null 2>&1 || [[ -e $HOME/.cargo/bin/applesauce ]]; then
+    had_applesauce=1
+elif [[ -n $b0 ]]; then
+    listed=$("$b0" list --formula 2>/dev/null) || had_applesauce=1
+    [[ $'\n'$listed$'\n' == *$'\n'applesauce$'\n'* ]] && had_applesauce=1
+fi
+typeset -r had_brew had_applesauce
+# holds_only_applesauce BREW: no cask, no formula besides applesauce and its dependencies
+holds_only_applesauce() {
+    local formulae casks deps item
+    formulae=$("$1" list --formula 2>/dev/null) || return 1
+    casks=$("$1" list --cask 2>/dev/null) || return 1
+    [[ -z $casks ]] || return 1
+    deps=$("$1" deps --installed applesauce 2>/dev/null)
+    for item in ${(f)formulae}; do
+        [[ $item == applesauce ]] && continue
+        print -r -- "$deps" | grep -qxF -- "$item" || return 1
+    done
+    return 0
 }
 if [[ -e $dest ]]; then
     echo "$dest already exists: run its setup (Uninstall) or remove it, then install again."
     exit 1
 fi
-installed_here=0
-if ! command -v applesauce >/dev/null 2>&1; then
-    if command -v brew >/dev/null 2>&1 &&
-        ask "Install applesauce (GPL-3.0, via Homebrew) to compress BAYSOL better?" y; then
-        brew install Dr-Emann/homebrew-tap/applesauce && installed_here=1
+mkdir -p "${dest:h}" || exit 1
+# the applesauce route copies uncompressed first and compresses in place: it needs the
+# room of the whole folder plus 10 percent; otherwise ditto compresses while it copies
+inplace=1
+need=$(du -sk "$src" 2>/dev/null | awk '{ print $1 }')
+probe="$dest"
+while [[ ! -d $probe && $probe != / ]]; do probe="${probe:h}"; done
+free=$(df -k "$probe" 2>/dev/null | awk 'NR == 2 { print $4 }')
+if [[ $need == <-> && $free == <-> ]] && (( free < need + need / 10 )); then
+    inplace=0
+    echo "Only $free KiB free for $need KiB: copying with ditto, compressed on the way."
+fi
+use_sauce=0
+if (( inplace )); then
+    brew_bin=$(find_brew)
+    [[ -n $brew_bin ]] && eval "$("$brew_bin" shellenv)"
+    [[ -x $HOME/.cargo/bin/applesauce ]] && path+=("$HOME/.cargo/bin")
+    # a tool that was there at the start is used and never touched
+    if ! command -v applesauce >/dev/null 2>&1 && (( ! had_applesauce )); then
+        if (( ! had_brew )) && [[ -z $brew_bin ]] &&
+            ask "Install Homebrew (to get applesauce)?" y; then
+            echo "Installing Homebrew with its official installer (it asks for your"
+            echo "password and may download the Command Line Tools) ..."
+            # brew_here: Homebrew was absent, the installer ran and exited 0, brew now runs
+            if run_official install.sh && nb=$(find_brew) &&
+                "$nb" --version >/dev/null 2>&1; then
+                brew_here=1
+            fi
+            brew_bin=$(find_brew)
+        fi
+        if [[ -n $brew_bin ]]; then
+            eval "$("$brew_bin" shellenv)"
+            if ask "Install applesauce (GPL-3.0, via Homebrew) to compress BAYSOL better?" y
+            then
+                # applesauce_here: absent at the start, brew install exited 0, it now runs
+                if pm_command brew applesauce && "${pm_cmd[@]}" &&
+                    applesauce --version >/dev/null 2>&1; then
+                    applesauce_here=1
+                fi
+            fi
+        fi
     fi
+    command -v applesauce >/dev/null 2>&1 && use_sauce=1
 fi
 echo "Installing BAYSOL into $dest (stored compressed on disk) ..."
-mkdir -p "${dest:h}" || exit 1
-if command -v applesauce >/dev/null 2>&1; then
+if (( use_sauce )); then
     levelflag=()
     [[ $codec == ZLIB ]] && levelflag=(-l 9)
     ditto "$src" "$dest" && applesauce compress -c "$codec" $levelflag "$dest"
@@ -3098,7 +3305,7 @@ else
     ditto --hfsCompression "$src" "$dest"
 fi
 if (( $? != 0 )); then
-    echo "Copying failed; removing the partial copy."
+    echo "Copying failed (is there enough room on the volume of $dest?); removing the copy."
     rm -rf "$dest"
     exit 1
 fi
@@ -3107,13 +3314,120 @@ for f in baysol baysol-tui lib/pytools/baysol-pytools; do
     /bin/ls -lO "$dest/$f" | grep -q compressed ||
         echo "note: $f is stored uncompressed (the volume may not support APFS compression)"
 done
-if (( installed_here )) && ask "Remove applesauce again?" y; then
-    brew uninstall applesauce
+# Only what this run installed is offered for removal, each tool on its own, applesauce
+# first (it needs brew): applesauce with default yes, Homebrew with default no (Enter
+# keeps it). A tool that was there before is never mentioned. `--keep` does not matter
+# here, it is about the disk image.
+sauce_kept=0
+if (( applesauce_here )); then
+    if ask "Remove applesauce again (this installer installed it)?" y; then
+        echo "Removing applesauce with: brew uninstall applesauce"
+        "$brew_bin" uninstall applesauce
+    else
+        sauce_kept=1
+        echo "applesauce stays. Remove it later with: brew uninstall applesauce"
+    fi
+fi
+# install_iterm: iTerm2 through the managers of pm_list in order (the preferred one first),
+# the next one when a command fails; a command with sudo after the first is shown and
+# asked. iterm_via names the manager that installed it.
+iterm_via=
+install_iterm() {
+    local m first=1
+    for m in $pm_list; do
+        pm_command $m iterm2 || continue
+        if (( ! first )); then
+            echo "iTerm2 with $m instead: ${pm_cmd[*]}"
+            if [[ $pm_cmd[1] == sudo ]]; then
+                ask "Run it (sudo asks for your password)?" y || continue
+            fi
+        fi
+        first=0
+        "${pm_cmd[@]}" && { iterm_via=$m; return 0 }
+        echo "note: iTerm2 was not installed with $m."
+    done
+    return 1
+}
+# iTerm2 shows BAYSOL's figures inside the terminal. It comes through the preferred
+# package manager (a command with sudo is shown before the question: the password prompt
+# is expected) and is never removed again. A failure or a no never fails this install.
+if [[ -d /Applications/iTerm.app || -d $HOME/Applications/iTerm.app ]]; then
+    :
+elif (( inplace )) && pm_refresh && (( $#pm_list )); then
+    for m in $pm_list; do pm_command $m iterm2 && break; done
+    echo "iTerm2 is installed with: ${pm_cmd[*]}"
+    [[ $pm_cmd[1] == sudo ]] && echo "(sudo asks for your password.)"
+    if ask "Install iTerm2 (shows BAYSOL's figures inside the terminal)?" y; then
+        install_iterm ||
+            echo "note: iTerm2 was not installed; the setup wizard offers it later."
+    fi
+else
+    echo "iTerm2 needs room and Homebrew or MacPorts; the setup wizard offers it later."
+fi
+if (( brew_here )); then
+    prefix=$("$brew_bin" --prefix 2>/dev/null)
+    if [[ $iterm_via == brew ]]; then
+        echo "Homebrew stays (iTerm2 was installed through it)."
+    elif (( sauce_kept )); then
+        echo "Homebrew stays (applesauce is installed in it)."
+    elif ask "Remove Homebrew again (this installer installed it)?" n; then
+        if holds_only_applesauce "$brew_bin"; then
+            echo "Removing Homebrew from ${prefix:-its folder} with its uninstaller."
+            run_official uninstall.sh
+        else
+            echo "Homebrew stays: something else is installed in it now."
+        fi
+    else
+        echo "Homebrew stays. Remove it later with the official uninstaller at"
+        echo "  $brew_url/uninstall.sh"
+    fi
 fi
 # the copy of a downloaded image carries the quarantine mark: the user chose to install
 xattr -dr com.apple.quarantine "$dest" 2>/dev/null
-exec "$dest/BAYSOL.command" "$@"
+# The image is found from its mount point (the folder of this script): the block of
+# `hdiutil info` with a `/dev/diskNsM ... <mount point>` line ending in it names the file
+# in its `image-path : <file>` line (either order, spaces allowed). A script that was
+# copied out of the image finds none and asks nothing.
+mount="${0:A:h}"
+img=$(hdiutil info 2>/dev/null | M="$mount" awk '
+    function flush() {
+        if (hit && p != "" && !done) { print p; done = 1 }
+        hit = 0; p = ""
+    }
+    /^=+[ \t]*$/ { flush(); next }
+    /^image-path[ \t]*:/ { p = $0; sub(/^image-path[ \t]*:[ \t]*/, "", p) }
+    /^\/dev\// {
+        m = ENVIRON["M"]; k = length($0) - length(m)
+        if (k > 0 && substr($0, k + 1) == m && substr($0, k, 1) ~ /[ \t]/) hit = 1
+    }
+    END { flush() }')
+# The setup wizard runs as a child of this script; this script goes on when it has exited.
+# Its status 0 means the setup was accepted. The image is ejected and its file deleted only
+# then (or when --no-setup skipped the wizard), never with --keep. This script runs from the
+# image, so the eject is left to a detached job that waits until this process has exited.
+rc=0
+if (( ! nosetup )); then
+    "$dest/BAYSOL.command" setup --installer "$@"
+    rc=$?
+    (( rc == 0 )) || echo "The setup did not finish (status $rc): image and file stay."
+fi
+if (( rc == 0 && ! keep )) && [[ -n $img && -e $img ]]; then
+    echo "Ejecting the BAYSOL image and deleting $img ..."
+    me=$$
+    ( cd /; while kill -0 $me 2>/dev/null; do sleep 0.2; done
+      hdiutil detach "$mount" -force; rm -f "$img" ) >/dev/null 2>&1 &!
+fi
+exit $rc
 """
+
+"The tools of the package table that the macOS installer installs."
+const MACOS_INSTALLER_TOOLS = ["applesauce", "iterm2"]
+
+"""
+The installer script of the macOS disk image: [`MACOS_INSTALLER_TEMPLATE`](@ref) filled in.
+"""
+const MACOS_INSTALLER = replace(MACOS_INSTALLER_TEMPLATE,
+    "@MANAGERS@" => Platform.zsh_macos_managers(MACOS_INSTALLER_TOOLS))
 
 """
     dmg_create_command(archive, bundle) -> Cmd
@@ -3139,6 +3453,15 @@ dmg_attach_command(
 ) = `hdiutil attach -readonly -nobrowse -mountpoint $mountpoint $archive`
 
 """
+    macos_package_tools() -> Vector{String}
+
+The programs the macOS package route needs on the build machine: `hdiutil` writes, mounts
+and unmounts the disk image, `ditto` copies the folder out of a mounted image. The route
+([`make_archive`](@ref), [`unpack_shipped`](@ref)) is taken only for `os === :macos`.
+"""
+macos_package_tools() = ["hdiutil", "ditto"]
+
+"""
     dmg_detach_command(mountpoint; force = false) -> Cmd
 
 The command that unmounts the image at `mountpoint` (`-force` when something still holds
@@ -3148,48 +3471,466 @@ dmg_detach_command(mountpoint; force::Bool = false) =
     force ? `hdiutil detach -force $mountpoint` : `hdiutil detach $mountpoint`
 
 """
-The `tar` command that writes the Linux archive
-`archive` from `bundle` (`xz -9e`, all cores).
+The `tar` command that writes the xz-compressed tar archive `archive` from `bundle` (`xz
+-9e`, all cores): the payload of the Linux `.run` file. On Windows the GNU `tar` of Git for
+Windows reads `C:\\...` as a file on the host `C`, so `--force-local` goes first.
 """
-tar_create_command(
-    archive,
-    bundle,
-) = `tar -I $("xz -9e -T0") -cf $archive -C $bundle baysol`
+tar_create_command(archive, bundle; system::Symbol = Platform.os()) =
+    system == :windows ?
+    `tar --force-local -I $("xz -9e -T0") -cf $archive -C $bundle baysol` :
+    `tar -I $("xz -9e -T0") -cf $archive -C $bundle baysol`
+
+"The programs the `.run` header needs besides `sh` (ids of the table of `Platform`)."
+const RUN_TOOLS = ["tar", "xz", "tail"]
 
 """
-The command that writes the Windows self-extracting archive `archive` from `bundle` (LZMA2
-at the maximum, solid, all cores; `sfx` is the `7z.sfx` module).
+The text a Linux `.run` file starts with: a POSIX `sh` script, then the xz-compressed tar
+archive follows as binary data. `@SKIP@` stands for the byte length of the script itself
+([`linux_run_header`](@ref)); the script ends with `exit`, so `sh` never reads the payload.
+It needs only `sh`, `tail`, `tar` and `xz`; when one of the last three is missing the
+script names it and the install command of the package manager of the machine
+(`Platform.sh_missing_tools`, generated into `@MISSING_TOOLS@`). After a successful
+unpack it runs
+`<dir>/baysol/baysol setup --installer` in the foreground (the setup wizard, in the terminal
+the script has), waits for it to exit and removes the file only when it exited with status 0
+(setup accepted). `--no-setup` skips the wizard and removes the file at once; `--keep`
+never removes it. A failed unpack starts no wizard and keeps the file; so do the statuses
+23 (cancelled), 22 (uninstalled), 130, 1, a crash or a signal of the wizard.
 """
-sfx_create_command(
-    sevenzip,
-    sfx,
-    archive,
-    bundle,
-) = `$sevenzip a -t7z -m0=lzma2 -mx=9 -md=64m -mfb=64 -ms=on -mmt=on $("-sfx" * sfx)
-    $archive $(joinpath(bundle, "baysol"))`
+const LINUX_RUN_HEADER = raw"""
+#!/bin/sh
+# BAYSOL self-extracting package: this script, then an xz-compressed tar archive.
+# Usage: sh FILE [--keep] [--no-setup] [DIR]     (needs sh, tail, tar and xz)
+# Started without a terminal (a file manager) in a graphical session, it opens the
+# default terminal ($TERMINAL, xdg-terminal-exec, x-terminal-emulator, gio launch) and
+# runs itself there; BAYSOL_IN_TERMINAL stops a second relaunch.
+skip=@SKIP@
+self=$0
+[ -f "$self" ] || { echo "cannot find $self; start it as: sh FILE" >&2; exit 1; }
+
+# a string as a .desktop Exec argument: quoted, with % and the Exec and file escapes
+dq() { printf '"%s"' "$(printf '%s' "$1" | sed -e 's/%/%%/g' \
+    -e 's/[\\"`$]/\\&/g' -e 's/\\/\\\\/g')"; }
+
+launch() {
+    BAYSOL_IN_TERMINAL=1; export BAYSOL_IN_TERMINAL
+    if [ -n "$TERMINAL" ] && command -v "$TERMINAL" >/dev/null 2>&1; then
+        "$TERMINAL" -e env BAYSOL_RUN_WAIT=1 sh "$self" "$@" && return 0
+    fi
+    if command -v xdg-terminal-exec >/dev/null 2>&1; then
+        xdg-terminal-exec env BAYSOL_RUN_WAIT=1 sh "$self" "$@" && return 0
+    fi
+    if command -v x-terminal-emulator >/dev/null 2>&1; then
+        x-terminal-emulator -e env BAYSOL_RUN_WAIT=1 sh "$self" "$@" && return 0
+    fi
+    if command -v gio >/dev/null 2>&1 && tmpd=$(mktemp -d); then
+        desk=$tmpd/baysol-install.desktop
+        exec_line="env BAYSOL_IN_TERMINAL=1 BAYSOL_RUN_WAIT=1 sh $(dq "$self")"
+        for a in "$@"; do exec_line="$exec_line $(dq "$a")"; done
+        printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=BAYSOL install' \
+            'Terminal=true' "Exec=$exec_line" > "$desk"
+        chmod +x "$desk"
+        gio launch "$desk"; st=$?
+        rm -rf "$tmpd"
+        [ "$st" = 0 ] && return 0
+    fi
+    return 1
+}
+
+if [ ! -t 0 ] && [ ! -t 1 ] && [ -z "$BAYSOL_IN_TERMINAL" ] &&
+    { [ -n "$DISPLAY" ] || [ -n "$WAYLAND_DISPLAY" ]; }; then
+    case $self in /*) ;; *) self=$PWD/$self ;; esac
+    if launch "$@"; then exit 0; fi
+    msg="no terminal could be opened for $self; run it in a terminal: sh $self"
+    echo "$msg" >> "${HOME:-.}/baysol-install.log"
+    echo "$msg" >&2
+    exit 1
+fi
+
+unpack() {
+    keep=0
+    nosetup=0
+    dir=.
+    while [ $# -gt 0 ]; do
+        case $1 in
+            -h|--help)
+                echo "usage: sh $self [--keep] [--no-setup] [DIR]"
+                echo "Unpacks the folder baysol into DIR (default: the current folder),"
+                echo "then runs the BAYSOL setup; the file removes itself when the setup"
+                echo "was accepted. --no-setup skips the setup and removes the file at"
+                echo "once; --keep never removes it."
+                echo "By hand: tail -c +$((skip+1)) $self | tar -xJ"
+                return 0 ;;
+            --keep) keep=1 ;;
+            --no-setup) nosetup=1 ;;
+            *) dir=$1 ;;
+        esac
+        shift
+    done
+@MISSING_TOOLS@
+    mkdir -p -- "$dir" || return 1
+    if ! tail -c +$((skip+1)) "$self" | tar -xJf - -C "$dir"; then
+        echo "unpacking failed; $self is kept" >&2
+        return 1
+    fi
+    echo "unpacked into $dir/baysol"
+    if [ "$nosetup" != 1 ]; then
+        "$dir/baysol/baysol" setup --installer; st=$?
+        if [ "$st" != 0 ]; then
+            echo "the setup did not finish (status $st); $self is kept" >&2
+            return "$st"
+        fi
+    fi
+    if [ "$keep" = 1 ]; then
+        echo "kept $self"
+    else
+        rm -f -- "$self" && echo "removed $self"
+    fi
+    echo "start BAYSOL with: $dir/baysol/baysol"
+    return 0
+}
+
+unpack "$@"; rc=$?
+# relaunched in a terminal by the code above: keep the window until the user has read it
+if [ -n "$BAYSOL_RUN_WAIT" ]; then
+    printf 'Press Enter to close this window. '; read _; rc=0
+fi
+exit $rc
+"""
 
 """
-    make_archive(work, archive; os = this_os(), run = rc, sfx = find_sfx_module)
+    linux_run_header(template = LINUX_RUN_HEADER) -> String
+
+`template` with `@SKIP@` replaced by the decimal byte length of the result (a fixed point:
+the number is part of the length; no zero padding, which `sh` would read as octal).
+
+# Exceptions
+`ToolError` when `template` has no `@SKIP@` or the length does not settle.
+"""
+function linux_run_header(template::AbstractString = LINUX_RUN_HEADER)::String
+    need(occursin("@SKIP@", template), "the .run header has no @SKIP@ placeholder")
+    template = replace(
+        template,
+        "@MISSING_TOOLS@" =>
+            Platform.sh_missing_tools(RUN_TOOLS; leave = "return 1"),
+    )
+    n = 0
+    for _ in 1:10
+        text = replace(template, "@SKIP@" => string(n))
+        m = ncodeunits(text)
+        m == n && return text
+        n = m
+    end
+    need(false, "the length of the .run header does not settle")
+end
+
+"""
+    write_run(run_file, payload)
+
+Writes the self-extracting `run_file`: [`linux_run_header`](@ref) followed by the bytes of
+the xz-compressed tar archive `payload`, mode 755.
+"""
+function write_run(run_file::AbstractString, payload::AbstractString)
+    header = linux_run_header()
+    open(run_file, "w") do io
+        write(io, header)
+        open(p -> write(io, p), payload)
+    end
+    chmod(run_file, 0o755)
+    return
+end
+
+"""
+The NSIS script of the Windows installer, a template: `@SOURCE@` is the folder `baysol` to
+pack, `@OUT@` the installer file, `@VERSION@` the version, `@BS@` a backslash. One file
+(no zip); no uninstaller, no registry, no shortcuts (the setup wizard owns those). Default
+folder: the folder of the `.exe`, changeable on the directory page or with `/D=`; the
+installer makes `baysol` in it. `/S` is silent. After the files are installed, unless `/S`
+or `/NOSETUP` (any position), it runs `<dir>aysolaysol.exe setup --installer` with
+`ExecWait` (a console program in its own window) and keeps the file unless the exit status
+is 0 (setup accepted: 23 cancelled, 22 uninstalled, 130, 1, a crash and a program that
+cannot start all keep it). The finish page has no checkbox: the switch is the option. A
+successful install then deletes the installer file without asking: a hidden `cmd` retries
+`del /F /Q` on it up to 60 times, 1 s apart, until it is gone (a running file cannot be
+deleted, so the delete succeeds when the installer has ended; the order comes from the
+file lock, the second is only the pace of the retries). `--keep` or `/KEEP` (any position)
+never deletes. A failure, also a `/D=` folder NSIS would silently replace by the default
+one, exits with status 2 and keeps the file.
+"""
+const NSIS_TEMPLATE = raw"""
+Unicode true
+ManifestDPIAware true
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+SetCompressorDictSize 64
+Name "BAYSOL @VERSION@"
+Caption "BAYSOL @VERSION@ setup"
+OutFile "@OUT@"
+InstallDir "$EXEDIR"
+AllowRootDirInstall true
+ShowInstDetails show
+BrandingText " "
+DirText "Creates the folder baysol here, runs the BAYSOL setup, then deletes this file."
+
+!include "LogicLib.nsh"
+!include "WordFunc.nsh"
+!include "FileFunc.nsh"
+!insertmacro GetParameters
+!insertmacro WordFind
+
+Page directory
+Page instfiles
+
+Var Keep
+Var NoSetup
+Var Delete
+
+Function .onInit
+  ${GetParameters} $0
+  StrCpy $Keep 0
+  StrCpy $NoSetup 0
+  StrCpy $Delete 1
+  ClearErrors
+  ${WordFind} $0 " " "#" $2
+  ${If} ${Errors}
+    StrCpy $2 1
+  ${EndIf}
+  StrCpy $3 1
+  ${While} $3 <= $2
+    ${WordFind} $0 " " "+$3" $4
+    ${If} $4 == "--keep"
+    ${OrIf} $4 == "/KEEP"
+      StrCpy $Keep 1
+    ${EndIf}
+    ${If} $4 == "/NOSETUP"
+      StrCpy $NoSetup 1
+    ${EndIf}
+    IntOp $3 $3 + 1
+  ${EndWhile}
+  ; NSIS drops a /D= folder it cannot use and takes the default: refuse instead
+  System::Call 'kernel32::GetCommandLineW()w.r6'
+  ClearErrors
+  ${WordFind} $6 "/D=" "E+1}" $7
+  ${IfNot} ${Errors}
+    StrCpy $8 $7 1 -1
+    ${While} $8 == " "
+      StrCpy $7 $7 -1
+      StrCpy $8 $7 1 -1
+    ${EndWhile}
+    ${If} $8 == "@BS@"
+      StrCpy $7 $7 -1
+    ${EndIf}
+    StrCpy $8 $INSTDIR 1 -1
+    ${If} $8 == "@BS@"
+      StrCpy $9 $INSTDIR -1
+    ${Else}
+      StrCpy $9 $INSTDIR
+    ${EndIf}
+    ${If} $7 != $9
+      SetErrorLevel 2
+      IfSilent +2
+      MessageBox MB_OK|MB_ICONSTOP "Cannot use the folder $7"
+      Abort
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+Section
+  ClearErrors
+  CreateDirectory "$INSTDIR@BS@baysol"
+  ${If} ${Errors}
+  ${OrIfNot} ${FileExists} "$INSTDIR@BS@baysol@BS@*.*"
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
+  SetOutPath "$INSTDIR@BS@baysol"
+  SetOverwrite on
+  ClearErrors
+  File /r "@SOURCE@@BS@*.*"
+  ${If} ${Errors}
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
+  ${IfNot} ${Silent}
+  ${AndIf} $NoSetup = 0
+    DetailPrint "Starting the BAYSOL setup"
+    ExecWait '"$INSTDIR@BS@baysol@BS@baysol.exe" setup --installer' $5
+    ${If} $5 != "0"
+      StrCpy $Delete 0
+      DetailPrint "The setup did not finish ($5): this file is kept"
+    ${EndIf}
+  ${EndIf}
+SectionEnd
+
+Function .onInstSuccess
+  ${If} $Keep = 0
+  ${AndIf} $Delete = 1
+    SetOutPath "$WINDIR"
+    StrCpy $0 'for /L %i in (1,1,60) do if exist "$EXEPATH"'
+    StrCpy $1 ' (del /F /Q "$EXEPATH" 2>nul & ping -n 2 127.0.0.1 >nul)'
+    StrCpy $0 '/S /C "$0$1"'
+    ExecShell "" "$SYSDIR@BS@cmd.exe" $0 SW_HIDE
+  ${EndIf}
+FunctionEnd
+"""
+
+"""
+    installer_checks(os = Platform.os(); find = find_makensis) -> Vector
+
+The preflight rows `(ok, name, detail)` of the Windows installer's tools
+([`windows_installer_tools`](@ref)): `program makensis` on `:windows`, no row on any other
+system.
+"""
+function installer_checks(os::Symbol = Platform.os(); find = find_makensis)
+    os === :windows || return Tuple{Bool,String,String}[]
+    found = find()
+    return [(found !== nothing, "program makensis", something(found, "not found"))]
+end
+
+"""
+    nsis_script(source, out; version = "") -> String
+
+The NSIS script ([`NSIS_TEMPLATE`](@ref)) that packs the folder `source` into the
+installer `out`.
+"""
+function nsis_script(source, out; version::AbstractString = "")::String
+    s = NSIS_TEMPLATE
+    s = replace(s, "@SOURCE@" => rstrip(String(source), ['/', '\\']))
+    s = replace(s, "@OUT@" => String(out), "@VERSION@" => String(version))
+    return replace(s, "@BS@" => "\\")
+end
+
+"The command that compiles the NSIS `script` (quiet: errors and warnings only)."
+nsis_create_command(makensis, script) = `$makensis -V2 $script`
+
+"""
+    windows_installer_tools() -> Vector{String}
+
+The programs the Windows installer is built with, by name (the list is the same on every
+system; only a Windows build needs them).
+"""
+windows_installer_tools() = ["makensis"]
+
+"""
+    nsis_run_command(exe, dest; keep = true, nosetup = true, cwd = pwd()) -> Cmd
+
+The installer `exe` started silently into the folder `dest` from the folder `cwd`:
+`exe /S [--keep] [/NOSETUP] /D=dest`. The command line is verbatim (NSIS wants `/D=`
+last and unquoted, spaces in `dest` included).
+"""
+function nsis_run_command(exe, dest; keep::Bool = true, nosetup::Bool = true, cwd = pwd())
+    args = String[exe, "/S"]
+    keep && push!(args, "--keep")
+    nosetup && push!(args, "/NOSETUP")
+    push!(args, "/D=" * dest)
+    return Cmd(Cmd(args); windows_verbatim = true, dir = cwd)
+end
+
+"""
+    tree_sizes(root) -> Dict{String,Int}
+
+Every file below `root` as a path relative to it (with `/`) and its size in bytes.
+"""
+function tree_sizes(root::AbstractString)::Dict{String,Int}
+    d = Dict{String,Int}()
+    isdir(root) || return d
+    for (dir, _, files) in walkdir(root), f in files
+        p = joinpath(dir, f)
+        d[replace(relpath(p, root), '\\' => '/')] = filesize(p)
+    end
+    return d
+end
+
+"""
+    nsis_smoke(exe, bundle; timeout = 900, wait_gone = 30, run = smoke_run)
+        -> (ok, message)
+
+Runs copies of the finished installer `exe` silently from another working directory into
+folders with spaces in their names. The first copy (`/S /D=...`) must unpack a folder
+`baysol` with the same files and sizes as `bundle` and then be gone within `wait_gone`
+seconds; the second (`/S --keep /D=...`) must unpack the same and stay. The original `exe`
+is never run.
+
+# Returns
+`ok` and a text that says what failed (or what was seen).
+
+# Exceptions
+None: a failure is `ok = false`.
+"""
+function nsis_smoke(
+    exe,
+    bundle;
+    timeout::Real = 900,
+    wait_gone::Real = 30,
+    run = smoke_run,
+)
+    want = tree_sizes(bundle)
+    mktempdir(dirname(abspath(exe))) do scratch
+        cwd = mkpath(joinpath(scratch, "other cwd"))
+        for keep in (false, true)
+            tag = keep ? "keep" : "delete"
+            inst = joinpath(scratch, "setup copy $tag.exe")
+            dest = joinpath(scratch, "dest folder $tag")
+            cp(exe, inst)
+            ok, out, code = run(nsis_run_command(inst, dest; keep, cwd); timeout)
+            ok || return (false, "the installer ended with status $code: $out")
+            got = tree_sizes(joinpath(dest, "baysol"))
+            if got != want
+                miss = length(setdiff(keys(want), keys(got)))
+                return (
+                    false,
+                    "the installed folder differs: $miss files missing " *
+                    "or sizes differ ($(length(got)) of $(length(want)))",
+                )
+            end
+            t0 = time()
+            while !keep && isfile(inst) && time() - t0 < wait_gone
+                sleep(0.25)
+            end
+            keep && sleep(min(wait_gone, 6))   # long enough for a delete to show
+            if keep != isfile(inst)
+                return (
+                    false,
+                    keep ? "the installer deleted itself despite --keep" :
+                    "the installer did not delete itself in $wait_gone s",
+                )
+            end
+        end
+        return (
+            true,
+            "installed the same $(length(want)) files, deleted itself, " *
+            "kept itself with --keep",
+        )
+    end
+end
+
+"""
+    make_archive(work, archive; os = this_os(), run = rc, makensis = find_makensis,
+        smoke = nsis_smoke)
 
 Packs `<work>/bundle/baysol` into `archive`, the folder `baysol` at its top. Linux: a
-`.tar.xz` ([`tar_create_command`](@ref)). Windows: a 7-Zip self-extracting `.exe`
-([`sfx_create_command`](@ref), tested with `7za t` afterwards); `sfx()` finds the module
-`7z.sfx` ([`find_sfx_module`](@ref)). macOS: an LZMA-compressed disk image written by
-`hdiutil` ([`dmg_create_command`](@ref)); the image shrinks the download only, the user
-copies the folder out and it is an ordinary folder.
+self-extracting `.run` (an `sh` header, [`LINUX_RUN_HEADER`](@ref), then the
+xz-compressed tar archive of [`tar_create_command`](@ref)). Windows: an NSIS installer
+`.exe` ([`nsis_script`](@ref) compiled by the `makensis` that `makensis()` finds, see
+[`find_makensis`](@ref)): it deletes itself after a successful install, `--keep` leaves
+it; `smoke(archive, folder)` runs copies of it, see [`nsis_smoke`](@ref). macOS: an
+LZMA-compressed disk image written by `hdiutil` ([`dmg_create_command`](@ref)); the image
+shrinks the download only, the user copies the folder out and it is an ordinary folder.
 
 # Returns
 `nothing`.
 
 # Exceptions
-`ToolError` when a tool is missing (no 7-Zip, no `7z.sfx`), fails or writes no file.
+`ToolError` when a tool is missing (no `makensis` on Windows), fails, fails its smoke
+test or writes no file.
 """
 function make_archive(
     work,
     archive;
     os::Symbol = this_os(),
     run = rc,
-    sfx = find_sfx_module,
+    makensis = find_makensis,
+    smoke = nsis_smoke,
 )
     bundle = joinpath(work, "bundle")
     if os === :macos
@@ -3199,27 +3940,35 @@ function make_archive(
         chmod(installer, 0o755)
         need(run(dmg_create_command(archive, bundle)), "hdiutil did not write the image")
     elseif os === :windows
-        sevenzip = find_7z()
+        compiler = makensis()
         need(
-            sevenzip !== nothing,
-            "no 7-Zip starts (npm install gives 7zip-bin, or put 7zz on PATH)",
+            compiler !== nothing,
+            "no makensis found (winget install NSIS.NSIS, or set BAYSOL_MAKENSIS to the " *
+            "makensis.exe of a portable NSIS)",
         )
-        module_path = sfx()
+        ARCHIVER[] = "NSIS (solid LZMA) $compiler"
+        folder = joinpath(bundle, "baysol")
+        version = something(match(r"^baysol-(.+)-windows-", basename(archive)), [""])[1]
+        script = joinpath(work, "installer.nsi")
+        rm(archive; force = true)
+        write(script, nsis_script(abspath(folder), abspath(archive); version))
         need(
-            module_path !== nothing,
-            "no 7z.sfx module found (set BAYSOL_7Z_SFX, or install 7-Zip: the npm " *
-            "7zip-bin does not ship it)",
+            run(nsis_create_command(compiler, script)),
+            "makensis did not write the installer",
         )
-        ARCHIVER[] = "7-Zip SFX (LZMA2) $sevenzip"
-        need(
-            run(sfx_create_command(sevenzip, module_path, archive, bundle)),
-            "7-Zip did not write the archive",
-        )
-        need(isfile(archive), "the archive was not written")
-        need(run(`$sevenzip t $archive`), "the archive does not pass 7-Zip's test")
+        need(isfile(archive), "the installer was not written")
+        ok, why = smoke(archive, folder)
+        need(ok, "the installer fails its test: $why")
     else
-        ARCHIVER[] = "tar + xz -9e"
-        need(run(tar_create_command(archive, bundle)), "tar did not write the archive")
+        ARCHIVER[] = "tar + xz -9e (self-extracting .run)"
+        payload = archive * ".payload"
+        try
+            need(run(tar_create_command(payload, bundle)), "tar did not write the archive")
+            need(isfile(payload), "tar wrote no archive")
+            write_run(archive, payload)
+        finally
+            rm(payload; force = true)
+        end
     end
     need(isfile(archive), "the archive was not written")
     return
@@ -3329,7 +4078,9 @@ end
     unpack_shipped(archive, work; os = this_os(), run = rc) -> String
 
 Unpacks the finished `archive` into a fresh `<work>/shipped` and returns the folder `baysol`
-in it: `tar -xf` on Linux, 7-Zip on Windows (it opens the self-extracting `.exe` without
+in it: on Linux the `.run` file is copied into `<work>/shipped-run` and started with `sh`
+(it must exit 0, remove its copy and write `baysol`; a second copy with `--keep` must stay),
+7-Zip on Windows (it opens the self-extracting `.exe` without
 running it). On macOS the disk image is mounted read-only at `<work>/shipped-mount`, the
 folder `baysol` is copied out with `ditto` (what a user does by dragging it) and the image
 is unmounted again (forced when it must be), also after a failure. The files of the result
@@ -3368,13 +4119,33 @@ function unpack_shipped(
             rm(mount; recursive = true, force = true)
         end
     elseif os === :windows
-        sevenzip = find_7z()
+        # the installer itself, silently, keeping the shipped file
         need(
-            sevenzip !== nothing && run(`$sevenzip x -y -o$dir $archive`),
-            "unpacking the archive failed",
+            run(nsis_run_command(archive, dir; keep = true)),
+            "the installer failed",
         )
     else
-        need(run(`tar -xf $archive -C $dir`), "unpacking the archive failed")
+        scratch = joinpath(work, "shipped-run")
+        rm(scratch; recursive = true, force = true)
+        mkpath(scratch)
+        copy = joinpath(scratch, basename(archive))
+        cp(archive, copy)
+        # the guard variable: the build must never open a terminal window
+        # (`env`, not addenv: `rc` runs only the words of the command)
+        need(
+            run(`env BAYSOL_IN_TERMINAL=1 sh $copy --no-setup $dir`),
+            "unpacking the .run file failed",
+        )
+        need(!ispath(copy), "the .run file did not remove itself after unpacking")
+        kept = joinpath(scratch, "keep-" * basename(archive))
+        cp(archive, kept)
+        keep_dest = joinpath(scratch, "keep-dest")
+        need(
+            run(`env BAYSOL_IN_TERMINAL=1 sh $kept --keep --no-setup $keep_dest`),
+            "unpacking the .run file with --keep failed",
+        )
+        need(isfile(kept), "the .run file did not stay with --keep")
+        rm(scratch; recursive = true, force = true)
     end
     need(isfile(joinpath(out, exe("baysol"))), "the archive has no baysol program")
     return out
@@ -3766,13 +4537,8 @@ function preflight(archive)
     )
     seven = find_7z()
     push!(cs, (seven !== nothing, "program 7-Zip", something(seven, "not found")))
-    if Platform.iswindows()
-        sfx = find_sfx_module()
-        push!(
-            cs,
-            (sfx !== nothing, "module 7z.sfx", something(sfx, "BAYSOL_7Z_SFX not set")),
-        )
-    elseif Platform.islinux()
+    append!(cs, installer_checks())
+    if Platform.islinux()
         xz = Platform.which("xz")
         push!(cs, (xz !== nothing, "program xz", something(xz, "not on PATH")))
     end
@@ -3894,7 +4660,8 @@ function run(argv::Vector{String})::Int
         failed ||
             step("smoke (baysol version)",
                 () -> begin
-                    smoke_test(shipped[]) && smoke_tui(shipped[])
+                    check_bundle_icons(shipped[]) && smoke_test(shipped[]) &&
+                        smoke_tui(shipped[])
                 end; top = true) ||
             (failed = true)
         failed ||
@@ -3914,7 +4681,7 @@ function run(argv::Vector{String})::Int
             Common.root(),
             BUILD_LOG_DIR...,
             build_log_folder(),
-            replace(basename(archive), r"\.(tar\.xz|exe|dmg)$" => ".LOG"),
+            replace(basename(archive), r"\.(run|exe|dmg)$" => ".LOG"),
         )
         try
             write_build_log(build_log, archive)

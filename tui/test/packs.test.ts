@@ -183,7 +183,7 @@ test("the reference fit is read from the old folder and copied for a run", () =>
     const folder = join(project, "reference-fit")
     mkdirSync(folder)
     writeFileSync(join(folder, "old.tsv"), "0.1\t5\n0.2\t4\n0.3\t3\n")
-    assert.equal(currentReference(project, "")?.file, "old.tsv")
+    assert.equal(currentReference(project, "old.tsv")?.file, "old.tsv")
     assert.equal(listReferences(project)[0]?.points, 3)
     // a run gets the old folder's curves as its own copies
     const into = tempDir()

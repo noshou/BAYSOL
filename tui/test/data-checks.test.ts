@@ -33,12 +33,9 @@ import { referenceWarning, sigmaWarning } from "../src/store/data-checks.js"
 import { type DataPoints, textSource } from "../src/store/data-table.js"
 import {
     EMPTY_MODEL_REFERENCE,
-    modelReference,
     modelReferencesFile,
     PROJECT_REFERENCE_KEY,
     projectReference,
-    readModelReferences,
-    saveModelReference,
     saveProjectReference,
 } from "../src/store/model-references.js"
 import { drawScreen, tempDir } from "./support/fixtures.js"
@@ -166,15 +163,14 @@ test("the reference import warns about the data's own column", () => {
 })
 
 // ========================================================================================
-// 3. The reference curve of a model
+// 3. The reference curve of the project
 // ========================================================================================
 
-test("a model's reference is kept sparse, in the JSON keys, beside the others", () => {
-    const dir = tempDir("baysol-modref-")
-    assert.deepEqual(modelReference(dir, "m1"), EMPTY_MODEL_REFERENCE)
-    assert.equal(readModelReferences(dir).size, 0)
+test("the project's one reference is the `*` entry, kept sparse, in the JSON keys", () => {
+    const dir = tempDir("baysol-projref-")
+    assert.deepEqual(projectReference(dir), EMPTY_MODEL_REFERENCE)
     // nothing to save and no file: no file is made
-    saveModelReference(dir, "m1", EMPTY_MODEL_REFERENCE)
+    saveProjectReference(dir, EMPTY_MODEL_REFERENCE)
     assert.ok(!existsSync(modelReferencesFile(dir)))
     const ref = {
         tag: "fit3_model1",
@@ -183,45 +179,28 @@ test("a model's reference is kept sparse, in the JSON keys, beside the others", 
         fit: "fit3.tsv",
         rescale: true,
     }
-    saveModelReference(dir, "m1", ref)
-    saveModelReference(dir, "m2", { ...EMPTY_MODEL_REFERENCE, refChi2: "CRYSOL 1.4" })
+    saveProjectReference(dir, ref)
+    assert.equal(PROJECT_REFERENCE_KEY, "*")
     assert.deepEqual(JSON.parse(readFileSync(modelReferencesFile(dir), "utf-8")), {
-        m1: {
+        [PROJECT_REFERENCE_KEY]: {
             tag: "fit3_model1",
             software: "MultiFoXS",
             refChi2: "MultiFoXS 0.79",
             fit: "fit3.tsv",
             rescale: true,
         },
-        m2: { refChi2: "CRYSOL 1.4" },
     })
-    assert.deepEqual(modelReference(dir, "m1"), ref)
-    // a model that is emptied loses its key, the other keeps its entry
-    saveModelReference(dir, "m1", EMPTY_MODEL_REFERENCE)
-    assert.deepEqual([...readModelReferences(dir).keys()], ["m2"])
-    // a file that is no object is kept aside and replaced
-    writeFileSync(modelReferencesFile(dir), "[1]")
-    saveModelReference(dir, "m3", { ...EMPTY_MODEL_REFERENCE, tag: "x" })
-    assert.ok(existsSync(`${modelReferencesFile(dir)}.corrupt`))
-    assert.deepEqual([...readModelReferences(dir).keys()], ["m3"])
-})
-
-test("the project's one reference is the `*` entry, apart from the models' entries", () => {
-    const dir = tempDir("baysol-projref-")
-    assert.deepEqual(projectReference(dir), EMPTY_MODEL_REFERENCE)
-    saveModelReference(dir, "m1", { ...EMPTY_MODEL_REFERENCE, fit: "old.tsv" })
-    saveProjectReference(dir, { ...EMPTY_MODEL_REFERENCE, fit: "fit3.tsv", rescale: true })
-    assert.deepEqual(JSON.parse(readFileSync(modelReferencesFile(dir), "utf-8")), {
-        m1: { fit: "old.tsv" },
-        [PROJECT_REFERENCE_KEY]: { fit: "fit3.tsv", rescale: true },
-    })
-    assert.equal(PROJECT_REFERENCE_KEY, "*")
-    assert.equal(projectReference(dir).fit, "fit3.tsv")
-    // loading another reference replaces it; emptying it leaves the model's entry
+    assert.deepEqual(projectReference(dir), ref)
+    // loading another reference replaces it; emptying it leaves no entry
     saveProjectReference(dir, { ...EMPTY_MODEL_REFERENCE, fit: "fit4.tsv" })
     assert.equal(projectReference(dir).rescale, false)
     saveProjectReference(dir, EMPTY_MODEL_REFERENCE)
-    assert.deepEqual([...readModelReferences(dir).keys()], ["m1"])
+    assert.deepEqual(JSON.parse(readFileSync(modelReferencesFile(dir), "utf-8")), {})
+    // a file that is no object is kept aside and replaced
+    writeFileSync(modelReferencesFile(dir), "[1]")
+    saveProjectReference(dir, { ...EMPTY_MODEL_REFERENCE, tag: "x" })
+    assert.ok(existsSync(`${modelReferencesFile(dir)}.corrupt`))
+    assert.equal(projectReference(dir).tag, "x")
 })
 
 // ========================================================================================

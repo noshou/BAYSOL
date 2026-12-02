@@ -86,8 +86,7 @@ export function describeColumn(sheetName: string, header: string): string | unde
  * @returns the sentence: on the sheets `map`, `quantiles` and `stdevFromPrior` the
  *     description of the row's parameter (group `parameterRows`) in the `parameter`
  *     column, the other cells the column's; on the `run` sheet the description of the row's
- *     `name` (group `runRows`, `attempt<k><Field>` by `attempt<Field>`; a workbook of an
- *     older release may carry a fifth column, which is ignored); otherwise the
+ *     `name` (group `runRows`, `attempt<k><Field>` by `attempt<Field>`); otherwise the
  *     description of the column's header; `undefined` for neither.
  */
 export function cellDescription(

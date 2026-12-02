@@ -796,7 +796,7 @@ end
             joinpath(dir, "model-settings.json"),
             """{"crambin": {"data": {"SIGMA_SCALE": {"value": 1.5}}}}""",
         )
-        # the depositor's curve of this model and its chi2 (model-references.json)
+        # the depositor's curve and its chi2 (model-references.json)
         mkpath(joinpath(dir, "reference-fit"))
         write(
             joinpath(dir, "reference-fit", "CRYSOL.tsv"),
@@ -804,7 +804,7 @@ end
         )
         write(
             joinpath(dir, "model-references.json"),
-            """{"crambin": {"fit": "CRYSOL.tsv", "software": "CRYSOL", "tag": "m1",""" *
+            """{"*": {"fit": "CRYSOL.tsv", "software": "CRYSOL", "tag": "m1",""" *
             """"refChi2": "CRYSOL 1.37"}}""",
         )
         r = BAYSOLRun.runProject(
@@ -1376,7 +1376,7 @@ const _MS_FILE = """{
     end
 end
 
-@testset "runProject: the reference curve of single models" begin
+@testset "runProject: the project's reference curve" begin
     P = BAYSOL.Pipeline
     R = BAYSOLRun
     @testset "the file is read and checked" begin
@@ -1396,10 +1396,10 @@ end
             )
             @test !haskey(table, "b") && !haskey(table, "c") && !haskey(table, "d")
             @test any(
-                occursin("model b: rescale must be true or false", p) for p in problems
+                occursin("entry b: rescale must be true or false", p) for p in problems
             )
-            @test any(occursin("model b: color is not known", p) for p in problems)
-            @test any(occursin("model c: must be an object", p) for p in problems)
+            @test any(occursin("entry b: color is not known", p) for p in problems)
+            @test any(occursin("entry c: must be an object", p) for p in problems)
             # a file that is not JSON, or not an object, is one problem and nothing else
             write(file, "{not json")
             table, problems = R._readModelReferences(file)
@@ -1447,37 +1447,6 @@ end
         end
     end
 
-    @testset "runProject hands every model its own and notes what is wrong" begin
-        mktempdir() do dir
-            makeProject(dir; models = ["m1.pdb" => _RP_CRAMBIN, "m2.pdb" => _RP_CRAMBIN])
-            mkpath(joinpath(dir, "reference-fit"))
-            write(
-                joinpath(dir, "reference-fit", "CRYSOL.tsv"),
-                join(
-                    ("$q\t$(900 * exp(-q^2 * 100 / 3))" for q in 1.0:0.5:3.0), "\n",
-                ) * "\n",
-            )
-            write(
-                joinpath(dir, "model-references.json"),
-                """{"m1": {"fit": "CRYSOL.tsv", "tag": "a", "refChi2": "CRYSOL 1.4"},""" *
-                """"m2": {"fit": "gone.tsv"}, "m3": {"tag": "x"}}""",
-            )
-            seen = Dict{String,Any}()
-            function fit(st, rec, inputs, cfg, tee)
-                seen[rec.name] = cfg.modelRef
-                return nothing
-            end
-            r = quick(dir; fit)
-            @test r.status == :done
-            @test only(seen["m1"].references).name == "a" &&
-                  seen["m1"].refChi2 == "CRYSOL 1.4"
-            @test isempty(seen["m2"].references) && seen["m2"].refChi2 === nothing
-            errors = read(joinpath(r.dir, "run.LOG"), String)
-            @test occursin("model m2: the reference fit was skipped", errors)
-            @test occursin("there is no model named m3", errors)
-        end
-    end
-
     @testset "the project's one reference (key *) is for every model" begin
         mktempdir() do dir
             makeProject(dir; models = ["m1.pdb" => _RP_CRAMBIN, "m2.pdb" => _RP_CRAMBIN])
@@ -1490,8 +1459,7 @@ end
                     ) * "\n",
                 )
             end
-            # the entry of m1 is ignored once the project has its reference; `*` is not
-            # a model that is missing
+            # any key but `*` is ignored with a note
             write(
                 joinpath(dir, "model-references.json"),
                 """{"*": {"fit": "CRYSOL.tsv", "software": "CRYSOL",""" *
@@ -1509,7 +1477,27 @@ end
                       seen[m].refChi2 == "CRYSOL 1.4"
             end
             errors = read(joinpath(r.dir, "run.LOG"), String)
-            @test !occursin("there is no model named", errors)
+            @test occursin("only the entry * is read, m1 is ignored", errors)
+        end
+    end
+
+    @testset "a missing curve is a note and the models have none" begin
+        mktempdir() do dir
+            makeProject(dir; models = ["m1.pdb" => _RP_CRAMBIN])
+            write(
+                joinpath(dir, "model-references.json"),
+                """{"*": {"fit": "gone.tsv", "refChi2": "x 1"}}""",
+            )
+            seen = Dict{String,Any}()
+            function fit(st, rec, inputs, cfg, tee)
+                seen[rec.name] = cfg.modelRef
+                return nothing
+            end
+            r = quick(dir; fit)
+            @test r.status == :done
+            @test isempty(seen["m1"].references) && seen["m1"].refChi2 == "x 1"
+            errors = read(joinpath(r.dir, "run.LOG"), String)
+            @test occursin("the reference fit was skipped", errors)
         end
     end
 end

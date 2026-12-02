@@ -5,6 +5,8 @@
 
 using Test
 using Dev
+using Dev: Platform
+using .Main.Helpers
 
 const P = Dev.PkgTool
 
@@ -298,17 +300,19 @@ end
     # the start probe: a program that does not exist or does not say 7-Zip is not one
     @test !P.seven_zip_works("/no/such/program")
     mktempdir() do d
-        if !Sys.iswindows()
-            f = joinpath(d, "fake")
-            write(f, "#!/bin/sh\necho '7-Zip (a) 23.01'\n")
-            chmod(f, 0o755)
-            @test P.seven_zip_works(f)
-            write(f, "#!/bin/sh\necho hello\n")
-            @test !P.seven_zip_works(f)
-            write(f, "no shebang, not executable\n")
+        shims = Shims(joinpath(d, "shim"))
+        sz(out) = runnable(fake!(shims, d, "fake7z", [rule(["print", out])]))
+        @test P.seven_zip_works(sz("7-Zip (a) 23.01\n"))
+        @test !P.seven_zip_works(sz("hello\n"))
+        # a file that is not a program
+        f = joinpath(d, "plain")
+        write(f, "no shebang, not executable\n")
+        if Platform.iswindows()
+            skipped("the mode bits of a plain file", "Windows files carry no Unix mode")
+        else
             chmod(f, 0o644)
-            @test !P.seven_zip_works(f)
         end
+        @test !P.seven_zip_works(f)
     end
 end
 

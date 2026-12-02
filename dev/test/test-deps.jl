@@ -10,6 +10,11 @@ using .Main.Helpers
 
 const D = Dev.Deps
 
+# The managers of each system are fixed, so no test depends on this machine.
+D.MANAGERS[:linux] = [:apt]
+D.MANAGERS[:macos] = [:brew]
+D.MANAGERS[:windows] = [:winget]
+
 byname(name) = only(filter(i -> i.name == name, D.ITEMS))
 
 # Detectors that say every item is present, except those in `absent`.
@@ -56,15 +61,19 @@ non_tex() = Dict(
     win, mac, lin = states(:windows), states(:macos), states(:linux)
     @test win["rdkit"] == :unavailable && win["ambertools"] == :unavailable
     @test mac["rdkit"] == :ok && lin["rdkit"] == :ok && lin["ambertools"] == :ok
-    @test win["patchelf"] == :na && mac["patchelf"] == :na && lin["patchelf"] == :ok
     @test win["memory"] == :na && mac["memory"] == :na && lin["memory"] == :ok
     # UPX packs on Linux and Windows; macOS ships a disk image and never needs it
     @test mac["upx"] == :na && lin["upx"] == :ok && win["upx"] == :ok
-    # xz compresses the Linux archive, 7z.sfx makes the Windows one
-    @test lin["xz"] == :ok && mac["xz"] == :na && win["xz"] == :na
-    @test win["7z-sfx"] == :ok && mac["7z-sfx"] == :na && lin["7z-sfx"] == :na
+    # the test shells and archivers apply to every system, PowerShell to Windows
+    for n in ("bash", "zsh", "sh", "awk", "tar", "xz")
+        @test win[n] == :ok && mac[n] == :ok && lin[n] == :ok
+    end
+    @test win["powershell"] == :ok && mac["powershell"] == :na &&
+          lin["powershell"] == :na
+    # makensis builds the Windows installer
+    @test win["makensis"] == :ok && mac["makensis"] == :na && lin["makensis"] == :na
     # an item that cannot work is never missing, whatever its detector says
-    s = D.survey(:windows; probes = probes(absent = ["rdkit", "ambertools", "patchelf"]))
+    s = D.survey(:windows; probes = probes(absent = ["rdkit", "ambertools"]))
     @test Dict(i.name => st for (i, st, _) in s)["rdkit"] == :unavailable
     reason = Dict(i.name => d for (i, _, d) in s)["rdkit"]
     @test says(reason, "unavailable on this OS", "pmv tools are skipped")
@@ -77,26 +86,114 @@ non_tex() = Dict(
     @test all(
         n -> byname(n).required,
         ["git", "node", "npm-packages", "7z", "uv", "curl",
-            "tar", "gcc", "llvm-strip", "upx", "xz", "7z-sfx", "memory"],
+            "tar", "gcc", "llvm-strip", "upx", "xz", "makensis", "memory", "bash",
+            "zsh", "sh", "awk", "powershell"],
     )
 end
 
-@testset "7z.sfx detection" begin
+@testset "makensis detection" begin
     mktempdir() do d
-        sfx = joinpath(d, "7z.sfx")
-        @test !D.detect_7z_sfx(; env = Dict{String,String}(), hints = [d])[1]
-        touch(sfx)
-        @test D.detect_7z_sfx(; env = Dict{String,String}(), hints = [d]) == (true, sfx)
-        @test D.detect_7z_sfx(; env = Dict("BAYSOL_7Z_SFX" => sfx), hints = String[]) ==
-              (true, sfx)
-        ok, why = D.detect_7z_sfx(;
-            env = Dict("BAYSOL_7Z_SFX" => joinpath(d, "none")), hints = [d])
+        exe = joinpath(d, "makensis.exe")
+        none = Dict{String,String}()
+        nowhere(_) = nothing
+        @test !D.detect_makensis(; env = none, which = nowhere, hints = [d])[1]
+        touch(exe)
+        @test D.detect_makensis(; env = none, which = nowhere, hints = [d]) == (true, exe)
+        @test D.detect_makensis(;
+            env = Dict("BAYSOL_MAKENSIS" => exe), which = nowhere, hints = String[],
+        ) == (true, exe)
+        @test D.detect_makensis(; env = none, which = _ -> "/p/makensis", hints = [d]) ==
+              (true, "/p/makensis")
+        ok, why = D.detect_makensis(;
+            env = Dict("BAYSOL_MAKENSIS" => joinpath(d, "none")), which = nowhere,
+            hints = [d])
         @test !ok && occursin("not a file", why)
     end
-    _, text, _ = survey_text(:windows; absent = ["7z-sfx"])
-    @test says(text, "winget install --id 7zip.7zip", "BAYSOL_7Z_SFX")
+    _, text, _ = survey_text(:windows; absent = ["makensis"])
+    @test says(text, "winget install --id NSIS.NSIS", "BAYSOL_MAKENSIS")
     _, text, _ = survey_text(:linux; absent = ["xz"])
     @test says(text, "sudo apt-get install -y xz-utils")
+end
+
+@testset "the shells, archivers and PowerShell of the tests" begin
+    miss(os, n) = survey_text(os; absent = [n])
+    # Windows: bash, sh, tar and xz come with Git for Windows; zsh has no winget package
+    for n in ("bash", "sh", "awk", "tar", "xz")
+        status, text, _ = miss(:windows, n)
+        @test status == 1 && says(text, "MISSING", "Git for Windows")
+    end
+    status, text, _ = miss(:windows, "bash")
+    @test says(text, "System32\\bash.exe is the WSL launcher")
+    status, text, _ = miss(:windows, "zsh")
+    @test status == 1 && says(text, "no winget package", "pacman -S zsh", "MSYS2", "WSL")
+    @test !occursin("winget install --id zsh", text)
+    # the install runs: winget for MSYS2 when it is absent, then pacman inside it
+    absent = D.msys2_plan("zsh"; root = "R", present = _ -> false, winget = true)
+    @test length(absent.commands) == 2 && absent.commands[1][1] == "winget" &&
+          "MSYS2.MSYS2" in absent.commands[1] && !absent.admin
+    @test absent.commands[2] == [joinpath("R", "usr", "bin", "bash.exe"), "-lc",
+        "pacman -S --noconfirm --needed zsh"]
+    there = D.msys2_plan("zsh"; root = "R", present = _ -> true, winget = false)
+    @test length(there.commands) == 1 && there.commands[1][2] == "-lc"
+    # no MSYS2 and no winget: no command, only the route text
+    @test isempty(
+        D.msys2_plan("zsh"; route = "r", root = "R", present = _ -> false,
+            winget = false).commands,
+    )
+    status, text, _ = miss(:windows, "powershell")
+    @test status == 1 && says(text, "ships with Windows", "powershell")
+    # macOS: built in, as a route text (xz through Homebrew)
+    for n in ("bash", "zsh", "sh", "awk")
+        status, text, _ = miss(:macos, n)
+        @test status == 1 && says(text, "part of macOS")
+    end
+    @test says(miss(:macos, "xz")[2], "brew install xz")
+    # Linux: apt
+    for (n, pkg) in (("bash", "bash"), ("zsh", "zsh"), ("awk", "gawk"), ("tar", "tar"))
+        @test says(miss(:linux, n)[2], "sudo apt-get install -y $pkg")
+    end
+    @test says(miss(:linux, "sh")[2], "part of every Linux distribution")
+    # PowerShell is not asked for outside Windows
+    @test D.state(byname("powershell"), :linux)[1] == :na
+    @test D.state(byname("powershell"), :macos)[1] == :na
+    # the detectors: found tools say where, a missing one says where it looked
+    ok, detail = D.detect_posix("sh"; system = :linux)
+    @test ok == (Platform.which("sh") !== nothing)
+    ok, detail = D.detect_posix("no-such-tool-baysol"; system = :windows)
+    @test !ok && says(detail, "Git for Windows or MSYS2")
+    # the test tools that this system lacks are named
+    @test D.missing_test_tools(
+        Platform.os();
+        probes = Dict(
+            n => () -> (true, "x") for n in D.TEST_TOOLS),
+    ) == String[]
+end
+
+@testset "posix tool folders and paths of the platform module" begin
+    mktempdir() do d
+        git = joinpath(d, "Git", "cmd", "git.exe")
+        mkpath(dirname(git))
+        for sub in (("usr", "bin"), ("mingw64", "bin"))
+            mkpath(joinpath(d, "Git", sub...))
+        end
+        dirs = Platform.posix_tool_dirs(:windows; env = Dict{String,String}(), git)
+        @test joinpath(d, "Git", "usr", "bin") in dirs &&
+              joinpath(d, "Git", "mingw64", "bin") in dirs
+        @test !any(occursin("System32", x) for x in dirs)
+        touch(joinpath(d, "Git", "mingw64", "bin", "xz.exe"))
+        @test Platform.posix_tool("xz", :windows; dirs) ==
+              joinpath(d, "Git", "mingw64", "bin", "xz.exe")
+        @test Platform.posix_tool("no-such-tool-baysol", :windows; dirs) === nothing
+    end
+    @test isempty(Platform.posix_tool_dirs(:linux))
+    @test isempty(Platform.posix_tool_dirs(:macos))
+    @test Platform.posix_path("C:\\Users\\a b\\x", :windows) == "/c/Users/a b/x"
+    @test Platform.posix_path("D:\\", :windows) == "/d/"
+    @test Platform.posix_path("/tmp/x", :linux) == "/tmp/x"
+    @test Platform.native_path("/c/Users/a", :windows) == "C:/Users/a"
+    @test Platform.native_path("/c", :windows) == "C:/"
+    @test Platform.native_path("/Volumes/BAYSOL", :windows) == "/Volumes/BAYSOL"
+    @test Platform.native_path("/c/Users/a", :linux) == "/c/Users/a"
 end
 
 @testset "report and exit status" begin
@@ -263,6 +360,21 @@ end
         probes = probes(absent = ["rdkit"]),
     )
     @test isempty(ran) && says(String(take!(out)), "the pmv tools are skipped")
+    # AmberTools is optional: absent it is never `missing`, `--yes` never installs it, and
+    # only naming it installs it (Linux, where it can work)
+    amber = only(i for i in D.ITEMS if i.name == "ambertools")
+    @test !amber.required
+    @test D.state(amber, :linux; probe = () -> (false, "absent"))[1] == :optional
+    empty!(ran)
+    D.run_install(IOBuffer(), :linux, String[], true; runner,
+        probes = probes(absent = ["ambertools"]))
+    @test !any(c -> any(occursin("amber", w) for w in c), ran)
+    # named, it acts: the conda command when conda is there, else the route text
+    empty!(ran)
+    out = IOBuffer()
+    D.run_install(out, :linux, ["ambertools"], false; runner,
+        probes = probes(absent = ["ambertools"]))
+    @test any(c -> "ambertools" in c, ran) || says(String(take!(out)), "amber26")
 end
 
 @testset "bysl deps command line" begin
@@ -327,9 +439,7 @@ end
     text = String(take!(out))
     @test status == 0
     @test says(text, "tlmgr install pgfplots unicode-math",
-        "sudo apt-get install texlive-pictures texlive-latex-recommended",
-        "sudo dnf install texlive-pgfplots texlive-unicode-math",
-        "sudo pacman -S texlive-pictures texlive-latexrecommended",
+        "sudo apt-get install -y texlive-pictures texlive-latex-recommended",
         "tlmgr install tex-gyre-math", "luaotfload-tool --update")
     @test !occursin("tlmgr install standalone", text)
     # macOS and Windows: tlmgr (sudo on macOS), no apt
@@ -362,9 +472,9 @@ end
     end
     lin = route(:linux)
     @test isempty(lin.commands) && !lin.admin
-    @test says(lin.route, "sudo apt-get install texlive-latex-base texlive-luatex",
+    @test says(lin.route, "sudo apt-get install -y texlive-latex-base texlive-luatex",
         "texlive-latex-extra", "texlive-pictures", "texlive-fonts-extra",
-        "fonts-texgyre-math", "sudo dnf install", "sudo pacman -S",
+        "fonts-texgyre-math",
         "tlmgr install luatex luaotfload standalone pgf")
     mac = route(:macos)
     @test isempty(mac.commands) &&
@@ -385,4 +495,301 @@ end
     @test byname("pdftocairo").plan(:macos).commands == [["brew", "install", "poppler"]]
     @test all(n -> !byname(n).required,
         ["tex-engine", "tex-packages", "tex-fonts", "pdftocairo"])
+end
+
+# --- package managers: the plans, the fallbacks and the bootstrap of every system
+
+# Every Linux manager: the command of an item (the administrator prefix only when not root).
+@testset "install plans per Linux package manager" begin
+    root = Platform.uid() == 0
+    sudo = root ? String[] : ["sudo"]
+    for (manager, git, gcc) in (
+        (:apt, ["apt-get", "install", "-y", "git"],
+            ["apt-get", "install", "-y", "build-essential"]),
+        (:dnf, ["dnf", "install", "-y", "git"], ["dnf", "install", "-y", "gcc", "make"]),
+        (:yum, ["yum", "install", "-y", "git"], ["yum", "install", "-y", "gcc", "make"]),
+        (:pacman, ["pacman", "-S", "--needed", "--noconfirm", "git"],
+            ["pacman", "-S", "--needed", "--noconfirm", "base-devel"]),
+        (:zypper, ["zypper", "--non-interactive", "install", "git"],
+            ["zypper", "--non-interactive", "install", "gcc", "make"]),
+        (:apk, ["apk", "add", "git"], ["apk", "add", "build-base"]),
+        (:xbps, ["xbps-install", "-Sy", "git"], ["xbps-install", "-Sy", "base-devel"]),
+        (:emerge, ["emerge", "--ask=n", "--noreplace", "dev-vcs/git"],
+            ["emerge", "--ask=n", "--noreplace", "sys-devel/gcc", "dev-build/make"]),
+    )
+        D.MANAGERS[:linux] = [manager]
+        plan = byname("git").plan(:linux)
+        @test plan.commands == [vcat(sudo, git)] && plan.admin == !root
+        @test isempty(plan.fallbacks)
+        @test byname("gcc").plan(:linux).commands == [vcat(sudo, gcc)]
+        @test byname("xz").plan(:linux).commands == [
+            vcat(sudo, Platform.install_command("xz", manager))]
+        # no other manager's name in the plan, and a Fedora survey never says apt
+        _, text, _ = survey_text(:linux; absent = ["git", "xz", "gcc", "pdftocairo"])
+        manager == :apt || @test !occursin("apt-get", text)
+        @test says(text, first(git))
+    end
+    # nix and guix: no administrator
+    for (manager, git) in (
+        (:nix, ["nix", "profile", "install", "nixpkgs#git"]),
+        (:guix, ["guix", "install", "git"]))
+        D.MANAGERS[:linux] = [manager]
+        plan = byname("git").plan(:linux)
+        @test plan.commands == [git] && !plan.admin
+    end
+    # a tool without a package: no command, a text with the tool and what it is for
+    D.MANAGERS[:linux] = [:nix]
+    @test isempty(byname("upx").plan(:linux).fallbacks)
+    D.MANAGERS[:linux] = Symbol[]
+    plan = byname("git").plan(:linux)
+    @test isempty(plan.commands) && isempty(plan.fallbacks)
+    _, text, _ = survey_text(:linux; absent = ["git"])
+    @test says(text, "no package manager found", "no package of git (history", "by hand")
+    @test !occursin("apt-get", text) && !occursin("sudo ", text)
+    D.MANAGERS[:linux] = [:apt]
+end
+
+@testset "RHEL-likes: EPEL 10, and what does not exist there" begin
+    D.MANAGERS[:linux] = [:dnf]
+    D.OSRELEASE[] = "ID=rocky\nID_LIKE=\"rhel centos fedora\"\n"
+    try
+        @test isempty(byname("upx").plan(:linux).commands)
+        @test occursin("EPEL 10", byname("7z").plan(:linux).route)
+        @test !isempty(byname("git").plan(:linux).commands)
+        D.OSRELEASE[] = "ID=fedora\n"
+        @test !isempty(byname("upx").plan(:linux).commands)
+        @test !occursin("EPEL", byname("7z").plan(:linux).route)
+    finally
+        D.OSRELEASE[] = nothing
+        D.MANAGERS[:linux] = [:apt]
+    end
+end
+
+@testset "TeX lines name the manager of the machine" begin
+    reqs = D.TEX_PACKAGES[1:2]
+    for (manager, word) in ((:apt, "apt-get install -y texlive-latex-extra"),
+        (:dnf, "dnf install -y texlive-standalone"),
+        (:yum, "yum install -y texlive-standalone"),
+        (:pacman, "pacman -S --needed --noconfirm texlive-latexextra"))
+        D.MANAGERS[:linux] = [manager]
+        lines = D.tex_linux_lines(reqs)
+        @test occursin(word, first(lines)) && occursin("tlmgr install", last(lines))
+        @test length(lines) == 2
+    end
+    # a manager whose TeX names are not listed: the tlmgr line only; no manager: the same
+    for managers in ([:zypper], [:nix], Symbol[])
+        D.MANAGERS[:linux] = managers
+        @test length(D.tex_linux_lines(reqs)) == 1
+    end
+    D.MANAGERS[:linux] = [:apt]
+end
+
+@testset "fallbacks: the next manager when the first fails" begin
+    ran = Vector{Vector{String}}()
+    present = Ref(false)
+    probe() = (present[], present[] ? "found" : "not found")
+    item = D.Item("foot", "a sixel terminal", true, probe, os -> D.pkg_plan(os, "foot"))
+    function walk(os, answers)
+        empty!(ran)
+        present[] = false
+        script = copy(answers)
+        runner(cmd, dir) = (push!(ran, cmd); r = popfirst!(script); present[] = r === 0; r)
+        out = IOBuffer()
+        result = D.install!(out, item, os; runner, probe)
+        return result, String(take!(out))
+    end
+    nonroot = Platform.uid() != 0
+    # Linux: the native manager fails, flatpak has the app and runs
+    D.MANAGERS[:linux] = [:nix, :flatpak]
+    plan = item.plan(:linux)
+    @test first(plan.commands[1], 2) == ["nix", "profile"] && length(plan.fallbacks) == 1
+    result, text = walk(:linux, [3, 0])
+    @test result == :installed && length(ran) == 2
+    @test ran[1][1] == "nix" && ran[2][1:2] == ["flatpak", "install"]
+    @test says(text, "the command failed (exit status 3)", "installed")
+    # both fail: every attempt is reported and the walk ends, no command twice
+    result, text = walk(:linux, [3, 1])
+    @test result == :failed && length(ran) == 2 && allunique(ran)
+    @test says(text, "exit status 3", "exit status 1")
+    # the first works: the second is never tried
+    result, _ = walk(:linux, [0])
+    @test result == :installed && length(ran) == 1
+    # flatpak and snap come after the native one, whatever the order given by detection
+    D.MANAGERS[:linux] = [:nix, :flatpak, :snap]
+    plans = vcat([item.plan(:linux)], item.plan(:linux).fallbacks)
+    @test [c[1] for p in plans for c in p.commands] == ["nix", "flatpak"]  # no snap of foot
+    # a tool that exists nowhere (no entry for the manager, nor flatpak): the route text
+    D.MANAGERS[:linux] = [:apk, :flatpak]
+    present[] = false
+    other = D.Item("upx", "UPX", true, probe, os -> D.pkg_plan(os, "mystery"))
+    out = IOBuffer()
+    @test D.install!(out, other, :linux; probe) == :no_route
+    @test says(String(take!(out)), "no command for this system", "no package of upx")
+    # an administrator's first route is shown, never run, and no fallback runs after it
+    if nonroot
+        D.MANAGERS[:linux] = [:apt, :flatpak]
+        result, text = walk(:linux, [0])
+        @test result == :admin && isempty(ran)
+        @test says(text, "needs an administrator", "sudo apt-get install -y foot")
+    end
+    # Windows: winget fails, choco needs an elevated shell (shown, skipped), scoop runs
+    D.MANAGERS[:windows] = [:winget, :choco, :scoop]
+    git = D.Item("git", "git", true, probe, os -> D.pkg_plan(os, "git"))
+    empty!(ran)
+    present[] = false
+    script = [1, 0]
+    runner(cmd, dir) = (push!(ran, cmd); r = popfirst!(script); present[] = r === 0; r)
+    out = IOBuffer()
+    @test D.install!(out, git, :windows; runner, probe) == :installed
+    text = String(take!(out))
+    @test [c[1] for c in ran] == ["winget", "scoop"]
+    @test says(text, "exit status 1", "needs an administrator", "choco install -y git")
+    # choco first (the user's choice): shown, nothing runs
+    D.MANAGERS[:windows] = [:choco, :winget]
+    present[] = false
+    empty!(ran)
+    @test D.install!(IOBuffer(), git, :windows; runner, probe) == :admin && isempty(ran)
+    # macOS: brew fails, port needs sudo: shown, not run
+    D.MANAGERS[:macos] = [:brew, :port]
+    present[] = false
+    empty!(ran)
+    script = [1]
+    out = IOBuffer()
+    @test D.install!(out, git, :macos; runner, probe) == :failed
+    @test [c[1] for c in ran] == ["brew"] &&
+          says(String(take!(out)), "needs an administrator", "port -N install git")
+    # only port: its command needs sudo, so it is shown (macOS has no root user for this)
+    D.MANAGERS[:macos] = [:port]
+    present[] = false
+    empty!(ran)
+    @test D.install!(IOBuffer(), git, :macos; runner, probe) == :admin && isempty(ran)
+    D.MANAGERS[:linux] = [:apt]
+    D.MANAGERS[:windows] = [:winget]
+    D.MANAGERS[:macos] = [:brew]
+end
+
+@testset "no package manager: the bootstrap" begin
+    ran = Vector{Vector{String}}()
+    runner(cmd, dir) = (push!(ran, cmd); 0)
+    for (os, program) in ((:macos, "/bin/bash"), (:windows, "powershell"))
+        D.MANAGERS[os] = Symbol[]
+        # the report names the way, and the command is the official one
+        _, text, _ = survey_text(os; absent = ["git"])
+        b = Platform.bootstrap(os)
+        @test says(text, "no package manager found", b.text, "--install-manager")
+        @test says(text, D.command_text(b.command))
+        # --yes alone never runs it; --install-manager does, and only that
+        empty!(ran)
+        D.run_install(IOBuffer(), os, String[], true; runner,
+            probes = probes(absent = ["git"]))
+        @test !any(c -> c[1] == program, ran)
+        empty!(ran)
+        out = IOBuffer()
+        D.run_install(out, os, String[], false; runner, install_manager = true,
+            probes = probes())
+        @test ran == [b.command] && ran[1][1] == program
+        @test says(String(take!(out)), "installed; open a new shell")
+        # a failing bootstrap is reported with its status
+        out = IOBuffer()
+        @test D.bootstrap!(out, os; runner = (c, d) -> 5) == :failed
+        @test says(String(take!(out)), "exit status 5")
+        # a machine that has a manager needs none
+        D.MANAGERS[os] = [os == :macos ? :port : :scoop]
+        @test D.bootstrap!(IOBuffer(), os; runner) == :ok
+    end
+    # Linux: the manager comes with the distribution: text only, nothing to run
+    D.MANAGERS[:linux] = Symbol[]
+    empty!(ran)
+    out = IOBuffer()
+    @test D.bootstrap!(out, :linux; runner) == :no_route && isempty(ran)
+    @test says(String(take!(out)), "no package manager found", "snapd", "flatpak")
+    D.MANAGERS[:linux] = [:apt]
+    D.MANAGERS[:windows] = [:winget]
+    D.MANAGERS[:macos] = [:brew]
+end
+
+@testset "no package manager on macOS or Windows: no install command" begin
+    # the plan names no command of a manager the machine lacks; the route names the way
+    for (os, others) in ((:macos, ("brew install", "port -N install")),
+        (:windows, ("winget install", "choco install", "scoop install")))
+        D.MANAGERS[os] = Symbol[]
+        for item in D.ITEMS
+            plan = item.plan(os)
+            @test isempty(plan.fallbacks) &&
+                  all(c -> !(c[1] in values(Platform.MANAGER_PROGRAMS)), plan.commands)
+        end
+        plan = byname("git").plan(os)
+        b = Platform.bootstrap(os)
+        @test says(plan.route, "no package manager is installed", b.text,
+            "--install-manager")
+        _, text, _ = survey_text(os; absent = [i.name for i in D.ITEMS])
+        @test says(text, "no package manager found", b.text)
+        @test !any(o -> occursin(o, text), others)
+        D.MANAGERS[os] = [os == :macos ? :brew : :winget]
+    end
+    # one manager found: its commands alone
+    D.MANAGERS[:macos] = [:port]
+    plan = byname("git").plan(:macos)
+    @test plan.admin && "port" in plan.commands[1] && isempty(plan.fallbacks)
+    @test !occursin("brew install", plan.route) &&
+          !occursin("no package manager", plan.route)
+    D.MANAGERS[:windows] = [:scoop]
+    plan = byname("git").plan(:windows)
+    @test plan.commands == [["scoop", "install", "git"]] && isempty(plan.fallbacks)
+    # a Linux machine of an unknown distribution keeps the text of the Linux bootstrap
+    D.MANAGERS[:linux] = Symbol[]
+    _, text, _ = survey_text(:linux; absent = ["git"])
+    @test says(text, "no package manager found", "no package of git")
+    D.MANAGERS[:linux] = [:apt]
+    D.MANAGERS[:windows] = [:winget]
+    D.MANAGERS[:macos] = [:brew]
+end
+
+@testset "the user's preferred manager" begin
+    D.MANAGERS[:windows] = [:choco, :winget, :scoop]
+    plan = byname("git").plan(:windows)
+    @test plan.commands[1][1] == "choco" &&
+          [p.commands[1][1] for p in plan.fallbacks] ==
+          ["winget", "scoop"]
+    D.MANAGERS[:windows] = [:winget]
+    # --manager and the environment reach Platform.package_managers
+    D.MANAGERS[:macos] = Symbol[]
+    delete!(D.MANAGERS, :macos)
+    delete!(D.MANAGERS, :windows)
+    try
+        D.PREFERRED[] = :port
+        @test Platform.package_managers(:macos; preferred = D.preferred(),
+            which = n -> n in ("brew", "port") ? n : nothing) == [:port, :brew]
+    finally
+        D.PREFERRED[] = nothing
+        D.MANAGERS[:macos] = [:brew]
+        D.MANAGERS[:windows] = [:winget]
+    end
+    @test occursin("--manager", D.USAGE) && occursin("--install-manager", D.USAGE)
+end
+
+@testset "every table tool of the items has a Linux entry, and no route names apt" begin
+    tools = Set(Platform.package_tools())
+    # the tool ids the items use
+    for id in ("git", "7z", "curl", "tar", "gcc", "llvm-strip", "upx", "xz", "pdftocairo",
+        "node", "makensis", "uv")
+        @test id in tools
+    end
+    # every table cell is a command; apt appears only in the apt cells
+    for tool in tools, (manager, names) in Platform.PACKAGES[tool]
+        manager == :apt || @test !any(n -> occursin("apt-get", n), names)
+    end
+    # the routes of the items on Linux, for every manager, never name another one
+    for manager in (:dnf, :pacman, :zypper, :apk, :xbps, :nix, :emerge, :guix)
+        D.MANAGERS[:linux] = [manager]
+        for item in D.ITEMS
+            (isempty(item.oses) || :linux in item.oses) || continue
+            plan = item.plan(:linux)
+            text = join(vcat(plan.route, [join(c, " ") for c in plan.commands]), " ")
+            @test !occursin("apt-get", text) && !occursin("apt install", text)
+        end
+    end
+    D.MANAGERS[:linux] = [:apt]
+    source = read(joinpath(@__DIR__, "..", "src", "deps.jl"), String)
+    @test !occursin("apt(", source) && !occursin("\"apt-get\"", source)
 end

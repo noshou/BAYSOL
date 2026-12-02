@@ -19,31 +19,42 @@ const WHO = "bysl deps"
 const USAGE = """
 What a developer needs, what this machine has, and how to install the rest.
 
-    bysl deps [--install NAME]... [--yes]
+    bysl deps [--install NAME]... [--yes] [--install-manager] [--manager NAME]
 
     (no option) print the report and the install command of each missing item
     --install   install one item (repeat the option for more); names are in the report
     --yes       install every missing REQUIRED item that applies to this system
+    --manager   the package manager to prefer (winget, choco, scoop; brew, port; flatpak,
+                snap), else BAYSOL_PACKAGE_MANAGER; it is used when installed
+    --install-manager   with no package manager found, run the official command that
+                installs one without administrator rights (Homebrew on macOS, Scoop
+                on Windows); --yes alone never does
 
 States: ok; MISSING (required, absent); missing (optional, absent); n/a (not for this
 system); unavailable (cannot work on this system, never offered). A command that needs an
-administrator (sudo) is printed for you to run, never run by the tool. There are no
+administrator (sudo, an elevated shell) is printed for you to run, never run by the tool.
+The commands are those of the package manager of this system (apt, dnf, yum, pacman,
+zypper, apk, xbps, emerge, guix, nix; winget, choco, scoop; brew, port); when it fails or
+has no package, the next one is tried (on Linux flatpak, then snap; never another native
+manager). There are no
 prompts. Exit status 1 if a required item is missing at the end, 2 for a wrong command line.
 """
 
 """
 How to install an item on one system: the `commands` (each an argument list, run in `dir`
 or the current folder), whether they need an `admin`istrator, and a `route` text for what
-no command does (or a note to read with the command).
+no command does (or a note to read with the command). `fallbacks` are the routes of the
+next package managers, in order of preference, for when the commands fail.
 """
 struct Plan
     commands::Vector{Vector{String}}
     admin::Bool
     dir::Union{Nothing,String}
     route::String
+    fallbacks::Vector{Plan}
 end
-Plan(; commands = Vector{String}[], admin = false, dir = nothing, route = "") =
-    Plan(commands, admin, dir, route)
+Plan(; commands = Vector{String}[], admin = false, dir = nothing, route = "",
+    fallbacks = Plan[]) = Plan(commands, admin, dir, route, fallbacks)
 
 """
 One thing a developer needs: its `name`, what it is for (`what`), whether it is `required`,
@@ -107,6 +118,21 @@ function detect_program(names::AbstractString...; version = nothing, hints = Str
     return false, "not on the PATH"
 end
 
+"""
+    detect_posix(name; version = nothing, system = Platform.os()) -> (ok, detail)
+
+Like [`detect_program`](@ref) for a POSIX tool (`bash`, `zsh`, `sh`, `tar`, `xz`): on
+Windows those of Git for Windows or MSYS2 (`Platform.posix_tool`), never the WSL `bash.exe`
+or the bsdtar of System32.
+"""
+function detect_posix(name::AbstractString; version = nothing, system = Platform.os())
+    exe = Platform.posix_tool(name, system)
+    exe === nothing && return false,
+    system == :windows ? "not in Git for Windows or MSYS2 (usr\\bin)" : "not on the PATH"
+    v = version === nothing ? "" : version_of(exe, version...)
+    return true, isempty(v) ? exe : string(v, "  ", exe)
+end
+
 # `Platform.which`, then the `.cmd` script of that name: with Julia 1.12 an extensionless
 # `npm` shell script beside `npm.cmd` (the Windows layout of Node) hides the script.
 which_script(name) =
@@ -115,24 +141,29 @@ which_script(name) =
 # Folders of the system's installers (empty where the variable does not exist).
 program_files() = [get(ENV, "ProgramFiles", ""), get(ENV, "ProgramW6432", "")]
 
-# The 7-Zip SFX module `7z.sfx`, which `bysl pkg` puts in front of the Windows archive: the
-# file named by `BAYSOL_7Z_SFX`, else one beside an installed 7-Zip (the npm 7zip-bin has
-# none). `hints` are the folders to look in, `env` the environment.
-function detect_7z_sfx(;
+# The NSIS compiler `makensis`, which `bysl pkg` builds the Windows installer with: the file
+# named by `BAYSOL_MAKENSIS`, else on the PATH, else in an `NSIS` folder of Program Files
+# (`hints`; `env` is the environment).
+function detect_makensis(;
     env = ENV,
+    which = Platform.which,
     hints = [
-        joinpath.(program_files(), "7-Zip")
-        dirname.(filter(!isnothing, [Platform.which("7z"), Platform.which("7zz")]))
+        joinpath(get(ENV, "ProgramFiles(x86)", ""), "NSIS"),
+        joinpath(get(ENV, "ProgramFiles", ""), "NSIS"),
     ],
 )
-    file = get(env, "BAYSOL_7Z_SFX", "")
+    file = get(env, "BAYSOL_MAKENSIS", "")
     isempty(file) || return isfile(file) ? (true, file) :
-           (false, "BAYSOL_7Z_SFX names $file, which is not a file")
+           (false, "BAYSOL_MAKENSIS names $file, which is not a file")
+    w = which("makensis")
+    w === nothing || return true, w
     for dir in hints
-        f = joinpath(dir, "7z.sfx")
+        f = joinpath(dir, "makensis.exe")
         isfile(f) && return true, f
     end
-    return false, "no 7z.sfx beside a 7-Zip installation and BAYSOL_7Z_SFX is not set"
+    return false,
+    "makensis is not on the PATH, in Program Files\\NSIS, or named by " *
+    "BAYSOL_MAKENSIS"
 end
 
 function detect_julia()
@@ -140,6 +171,11 @@ function detect_julia()
         VERSION.major == 1 && VERSION.minor == 12 ? "" :
         "  (BAYSOL is developed on 1.12)"
     return true, string(VERSION, note)
+end
+
+function detect_powershell()
+    exe = Platform.find_tool("powershell", "pwsh")
+    return exe === nothing ? (false, "not on the PATH") : (true, exe)
 end
 
 function detect_node()
@@ -203,9 +239,8 @@ end
 """
 A file a TeX installation must provide (found by `kpsewhich`) or a font, with the package
 that brings it in each system's naming: TeX Live (`tlmgr`), Debian/Ubuntu (`apt`), Fedora
-(`dnf`) and Arch (`pacman`). The apt names are checked against packages.debian.org (trixie
-contents search); the dnf and pacman names follow the distributions' naming and are not
-verified.
+(`dnf`) and Arch (`pacman`). The names were read from the package indexes of Debian 13,
+Ubuntu 24.04, Fedora 44 and Arch on 2026-12-01.
 """
 struct TexReq
     file::String
@@ -238,13 +273,13 @@ const TEX_FONTS = TexReq[
     TexReq("TeX Gyre PagellaX", "newpx", "texlive-fonts-extra", "texlive-newpx",
         "texlive-fontsextra"),
     TexReq("TeX Gyre Pagella Math", "tex-gyre-math", "fonts-texgyre-math",
-        "texlive-tex-gyre-math", "texlive-fontsextra"),
+        "texlive-tex-gyre-math", "texlive-fontsrecommended"),
 ]
 
 "The engines: lualatex (default, with luaotfload) and xelatex (the fallback)."
 const TEX_ENGINES = TexReq[
     TexReq("lualatex", "luatex luaotfload", "texlive-latex-base texlive-luatex",
-        "texlive-luatex texlive-luaotfload", "texlive-luatex"),
+        "texlive-luahbtex texlive-luaotfload", "texlive-luatex"),
     TexReq("xelatex", "xetex", "texlive-xetex", "texlive-xetex", "texlive-xetex"),
 ]
 
@@ -346,13 +381,21 @@ tex_names(get, reqs) = unique(vcat((split(get(r)) for r in reqs)...))
 
 tex_tlmgr(reqs) = "tlmgr install " * join(tex_names(r -> r.tlmgr, reqs), " ")
 
-"The package-manager lines of Linux for `reqs`."
-tex_linux_lines(reqs) = [
-    "apt:    sudo apt-get install " * join(tex_names(r -> r.apt, reqs), " "),
-    "dnf:    sudo dnf install " * join(tex_names(r -> r.dnf, reqs), " "),
-    "pacman: sudo pacman -S " * join(tex_names(r -> r.pacman, reqs), " "),
-    "or, for a TeX Live from tug.org: sudo " * tex_tlmgr(reqs),
-]
+# The field of `TexReq` that names the packages of a manager (the others are not listed).
+const TEX_FIELDS = Dict(:apt => :apt, :dnf => :dnf, :yum => :dnf, :pacman => :pacman)
+
+"The package-manager line of Linux for `reqs` (apt, dnf, yum, pacman) and the tlmgr one."
+function tex_linux_lines(reqs)
+    lines = String[]
+    manager = first(managers(:linux), 1)
+    field = isempty(manager) ? nothing : get(TEX_FIELDS, only(manager), nothing)
+    if field !== nothing
+        names = tex_names(r -> getfield(r, field), reqs)
+        words = Platform.install_words(only(manager), names)
+        push!(lines, join(vcat(Platform.admin_prefix(:linux), words), " "))
+    end
+    return push!(lines, "or, for a TeX Live from tug.org: sudo " * tex_tlmgr(reqs))
+end
 
 const TEX_ALL = vcat(TEX_ENGINES[1:1], TEX_PACKAGES, TEX_FONTS)
 
@@ -371,8 +414,10 @@ function tex_full_route(os)
             "sizes of the minimal route are unverified"]
     elseif os == :macos
         [
+            :brew in managers(:macos) ?
             "brew install --cask basictex   (BasicTeX; MacTeX is much bigger; " *
-            "mactex-no-gui is large)",
+            "mactex-no-gui is large)" :
+            "BasicTeX (https://tug.org/mactex/; MacTeX is much bigger)",
             "sudo tlmgr update --self",
             "sudo $list"]
     else
@@ -404,22 +449,65 @@ function tex_plan(which)
     end
 end
 
-converter_plan(os) = per(os;
-    windows = Plan(;
-        route = "poppler for Windows (e.g. scoop install poppler); the winget id is " *
-                "unverified",
-    ),
-    macos = brew("poppler"),
-    linux = apt("poppler-utils"; route = "dnf/pacman: poppler-utils / poppler"))
+converter_plan(os) = pkg_plan(os, "pdftocairo")
 
 # --- install plans
 
-winget(id; route = "") = Plan(; route,
-    commands = [["winget", "install", "--id", id, "-e", "--accept-package-agreements",
-        "--accept-source-agreements"]])
-brew(pkgs...; route = "") = Plan(; route, commands = [["brew", "install", pkgs...]])
-apt(pkgs...; route = "") = Plan(; route, admin = true,
-    commands = [["sudo", "apt-get", "install", "-y", pkgs...]])
+"The managers to try for `os` per system, set by a test; else those found on this machine."
+const MANAGERS = Dict{Symbol,Vector{Symbol}}()
+
+"The package managers found for `os`, preferred first (`MANAGERS` overrides)."
+available(os::Symbol) = get(MANAGERS, os) do
+    Platform.package_managers(os; preferred = preferred())
+end
+
+"The package manager the user prefers (`--manager`), else `BAYSOL_PACKAGE_MANAGER`."
+const PREFERRED = Ref{Union{Nothing,Symbol}}(nothing)
+preferred() = PREFERRED[] === nothing ? Platform.preference() : PREFERRED[]
+
+"The os-release text of the machine, set by a test."
+const OSRELEASE = Ref{Union{Nothing,String}}(nothing)
+osrelease() = OSRELEASE[] === nothing ? Platform.read_osrelease() : OSRELEASE[]
+
+# The managers a plan is built for: the ones found (none: no command, see `pkg_plan`).
+managers(os::Symbol) = available(os)
+
+"""
+    pkg_plan(os, tool; route = "") -> Plan
+
+The install of the table tool `tool` on `os`: the command of the first manager that has a
+package for it, the commands of the next ones as `fallbacks` (`snap` and `flatpak` last).
+An administrator's command carries the `sudo` or `doas` prefix. No command when no manager
+has a package: the plan is empty. No manager on macOS or Windows: no command, the
+route is the bootstrap text of `Platform.bootstrap`.
+"""
+function pkg_plan(os::Symbol, tool::AbstractString; route = "")
+    routes = Plan[]
+    notes = String[route]
+    rhel = os == :linux && Platform.rhel_like(osrelease())
+    for m in managers(os)
+        cmds = Platform.install_commands(tool, m; rhel)
+        isempty(cmds) && continue
+        admin = Platform.needs_admin(m)
+        prefix = admin ? Platform.admin_prefix(os) : String[]
+        push!(routes, Plan(; admin, commands = [vcat(prefix, c) for c in cmds]))
+        push!(notes, Platform.repo_note(tool, m; rhel))
+    end
+    push!(notes, Platform.app_note(os, tool, managers(os)))
+    isempty(managers(os)) && os in (:windows, :macos) &&
+        push!(notes,
+            "no package manager is installed: " * Platform.bootstrap(os).text *
+            "; `bysl deps --install-manager` runs the official command of " *
+            string(Platform.bootstrap(os).manager))
+    route = join(filter(!isempty, unique(notes)), "\n    ")
+    isempty(routes) && return Plan(; route)
+    return Plan(; commands = routes[1].commands, admin = routes[1].admin, route,
+        fallbacks = routes[2:end])
+end
+
+# The note of a system, empty elsewhere.
+route_for(os; windows = "", macos = "") =
+    os == :windows ? windows : os == :macos ? macos : ""
 
 # One plan per system, `route`-only elsewhere.
 function per(os; windows = Plan(), macos = Plan(), linux = Plan())
@@ -430,19 +518,26 @@ end
 
 julia_plan(os) = Plan(;
     route = os == :windows ?
-            "winget install --id Julialang.Juliaup -e, then juliaup add 1.12" :
+            (
+        :winget in managers(:windows) ?
+        "winget install --id Julialang.Juliaup -e, then juliaup add 1.12" :
+        "https://julialang.org/install (juliaup), then juliaup add 1.12"
+    ) :
             "curl -fsSL https://install.julialang.org | sh, then juliaup add 1.12",
 )
 
-node_plan(os) = per(os;
-    windows = winget("OpenJS.NodeJS"; route = "check `node --version` shows 24 or newer"),
-    macos = brew("node"; route = "check `node --version` shows 24 or newer"),
-    linux = Plan(;
-        route = "Node 24 or newer: https://nodejs.org/en/download (or nvm install 24)",
-    ))
+# apt (Debian 13: node 20, Ubuntu 24.04: node 18) has no package of Node 24.
+node_plan(os) = pkg_plan(
+    os,
+    "node";
+    route = os == :linux ?
+            "Node 24 or newer: https://nodejs.org/en/download (or nvm install 24); " *
+            "check `node --version` shows 24 or newer" :
+            "check `node --version` shows 24 or newer",
+)
 
 uv_plan(os) = per(os;
-    windows = winget("astral-sh.uv"), macos = brew("uv"),
+    windows = pkg_plan(os, "uv"), macos = pkg_plan(os, "uv"),
     linux = Plan(;
         commands = [["sh", "-c", "curl -LsSf https://astral.sh/uv/install.sh | sh"]],
         route = "the official installer; puts uv in ~/.local/bin"))
@@ -461,6 +556,32 @@ function amber_plan(os)
 end
 
 """
+    msys2_plan(package; route = "", root = "C:\\msys64", present = isdir,
+        winget = :winget in managers(:windows)) -> Plan
+
+The install of an MSYS2 `package` on Windows: `winget install MSYS2.MSYS2` first when
+`root` does not exist (no command at all when MSYS2 is absent and winget is too: the
+`route` text says where to get it), then `pacman -S` of the package in the MSYS2 shell.
+No administrator is needed.
+"""
+function msys2_plan(package::AbstractString; route = "", root = raw"C:\msys64",
+    present = isdir, winget::Bool = :winget in managers(:windows))::Plan
+    commands = Vector{String}[]
+    if !present(root)
+        winget || return Plan(; route)
+        push!(commands,
+            ["winget", "install", "--id", "MSYS2.MSYS2", "-e", "--silent",
+                "--accept-package-agreements", "--accept-source-agreements"])
+    end
+    push!(
+        commands,
+        [joinpath(root, "usr", "bin", "bash.exe"), "-lc",
+            "pacman -S --noconfirm --needed $package"],
+    )
+    return Plan(; commands, route)
+end
+
+"""
 The items of the toolchain, in the order of the report.
 """
 const ITEMS = Item[
@@ -468,11 +589,7 @@ const ITEMS = Item[
         julia_plan),
     Item("git", "history, the pre-commit checks, the revision in a build", true,
         () -> detect_program("git"; version = ("--version",)),
-        os -> per(os;
-            windows = winget("Git.Git"),
-            macos = brew("git"),
-            linux = apt("git"),
-        )),
+        os -> pkg_plan(os, "git")),
     Item("node", "Node >= 24 and npm, for the terminal interface and its tests", true,
         detect_node, node_plan),
     Item("npm-packages", "node_modules of the checkout (`npm ci`)", true,
@@ -482,83 +599,143 @@ const ITEMS = Item[
         "7-Zip on the PATH, for the tests and the fixture archives " *
         "(the build itself uses the npm 7zip-bin)", true,
         () -> detect_program("7z", "7zz"; hints = joinpath.(program_files(), "7-Zip")),
-        os -> per(os;
-            windows = winget("7zip.7zip";
-                route = "the tools find it in C:\\Program Files\\7-Zip; add it to the " *
-                        "PATH for other programs",
-            ),
-            macos = brew("sevenzip"; route = "provides 7zz"),
-            linux = apt("p7zip-full"))),
+        os -> pkg_plan(
+            os,
+            "7z";
+            route = route_for(os;
+                windows = "the tools find it in C:\\Program Files\\7-Zip; add it to the " *
+                          "PATH for other programs",
+                macos = "provides 7zz"),
+        )),
     Item("uv", "the Python tools of the build (propka, pdb2pqr)", true,
         () -> detect_program("uv"; version = ("--version",)), uv_plan),
     Item("curl", "downloads in the build", true,
         () -> detect_program("curl"; version = ("--version",)),
+        os -> pkg_plan(
+            os,
+            "curl";
+            route = route_for(os;
+                windows = "curl.exe is part of Windows 10/11",
+                macos = "curl is part of macOS"),
+        )),
+    Item("bash", "the shell of the tests (the `.run` file and its launchers)", true,
+        () -> detect_posix("bash"; version = ("--version",)),
         os -> per(os;
-            windows = winget("cURL.cURL"; route = "curl.exe is part of Windows 10/11"),
-            macos = brew("curl"; route = "curl is part of macOS"),
-            linux = apt("curl"))),
-    Item("tar", "unpacking in the build", true,
-        () -> detect_program("tar"; version = ("--version",)),
+            windows = Plan(;
+                route = "bash comes with Git for Windows (the git item): " *
+                        "usr\\bin\\bash.exe; System32\\bash.exe is the WSL launcher and " *
+                        "is not used"),
+            macos = Plan(; route = "bash is part of macOS (/bin/bash)"),
+            linux = pkg_plan(os, "bash"))),
+    Item("zsh", "the shell of the macOS installer script, which the tests run", true,
+        () -> detect_posix("zsh"; version = ("--version",)),
         os -> per(os;
-            windows = Plan(; route = "tar.exe (bsdtar) is part of Windows 10/11"),
-            macos = Plan(; route = "tar is part of macOS"), linux = apt("tar"))),
+            windows = msys2_plan("zsh";
+                route = "there is no winget package: install MSYS2 (" *
+                        (
+                            :winget in managers(:windows) ?
+                            "winget install --id MSYS2.MSYS2 -e" :
+                            "https://www.msys2.org"
+                        ) *
+                        "), then in its shell `pacman -S zsh` (the " *
+                        "tools find C:\\msys64\\usr\\bin); or run the tools inside WSL " *
+                        "(wsl --install -d Ubuntu, then sudo apt-get install zsh)"),
+            macos = Plan(; route = "zsh is part of macOS (/bin/zsh)"),
+            linux = pkg_plan(os, "zsh"))),
+    Item("sh", "the POSIX shell of the `.run` file, which the tests run", true,
+        () -> detect_posix("sh"),
+        os -> per(os;
+            windows = Plan(; route = "sh comes with Git for Windows (the git item)"),
+            macos = Plan(; route = "sh is part of macOS (/bin/sh)"),
+            linux = Plan(; route = "sh is part of every Linux distribution"))),
+    Item("awk", "awk, which the macOS installer script and its test run", true,
+        () -> detect_posix("awk"; version = ("--version",)),
+        os -> per(os;
+            windows = Plan(; route = "awk comes with Git for Windows (the git item)"),
+            macos = Plan(; route = "awk is part of macOS (/usr/bin/awk)"),
+            linux = pkg_plan(os, "awk"))),
+    Item("powershell",
+        "Windows PowerShell (or pwsh): the shortcuts and the uninstall helper of the " *
+        "setup wizard, the TUI file dialog, the process probe of `bysl pkg`", true,
+        detect_powershell,
+        _ -> Plan(;
+            route = "Windows PowerShell 5.1 ships with Windows " *
+                    "(System32\\WindowsPowerShell\\v1.0)" *
+                    (
+                        :winget in managers(:windows) ?
+                        "; winget install --id Microsoft.PowerShell -e adds pwsh" :
+                        ""
+                    ));
+        oses = [:windows]),
+    Item("tar", "unpacking in the build; the tests write and read the `.run` payload",
+        true, () -> detect_posix("tar"; version = ("--version",)),
+        os -> per(os;
+            windows = Plan(;
+                route = "GNU tar comes with Git for Windows (the git item); the bsdtar " *
+                        "of System32 is not used"),
+            macos = pkg_plan(os, "tar";
+                route = "tar is part of macOS (bsdtar); the tests use GNU tar options",
+            ),
+            linux = pkg_plan(os, "tar"))),
     Item("gcc", "a C compiler (`bysl pkg` preflight; juliac links with it)", true,
         () -> detect_program("gcc"; version = ("--version",),
             hints = joinpath.(program_files(), "mingw64", "bin")),
         os -> per(os;
-            windows = winget("BrechtSanders.WinLibs.POSIX.UCRT";
+            windows = pkg_plan(os, "gcc";
                 route = "MinGW-w64 gcc; open a new shell afterwards so the PATH is updated",
             ),
             macos = Plan(; commands = [["xcode-select", "--install"]],
                 route = "the command line tools; gcc is Apple's clang"),
-            linux = apt("build-essential"))),
+            linux = pkg_plan(os, "gcc"))),
     Item("llvm-strip",
         "LLVM's strip, the one strip tool of `bysl pkg` (the preflight " *
         "stops without it)", true,
         () -> detect_program("llvm-strip"; version = ("--version",),
             hints = joinpath.(program_files(), "LLVM", "bin")),
         os -> per(os;
-            windows = winget("LLVM.LLVM";
+            windows = pkg_plan(os, "llvm-strip";
                 route = "the tools find it in C:\\Program Files\\LLVM\\bin; add it " *
                         "to the PATH for other programs",
             ),
-            macos = brew(
-                "llvm";
-                route = "keg-only: add \$(brew --prefix llvm)/bin to the PATH",
+            macos = pkg_plan(os, "llvm-strip";
+                route = :brew in managers(:macos) ?
+                        "keg-only: add \$(brew --prefix llvm)/bin to the PATH" : "",
             ),
-            linux = apt("llvm"))),
+            linux = pkg_plan(os, "llvm-strip"))),
     Item("upx",
         "UPX, which packs the executables of the bundle (`bysl pkg` preflight on Linux " *
         "and Windows; macOS ships a disk image instead; developers only: the setup " *
         "wizard never needs it)", true,
         () -> detect_program("upx"; version = ("--version",)),
         os -> per(os;
-            windows = winget("UPX.UPX";
-                route = "the winget id is unchecked; or unzip a release of " *
+            windows = pkg_plan(os, "upx";
+                route = "or unzip a release of " *
                         "https://github.com/upx/upx/releases and put upx.exe on the PATH",
             ),
-            linux = apt("upx-ucl"));
+            linux = pkg_plan(os, "upx"));
         oses = [:linux, :windows]),
     Item("xz",
-        "xz, which compresses the Linux release archive `.tar.xz` (`bysl pkg` " *
-        "preflight on Linux)", true,
-        () -> detect_program("xz"; version = ("--version",)),
-        os -> apt("xz-utils"); oses = [:linux]),
-    Item("7z-sfx",
-        "the 7-Zip SFX module `7z.sfx`, which comes with a full 7-Zip install or the " *
-        "7-Zip \"extra\" package, for the self-extracting Windows archive `.exe` (`bysl pkg` " *
-        "preflight on Windows; the npm 7zip-bin lacks it; BAYSOL_7Z_SFX points at it)",
+        "xz, which compresses the Linux release archive (`.run`) (`bysl pkg` " *
+        "preflight on Linux; the tests build and unpack it on every system)", true,
+        () -> detect_posix("xz"; version = ("--version",)),
+        os -> per(os;
+            windows = Plan(;
+                route = "xz comes with Git for Windows (the git item): " *
+                        "mingw64\\bin\\xz.exe"),
+            macos = pkg_plan(os, "xz"),
+            linux = pkg_plan(os, "xz"))),
+    Item("makensis",
+        "NSIS `makensis`, which builds the self-deleting Windows installer `.exe` " *
+        "(`bysl pkg` preflight on Windows; developers only; BAYSOL_MAKENSIS names it)",
         true,
-        detect_7z_sfx,
-        os -> winget("7zip.7zip";
-            route = "installs 7-Zip with 7z.sfx in C:\\Program Files\\7-Zip; or set " *
-                    "BAYSOL_7Z_SFX to the path of a 7z.sfx",
+        detect_makensis,
+        os -> pkg_plan(os, "makensis";
+            route = "or the portable zip nsis-3.13.zip from " *
+                    "https://sourceforge.net/projects/nsis/files/NSIS%203/3.13/ " *
+                    "(SHA-256 " *
+                    "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8): " *
+                    "unzip it and set BAYSOL_MAKENSIS to its makensis.exe",
         ); oses = [:windows]),
-    Item("patchelf",
-        "sets the RUNPATH of the Linux build (comes with the build's venv; " *
-        "informational)", false,
-        () -> detect_program("patchelf"; version = ("--version",)),
-        os -> apt("patchelf"); oses = [:linux]),
     Item("memory", "RAM + swap >= 24 GiB (`bysl pkg` preflight)", true, detect_memory,
         _ -> Plan(;
             route = "add swap: sudo fallocate -l 16G /swapfile && sudo chmod 600 " *
@@ -608,8 +785,7 @@ const ITEMS = Item[
 const FETCHED = Dict(
     "gcc" =>
         "fetched by juliac (MinGW-w64 artifact) and Nuitka, nothing to install; needs " *
-        "the network",
-    "tar" => "not needed here (the Node archive is a zip, unpacked with 7-Zip)")
+        "the network")
 
 """
     state(item, os; probe = item.detect) -> (state, detail)
@@ -622,12 +798,31 @@ function state(item::Item, os::Symbol; probe = item.detect)
     haskey(item.unavailable, os) && return :unavailable, item.unavailable[os]
     isempty(item.oses) || os in item.oses || return :na, ""
     # the build programs are those of the preflight of `bysl pkg`, which knows the system
-    item.name in ("uv", "curl", "tar", "gcc") &&
+    item.name in ("uv", "curl", "gcc") &&
         !(item.name in PkgTool.preflight_programs(os)) &&
         return :na, get(FETCHED, item.name, "not needed on this system")
     ok, detail = probe()
     ok && return :ok, detail
     return (item.required ? :missing : :optional), detail
+end
+
+"""
+The items whose programs the tests run: shells, awk, archivers, 7-Zip and PowerShell.
+"""
+const TEST_TOOLS = ["bash", "zsh", "sh", "awk", "tar", "xz", "7z", "powershell"]
+
+"""
+    missing_test_tools(os = Platform.os(); probes = Dict()) -> Vector{String}
+
+The names of the [`TEST_TOOLS`](@ref) that apply to `os` and are absent.
+"""
+function missing_test_tools(os::Symbol = Platform.os(); probes = Dict())
+    rows = survey(os; items = filter(i -> i.name in TEST_TOOLS, ITEMS), probes)
+    # a tool in a known folder off the PATH is found by the tests and the build
+    return [
+        item.name for (item, st, detail) in rows
+        if st == :missing && !startswith(detail, "installed at")
+    ]
 end
 
 """
@@ -648,11 +843,33 @@ const LABELS = Dict(:ok => "ok", :missing => "MISSING", :optional => "missing",
 # The command line as typed.
 command_text(cmd) = join([occursin(r"[\s|;]", a) ? "\"$a\"" : a for a in cmd], " ")
 
+"The line for an item no package manager can install: the tool and what it is for."
+function no_route_text(item::Item, os::Symbol)
+    ms = managers(os)
+    return "no package of $(item.name) ($(item.what)) for " *
+           (
+               isempty(ms) ? "a package manager of this system (none is found)" :
+               join(ms, ", ")
+           ) * ": install it by hand"
+end
+
+"Prints how to get a package manager when `os` has none (the bootstrap of `Platform`)."
+function manager_note(io::IO, os::Symbol)
+    isempty(available(os)) || return
+    b = Platform.bootstrap(os)
+    println(io, "\n  no package manager found: ", b.text)
+    b.command === nothing && return
+    println(io, "    ", command_text(b.command))
+    b.admin ? println(io, "    (needs an administrator: run it yourself)") :
+    println(io, "    (`bysl deps --install-manager` runs it)")
+end
+
 """
     report(io, os, rows) -> Int
 
-Prints the survey `rows` and, for each missing item, how to install it on `os`; returns 1 if
-a required item is missing, else 0.
+Prints the survey `rows` and, for each missing item, how to install it on `os`: the command
+of the first package manager and, after `if that fails:`, those of the next ones; returns 1
+if a required item is missing, else 0.
 """
 function report(io::IO, os::Symbol, rows)
     println(io, "bysl deps: ", os, " ", Platform.arch())
@@ -665,6 +882,7 @@ function report(io::IO, os::Symbol, rows)
     todo = [r for r in rows if r[2] in (:missing, :optional)]
     if !isempty(todo)
         println(io, "\nto install what is missing:")
+        manager_note(io, os)
         for (item, st, detail) in todo
             plan = item.plan(os)
             println(io, "  ", item.name, ":")
@@ -672,13 +890,13 @@ function report(io::IO, os::Symbol, rows)
                 println(io, "    add its folder to the PATH (a new shell may be needed)")
                 continue
             end
-            for c in plan.commands
-                println(io, "    ", command_text(c),
-                    plan.admin ? "    (needs an administrator: run it yourself)" : "")
+            for (k, p) in enumerate([plan; plan.fallbacks]), c in p.commands
+                println(io, "    ", k > 1 ? "if that fails: " : "", command_text(c),
+                    p.admin ? "    (needs an administrator: run it yourself)" : "")
             end
             isempty(plan.route) || println(io, "    ", plan.route)
             isempty(plan.commands) && isempty(plan.route) &&
-                println(io, "    (no route known for this system)")
+                println(io, "    ", no_route_text(item, os))
         end
     end
     return any(r -> r[2] == :missing, rows) ? 1 : 0
@@ -687,28 +905,40 @@ end
 # --- installing
 
 """
-    default_runner(cmd, dir) -> Bool
+    default_runner(cmd, dir) -> Int
 
-Runs the argument list `cmd` in `dir` (or the current folder) with our terminal; true when
-it succeeded. The program is looked up with `Platform.which`, which also finds the `.cmd`
-scripts of Windows.
+Runs the argument list `cmd` in `dir` (or the current folder) with our terminal; its exit
+status (0 when it succeeded). The program is looked up with `Platform.which`, which also
+finds the `.cmd` scripts of Windows.
 """
-function default_runner(cmd::Vector{String}, dir)::Bool
+function default_runner(cmd::Vector{String}, dir)::Int
     c = copy(cmd)
     exe = which_script(c[1])
-    exe === nothing && return (println(stderr, WHO, ": $(c[1]) is not on the PATH"); false)
+    exe === nothing && return (println(stderr, WHO, ": $(c[1]) is not on the PATH"); 127)
     c[1] = exe
     return Common.with(Common.CMD_DIR => dir) do
-        run_cmd(c)
+        try
+            run_cmd(c) ? 0 : 1
+        catch e
+            e isa ProcessFailedException ? e.procs[1].exitcode : rethrow()
+        end
     end
 end
+
+# A runner answers `true` or the exit status 0 when the command succeeded.
+succeeded(r) = r === true || r === 0
 
 """
     install!(io, item, os; runner = default_runner, probe = item.detect) -> Symbol
 
-Installs `item` on `os` through `runner(cmd, dir)`: `:ok` (already there), `:installed`,
-`:failed` (a command failed or the item is still absent), `:admin` (needs an administrator;
-the command was printed, not run), `:no_route` (nothing to run; the route was printed),
+Installs `item` on `os` through `runner(cmd, dir)`, which returns `true` or the exit status
+(0 is success). The routes of the plan are walked in order (the preferred package manager,
+then its fallbacks): a route that needs an administrator is printed, not run (when it is
+the first, nothing else runs; a later one is skipped), a command
+that fails is reported with its exit status and the next route is tried, the walk stops at
+the first route after which the item is found. Returns `:ok` (already there), `:installed`,
+`:failed` (a command ran and the item is still absent), `:admin` (the first route needs an
+administrator: printed, not run), `:no_route` (nothing to run; the route was printed),
 `:na` or `:unavailable` (never offered).
 """
 function install!(io::IO, item::Item, os::Symbol; runner = default_runner,
@@ -720,36 +950,76 @@ function install!(io::IO, item::Item, os::Symbol; runner = default_runner,
     startswith(detail, "installed at") && return (
         println(io, item.name, ": ", detail, "; add its folder to the PATH"); :no_route)
     plan = item.plan(os)
-    if isempty(plan.commands)
-        println(io, item.name, ": no command for this system. ", plan.route)
+    routes = filter(p -> !isempty(p.commands), [plan; plan.fallbacks])
+    if isempty(routes)
+        println(io, item.name, ": no command for this system. ",
+            isempty(plan.route) ? no_route_text(item, os) : plan.route)
         return :no_route
     end
-    if plan.admin
-        println(io, item.name, ": needs an administrator, run it yourself:")
-        foreach(c -> println(io, "    ", command_text(c)), plan.commands)
-        return :admin
+    for (k, p) in enumerate(routes)
+        if p.admin
+            println(io, item.name, ": needs an administrator, run it yourself:")
+            foreach(c -> println(io, "    ", command_text(c)), p.commands)
+            k == 1 && return :admin  # the preferred manager cannot fail: no fallback
+            continue
+        end
+        failed = false
+        for c in p.commands
+            println(io, "\$ ", command_text(c))
+            r = runner(c, p.dir)
+            succeeded(r) && continue
+            println(io, item.name, ": the command failed",
+                r isa Integer ? " (exit status $r)" : "")
+            failed = true
+            break
+        end
+        failed && continue
+        isempty(plan.route) || println(io, item.name, ": ", plan.route)
+        state(item, os; probe)[1] == :ok &&
+            return (println(io, item.name, ": installed"); :installed)
+        println(io, item.name, ": the command ran but ", item.name,
+            " is still not found (a new shell may be needed for the PATH)")
     end
-    for c in plan.commands
-        println(io, "\$ ", command_text(c))
-        runner(c, plan.dir) ||
-            return (println(io, item.name, ": the command failed"); :failed)
-    end
-    isempty(plan.route) || println(io, item.name, ": ", plan.route)
-    state(item, os; probe)[1] == :ok &&
-        return (println(io, item.name, ": installed"); :installed)
-    println(io, item.name, ": the command ran but ", item.name,
-        " is still not found (a new shell may be needed for the PATH)")
     return :failed
 end
 
 """
-    run_install(io, os, names, all; runner, probes) -> Int
+    bootstrap!(io, os; runner = default_runner) -> Symbol
 
-Installs the items `names`, and with `all` every missing required item that applies; prints
-what happened and returns 1 if a required item is still missing, else 0.
+Gets a package manager when `os` has none: prints the way (`Platform.bootstrap`) and runs
+its official command when there is one and it needs no administrator. `:ok` (one is there),
+`:installed`, `:failed`, `:admin` (the command was printed, not run) or `:no_route` (a text
+only).
+"""
+function bootstrap!(io::IO, os::Symbol; runner = default_runner)::Symbol
+    isempty(available(os)) ||
+        return (println(io, "a package manager is there: ", join(available(os), ", ")); :ok)
+    b = Platform.bootstrap(os)
+    println(io, "no package manager found: ", b.text)
+    b.command === nothing && return :no_route
+    if b.admin
+        println(io, "    ", command_text(b.command), "    (run it yourself)")
+        return :admin
+    end
+    println(io, "\$ ", command_text(b.command))
+    r = runner(b.command, nothing)
+    println(
+        io,
+        succeeded(r) ? "installed; open a new shell so the PATH is updated" :
+        "the command failed" * (r isa Integer ? " (exit status $r)" : ""),
+    )
+    return succeeded(r) ? :installed : :failed
+end
+
+"""
+    run_install(io, os, names, all; runner, probes, install_manager) -> Int
+
+Installs the items `names`, and with `all` every missing required item that applies; with
+`install_manager` first gets a package manager when there is none ([`bootstrap!`](@ref));
+prints what happened and returns 1 if a required item is still missing, else 0.
 """
 function run_install(io::IO, os::Symbol, names, all::Bool; items = ITEMS,
-    runner = default_runner, probes = Dict())
+    runner = default_runner, probes = Dict(), install_manager::Bool = false)
     byname = Dict(i.name => i for i in items)
     for n in names
         haskey(byname, n) || fail(
@@ -764,6 +1034,7 @@ function run_install(io::IO, os::Symbol, names, all::Bool; items = ITEMS,
             st == :missing && !(item in chosen) && push!(chosen, item)
         end
     end
+    install_manager && bootstrap!(io, os; runner)
     for item in chosen
         install!(io, item, os; runner, probe = get(probes, item.name, item.detect))
     end
@@ -777,14 +1048,20 @@ function run(argv::Vector{String})::Int
         usage(USAGE)
         return 0
     end
-    a = split_args(WHO, ["--install"], ["--yes"], argv)
+    a = split_args(WHO, ["--install", "--manager"], ["--yes", "--install-manager"], argv)
     isempty(a.specs) || fail(WHO, "unexpected argument $(first(a.specs))")
     names = [v for (k, v) in a.opts if k == "--install"]
     os = Platform.os()
-    if isempty(names) && !("--yes" in a.flags)
+    for (k, v) in a.opts
+        k == "--manager" && (PREFERRED[] = Symbol(v))
+    end
+    note = Platform.preference_note(os, preferred())
+    isempty(note) || println(stderr, WHO, ": ", note)
+    manager = "--install-manager" in a.flags
+    if isempty(names) && !("--yes" in a.flags) && !manager
         return report(stdout, os, survey(os))
     end
-    return run_install(stdout, os, names, "--yes" in a.flags)
+    return run_install(stdout, os, names, "--yes" in a.flags; install_manager = manager)
 end
 
 end

@@ -6,7 +6,8 @@
 Operating-system detection and the helpers that depend on it: `os`/`arch` and the
 `is...` predicates, the executable name, the `PATH` separator, a `which` that sees
 Windows app-execution aliases, the data, cache, config and runtime folders, the shell,
-the library search variable and the user id.
+the library search variable, the user id and the package managers (detection, the
+package-name table, install commands).
 """
 module Platform
 
@@ -70,6 +71,36 @@ islinux() = Sys.islinux()
 Whether this is Linux on an x86_64 Julia (the counterpart of [`ismacosx64`](@ref)).
 """
 islinuxx64() = islinux() && isx64()
+
+"""
+    isarm64() -> Bool
+
+Whether this Julia is an aarch64 build, on any system (Apple Silicon, Linux on ARM, Windows
+on ARM).
+"""
+isarm64() = Sys.ARCH === :aarch64
+
+"""
+    iswindowsx64() -> Bool
+
+Whether this is Windows on an x86_64 Julia: the only Windows target
+that is built (Windows on ARM runs the x64 package through emulation).
+"""
+iswindowsx64() = iswindows() && isx64()
+
+"""
+    islinuxarm64() -> Bool
+
+Whether this is Linux on an aarch64 Julia (the counterpart of [`islinuxx64`](@ref)).
+"""
+islinuxarm64() = islinux() && isarm64()
+
+"""
+    ismacosarm64() -> Bool
+
+Whether this is macOS on an aarch64 Julia: Apple Silicon running the native build.
+"""
+ismacosarm64() = ismacos() && isarm64()
 
 """
     isunix() -> Bool
@@ -200,6 +231,80 @@ function find_tool(names::AbstractString...; dirs = tool_dirs())::Union{String,N
         end
     end
     return nothing
+end
+
+"""
+    posix_tool_dirs(system = os(); env = ENV, git = which("git")) -> Vector{String}
+
+The folders of the POSIX tools (`bash`, `zsh`, `sh`, `tar`, `xz`, `awk`, `sed`, ...) that
+exist. On Windows: `usr\\bin` and `mingw64\\bin` of Git for Windows (found from `git`, else
+in the Program Files folders) and `usr\\bin` of MSYS2 (`C:\\msys64`). The System32
+`bash.exe` (a WSL launcher) and `tar.exe` (bsdtar) are not among them. None elsewhere:
+the `PATH` holds them.
+"""
+function posix_tool_dirs(
+    system::Symbol = os();
+    env = ENV,
+    git = which("git"),
+)::Vector{String}
+    system == :windows || return String[]
+    roots = String[]
+    git === nothing || push!(roots, dirname(dirname(git)))
+    for var in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)")
+        base = get(env, var, "")
+        isempty(base) || push!(roots, joinpath(base, "Git"))
+    end
+    dirs = String[]
+    for root in roots
+        push!(dirs, joinpath(root, "usr", "bin"), joinpath(root, "mingw64", "bin"))
+    end
+    push!(dirs, joinpath("C:\\", "msys64", "usr", "bin"))
+    return unique(filter(isdir, dirs))
+end
+
+"""
+    posix_tool(name, system = os(); dirs = posix_tool_dirs(system)) -> Union{String,Nothing}
+
+The path of the POSIX program `name`: on Windows the first match in `dirs` (see
+[`posix_tool_dirs`](@ref)), elsewhere [`which`](@ref); `nothing` if there is none.
+"""
+function posix_tool(
+    name::AbstractString,
+    system::Symbol = os();
+    dirs = posix_tool_dirs(system),
+)::Union{String,Nothing}
+    if system == :windows
+        for dir in dirs
+            path = joinpath(dir, string(name, ".exe"))
+            isfile(path) && return path
+        end
+        return nothing
+    end
+    return which(name)
+end
+
+"""
+    posix_path(path, system = os()) -> String
+
+`path` as the POSIX tools of `system` write it: `C:\\a\\b` is `/c/a/b` on Windows (Git
+Bash and MSYS2), unchanged elsewhere.
+"""
+function posix_path(path::AbstractString, system::Symbol = os())::String
+    system == :windows || return String(path)
+    p = replace(String(path), '\\' => '/')
+    m = match(r"^([A-Za-z]):(/.*)?$", p)
+    return m === nothing ? p : string('/', lowercase(m[1]), something(m[2], ""))
+end
+
+"""
+    native_path(path, system = os()) -> String
+
+The inverse of [`posix_path`](@ref): `/c/a/b` is `C:/a/b` on Windows, unchanged elsewhere.
+"""
+function native_path(path::AbstractString, system::Symbol = os())::String
+    system == :windows || return String(path)
+    m = match(r"^/([A-Za-z])(/.*)?$", path)
+    return m === nothing ? String(path) : string(uppercase(m[1]), ":", something(m[2], "/"))
 end
 
 """
@@ -536,5 +641,591 @@ The environment variable the system's dynamic loader searches for shared librari
 """
 library_path_variable() =
     iswindows() ? "PATH" : ismacos() ? "DYLD_FALLBACK_LIBRARY_PATH" : "LD_LIBRARY_PATH"
+
+
+# ---- package managers ------------------------------------------------------------------
+
+"""
+The package managers per system, in the order of preference. On Linux the distribution's
+native manager is one of the first eleven (`brew` is Linuxbrew); `flatpak` and `snap` are
+never the native one: they serve a tool that has no native package, `flatpak` first.
+"""
+const MANAGERS = Dict(
+    :linux => [:apt, :dnf, :yum, :pacman, :zypper, :apk, :xbps, :emerge, :guix, :nix,
+        :brew, :flatpak, :snap],
+    :macos => [:brew, :port],
+    :windows => [:winget, :choco, :scoop],
+)
+
+# The program whose presence shows a manager is installed.
+const MANAGER_PROGRAMS = Dict(
+    :apt => "apt-get", :dnf => "dnf", :yum => "yum", :pacman => "pacman",
+    :zypper => "zypper", :apk => "apk", :xbps => "xbps-install", :emerge => "emerge",
+    :guix => "guix", :nix => "nix", :brew => "brew", :snap => "snap",
+    :flatpak => "flatpak", :port => "port", :winget => "winget", :choco => "choco",
+    :scoop => "scoop",
+)
+
+# `ID` and `ID_LIKE` words of os-release and the native manager of that family; a word
+# that is not here is skipped, so the next word of `ID_LIKE` decides.
+const OSRELEASE_MANAGERS = Dict(
+    "debian" => :apt, "ubuntu" => :apt, "fedora" => :dnf, "rhel" => :dnf,
+    "centos" => :dnf, "arch" => :pacman, "opensuse" => :zypper,
+    "opensuse-leap" => :zypper, "opensuse-tumbleweed" => :zypper, "suse" => :zypper,
+    "sles" => :zypper, "alpine" => :apk, "void" => :xbps, "gentoo" => :emerge,
+    "guix" => :guix, "nixos" => :nix,
+)
+
+"The text of `/etc/os-release` (else `/usr/lib/os-release`), or `\"\"` when there is none."
+function read_osrelease()::String
+    for file in ("/etc/os-release", "/usr/lib/os-release")
+        isfile(file) && return try
+            read(file, String)
+        catch
+            ""
+        end
+    end
+    return ""
+end
+
+"The words of `ID` and then of `ID_LIKE` in the os-release `text`, lower case."
+function osrelease_ids(text::AbstractString)::Vector{String}
+    ids = String[]
+    for key in ("ID", "ID_LIKE")
+        m = match(Regex("^$key=(.*)\$", "m"), text)
+        m === nothing && continue
+        words = strip(strip(m[1]), ['"', '\''])
+        append!(ids, split(lowercase(words), ' '; keepempty = false))
+    end
+    return ids
+end
+
+"""
+    package_managers(system = os(); preferred, osrelease, which, env) -> Vector{Symbol}
+
+The package managers usable on `system`, preferred first, those whose program `which`
+finds. `preferred` is the user's choice (default: `env["BAYSOL_PACKAGE_MANAGER"]`): when
+it is one of the managers found it comes first, any other value is ignored.
+Windows: `winget`, `choco`, `scoop` (the others follow the preferred one in this order);
+macOS: `brew`, `port`. Linux: the one native manager of the distribution, then `flatpak`
+and `snap` when installed (`preferred` can only order those two); no other native manager
+is listed. The native one is named by the first word of `ID`, then of `ID_LIKE`, in the
+os-release text `osrelease` that names a family (a Fedora family without `dnf` but with
+`yum` gives `yum`); an unknown family gives the first of `apt`, `dnf`, `yum`, `pacman`,
+`zypper`, `apk`, `xbps`, `emerge`, `guix`, `nix`, `brew` that is found (`nix` and `brew`
+come last, so they are chosen only when no other is there). Empty when there is none.
+"""
+function package_managers(system::Symbol = os();
+    env = ENV, preferred::Union{Symbol,Nothing} = preference(env),
+    osrelease::AbstractString = system == :linux ? read_osrelease() : "",
+    which = which)::Vector{Symbol}
+    haskey(MANAGERS, system) || return Symbol[]
+    found = [m for m in MANAGERS[system] if which(MANAGER_PROGRAMS[m]) !== nothing]
+    if system != :linux
+        preferred in found && return unique([preferred; found])
+        return found
+    end
+    apps = [m for m in (:flatpak, :snap) if m in found]
+    preferred in apps && (apps = unique([preferred; apps]))
+    natives = filter(!in(apps), found)
+    :dnf in natives && filter!(!=(:yum), natives)
+    native = nothing
+    for id in osrelease_ids(osrelease)
+        native === nothing || break
+        native = get(OSRELEASE_MANAGERS, id, nothing)
+        native == :dnf && !(:dnf in natives) && :yum in natives && (native = :yum)
+    end
+    native === nothing && !isempty(natives) && (native = first(natives))
+    return native === nothing ? apps : [native; apps]
+end
+
+"The preference of `env[\"BAYSOL_PACKAGE_MANAGER\"]`, or `nothing`."
+function preference(env = ENV)::Union{Symbol,Nothing}
+    name = get(env, "BAYSOL_PACKAGE_MANAGER", "")
+    return isempty(name) ? nothing : Symbol(name)
+end
+
+"""
+    preference_note(system, preferred; kw...) -> String
+
+One line that says why `preferred` (a manager name the user set) is not used on `system`:
+empty when it is `nothing` or in effect; `kw` as for [`package_managers`](@ref).
+"""
+function preference_note(system::Symbol, preferred; kw...)::String
+    preferred === nothing && return ""
+    managers = package_managers(system; preferred, kw...)
+    !isempty(managers) &&
+        (system == :linux ? preferred in managers :
+         first(managers) == preferred) && return ""
+    known = get(MANAGERS, system, Symbol[])
+    return preferred in known ?
+           "the package manager $preferred is not installed; ignored" :
+           "$preferred is not a package manager of $system (one of: " *
+           join(known, ", ") * "); ignored"
+end
+
+"""
+    package_manager(system = os(); osrelease, which, env) -> Symbol
+
+The preferred manager of [`package_managers`](@ref), `:unknown` when there is none.
+"""
+function package_manager(system::Symbol = os(); kw...)::Symbol
+    managers = package_managers(system; kw...)
+    return isempty(managers) ? :unknown : first(managers)
+end
+
+"The managers whose install command needs administrator rights (`choco`: elevated shell)."
+const ADMIN_MANAGERS =
+    (:apt, :dnf, :yum, :pacman, :zypper, :apk, :xbps, :emerge, :snap, :port, :choco)
+
+"The user id on Unix, `nothing` on Windows."
+uid() = iswindows() ? nothing : Int(ccall(:getuid, Cuint, ()))
+
+"Whether the install command of `manager` needs administrator rights for the user `uid`."
+needs_admin(manager::Symbol; uid = uid())::Bool = manager in ADMIN_MANAGERS && uid != 0
+
+"""
+    admin_prefix(system = os(); which, uid) -> Vector{String}
+
+The words that put a command in front of administrator rights: none on Windows (an elevated
+shell) and for root, else `["sudo"]`, or `["doas"]` when only `doas` is found.
+"""
+function admin_prefix(system::Symbol = os(); which = which, uid = uid())::Vector{String}
+    (system == :windows || uid == 0) && return String[]
+    which("sudo") === nothing && which("doas") !== nothing && return ["doas"]
+    return ["sudo"]
+end
+
+# One row per tool, one cell per manager: `manager=names` (names separated by blanks,
+# the words after `apt-get install -y`); `linux=` sets the nine native Linux managers apt,
+# dnf, pacman, zypper, apk, xbps, emerge, guix and nix at once, later cells override earlier
+# ones; `yum` takes the names of `dnf`. A manager without a cell has no package for the
+# tool. The names were read from the package indexes of the managers on 2026-12-01 (Debian
+# 13, Ubuntu 24.04, Fedora 44, Rocky 10, Arch, openSUSE Tumbleweed/Leap 16, Alpine 3.24,
+# Void, nixpkgs unstable, Gentoo, Guix, Homebrew, MacPorts, winget, Chocolatey, Scoop,
+# Flathub); not verified: the files a package installs on Void and Gentoo, `llvm-strip` in
+# the nix and Guix packages, `7zz` in the Void and Homebrew packages. A `scoop` name with a
+# bucket (`extras/NAME`) needs `scoop bucket add extras` first (see `install_commands`).
+const PACKAGE_ROWS = [
+    "git" =>
+        "linux=git; emerge=dev-vcs/git; brew=git; port=git; winget=Git.Git; " *
+        "choco=git; scoop=git",
+    "curl" =>
+        "linux=curl; emerge=net-misc/curl; brew=curl; port=curl; " *
+        "winget=cURL.cURL; choco=curl; scoop=curl",
+    "tar" => "linux=tar; nix=gnutar; emerge=app-arch/tar; port=gnutar",
+    "tail" =>
+        "linux=coreutils; emerge=sys-apps/coreutils; brew=coreutils; " *
+        "port=coreutils",
+    "xz" => "linux=xz; apt=xz-utils; emerge=app-arch/xz-utils; brew=xz; port=xz",
+    "gcc" =>
+        "apt=build-essential; dnf=gcc make; pacman=base-devel; zypper=gcc make; " *
+        "apk=build-base; xbps=base-devel; nix=gcc gnumake; " *
+        "emerge=sys-devel/gcc dev-build/make; guix=gcc-toolchain make; " *
+        "winget=BrechtSanders.WinLibs.POSIX.UCRT; choco=mingw; scoop=gcc",
+    "llvm-strip" =>
+        "linux=llvm; emerge=llvm-core/llvm; brew=llvm; port=llvm-22; " *
+        "winget=LLVM.LLVM; choco=llvm; scoop=llvm",
+    "upx" =>
+        "linux=upx; apt=upx-ucl; emerge=app-arch/upx; brew=upx; port=upx; " *
+        "winget=UPX.UPX; choco=upx; scoop=upx",
+    "7z" =>
+        "linux=7zip; nix=_7zz; emerge=app-arch/7zip; brew=sevenzip; port=7zip; " *
+        "winget=7zip.7zip; choco=7zip; scoop=7zip",
+    "pdftocairo" =>
+        "linux=poppler-utils; pacman=poppler; zypper=poppler-tools; " *
+        "emerge=app-text/poppler; guix=poppler; brew=poppler; port=poppler; " *
+        "winget=oschwartz10612.Poppler; choco=poppler; scoop=poppler",
+    "node" =>
+        "dnf=nodejs24 nodejs24-npm; pacman=nodejs-lts-krypton npm; " *
+        "zypper=nodejs24 npm24; apk=nodejs npm; xbps=nodejs; nix=nodejs_24; " *
+        "brew=node; port=nodejs24 npm11; winget=OpenJS.NodeJS",
+    "uv" => "brew=uv; port=uv; winget=astral-sh.uv; choco=uv; scoop=uv",
+    "makensis" => "apt=nsis; winget=NSIS.NSIS; choco=nsis; scoop=extras/nsis; port=nsis",
+    "foot" => "linux=foot; emerge=gui-terms/foot; flatpak=page.codeberg.dnkl.foot",
+    "wezterm" =>
+        "pacman=wezterm; zypper=wezterm; apk=wezterm; xbps=wezterm; " *
+        "nix=wezterm; emerge=x11-terms/wezterm; guix=wezterm; " *
+        "flatpak=org.wezfurlong.wezterm; brew=--cask wezterm; port=wezterm; " *
+        "winget=wez.wezterm; choco=wezterm; scoop=extras/wezterm",
+    "windows-terminal" =>
+        "winget=Microsoft.WindowsTerminal; " *
+        "choco=microsoft-windows-terminal; " *
+        "scoop=extras/windows-terminal",
+    "iterm2" => "brew=--cask iterm2; port=iTerm2",
+    "applesauce" => "brew=Dr-Emann/homebrew-tap/applesauce",
+    "flatpak" =>
+        "apt=flatpak; dnf=flatpak; pacman=flatpak; zypper=flatpak; " *
+        "apk=flatpak; xbps=flatpak; emerge=sys-apps/flatpak; guix=flatpak",
+    "snap" => "apt=snapd; dnf=snapd; emerge=app-containers/snapd",
+    "zsh" => "linux=zsh; emerge=app-shells/zsh; brew=zsh; port=zsh",
+    "awk" => "linux=gawk; emerge=sys-apps/gawk; brew=gawk; port=gawk",
+    "bash" => "linux=bash; emerge=app-shells/bash; brew=bash; port=bash",
+    "latex" =>
+        "apt=texlive-latex-recommended texlive-latex-extra texlive-pictures " *
+        "texlive-luatex texlive-xetex; " *
+        "dnf=texlive-scheme-basic texlive-luahbtex texlive-xetex " *
+        "texlive-standalone texlive-pgfplots texlive-xcolor texlive-fontspec " *
+        "texlive-unicode-math; " *
+        "pacman=texlive-bin texlive-basic texlive-latex texlive-luatex " *
+        "texlive-latexextra texlive-pictures texlive-latexrecommended " *
+        "texlive-xetex; " *
+        "zypper=texlive-scheme-basic texlive-latex-bin texlive-luatex-bin " *
+        "texlive-xetex-bin texlive-standalone texlive-pgf texlive-pgfplots " *
+        "texlive-xcolor texlive-fontspec texlive-unicode-math; " *
+        "apk=texlive texlive-luatex texlive-xetex texmf-dist-latexextra " *
+        "texmf-dist-pictures texmf-dist-latexrecommended; xbps=texlive; " *
+        "nix=texliveMedium; " *
+        "emerge=dev-texlive/texlive-latex dev-texlive/texlive-latexextra " *
+        "dev-texlive/texlive-pictures dev-texlive/texlive-latexrecommended " *
+        "dev-texlive/texlive-luatex dev-texlive/texlive-xetex; " *
+        "guix=texlive-bin texlive-scripts texlive-luatex texlive-xetex " *
+        "texlive-luaotfload texlive-standalone texlive-pgf texlive-pgfplots " *
+        "texlive-xcolor texlive-fontspec texlive-unicode-math " *
+        "texlive-lualatex-math; " *
+        "port=texlive-latex texlive-latex-extra texlive-latex-recommended " *
+        "texlive-pictures texlive-luatex texlive-xetex",
+]
+
+"""
+The tools that RHEL-likes (Rocky, Alma, RHEL 10) have no package for in their
+repositories (`foot`, `upx`): their install route is text only.
+"""
+const RHEL_NONE = ("foot", "upx")
+
+"""
+The tools that RHEL-likes have only in EPEL 10 (`dnf install epel-release`): `7z`, `uv` and
+the LaTeX packages.
+"""
+const RHEL_EPEL = ("7z", "uv", "latex")
+
+const NATIVE_LINUX = (:apt, :dnf, :pacman, :zypper, :apk, :xbps, :emerge, :guix, :nix)
+
+# manager => package names, per tool.
+const PACKAGES = let table = Dict{String,Dict{Symbol,Vector{String}}}()
+    for (tool, cells) in PACKAGE_ROWS
+        row = Dict{Symbol,Vector{String}}()
+        for cell in split(cells, ';')
+            key, names = split(strip(cell), '='; limit = 2)
+            for m in (key == "linux" ? NATIVE_LINUX : (Symbol(key),))
+                row[m] = split(names)
+            end
+        end
+        haskey(row, :dnf) && (row[:yum] = row[:dnf])
+        table[tool] = row
+    end
+    table
+end
+
+"The tool ids of the package table."
+package_tools() = first.(PACKAGE_ROWS)
+
+"""
+    package_names(tool, manager) -> Union{Vector{String},Nothing}
+
+The package names that bring `tool` in with `manager`; `nothing` when it has no package.
+"""
+package_names(tool::AbstractString, manager::Symbol) =
+    get(get(PACKAGES, tool, Dict{Symbol,Vector{String}}()), manager, nothing)
+
+"""
+    app_note(system, tool, managers; which) -> String
+
+On Linux, for a `tool` that is a flatpak or snap app: the note that it is there, with the
+command that installs the missing manager (`flatpak`, `snap`) through the native one (the
+first of `managers`); shown, never run. Empty elsewhere and for a tool without such an app.
+"""
+function app_note(system::Symbol, tool::AbstractString, managers; which = which)::String
+    system == :linux || return ""
+    notes = String[]
+    for m in (:flatpak, :snap)
+        (m in managers || package_names(tool, m) === nothing) && continue
+        text = "$tool is also on $m"
+        native = isempty(managers) ? nothing : first(managers)
+        cmd = native === nothing ? nothing : install_command(string(m), native)
+        if cmd !== nothing
+            needs_admin(native) && (cmd = vcat(admin_prefix(system; which), cmd))
+            text *= "; to use it install $m first: " * join(cmd, " ")
+        end
+        push!(notes, text)
+    end
+    return join(notes, "\n    ")
+end
+
+# The install command of a manager around the package names: the words before and after.
+const INSTALL_SHAPES = Dict(
+    :apt => (["apt-get", "install", "-y"], String[]),
+    :dnf => (["dnf", "install", "-y"], String[]),
+    :yum => (["yum", "install", "-y"], String[]),
+    :pacman => (["pacman", "-S", "--needed", "--noconfirm"], String[]),
+    :zypper => (["zypper", "--non-interactive", "install"], String[]),
+    :apk => (["apk", "add"], String[]),
+    :xbps => (["xbps-install", "-Sy"], String[]),
+    :emerge => (["emerge", "--ask=n", "--noreplace"], String[]),
+    :guix => (["guix", "install"], String[]),
+    :nix => (["nix", "profile", "install"], String[]),
+    :snap => (["snap", "install"], String[]),
+    :flatpak =>
+        (["flatpak", "install", "--user", "-y", "--noninteractive", "flathub"],
+            String[]),
+    :brew => (["brew", "install"], String[]),
+    :port => (["port", "-N", "install"], String[]),
+    :winget => (["winget", "install", "--id"],
+        ["-e", "--silent", "--accept-package-agreements", "--accept-source-agreements"]),
+    :choco => (["choco", "install", "-y"], String[]),
+    :scoop => (["scoop", "install"], String[]),
+)
+
+"""
+    rhel_like(osrelease) -> Bool
+
+Whether the os-release text `osrelease` is that of a RHEL-like (`rhel`, `centos`, `rocky`,
+`almalinux`, `ol` in `ID` or `ID_LIKE`): its repositories lack some packages
+([`RHEL_NONE`](@ref), [`RHEL_EPEL`](@ref)).
+"""
+rhel_like(osrelease::AbstractString)::Bool =
+    any(in(("rhel", "centos", "rocky", "almalinux", "ol")), osrelease_ids(osrelease))
+
+"""
+    install_command(tool, manager; rhel = false) -> Union{Vector{String},Nothing}
+
+The argument vector that installs `tool` with `manager`, without an administrator prefix
+(see [`needs_admin`](@ref) and [`admin_prefix`](@ref)); `nothing` when the tool has no
+package for `manager`, or, with `rhel` (see [`rhel_like`](@ref)), when RHEL-likes lack it.
+"""
+function install_command(tool::AbstractString, manager::Symbol; rhel::Bool = false)
+    names = package_names(tool, manager)
+    names === nothing && return nothing
+    rhel && tool in RHEL_NONE && manager in (:dnf, :yum) && return nothing
+    return install_words(manager, names)
+end
+
+"""
+    install_commands(tool, manager; rhel = false) -> Vector{Vector{String}}
+
+The commands that install `tool` with `manager`: [`install_command`](@ref), preceded by
+`scoop bucket add extras` for a Scoop package of that bucket. Empty without a package.
+"""
+function install_commands(tool::AbstractString, manager::Symbol; rhel::Bool = false)
+    cmd = install_command(tool, manager; rhel)
+    cmd === nothing && return Vector{String}[]
+    bucket = manager == :scoop && any(startswith("extras/"), cmd)
+    return bucket ? [["scoop", "bucket", "add", "extras"], cmd] : [cmd]
+end
+
+"""
+    repo_note(tool, manager; rhel = false) -> String
+
+The note for a package that needs more than the manager's default repositories: on a
+RHEL-like, EPEL 10. Empty otherwise.
+"""
+repo_note(tool::AbstractString, manager::Symbol; rhel::Bool = false)::String =
+    rhel && manager in (:dnf, :yum) && tool in RHEL_EPEL ?
+    "RHEL-likes: enable EPEL 10 first (dnf install epel-release); $tool is there" : ""
+
+"The install command of `manager` for the package `names` (no administrator prefix)."
+function install_words(manager::Symbol, names)
+    head, tail = INSTALL_SHAPES[manager]
+    return vcat(head, manager == :nix ? "nixpkgs#" .* names : names, tail)
+end
+
+"""
+    bootstrap(system = os()) -> NamedTuple
+
+How to get a package manager on `system` when there is none: the `manager`, its official
+install `command` (`nothing` when there is no command to run), whether it needs `admin`
+rights and a `text`. Homebrew on macOS and Scoop on Windows are installed by their
+official scripts, run as the user; every other manager comes with the system or is
+installed by hand, as the text says. Nothing is built from source.
+"""
+function bootstrap(system::Symbol = os())
+    if system == :macos
+        return (manager = :brew, admin = false,
+            command = ["/bin/bash", "-c",
+                "script=\$(curl -fsSL " *
+                "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh) " *
+                "&& exec /bin/bash -c \"\$script\""],
+            text = "Homebrew (https://brew.sh): its installer asks for your password; " *
+                   "MacPorts (https://www.macports.org/install.php) is the alternative")
+    elseif system == :windows
+        return (manager = :scoop, admin = false,
+            command = ["powershell", "-NoProfile", "-Command",
+                "Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope " *
+                "CurrentUser -Force; Invoke-RestMethod -Uri https://get.scoop.sh | " *
+                "Invoke-Expression"],
+            text = "winget comes with Windows (App Installer): update App Installer in " *
+                   "the Microsoft Store; Scoop (https://scoop.sh) installs for the " *
+                   "user; Chocolatey (https://chocolatey.org/install) needs an " *
+                   "elevated shell")
+    elseif system == :linux
+        return (manager = :unknown, admin = false, command = nothing,
+            text = "the package manager comes with the distribution (apt, dnf, " *
+                   "pacman, zypper, apk, xbps, emerge, guix, nix); snap: install " *
+                   "snapd with it (https://snapcraft.io/docs/installing-snapd); " *
+                   "flatpak: install the package flatpak (https://flatpak.org/setup/)")
+    end
+    return (manager = :unknown, admin = false, command = nothing,
+        text = "no package manager is known for this system")
+end
+
+# ---- the install hint of the Linux `.run` header (POSIX sh, generated from the tables)
+
+# The managers the sh text knows: those with a package for the tools of a Linux header.
+const SH_MANAGERS = (:apt, :dnf, :yum, :pacman, :zypper, :apk, :xbps, :emerge, :guix,
+    :nix, :brew)
+
+const SH_MISSING_TEMPLATE = raw"""
+missing=
+for t in @TOOLS@; do command -v "$t" >/dev/null 2>&1 || missing="$missing $t"; done
+if [ -n "$missing" ]; then
+    manager=
+    for id in $(. @OSRELEASE@ >/dev/null 2>&1; echo "$ID $ID_LIKE"); do
+        case $id in
+@IDS@
+        esac
+        [ -n "$manager" ] && break
+    done
+    if [ -z "$manager" ]; then
+@PROGRAMS@
+        fi
+    fi
+    if [ "$manager" = dnf ] && ! command -v dnf >/dev/null 2>&1 &&
+        command -v yum >/dev/null 2>&1; then manager=yum; fi
+    pkgs=; cmd=; admin=0
+    for t in $missing; do
+        case $manager:$t in
+@PACKAGES@
+        esac
+    done
+    case $manager in
+@COMMANDS@
+    esac
+    echo "missing:$missing (the unpack needs @TOOLS@)" >&2
+    if [ -n "$cmd" ] && [ -n "$pkgs" ]; then
+        sudo=
+        if [ "$admin" = 1 ] && [ "$(id -u 2>/dev/null)" != 0 ]; then
+            if command -v sudo >/dev/null 2>&1; then sudo="sudo "
+            elif command -v doas >/dev/null 2>&1; then sudo="doas "
+            else sudo="sudo "; fi
+        fi
+        echo "install them with: $sudo$cmd$pkgs" >&2
+    else
+        echo "install the packages that provide:$missing" >&2
+    fi
+    @LEAVE@
+fi
+"""
+
+"""
+    sh_missing_tools(tools; osrelease = "/etc/os-release", leave = "exit 1") -> String
+
+POSIX `sh` text that checks that the programs `tools` (ids of [`package_tools`](@ref))
+are on the `PATH` and, when some are not, prints their names and the install command of
+the detected manager (the decision of [`package_managers`](@ref): the `ID` and `ID_LIKE`
+of the file `osrelease`, else the manager programs on the `PATH`) and runs `leave`.
+"""
+function sh_missing_tools(tools; osrelease::AbstractString = "/etc/os-release",
+    leave::AbstractString = "exit 1")::String
+    ids = String[]
+    for m in SH_MANAGERS
+        words = sort!([w for (w, x) in OSRELEASE_MANAGERS if x == m])
+        isempty(words) || push!(ids, "            " * join(words, "|") * ") manager=$m ;;")
+    end
+    programs = String[]
+    for (i, m) in enumerate(filter(!=(:yum), SH_MANAGERS))
+        push!(
+            programs,
+            "        $(i == 1 ? "if" : "elif") command -v " *
+            "$(MANAGER_PROGRAMS[m]) >/dev/null 2>&1; then manager=$m",
+        )
+    end
+    packages = String[]
+    for m in SH_MANAGERS, t in tools
+        names = package_names(t, m)
+        names === nothing && continue
+        names = m == :nix ? "nixpkgs#" .* names : names
+        push!(packages, "            $m:$t) pkgs=\"\$pkgs $(join(names, " "))\" ;;")
+    end
+    commands = String[]
+    for m in SH_MANAGERS
+        head = join(INSTALL_SHAPES[m][1], " ")
+        push!(
+            commands,
+            "        $m) cmd=\"$head\"; " *
+            "admin=$(m in ADMIN_MANAGERS ? 1 : 0) ;;",
+        )
+    end
+    return replace(SH_MISSING_TEMPLATE,
+        "@TOOLS@" => join(tools, " "), "@OSRELEASE@" => osrelease, "@LEAVE@" => leave,
+        "@IDS@" => join(ids, "\n"), "@PROGRAMS@" => join(programs, "\n"),
+        "@PACKAGES@" => join(packages, "\n"), "@COMMANDS@" => join(commands, "\n"))
+end
+
+# ---- the package managers of the macOS installer (zsh, generated from the tables)
+
+"Where a macOS manager lives when it is not on the `PATH` (an app started from Finder)."
+const MACOS_MANAGER_HOMES = Dict(
+    :brew => ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"],
+    :port => ["/opt/local/bin/port"],
+)
+
+"The folder of Homebrew's official scripts, read from the command of `bootstrap(:macos)`."
+function homebrew_scripts_url()::String
+    command = join(bootstrap(:macos).command, " ")
+    m = match(r"https://[^\s)]*/HEAD(?=/install\.sh)", command)
+    m === nothing && error("no Homebrew script URL in bootstrap(:macos)")
+    return m.match
+end
+
+# A word of a command in zsh text: as it is when it has no special character.
+zsh_word(w::AbstractString) =
+    occursin(r"^[A-Za-z0-9_./=+@:-]+$", w) ? String(w) :
+    "'" * replace(w, "'" => "'\\''") * "'"
+
+"""
+    zsh_macos_managers(tools) -> String
+
+zsh text for the macOS installer: `pm_known` (the managers of macOS in the order of
+preference), `brew_url` (the folder of Homebrew's official scripts), `pm_path MANAGER`
+(prints where the manager is, on the `PATH` or in its usual folders) and
+`pm_command MANAGER TOOL` (sets the array `pm_cmd` to the install command of the table
+for `tool`, `sudo` first for a manager that needs administrator rights, the program as
+`"\$brew_bin"`, `"\$port_bin"`; fails when the manager has no package for `tool`).
+"""
+function zsh_macos_managers(tools)::String
+    managers = MANAGERS[:macos]
+    out = ["pm_known=($(join(managers, ' ')))", "brew_url=\"$(homebrew_scripts_url())\"",
+        "pm_path() {", "    local b", "    case \$1 in"]
+    for m in managers
+        push!(
+            out,
+            "        $m) set -- $(MANAGER_PROGRAMS[m]) " *
+            join(MACOS_MANAGER_HOMES[m], ' ') * " ;;",
+        )
+    end
+    append!(
+        out,
+        ["    esac",
+            "    b=\$(command -v \$1) && [[ -n \$b ]] && { print -r -- \"\$b\"; return 0 }",
+            "    shift", "    for b in \"\$@\"; do",
+            "        [[ -e \$b ]] && { print -r -- \"\$b\"; return 0 }", "    done",
+            "    return 1", "}", "pm_command() {", "    pm_cmd=()", "    case \$1:\$2 in"],
+    )
+    for m in managers, t in tools
+        cmds = install_commands(t, m)
+        isempty(cmds) && continue
+        cmd = only(cmds)
+        words = [["\"\$$(m)_bin\""]; zsh_word.(cmd[2:end])]
+        m in ADMIN_MANAGERS && pushfirst!(words, "sudo")
+        push!(out, "        $m:$t) pm_cmd=($(join(words, ' '))) ;;")
+    end
+    append!(
+        out,
+        ["    esac", "    (( \$#pm_cmd )) || return 1",
+            "    (( EUID == 0 )) && [[ \$pm_cmd[1] == sudo ]] && shift pm_cmd",
+            "    return 0", "}"],
+    )
+    return join(out, "\n")
+end
 
 end # module Platform

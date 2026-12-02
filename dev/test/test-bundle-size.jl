@@ -6,6 +6,7 @@
 using Test
 using Dev
 using Dev: Platform
+using .Main.Helpers
 
 const P = Dev.PkgTool
 
@@ -285,7 +286,11 @@ end
         @test dry.freed == 6000
         r = P.dedupe_identical(dir; os = :linux, exes)
         @test r.mode === :linked && r.items == dry.items
-        if !Platform.iswindows()
+        link = joinpath(dir, "julia", "julia", "libA.so")
+        if Platform.iswindows() && !islink(link)
+            skipped("the symbolic links of dedupe_identical",
+                "this Windows account cannot create symbolic links")
+        else
             link = joinpath(dir, "julia", "julia", "libA.so")
             @test islink(link)
             @test readlink(link) == joinpath("..", "libA.so")

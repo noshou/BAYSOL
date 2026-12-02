@@ -312,7 +312,7 @@ end
     parse_size_row(line) -> Union{SizeRow,Nothing}
 
 Reads one `group<TAB>name<TAB>bytes` line of a `--- size ---` block; `nothing` for any
-other line, so an older or newer log still reads.
+other line.
 
 # Returns
 The row or `nothing`.

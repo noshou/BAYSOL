@@ -3,7 +3,7 @@
 """
 One way to install an item with a package manager: the program `manager` (found with
 `Platform.which`) run with `args`, on the system `os`. `admin` says the command needs
-administrator rights (`sudo` on Linux and macOS casks), so it is shown and not run.
+administrator rights (`sudo`, an elevated shell on Windows), so it is shown and not run.
 """
 struct Route
     os::Symbol
@@ -15,8 +15,9 @@ end
 """
 What is checked. `level` is `:required`, `:optional` or `:info` (a fact, nothing to
 install); `oses` are the systems it applies to (`Platform.os()` symbols); `hint` says the
-detector can only guess; `routes` are the package-manager routes in order of preference and
-`manual` the text for a system without one (or without the manager).
+detector can only guess; `routes` are fixed routes (a command the package table cannot
+give); `tools` maps a system to the tools of the package table of `Platform` that bring
+the item in (see [`routesFor`](@ref)); `manual` is the text for a system without a route.
 """
 struct DepItem
     id::String
@@ -27,7 +28,16 @@ struct DepItem
     hint::Bool
     routes::Vector{Route}
     manual::Vector{Pair{Symbol,String}}
+    tools::Dict{Symbol,Vector{String}}
 end
+DepItem(id, name, level, oses, why, hint, routes, manual) =
+    DepItem(id, name, level, oses, why, hint, routes, manual,
+        Dict{Symbol,Vector{String}}())
+
+"`item` with the package-table `tools` of the systems."
+withTools(item::DepItem, tools::Pair...) = DepItem(item.id, item.name, item.level,
+    item.oses, item.why, item.hint, item.routes, item.manual,
+    Dict{Symbol,Vector{String}}(tools...))
 
 "What a detector found: whether, and a path, a version or the reason for a guess."
 struct Detection
@@ -44,7 +54,7 @@ struct DepResult
 end
 
 "The answers that are remembered in `install.json`, and what each means."
-const DEP_ANSWERS = ("yes", "no", "later", "never")
+const DEP_ANSWERS = ("yes", "no", "later")
 
 "The LaTeX engines BAYSOL can compile plots with (`lualatex` and `xelatex` first)."
 const LATEX_ENGINES = ("lualatex", "xelatex", "pdflatex")
@@ -71,24 +81,20 @@ const MAC_FONT_SET =
 "The items of the check."
 function defaultItems()::Vector{DepItem}
     allOS = [:windows, :macos, :linux]
-    brew = DepItem("brew", "Homebrew", :optional, [:macos],
-        "Only to install optional things such as iTerm2 from here; " *
+    pkgmgr = DepItem("pkgmgr", "Package manager", :optional, allOS,
+        "Only to install optional things from here (iTerm2, LaTeX, a sixel terminal); " *
         "BAYSOL works without it.",
-        false, Route[], [:macos => "By hand: https://brew.sh"])
+        false, Route[],
+        [
+            :macos =>
+                "By hand: https://brew.sh (Homebrew) or https://www.macports.org " *
+                "(MacPorts)",
+            :windows => Platform.bootstrap(:windows).text,
+            :linux => Platform.bootstrap(:linux).text])
     latex = DepItem("latex", "LaTeX engine (TeX Live)", :optional, allOS,
         "Only renders plots to PDF. It is large (gigabytes); BAYSOL works without it.",
         false,
-        [Route(:macos, "brew", ["install", "--cask", "mactex-no-gui"], true),
-            Route(:linux, "apt",
-                ["install", "texlive-latex-recommended",
-                    "texlive-latex-extra", "texlive-pictures", "texlive-luatex",
-                    "texlive-xetex"], true),
-            Route(:linux, "dnf",
-                ["install", "texlive-scheme-basic", "texlive-luatex",
-                    "texlive-xetex"], true),
-            Route(:linux, "pacman",
-                ["-S", "texlive-basic", "texlive-latex",
-                    "texlive-xetex"], true)],
+        [Route(:macos, "brew", ["install", "--cask", "mactex-no-gui"], true)],
         [
             :windows =>
                 "No winget package of TeX Live. Install it with install-tl " *
@@ -97,8 +103,7 @@ function defaultItems()::Vector{DepItem}
                 "lualatex or xelatex must be on the PATH afterwards.",
             :macos =>
                 "Install MacTeX (https://tug.org/mactex/), or the smaller " *
-                "BasicTeX (brew install --cask basictex, then add the packages " *
-                "the plots use with tlmgr).",
+                "BasicTeX (same page; then add the packages the plots use with tlmgr).",
             :linux =>
                 "Install the texlive packages of your distribution " *
                 "(lualatex or xelatex on the PATH); https://tug.org/texlive/."])
@@ -107,14 +112,7 @@ function defaultItems()::Vector{DepItem}
         "Only for rendered figures in the interface; it falls back to Unicode plots. " *
         "This is a hint: the interface asks your terminal itself when it starts.",
         true,
-        [
-            Route(:windows, "winget",
-                ["install", "--id", "Microsoft.WindowsTerminal", "-e"],
-                false),
-            Route(:macos, "brew", ["install", "--cask", "iterm2"], false),
-            Route(:linux, "apt", ["install", "foot"], true),
-            Route(:linux, "dnf", ["install", "foot"], true),
-            Route(:linux, "pacman", ["-S", "foot"], true)],
+        Route[],
         [
             :windows =>
                 "Use a recent Windows Terminal (check its release notes for " *
@@ -151,7 +149,10 @@ function defaultItems()::Vector{DepItem}
                 "then Text: " *
                 "set character spacing and line spacing to 1.0.",
         ])
-    return [brew, latex, sixel, color, size, font, spacing]
+    return [pkgmgr, withTools(latex, :linux => ["latex"]),
+        withTools(sixel, :windows => ["windows-terminal", "wezterm"],
+            :macos => ["iterm2", "wezterm"], :linux => ["foot", "wezterm"]),
+        color, size, font, spacing]
 end
 
 """
@@ -163,20 +164,21 @@ function _find(name::AbstractString)::Union{String,Nothing}
     p = Platform.which(name)::Union{String,Nothing}
     (p === nothing && Platform.ismacos()) || return p
     places =
-        name == "brew" ? ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"] :
         endswith(name, ".app") ?
         ["/Applications/$name", joinpath(homedir(), "Applications", name)] :
-        String[]
+        get(Platform.MACOS_MANAGER_HOMES,
+            findfirst(==(name), Platform.MANAGER_PROGRAMS), String[])
     k = findfirst(ispath, places)
     return k === nothing ? nothing : places[k]
 end
 
 # ---- the detectors ---------------------------------------------------------------------
 
-"Homebrew, on the PATH or in its own folders (`_find`)."
-function _detectBrew(which)::Detection
-    p = which("brew")::Union{String,Nothing}
-    return p === nothing ? Detection(false, "not installed") : Detection(true, p)
+"A package manager of the system `os` (`Platform.package_managers`, `which` finds them)."
+function _detectManager(os, which)::Detection
+    found = Platform.package_managers(os; which)
+    return isempty(found) ? Detection(false, "none found") :
+           Detection(true, join(found, ", "))
 end
 
 "The first LaTeX engine on the PATH (`which` is `Platform.which`, or a stand-in)."
@@ -320,7 +322,6 @@ end
 
 "The detector of `item`, chosen by its id."
 function _detect(item::DepItem, env, which, dims::Tuple{Int,Int})::Detection
-    item.id == "brew" && return _detectBrew(which)
     item.id == "latex" && return _detectLatex(which)
     item.id == "sixel" && return _detectSixel(env, which)
     item.id == "truecolor" && return _detectTruecolor(env)
@@ -346,7 +347,10 @@ function scanDependencies(items::Vector{DepItem} = defaultItems();
             push!(out, DepResult(item, false, false, ""))
             continue
         end
-        d = detect(item, env, which, dims)::Detection
+        d = (
+            item.id == "pkgmgr" ? _detectManager(os, which) :
+            detect(item, env, which, dims)
+        )::Detection
         push!(out, DepResult(item, true, d.found, d.detail))
     end
     return out
@@ -405,25 +409,97 @@ function saveDepAnswers(answers::Dict{String,String}; env = ENV, home = homedir(
             structureCache = i.structureCache, desktop = i.desktop,
             desktopIcon = i.desktopIcon, taskbarPin = i.taskbarPin, pathLink = i.pathLink,
             threads = i.threads, opens = i.opens,
-            terminal = i.terminal, deps = answers),
+            terminal = i.terminal, packageManager = i.packageManager, deps = answers),
     )
     return true
 end
 
-# ---- the offer -------------------------------------------------------------------------
-
-"The text of a route as the user would type it (`sudo` first when it needs rights)."
-function routeText(r::Route)::String
-    args = [occursin(' ', a) ? "'$a'" : a for a in r.args]
-    return join([(r.admin ? ["sudo"] : String[]); r.manager; args], " ")
+"""
+The package manager the user prefers: the `packageManager` of `install.json`, else
+`BAYSOL_PACKAGE_MANAGER`; `nothing` when neither is set.
+"""
+function preferredManager(; env = ENV, home = homedir())::Union{Symbol,Nothing}
+    i = readInstall(installFile(; env, home))
+    (i === nothing || isempty(i.packageManager)) && return Platform.preference(env)
+    return Symbol(i.packageManager)
 end
 
-"The first route for `os` whose package manager is found, or `nothing`."
-function pickRoute(item::DepItem, os::Symbol, which)::Union{Route,Nothing}
-    for r in item.routes
-        r.os == os && (which(r.manager)::Union{String,Nothing}) !== nothing && return r
+"""
+Remembers `manager` as the preferred package manager in `install.json`; false (writing
+nothing) when there is no valid `install.json` yet.
+"""
+function savePackageManager(manager::Symbol; env = ENV, home = homedir())::Bool
+    file = installFile(; env, home)
+    i = readInstall(file)
+    i === nothing && return false
+    writeInstall(file, _copy(i; packageManager = string(manager)))
+    return true
+end
+
+"""
+Asks which package manager to prefer when the user has not said and several are installed
+(macOS, Windows): one Yes/No question for each manager after the first of the default order
+("use X rather than Y?"); the answer is remembered. Returns the preference to use.
+"""
+function _askManager(io::IO, os::Symbol, which, ask, preferred, env, home)
+    note = Platform.preference_note(os, preferred; which)
+    isempty(note) || println(io, "  ", note)
+    isempty(note) || (preferred = nothing)
+    preferred === nothing || return preferred
+    os == :linux && return nothing
+    found = Platform.package_managers(os; preferred = nothing, which)
+    length(found) > 1 || return nothing
+    chosen = first(found)
+    for m in found[2:end]
+        _yesNo(
+            ask(
+                "Use " * string(m) * " rather than " * string(chosen) *
+                " to install things?", YES_NO)::Int,
+        ) == "yes" || continue
+        chosen = m
+        break
     end
-    return nothing
+    savePackageManager(chosen; env, home)
+    return chosen
+end
+
+# ---- the offer -------------------------------------------------------------------------
+
+"The text of a route as the user would type it (with the administrator prefix if needed)."
+function routeText(r::Route)::String
+    args = [occursin(' ', a) ? "'$a'" : a for a in r.args]
+    prefix = r.admin ? Platform.admin_prefix(r.os) : String[]
+    return join([prefix; r.manager; args], " ")
+end
+
+"""
+    routesFor(item, os, which; preferred, osrelease) -> Vector{Route}
+
+The routes of `item` on `os`, the first one the default: the fixed routes whose program is
+found, then, for each package manager found (`Platform.package_managers`, the user's
+`preferred` one first), the install command of each tool of the item that the manager has a
+package for. A command that needs administrator rights is a route with `admin` set.
+"""
+function routesFor(item::DepItem, os::Symbol, which; preferred = Platform.preference(),
+    osrelease::AbstractString =
+    os == :linux ? Platform.read_osrelease() : "")::Vector{Route}
+    found(r) = (which(r.manager)::Union{String,Nothing}) !== nothing
+    routes = Route[r for r in item.routes if r.os == os && found(r)]
+    for m in Platform.package_managers(os; preferred, osrelease, which),
+        tool in get(item.tools, os, String[])
+
+        cmds = Platform.install_commands(tool, m; rhel = Platform.rhel_like(osrelease))
+        length(cmds) == 1 || continue  # a Scoop bucket first: no single route
+        cmd = only(cmds)
+        push!(routes, Route(os, cmd[1], cmd[2:end], Platform.needs_admin(m)))
+    end
+    return routes
+end
+
+"The first route of [`routesFor`](@ref), or `nothing`."
+function pickRoute(item::DepItem, os::Symbol, which; kw...)::Union{Route,Nothing}
+    routes = routesFor(item, os, which; kw...)
+    return isempty(routes) ? nothing : first(routes)
 end
 
 "The manual text of `item` for `os` (empty if there is none)."
@@ -439,7 +515,8 @@ function _runCommand(cmd::Cmd)::Bool
     try
         run(cmd)
         return true
-    catch
+    catch e
+        e isa ProcessFailedException && println("  exit status ", e.procs[1].exitcode)
         return false
     end
 end
@@ -452,21 +529,29 @@ Asks a question of the check: Yes or No, typed like every other question of the 
 _askChoice(prompt::AbstractString, choices::Vector{String})::Int =
     _askYesNo(stdout, prompt, false) ? 1 : 2
 
+"The official installer of the preferred package manager of `os` (`Platform.bootstrap`)."
+bootstrapCommand(os::Symbol)::Union{Cmd,Nothing} =
+    (b = Platform.bootstrap(os); b.command === nothing ? nothing : Cmd(b.command))
+
 "The installer of Homebrew, as https://brew.sh gives it (it asks before it does anything)."
-const BREW_INSTALL = Cmd([
-    "/bin/bash",
-    "-c",
-    "script=\$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/" *
-    "install.sh) && exec /bin/bash -c \"\$script\"",
-])
+const BREW_INSTALL = bootstrapCommand(:macos)
 
 "Where iTerm2 is downloaded by hand."
 const ITERM_PAGE = "https://iterm2.com/downloads.html"
 
-"Runs Homebrew's installer; whether Homebrew is there afterwards."
-function _installBrew(io::IO, which, runner)::Bool
-    ok = runner(BREW_INSTALL)::Bool && (which("brew")::Union{String,Nothing}) !== nothing
-    ok || println(io, "  Homebrew was not installed.")
+"""
+Runs the official installer of the package manager of `os` (Homebrew on macOS, Scoop on
+Windows); whether the manager is there afterwards (on Windows the exit status decides: the
+`PATH` of this process does not change).
+"""
+function _installManager(io::IO, os::Symbol, which, runner)::Bool
+    b = Platform.bootstrap(os)
+    cmd = bootstrapCommand(os)
+    cmd === nothing && return false
+    ok =
+        runner(cmd)::Bool &&
+        (os == :windows || (which(string(b.manager))::Union{String,Nothing}) !== nothing)
+    ok || println(io, "  ", b.manager, " was not installed.")
     return ok
 end
 
@@ -486,13 +571,21 @@ the menu was cancelled.
 """
 _yesNo(pick::Integer)::String = pick == 1 ? "yes" : pick == 2 ? "no" : "later"
 
-"The offer of Homebrew (macOS). Returns the answer to remember."
-function _offerBrew(io::IO, item::DepItem; which, runner, ask)::String
-    _brewNote(io)
-    println(io, "  ", manualText(item, :macos))
-    answer = _yesNo(ask("Install Homebrew?", YES_NO)::Int)
+"""
+The offer of a package manager (macOS: Homebrew, Windows: Scoop; Linux: the text only,
+the manager comes with the distribution). The command is the official non-administrator
+installer of `Platform.bootstrap`; it runs only on a Yes. Returns the answer to remember.
+"""
+function _offerManager(io::IO, item::DepItem, os::Symbol; which, runner, ask)::String
+    b = Platform.bootstrap(os)
+    println(io, "  ", manualText(item, os))
+    (b.command === nothing || b.admin) && return "later"
+    os == :macos && _brewNote(io)
+    println(io, "  Command: ", join(b.command[1:min(end, 2)], " "), " ...")
+    name = b.manager == :brew ? "Homebrew" : titlecase(string(b.manager))
+    answer = _yesNo(ask("Install " * name * "?", YES_NO)::Int)
     answer == "yes" || return answer
-    _installBrew(io, which, runner) || return "later"
+    _installManager(io, os, which, runner) || return "later"
     println(io, "  Done.")
     return "yes"
 end
@@ -508,7 +601,7 @@ function _offerITerm(io::IO, item::DepItem; which, runner, ask)::String
     println(io, "  Without Homebrew, download iTerm2 by hand: ", ITERM_PAGE)
     answer = _yesNo(ask("Install iTerm2 (Homebrew first)?", YES_NO)::Int)
     answer == "yes" || return answer
-    _installBrew(io, which, runner) || return "later"
+    _installManager(io, :macos, which, runner) || return "later"
     brew = which("brew")::Union{String,Nothing}
     brew === nothing && return "later"
     ok = runner(Cmd([brew, "install", "--cask", "iterm2"]))::Bool
@@ -534,11 +627,13 @@ or is a manual step) nothing is asked: the command or the instruction is shown a
 `runner(cmd) -> Bool` runs a command (a test passes one that only records).
 """
 function offerInstall(io::IO, item::DepItem, os::Symbol; which = _find,
-    runner = _runCommand, ask = _askChoice)::String
-    route = pickRoute(item, os, which)
+    runner = _runCommand, ask = _askChoice, preferred = Platform.preference(),
+    osrelease::AbstractString = os == :linux ? Platform.read_osrelease() : "")::String
+    routes = routesFor(item, os, which; preferred, osrelease)
+    route = isempty(routes) ? nothing : first(routes)
     manual = manualText(item, os)
     println(io, item.name, ": ", item.why)
-    item.id == "brew" && return _offerBrew(io, item; which, runner, ask)
+    item.id == "pkgmgr" && return _offerManager(io, item, os; which, runner, ask)
     item.id == "sixel" && os == :macos && route === nothing &&
         return _offerITerm(io, item; which, runner, ask)
     if item.id == "spacing"  # Terminal has no command for it: the steps are shown on a Yes
@@ -548,29 +643,52 @@ function offerInstall(io::IO, item::DepItem, os::Symbol; which = _find,
     end
     if route === nothing || route.admin  # no answer installs it: a note, not a question
         if route === nothing
-            any(r -> r.os == os, item.routes) &&
+            (any(r -> r.os == os, item.routes) || haskey(item.tools, os)) &&
                 println(io, "  No package manager found for it on this system.")
         else
             println(io, "  Note: this needs administrator rights, so BAYSOL does not ",
                 "run it. Run:")
             println(io, "    ", routeText(route))
         end
+        managers = Platform.package_managers(os; preferred, osrelease, which)
+        for tool in get(item.tools, os, String[])
+            note = Platform.app_note(os, tool, managers; which)
+            isempty(note) || println(io, "  ", note)
+        end
         isempty(manual) || println(io, "  ", manual)
         return "later"
     end
     font = item.id == "font"  # a setting, nothing is installed
     println(io, "  Command: ", routeText(route))
+    rhel = Platform.rhel_like(osrelease)
+    ms = Platform.package_managers(os; preferred, osrelease, which)
+    for tool in get(item.tools, os, String[]), m in first(ms, 1)
+        note = Platform.repo_note(tool, m; rhel)
+        isempty(note) || println(io, "  ", note)
+    end
     font && println(io, "  ", manual)
     answer = _yesNo(
         ask(font ? "Change the Terminal font?" : "Install " * item.name * "?",
             YES_NO)::Int,
     )
     answer == "yes" || return answer
-    exe = which(route.manager)::Union{String,Nothing}
-    exe === nothing && return "later"
-    ok = runner(Cmd([exe; route.args]))::Bool
-    println(io, ok ? "  Done." : "  The command failed; nothing was changed by BAYSOL.")
-    return ok ? "yes" : "later"
+    for r in routes[2:end]
+        println(io, "  If it fails: ", routeText(r),
+            r.admin ? " (needs administrator rights)" : "")
+    end
+    for (k, r) in enumerate(routes)
+        if r.admin  # a fallback that needs rights is shown, never run
+            k > 1 && println(io, "  Skipped, run it yourself: ", routeText(r))
+            continue
+        end
+        exe = which(r.manager)::Union{String,Nothing}
+        exe === nothing && continue
+        k > 1 && println(io, "  Trying: ", routeText(r))
+        runner(Cmd([exe; r.args]))::Bool && (println(io, "  Done."); return "yes")
+        println(io, "  Failed: ", routeText(r))
+    end
+    println(io, "  The command failed; nothing was changed by BAYSOL.")
+    return "later"
 end
 
 """
@@ -579,8 +697,7 @@ end
 
 Scans, prints the report and, for each missing item, offers to install it (a prompt for
 each item, nothing without an explicit yes). The answers are remembered in `install.json`
-(`"dep.<id>"`): a stored `never` (from an older version, no question gives it now) is never
-asked again; `no` is not asked again at the first run
+(`"dep.<id>"`): `no` is not asked again at the first run
 (`firstRun`) but is when the user asks for the check from the menu; `later` and a missing
 item after `yes` are asked again. Info items are only reported.
 """
@@ -590,16 +707,19 @@ function checkDependencies(io::IO = stdout; env = ENV, home = homedir(),
     items::Vector{DepItem} = defaultItems(), detect = _detect)::Vector{DepResult}
     results = scanDependencies(items; os, env, which, dims, detect)
     dependencyReport(io, results)
+    wanted = any(r -> r.applicable && !r.found && r.item.level != :info, results)
+    preferred = preferredManager(; env, home)
+    wanted && (preferred = _askManager(io, os, which, ask, preferred, env, home))
     stored = readDepAnswers(installFile(; env, home))
     answers = copy(stored)
     for r in results
         (r.applicable && !r.found && r.item.level != :info) || continue
         before = get(answers, r.item.id, "")
-        if before == "never" || (firstRun && before == "no")
+        if firstRun && before == "no"
             println(io, "  ", r.item.name, ": not asking (you answered \"", before, "\")")
             continue
         end
-        answers[r.item.id] = offerInstall(io, r.item, os; which, runner, ask)
+        answers[r.item.id] = offerInstall(io, r.item, os; which, runner, ask, preferred)
     end
     if answers != stored && !saveDepAnswers(answers; env, home)
         println(io, "  (answers are remembered once BAYSOL is set up)")

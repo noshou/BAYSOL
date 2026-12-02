@@ -3,11 +3,17 @@
 # Helpers shared by the test-*.jl files (loaded by runtests.jl).
 module Helpers
 
+using Test
 using Dev
 using Dev.Common
+using Dev: Platform
 
 export run_tool, run_tool_call,
-    scratch_dir, write_file, says, repo_dir, data_dir, capture_stdout, git_history
+    scratch_dir, write_file, says, repo_dir, data_dir, capture_stdout, git_history,
+    skipped, slash, need_tool, tools_path, isolated_tools, write_exe, Shims,
+    fake!, runnable, rules!, shim_log, rule, tools_on_path!, restore_path!
+
+include("shell-tools.jl")
 
 const repo_dir = Common.root()
 const data_dir = joinpath(repo_dir, "dev", "test", "data")

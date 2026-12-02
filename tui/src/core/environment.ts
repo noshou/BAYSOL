@@ -436,11 +436,10 @@ export type RunFlow = {
  * `--threads` and the size cap of a `run.LOG` shown in the pager. Read from
  * `assets/data/run_flow.json`, where the 7z archive of a finished run
  * (`core/archive.ts`, `store/run-archive.ts`) is the `archive` group: the extension of
- * `runs/<stamp>.7z`, the name of the archive inside a run folder of the older layout,
- * the compression level, the largest single entry read into memory and the most bytes
- * one extraction may write, and `maxViewCacheBytes`, the most the temporary copies of
- * archived workbooks that the viewers open may hold in all (`store/view-cache.ts`; the
- * oldest copies are removed first).
+ * `runs/<stamp>.7z`, the compression level, the largest single entry read into memory and
+ * the most bytes one extraction may write, and `maxViewCacheBytes`, the most the
+ * temporary copies of archived workbooks that the viewers open may hold in all
+ * (`store/view-cache.ts`; the oldest copies are removed first).
  */
 export const RUN_FLOW: RunFlow = readAssetJson<RunFlow>("data", "run_flow.json")
 

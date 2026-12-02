@@ -593,9 +593,9 @@ end
 
 """
 Writes the reference curves of the fit into `project`: `reference-fit.7z` (the curves,
-flat) and `model-references.json`. One model gives the project's one reference (the entry
-`*`, used by every model), several models each keep their own (an entry per model stem).
-The program and the depositor's χ² come from the LOG row `refChi2`, as `CRYSOL 1.523`.
+flat) and `model-references.json`, whose one entry `*` is the project's reference, used by
+every model: that of the first model with a reference curve. The program and the
+depositor's χ² come from the LOG row `refChi2`, as `CRYSOL 1.523`.
 
 # Returns
 The `file => text` pairs written, empty when no model has a reference.
@@ -623,10 +623,8 @@ function write_references(project, models)
         e
     end
     withRef = [m for m in models if !isempty(curves[m.stem])]
-    entries =
-        length(models) == 1 ? Dict("*" => entry(first(models))) :
-        Dict(m.stem => entry(m) for m in withRef)
-    write_json(joinpath(project, "model-references.json"), entries)
+    refs = Dict("*" => entry(first(withRef)))
+    write_json(joinpath(project, "model-references.json"), refs)
     return sort(collect(files); by = first)
 end
 

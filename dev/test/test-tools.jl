@@ -237,6 +237,42 @@ end
     @test read(joinpath(dir, "t.tsv"), String) == tsv
 end
 
+@testset "a missing test tool stops the precommit before any step, quick or not" begin
+    @test isnothing(P.require_test_tools(String[]))
+    err = try
+        P.require_test_tools(["zsh", "xz"])
+        nothing
+    catch e
+        e
+    end
+    @test err isa Dev.Common.ToolError &&
+          says(err.message, "bysl precommit", "zsh, xz", "are missing", "bysl deps")
+    for args in (String[], ["--quick"])
+        e = try
+            P.run(args; absent = () -> ["bash"])
+            nothing
+        catch e
+            e
+        end
+        @test e isa Dev.Common.ToolError && says(e.message, "bash", "is missing")
+    end
+    # the plan alone needs no tool
+    @test capture_stdout(() -> P.run(["--dry-run"]; absent = () -> ["bash"])) != ""
+    # the real check lists the required test tools that apply to the system
+    D = Dev.Deps
+    none = Dict(n => () -> (false, "x") for n in D.TEST_TOOLS)
+    all_there = Dict(n => () -> (true, "x") for n in D.TEST_TOOLS)
+    @test D.missing_test_tools(:linux; probes = none) ==
+          ["7z", "bash", "zsh", "sh", "awk", "tar", "xz"]
+    @test D.missing_test_tools(:windows; probes = none) ==
+          ["7z", "bash", "zsh", "sh", "awk", "powershell", "tar", "xz"]
+    @test isempty(D.missing_test_tools(:macos; probes = all_there))
+    # a tool in a known folder off the PATH is not missing
+    note = "installed at /x/y but not on the PATH"
+    off = Dict(n => () -> (false, note) for n in D.TEST_TOOLS)
+    @test isempty(D.missing_test_tools(:windows; probes = off))
+end
+
 end
 
 # --- Bench: no benchmark is run. The approval guard is tested by running the tool WITHOUT

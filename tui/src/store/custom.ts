@@ -581,8 +581,7 @@ export function nonbioPreview(
  * `test/fixtures/buffer/custom-solutes.json`. Other keys of the map are kept as they are
  * on write. A missing or empty file is no entries; a file that is not a JSON object,
  * whose `solutes` is not an array of objects, that has more than [[MAX_ROWS]] entries, or
- * has a polymer without 1 to [[MAX_UNITS]] units (an entry of the single-unit shape older
- * than this one has none) is unusable, and is never written over.
+ * has a polymer without 1 to [[MAX_UNITS]] units is unusable, and is never written over.
  */
 
 /** The name of the file in the BAYSOL folder. */

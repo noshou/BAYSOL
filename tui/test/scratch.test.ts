@@ -30,7 +30,6 @@ import {
     startMaintenance,
     startScratch,
     sweepDeadFolders,
-    sweepLegacy,
     withScratch,
 } from "../src/core/scratch.js"
 import { tempDir } from "./support/fixtures.js"
@@ -139,66 +138,21 @@ test("pidAlive: this process is alive", () => {
     assert.equal(pidAlive(process.pid), true)
 })
 
-test(
-    "the legacy sweep removes our old names only, old ones only, never a live pid's",
-    () => {
-        const base = tempDir()
-        const now = Date.now()
-        const day = 24 * 3600
-        const gone = [
-            make(base, "baysol-111"),
-            make(base, "baysol-book-aB3dE9", "f", 2 * day),
-            make(base, "baysol-pack-aB3dE9", "f", 2 * day),
-            make(base, "baysol-run-aB3dE9", "f", 2 * day),
-            make(base, "baysol-add-aB3dE9", "f", 2 * day),
-            make(base, "baysol-sixel-aB3dE9", "f", 2 * day),
-            make(base, "baysol-move-aB3dE9", "f", 2 * day),
-        ]
-        const kept = [
-            make(base, "baysol-222"), // alive
-            make(base, "baysol-book-zzzzzz"), // fresh
-            make(base, "baysol-other-aB3dE9", "f", 2 * day), // not ours
-            make(base, "baysol-pack-short", "f", 2 * day),
-            make(base, "baysol", "f", 2 * day), // the new root
-            make(base, "unrelated", "f", 2 * day),
-        ]
-        const removed = sweepLegacy(base, (pid) => pid === 222, now)
-        assert.equal(removed.length, gone.length)
-        for (const path of gone) assert.equal(existsSync(path), false, path)
-        for (const path of kept) assert.ok(existsSync(path), path)
-    },
-)
-
-test(
-    "startScratch sweeps dead pids, cleans the legacy names once, hooks the exit once",
-    () => {
-        const base = tempDir()
-        const root = join(base, "baysol")
-        const old = make(base, "baysol-book-aB3dE9", "f", 2 * 24 * 3600)
-        const dead = make(root, "999999")
-        const live = make(root, "888888")
-        const before = process.listenerCount("exit")
-        assert.equal(startScratch(root, base, (pid) => pid === 888888), root)
-        assert.equal(
-            process.listenerCount("exit"),
-            before + 1,
-            "the exit hook is registered",
-        )
-        startScratch(root, base, (pid) => pid === 888888)
-        assert.equal(process.listenerCount("exit"), before + 1, "once, not again")
-        assert.equal(existsSync(dead), false)
-        assert.ok(existsSync(live))
-        assert.equal(existsSync(old), false)
-        // the legacy cleanup is one-time: a new old leftover stays now
-        const again = make(base, "baysol-pack-aB3dE9", "f", 2 * 24 * 3600)
-        startScratch(root, base, (pid) => pid === 888888)
-        assert.ok(existsSync(again))
-        // a base that is not there does not stop the program starting
-        assert.doesNotThrow(() =>
-            startScratch(join(base, "no", "such"), join(base, "nope")),
-        )
-    },
-)
+test("startScratch sweeps dead pids, hooks the exit once", () => {
+    const base = tempDir()
+    const root = join(base, "baysol")
+    const dead = make(root, "999999")
+    const live = make(root, "888888")
+    const before = process.listenerCount("exit")
+    assert.equal(startScratch(root, (pid) => pid === 888888), root)
+    assert.equal(process.listenerCount("exit"), before + 1, "the exit hook is registered")
+    startScratch(root, (pid) => pid === 888888)
+    assert.equal(process.listenerCount("exit"), before + 1, "once, not again")
+    assert.equal(existsSync(dead), false)
+    assert.ok(existsSync(live))
+    // a root that is not there does not stop the program starting
+    assert.doesNotThrow(() => startScratch(join(base, "no", "such")))
+})
 
 // ---- the exit paths, in a real process ------------------------------------------------
 

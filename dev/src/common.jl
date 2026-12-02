@@ -90,23 +90,63 @@ spit8(path, text) = write(string(path), text)
 usage(text::AbstractString) = print(text, endswith(text, "\n") ? "" : "\n")
 
 """
+    git_files() -> Union{Nothing,Set{String}}
+
+The files git knows under the root, as paths relative to it with `/`: the tracked ones and
+the untracked ones that are not ignored. A file that `.gitignore` covers (`.claude/`,
+`node_modules`, build folders, agent worktrees) is never in it. `nothing` when the root is
+not the top folder of a git checkout (a folder inside another repository does not count) or
+git is missing.
+"""
+function git_files()::Union{Nothing,Set{String}}
+    git_in(args...) =
+        read(pipeline(Cmd(`git $(collect(args))`; dir = root()); stderr = devnull),
+            String)
+    out = try
+        isempty(strip(git_in("rev-parse", "--show-prefix"))) || return nothing
+        git_in("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    catch
+        return nothing
+    end
+    return Set(String.(split(out, '\0'; keepempty = false)))
+end
+
+"""
     code_files(path) -> Vector{String}
 
 Every code file under `path` (a file or a directory, relative paths relative to the
-working directory) as a path relative to the root, sorted by path.
+working directory) as a path relative to the root, sorted by path. Files that git ignores
+are skipped; outside a git checkout the folders of `SKIP_DIRS` are skipped instead.
 """
 function code_files(path::AbstractString)::Vector{String}
     top = normpath(abspath(root()))
     rel(p) = replace(relpath(normpath(p), top), '\\' => '/')
     iscode(p) = any(ext -> endswith(p, ext), CODE_EXTENSIONS)
     path = normpath(abspath(path))
+    prefix = rel(path)
+    listed = startswith(prefix, "..") || isabspath(prefix) ? nothing : git_files()
+    listed === nothing && return walk_code_files(path)
+    isfile(path) && return iscode(path) && prefix in listed ? [prefix] : String[]
+    under(p) = prefix == "." || startswith(p, prefix * "/")
+    skipped(p) = any(c -> c in SKIP_DIRS, split(p, '/')[1:(end-1)])
+    return sort!([
+        p for p in listed
+        if iscode(p) && under(p) && !skipped(p) && isfile(joinpath(top, p))
+    ])
+end
+
+# The directory walk of `code_files`, for a root that is not a git checkout.
+function walk_code_files(path::AbstractString)::Vector{String}
+    top = normpath(abspath(root()))
+    rel(p) = replace(relpath(normpath(p), top), '\\' => '/')
+    iscode(p) = any(ext -> endswith(p, ext), CODE_EXTENSIONS)
     isfile(path) && return iscode(path) ? [rel(path)] : String[]
     found = String[]
     for name in sort(readdir(path))
         entry = joinpath(path, name)
         if isdir(entry)
             name in SKIP_DIRS && continue
-            append!(found, code_files(entry))
+            append!(found, walk_code_files(entry))
         elseif iscode(entry)
             push!(found, rel(entry))
         end
