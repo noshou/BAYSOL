@@ -500,10 +500,10 @@ close_job(job::Ptr{Cvoid})::Nothing = close_handle(job)
     start_job_account() -> Union{JobAccount,Nothing}
 
 A Job Object for one stage with a completion port that receives its process messages
-(`JOB_OBJECT_MSG_NEW_PROCESS` for every process that joins it, grandchildren included).
-A watcher task (a libuv thread waits in `GetQueuedCompletionStatus`, so Julia's tasks keep
-running) opens a handle to each new process while it is alive, so its peak working set
-can be read after it exits. `nothing` when the job or the port cannot be made.
+(`JOB_OBJECT_MSG_NEW_PROCESS` for every process that joins it, grandchildren
+included). A watcher task ([`job_watch`](@ref), polling the port every 10 ms) opens
+a handle to each new process while it is alive, so its peak working set can be read
+after it exits. `nothing` when the job or the port cannot be made.
 """
 function start_job_account()::Union{JobAccount,Nothing}
     job = ccall(
@@ -540,24 +540,16 @@ end
 """
     job_watch(acc)
 
-The watcher of a [`JobAccount`](@ref): waits for the job's messages, one at a time, on a
-libuv thread (`@threadcall`), and hands each to [`note_job_message`](@ref). It ends when the
-stage stops it ([`stop_job_watch`](@ref)).
+The watcher of a [`JobAccount`](@ref): a task that every 10 ms takes the messages queued in
+the job's completion port, without waiting ([`drain_job`](@ref)), until the stage stops it
+([`stop_job_watch`](@ref)). It never blocks in a system call: a blocking wait on a libuv
+thread (`@threadcall`) stalled the next process start of the build, and kept the program
+from exiting while it ran.
 """
 function job_watch(acc::JobAccount)::Nothing
-    bytes = Ref{UInt32}(0)
-    key = Ref{UInt}(0)
-    ovl = Ref{Ptr{Cvoid}}(C_NULL)
-    while true
-        ok = @threadcall(
-            (:GetQueuedCompletionStatus, "kernel32"),
-            Cint,
-            (Ptr{Cvoid}, Ptr{UInt32}, Ptr{UInt}, Ptr{Ptr{Cvoid}}, UInt32),
-            acc.port, bytes, key, ovl, 0xFFFFFFFF,
-        )
-        ok == 0 && break
-        note_job_message(acc, bytes[], ovl[])
-        acc.stopping && break
+    while !acc.stopping
+        drain_job(acc)
+        sleep(0.01)
     end
     return nothing
 end
@@ -582,12 +574,6 @@ end
 "Stops the watcher of a [`JobAccount`](@ref) and waits until it has ended."
 function stop_job_watch(acc::JobAccount)::Nothing
     acc.stopping = true
-    ccall(
-        (:PostQueuedCompletionStatus, "kernel32"),
-        Cint,
-        (Ptr{Cvoid}, UInt32, UInt, Ptr{Cvoid}),
-        acc.port, 0, 0, C_NULL,
-    )
     acc.watcher === nothing || wait(acc.watcher)
     return nothing
 end

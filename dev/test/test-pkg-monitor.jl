@@ -189,3 +189,42 @@ end
     # Linux has no sampled figure: only the kernel's peaks
     @test length(P.memcheck_checks(:linux, (ram = 502,), (ram = 496,))) == 2
 end
+
+@testset "a stage that starts many processes in a row never stalls" begin
+    if !Platform.iswindows()
+        skipped("many sequential spawns in a job-object stage", "Windows only")
+    else
+        # a blocking wait for job events on a libuv thread once stalled the next process
+        # start of a build: the stage must finish, in time, with every process counted
+        P.REAL_OUT[] = devnull
+        P.STAGE_SEQ[] += 1
+        figure = Ref{Any}(nothing)
+        task = @async P.step(
+            "regression-many-spawns",
+            () -> begin
+                for _ in 1:40
+                    P.rc(`cmd /c exit 0`) || error("a child failed")
+                end
+                return true
+            end;
+            top = true,
+        )
+        @test timedwait(() -> istaskdone(task), 120.0) == :ok
+        istaskdone(task) && @test fetch(task) === true
+    end
+end
+
+@testset "the job watcher polls: it ends when told, with no thread-pool call" begin
+    if !Platform.iswindows()
+        skipped("the job watcher", "Windows only")
+    else
+        acc = P.begin_stage(1)
+        julia = joinpath(Sys.BINDIR, Base.julia_exename())
+        p = P.spawn_stage(acc, `$julia --startup-file=no -e "sleep(0.1)"`)
+        wait(p)
+        t0 = time()
+        P.finish_stage(acc)               # stops the watcher and waits for it
+        @test time() - t0 < 5
+        @test istaskdone(acc.watcher)
+    end
+end
