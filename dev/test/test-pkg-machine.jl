@@ -73,9 +73,6 @@ end
     @test p.parents[200] == 100 && p.parents[4] == 0
     @test p.rss[100] == 1000 && p.rss[200] == 500 && p.rss[300] == 0
     @test length(p.parents) == 4
-    @test P.windows_tree_memory(100; csv = () -> csv) == (500, nothing)
-    @test P.windows_tree_memory(100; csv = () -> nothing) == (nothing, nothing)   # unknown
-    @test P.windows_tree_memory(100; csv = () -> "") == (nothing, nothing)
 
     @test P.parse_ps_cputime("0:12.50") == 12.5
     @test P.parse_ps_cputime("1:02:03") == 3723.0

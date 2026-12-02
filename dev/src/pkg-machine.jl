@@ -174,7 +174,7 @@ function parse_memory_pressure(text::AbstractString)::Union{Int,Nothing}
     return m === nothing ? nothing : parse(Int, m[1])
 end
 
-# --- process probes (Windows, and the kill by PID)
+# --- the memory of a stage: the processes the stage spawns, from the OS's own counters
 
 """
     parse_windows_processes(csv) -> NamedTuple
@@ -225,20 +225,752 @@ function windows_process_csv(;
 end
 
 """
-    windows_tree_memory(root = getpid(); csv = windows_process_csv)
-        -> Tuple{Union{Int,Nothing},Nothing}
-
-`(RSS in MiB, nothing)` of the children of `root` on Windows: the working sets of every
-process below it. The swap is `nothing` (a commit charge is not swapped-out memory). The RSS
-is `nothing`, never 0, when the probe gives no text, so the report says `unknown`.
+The memory accounting of one stage (a step). Each system has its own subtype and reads
+its own OS-kept counters at the end of the stage ([`finish_stage`](@ref)); no figure is
+sampled while the stage runs. A process is counted only when the stage spawns it
+([`spawn_active`](@ref)), so the bysl driver and the rest of the machine are never in it.
 """
-function windows_tree_memory(root::Integer = getpid(); csv = windows_process_csv)
-    text = csv()
-    text === nothing && return (nothing, nothing)
-    p = parse_windows_processes(text)
-    isempty(p.parents) && return (nothing, nothing)
-    kids = descendants(p.parents, root; include_root = false)
-    return (sum((get(p.rss, k, 0) for k in kids); init = 0), nothing)
+abstract type StageAccount end
+
+"The accounts of the steps running now, innermost last (`step` pushes and pops one)."
+const STAGE_ACCOUNTS = StageAccount[]
+
+"""
+Linux: a cgroup of its own (the slice `slice`, read at `dir`) that holds only the processes
+the stage spawns, each one started by `systemd-run --scope` into it. `holder` is the unit
+that keeps the slice alive between spawns.
+"""
+mutable struct CgroupAccount <: StageAccount
+    slice::String
+    holder::String
+    dir::String
+    spawned::Int
+end
+
+"""
+Windows: a Job Object of its own, a completion port that reports every process that joins
+the job, and a handle to each of those processes (kept until the stage ends, so the peak
+working set of a process that already exited can still be read).
+"""
+mutable struct JobAccount <: StageAccount
+    job::Ptr{Cvoid}
+    port::Ptr{Cvoid}
+    handles::Dict{UInt32,Ptr{Cvoid}}
+    assigned::Bool
+    spawned::Int
+    watcher::Union{Task,Nothing}
+    stopping::Bool
+end
+
+"""
+The fallback of Linux without a cgroup: the largest child's peak RSS, read from
+`getrusage(RUSAGE_CHILDREN)` before and after the stage (the kernel keeps a maximum over
+all children, so a figure counts for this stage only when the maximum rose during it).
+"""
+mutable struct RusageAccount <: StageAccount
+    before::Int
+    spawned::Int
+end
+
+"""
+macOS: the machine-wide count of pages swapped out before the stage (`-1` when unread).
+The stage's swap-out volume is the rise of that count; it is not a peak and it counts the
+other programs of the machine too.
+"""
+mutable struct MacAccount <: StageAccount
+    before::Int
+    spawned::Int
+end
+
+"A stage with no counter on this system: its figures are all `n/a`."
+mutable struct NoAccount <: StageAccount
+    reason::String
+    spawned::Int
+end
+
+"The cgroup v2 mount point of Linux."
+const CGROUP_ROOT = "/sys/fs/cgroup"
+
+"""
+    parse_cgroup_bytes(text) -> Union{Int,Nothing}
+
+A cgroup v2 counter file (`memory.peak`, `memory.swap.peak`) in MiB; `nothing` for a text
+that is not one number (a missing or `max` value is not a peak).
+"""
+function parse_cgroup_bytes(text::AbstractString)::Union{Int,Nothing}
+    n = tryparse(Int, strip(text))
+    return n === nothing ? nothing : n ÷ 1024^2
+end
+
+"""
+    cgroup_peaks(dir; read_file = f -> read(f, String)) -> (ram, swap)
+
+The `memory.peak` and `memory.swap.peak` of the cgroup folder `dir`, in MiB, `nothing`
+for a file that is missing or unreadable. `memory.peak` is the physical memory charged
+to the cgroup at its highest: anonymous memory and the page cache of the files it
+touched. `memory.swap.peak` is the swap in use at its highest, and nothing else.
+"""
+function cgroup_peaks(dir::AbstractString; read_file = f -> read(f, String))
+    mib(name) =
+        try
+            parse_cgroup_bytes(read_file(string(dir, "/", name)))
+        catch
+            nothing
+        end
+    return (mib("memory.peak"), mib("memory.swap.peak"))
+end
+
+"The `systemd-run` or `systemctl` call of the user manager; `false` when it fails."
+function systemd_ok(args::Cmd)::Bool
+    try
+        return success(pipeline(ignorestatus(args); stdout = devnull, stderr = devnull))
+    catch
+        return false
+    end
+end
+
+"The text of a `systemctl --user show` property (`nothing` when it fails)."
+function systemd_show(unit::AbstractString, prop::AbstractString)
+    try
+        return strip(read(`systemctl --user show -p $prop --value $unit`, String))
+    catch
+        return nothing
+    end
+end
+
+"""
+    bus_env(env, environ = ENV) -> Vector{String}
+
+The environment of a spawn that sets its own (`addenv`): `systemd-run --user` finds the
+user manager through `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`, so these two are
+added from `environ` when `env` lacks them.
+"""
+function bus_env(env::AbstractVector, environ = ENV)::Vector{String}
+    out = String.(env)
+    for key in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
+        any(startswith(e, key * "=") for e in out) && continue
+        haskey(environ, key) && push!(out, key * "=" * environ[key])
+    end
+    return out
+end
+
+"""
+    stage_cmd(acc, cmd) -> Cmd
+
+`cmd` as the stage runs it: on Linux `systemd-run --user --scope --slice=<slice> -- cmd`,
+so that the kernel puts the command (and everything it forks) into the stage's cgroup
+before it runs; the environment, the folder, the stdio and the exit status are the
+command's own. Other systems run `cmd` unchanged.
+"""
+function stage_cmd(acc::CgroupAccount, cmd::Cmd)::Cmd
+    acc.spawned += 1
+    argv = ["systemd-run", "--user", "--scope", "--quiet", "--slice=" * acc.slice, "--"]
+    c = Cmd(Cmd(vcat(argv, cmd.exec)); ignorestatus = cmd.ignorestatus, dir = cmd.dir)
+    return cmd.env === nothing ? c : Cmd(c; env = bus_env(cmd.env))
+end
+
+stage_cmd(acc::StageAccount, cmd::Cmd)::Cmd = (acc.spawned += 1; cmd)
+
+"""
+    start_cgroup_account(seq; root = CGROUP_ROOT, run = systemd_ok, show = systemd_show)
+        -> Union{CgroupAccount,Nothing}
+
+A cgroup for the stage `seq` of this driver: a holder unit (`RemainAfterExit`, running
+`true`) in the slice `bysl_<pid>_<seq>.slice` keeps the cgroup alive between spawns. The
+cgroup path is asked of systemd (`ControlGroup`), never built. `nothing` when systemd, the
+user manager or the cgroup files are not there (the stage then uses the fallback).
+"""
+function start_cgroup_account(
+    seq::Integer;
+    root::AbstractString = CGROUP_ROOT,
+    run = systemd_ok,
+    show = systemd_show,
+)
+    slice = "bysl_$(getpid())_$(seq).slice"
+    holder = "bysl_$(getpid())_$(seq)_holder"
+    args = ["--user", "--quiet", "--unit=$holder", "--slice=$slice",
+        "-p", "RemainAfterExit=yes", "-p", "Type=oneshot", "true"]
+    started = run(Cmd(vcat(["systemd-run"], args)))
+    started || return nothing
+    cg = show(slice, "ControlGroup")
+    dir = cg === nothing || isempty(cg) ? "" : root * cg
+    if isempty(dir) || !isfile(string(dir, "/memory.swap.peak"))
+        run(`systemctl --user stop $holder.service $slice`)
+        return nothing
+    end
+    return CgroupAccount(slice, holder * ".service", dir, 0)
+end
+
+"Stops the holder and the slice of a cgroup account (the processes still in it end too)."
+function stop_cgroup_account(acc::CgroupAccount; run = systemd_ok)::Nothing
+    run(`systemctl --user stop $(acc.holder) $(acc.slice)`)
+    return nothing
+end
+
+"The `ru_maxrss` of Linux (kilobytes) in MiB."
+maxrss_mib(raw::Integer)::Int = raw ÷ 1024
+
+"""
+    children_maxrss() -> Int
+
+The `ru_maxrss` of `getrusage(RUSAGE_CHILDREN)` in kilobytes (the largest child of this
+process so far), `-1` when the call fails. The `struct rusage` is 144 bytes on Linux,
+`ru_maxrss` is its fifth 8-byte field.
+"""
+function children_maxrss()::Int
+    buf = zeros(Int64, 18)
+    rc = ccall(:getrusage, Cint, (Cint, Ptr{Int64}), -1, buf)
+    return rc == 0 ? Int(buf[5]) : -1
+end
+
+"""
+    job_peak_commit(buf) -> Int
+
+The `PeakJobMemoryUsed` (commit, bytes) of the 144-byte
+`JOBOBJECT_EXTENDED_LIMIT_INFORMATION` that `QueryInformationJobObject` fills (class 9,
+64-bit layout): the field is the 18th 8-byte word.
+"""
+job_peak_commit(buf::AbstractVector{UInt64})::Int = Int(buf[18])
+
+"""
+    working_set_peak(buf) -> Int
+
+The `PeakWorkingSetSize` (bytes) of the 80-byte `PROCESS_MEMORY_COUNTERS_EX` that
+`GetProcessMemoryInfo` fills (64-bit layout): the field is the 2nd 8-byte word.
+"""
+working_set_peak(buf::AbstractVector{UInt64})::Int = Int(buf[2])
+
+"The completion message of a Job Object for a process that started (NEW_PROCESS)."
+const JOB_MSG_NEW_PROCESS = 6
+
+"""
+    job_figures(job, handles; query = job_query, ws = child_working_set)
+        -> (commit, [working set peak, ...])
+
+The job's `PeakJobMemoryUsed` (commit, bytes; `nothing` when unreadable) and the
+`PeakWorkingSetSize` (bytes) of each process handle the stage holds, exited ones included.
+"""
+function job_figures(job::Ptr{Cvoid}, handles; query = job_query, ws = child_working_set)
+    commit = query(job)
+    return (commit, [ws(h) for h in handles])
+end
+
+function job_query(job::Ptr{Cvoid})::Union{Int,Nothing}
+    buf = zeros(UInt64, 18)
+    ok = ccall(
+        (:QueryInformationJobObject, "kernel32"),
+        Cint,
+        (Ptr{Cvoid}, Cint, Ptr{UInt64}, UInt32, Ptr{UInt32}),
+        job, 9, buf, 144, C_NULL,
+    )
+    return ok == 0 ? nothing : job_peak_commit(buf)
+end
+
+"The `PeakWorkingSetSize` (bytes) of a process handle; `nothing` when it is unreadable."
+function child_working_set(h::Ptr{Cvoid})::Union{Int,Nothing}
+    buf = zeros(UInt64, 10)
+    ok = ccall(
+        (:GetProcessMemoryInfo, "psapi"),
+        Cint,
+        (Ptr{Cvoid}, Ptr{UInt64}, UInt32),
+        h, buf, 80,
+    )
+    return ok == 0 ? nothing : working_set_peak(buf)
+end
+
+"A handle to the process `pid` with all access (`C_NULL` when it is gone)."
+function open_process(pid::Integer)::Ptr{Cvoid}
+    return ccall(
+        (:OpenProcess, "kernel32"),
+        Ptr{Cvoid},
+        (UInt32, Cint, UInt32),
+        0x001FFFFF, 0, UInt32(pid),
+    )
+end
+
+"Closes a kernel handle (a process, a Job Object, a completion port)."
+function close_handle(h::Ptr{Cvoid})::Nothing
+    h == C_NULL || ccall((:CloseHandle, "kernel32"), Cint, (Ptr{Cvoid},), h)
+    return nothing
+end
+
+close_job(job::Ptr{Cvoid})::Nothing = close_handle(job)
+
+"""
+    start_job_account() -> Union{JobAccount,Nothing}
+
+A Job Object for one stage with a completion port that receives its process messages
+(`JOB_OBJECT_MSG_NEW_PROCESS` for every process that joins it, grandchildren included).
+A watcher task (a libuv thread waits in `GetQueuedCompletionStatus`, so Julia's tasks keep
+running) opens a handle to each new process while it is alive, so its peak working set
+can be read after it exits. `nothing` when the job or the port cannot be made.
+"""
+function start_job_account()::Union{JobAccount,Nothing}
+    job = ccall(
+        (:CreateJobObjectW, "kernel32"),
+        Ptr{Cvoid},
+        (Ptr{Cvoid}, Ptr{Cvoid}),
+        C_NULL, C_NULL,
+    )
+    job == C_NULL && return nothing
+    port = ccall(
+        (:CreateIoCompletionPort, "kernel32"),
+        Ptr{Cvoid},
+        (Ptr{Cvoid}, Ptr{Cvoid}, UInt, UInt32),
+        Ptr{Cvoid}(typemax(UInt)), C_NULL, 0, 1,
+    )
+    # JOBOBJECT_ASSOCIATE_COMPLETION_PORT: the completion key (the job) and the port
+    assoc = Ref((job, port))
+    ok = ccall(
+        (:SetInformationJobObject, "kernel32"),
+        Cint,
+        (Ptr{Cvoid}, Cint, Ptr{Cvoid}, UInt32),
+        job, 7, assoc, 16,
+    )
+    if port == C_NULL || ok == 0
+        close_handle(port)
+        close_job(job)
+        return nothing
+    end
+    acc = JobAccount(job, port, Dict{UInt32,Ptr{Cvoid}}(), true, 0, nothing, false)
+    acc.watcher = @async job_watch(acc)
+    return acc
+end
+
+"""
+    job_watch(acc)
+
+The watcher of a [`JobAccount`](@ref): waits for the job's messages, one at a time, on a
+libuv thread (`@threadcall`), and hands each to [`note_job_message`](@ref). It ends when the
+stage stops it ([`stop_job_watch`](@ref)).
+"""
+function job_watch(acc::JobAccount)::Nothing
+    bytes = Ref{UInt32}(0)
+    key = Ref{UInt}(0)
+    ovl = Ref{Ptr{Cvoid}}(C_NULL)
+    while true
+        ok = @threadcall(
+            (:GetQueuedCompletionStatus, "kernel32"),
+            Cint,
+            (Ptr{Cvoid}, Ptr{UInt32}, Ptr{UInt}, Ptr{Ptr{Cvoid}}, UInt32),
+            acc.port, bytes, key, ovl, 0xFFFFFFFF,
+        )
+        ok == 0 && break
+        note_job_message(acc, bytes[], ovl[])
+        acc.stopping && break
+    end
+    return nothing
+end
+
+"""
+    note_job_message(acc, msg, ovl)
+
+Handles one job message: for `JOB_OBJECT_MSG_NEW_PROCESS` the process id is in `ovl` (the
+kernel's convention), and a handle to that process is kept until the stage ends. Any other
+message (an exit, the post that stops the watcher) is nothing to keep.
+"""
+function note_job_message(acc::JobAccount, msg::UInt32, ovl::Ptr{Cvoid})::Nothing
+    (msg == JOB_MSG_NEW_PROCESS && ovl != C_NULL) || return nothing
+    pid = UInt32(UInt(ovl))
+    haskey(acc.handles, pid) && return nothing
+    h = open_process(pid)
+    h == C_NULL || (acc.handles[pid] = h)
+    monitor_register_pid(pid)   # pkg-monitor.jl: the sampler reads it from the next tick
+    return nothing
+end
+
+"Stops the watcher of a [`JobAccount`](@ref) and waits until it has ended."
+function stop_job_watch(acc::JobAccount)::Nothing
+    acc.stopping = true
+    ccall(
+        (:PostQueuedCompletionStatus, "kernel32"),
+        Cint,
+        (Ptr{Cvoid}, UInt32, UInt, Ptr{Cvoid}),
+        acc.port, 0, 0, C_NULL,
+    )
+    acc.watcher === nothing || wait(acc.watcher)
+    return nothing
+end
+
+"""
+    drain_job(acc)
+
+Handles the messages still queued in the completion port (a process that started just
+before the stage ended), without waiting.
+"""
+function drain_job(acc::JobAccount)::Nothing
+    bytes = Ref{UInt32}(0)
+    key = Ref{UInt}(0)
+    ovl = Ref{Ptr{Cvoid}}(C_NULL)
+    while ccall(
+        (:GetQueuedCompletionStatus, "kernel32"),
+        Cint,
+        (Ptr{Cvoid}, Ptr{UInt32}, Ptr{UInt}, Ptr{Ptr{Cvoid}}, UInt32),
+        acc.port, bytes, key, ovl, 0,
+    ) != 0
+        note_job_message(acc, bytes[], ovl[])
+    end
+    return nothing
+end
+
+"""
+    stage_started(acc, proc)
+
+Puts a process the stage started into the stage's job: its handle is kept, and the process
+is assigned to the job right after it starts (its children inherit the job).
+"""
+function stage_started(acc::JobAccount, p::Base.Process)::Nothing
+    pid = UInt32(getpid(p))
+    h = open_process(pid)
+    if h == C_NULL
+        acc.assigned = false
+        return nothing
+    end
+    acc.handles[pid] = h
+    ok = ccall(
+        (:AssignProcessToJobObject, "kernel32"),
+        Cint,
+        (Ptr{Cvoid}, Ptr{Cvoid}),
+        acc.job, h,
+    )
+    ok == 0 && (acc.assigned = false)
+    return nothing
+end
+
+stage_started(::StageAccount, ::Base.Process)::Nothing = nothing
+
+"""
+    begin_stage(seq; os = Platform.os(), start_cgroup = start_cgroup_account,
+        start_job = start_job_account, maxrss = children_maxrss,
+        swapouts = swapouts_pages) -> StageAccount
+
+The account of a new stage: a cgroup on Linux (the `RUSAGE_CHILDREN` fallback when there
+is none), a Job Object on Windows, the machine's swap-out count on macOS. The keywords
+are the system's calls, replaced by fakes in the tests.
+"""
+function begin_stage(
+    seq::Integer;
+    os::Symbol = Platform.os(),
+    start_cgroup = start_cgroup_account,
+    start_job = start_job_account,
+    maxrss = children_maxrss,
+    swapouts = swapouts_pages,
+)::StageAccount
+    if os === :linux
+        acc = start_cgroup(seq)
+        acc === nothing || return acc
+        return RusageAccount(maxrss(), 0)
+    elseif os === :windows
+        acc = start_job()
+        return acc === nothing ? NoAccount("no Job Object", 0) : acc
+    elseif os === :macos
+        before = swapouts()
+        return MacAccount(before === nothing ? -1 : before, 0)
+    end
+    return NoAccount("no process counter on this system", 0)
+end
+
+"""
+    spawn_stage(acc, cmd; io = nothing) -> Base.Process
+
+Starts `cmd` (its stdout and stderr to `io` when given) as a process of the stage `acc`.
+"""
+function spawn_stage(acc::StageAccount, cmd::Cmd; io = nothing)::Base.Process
+    c = stage_cmd(acc, cmd)
+    p =
+        io === nothing ? Base.run(c; wait = false) :
+        Base.run(pipeline(c; stdout = io, stderr = io); wait = false)
+    stage_started(acc, p)
+    monitor_register_process(p)   # pkg-monitor.jl
+    return p
+end
+
+"""
+    spawn_active(cmd; io = nothing) -> Base.Process
+
+Starts `cmd` in the innermost running stage ([`STAGE_ACCOUNTS`](@ref)), or as an ordinary
+process when no stage runs (a probe of bysl itself). Every spawn of a step goes through
+here, so the stage's figures hold exactly the processes it started.
+"""
+function spawn_active(cmd::Cmd; io = nothing)::Base.Process
+    isempty(STAGE_ACCOUNTS) &&
+        return io === nothing ? Base.run(cmd; wait = false) :
+               Base.run(pipeline(cmd; stdout = io, stderr = io); wait = false)
+    return spawn_stage(last(STAGE_ACCOUNTS), cmd; io)
+end
+
+"""
+    finish_stage(acc; cgroup_peaks = cgroup_peaks, stop = stop_cgroup_account,
+        job_figures = job_figures, close = ccall_close, maxrss = children_maxrss)
+        -> NamedTuple
+
+The figures of the stage, read once when it ends (after its processes have exited, so
+the OS high-water marks are complete). Every figure carries its quality: `measured` (the
+OS counter of exactly that quantity), `partial` (a weaker OS figure, named in the source)
+or `n/a` (no trustworthy figure for this stage, with the reason). A stage that spawned
+nothing is `n/a`, never 0.
+"""
+function finish_stage end
+
+function finish_stage(acc::CgroupAccount; cgroup_peaks = cgroup_peaks,
+    stop = stop_cgroup_account, compressed = compressed_figure)
+    try
+        acc.spawned == 0 && return na_linux("no process spawned")
+        ram, swap = cgroup_peaks(acc.dir)
+        c = compressed(acc.dir)
+        return (
+            ram = ram,
+            ram_quality = ram === nothing ? "n/a" : "measured",
+            ram_source = ram === nothing ? "no cgroup memory.peak" :
+                         "cgroup memory.peak, page cache included",
+            swap = swap,
+            swap_quality = swap === nothing ? "n/a" : "measured",
+            swap_source = swap === nothing ? "no cgroup memory.swap.peak" :
+                          "cgroup memory.swap.peak",
+            compressed = c.value,
+            compressed_quality = c.value === nothing ? "n/a" : "partial",
+            compressed_source = c.source,
+        )
+    finally
+        stop(acc)
+    end
+end
+
+"""
+    parse_stat_bytes(text, key) -> Union{Int,Nothing}
+
+The bytes of the key `key` of a `memory.stat` text (`zswap 4096`), `nothing` when absent.
+"""
+function parse_stat_bytes(text::AbstractString, key::AbstractString)::Union{Int,Nothing}
+    m = match(Regex("^" * key * "\\s+(\\d+)\$", "m"), text)
+    return m === nothing ? nothing : parse(Int, m[1])
+end
+
+"""
+    parse_swap_devices(text) -> Vector{String}
+
+The device names (first column) of the swap entries of a `/proc/swaps` text.
+"""
+function parse_swap_devices(text::AbstractString)::Vector{String}
+    rows = [split(l) for l in split(text, '\n')[2:end]]
+    return [String(r[1]) for r in rows if !isempty(r)]
+end
+
+"""
+    parse_zram_mm_stat(text) -> Union{Int,Nothing}
+
+The `compr_data_size` (bytes: the data held compressed right now) of a
+`/sys/block/zramN/mm_stat` text (the second column), `nothing` for a text of another shape.
+"""
+function parse_zram_mm_stat(text::AbstractString)::Union{Int,Nothing}
+    f = split(text)
+    return length(f) >= 2 ? tryparse(Int, f[2]) : nothing
+end
+
+"""
+    compressed_figure(dir; swaps = "/proc/swaps", read_file = ...) -> NamedTuple
+
+The compressed memory of Linux, the first mechanism the system has, as a MiB `value`
+(`nothing` when there is none) with its `kind`, `scope` and `source` text. `zswap` (the
+stage's cgroup, `memory.stat` `zswap`: the compressed bytes at the end of the stage) is
+tried first; then `zram` (a swap device that is a compressed RAM block device, listed in
+`/proc/swaps`; its `compr_data_size` summed over the devices, machine-wide). Both are
+current values at the end, not peaks. Without either: `n/a`, no value.
+"""
+function compressed_figure(
+    dir::AbstractString;
+    swaps::AbstractString = "/proc/swaps",
+    read_file = f -> read(f, String),
+)
+    z = try
+        parse_stat_bytes(read_file(string(dir, "/memory.stat")), "zswap")
+    catch
+        nothing
+    end
+    if z !== nothing && z > 0
+        return (value = z ÷ 1024^2, kind = "zswap", scope = "cgroup",
+            source = "zswap, cgroup, current at end")
+    end
+    devices = try
+        filter(d -> startswith(d, "/dev/zram"), parse_swap_devices(read_file(swaps)))
+    catch
+        String[]
+    end
+    sizes = [
+        try
+            parse_zram_mm_stat(read_file("/sys/block/" * basename(d) * "/mm_stat"))
+        catch
+            nothing
+        end for d in devices
+    ]
+    known = [s for s in sizes if s !== nothing]
+    if !isempty(known) && sum(known) > 0
+        return (value = sum(known) ÷ 1024^2, kind = "zram", scope = "machine-wide",
+            source = "zram compr_data_size, machine-wide, current at end")
+    end
+    return (value = nothing, kind = "none", scope = "none",
+        source = "no compressed swap backend (zswap, zram)")
+end
+
+na_linux(why::AbstractString) = (
+    ram = nothing, ram_quality = "n/a", ram_source = why,
+    swap = nothing, swap_quality = "n/a", swap_source = why,
+    compressed = nothing, compressed_quality = "n/a", compressed_source = why,
+)
+
+function finish_stage(acc::JobAccount; job_figures = job_figures)
+    try
+        stop_job_watch(acc)
+        drain_job(acc)
+        handles = collect(values(acc.handles))
+        processes = length(handles)
+        if acc.spawned == 0 || processes == 0
+            return (
+                pid_peaks = Dict{Int,Int}(),
+                processes = processes,
+                ram = nothing, ram_quality = "n/a", ram_source = "no process spawned",
+                swap = nothing, swap_quality = "n/a",
+                swap_source = "no per-stage swap counter on Windows",
+                compressed = nothing, compressed_quality = "n/a",
+                compressed_source = "no per-stage compressed counter on Windows",
+                commit = nothing, commit_quality = "n/a",
+                commit_source = "no process spawned",
+            )
+        end
+        commit, wss = job_figures(acc.job, handles)
+        ram = all(!isnothing, wss) ? sum(wss) ÷ 1024^2 : nothing
+        ok_commit = commit !== nothing && acc.assigned
+        # `keys` and `values` of one dictionary come in the same order
+        pid_peaks = Dict{Int,Int}(
+            Int(pid) => Int(w) for (pid, w) in zip(keys(acc.handles), wss) if w !== nothing
+        )
+        return (
+            pid_peaks = pid_peaks,
+            processes = processes,
+            ram = ram,
+            ram_quality = ram === nothing ? "n/a" : "partial",
+            ram_source = ram === nothing ? "a process working set not readable" :
+                         "sum of per-process peaks over $processes processes, " *
+                         "not simultaneous",
+            swap = nothing,
+            swap_quality = "n/a",
+            swap_source = "no per-stage swap counter on Windows",
+            compressed = nothing,
+            compressed_quality = "n/a",
+            compressed_source = "no per-stage compressed counter on Windows",
+            commit = ok_commit ? commit ÷ 1024^2 : nothing,
+            commit_quality = ok_commit ? "measured" : "n/a",
+            commit_source = ok_commit ? "job PeakJobMemoryUsed" :
+                            acc.assigned ? "job not readable" :
+                            "a child was not put in the job",
+        )
+    finally
+        foreach(close_handle, values(acc.handles))
+        close_job(acc.job)
+        close_handle(acc.port)
+    end
+end
+function finish_stage(acc::RusageAccount; maxrss = children_maxrss)
+    acc.spawned == 0 && return na_linux("no process spawned")
+    now = maxrss()
+    rose = now > acc.before && now > 0
+    ram = rose ? maxrss_mib(now) : nothing
+    return (
+        ram = ram,
+        ram_quality = rose ? "partial" : "n/a",
+        ram_source = rose ? "largest child peak RSS" :
+                     "no child above the earlier stages' peak",
+        swap = nothing,
+        swap_quality = "n/a",
+        swap_source = "no cgroup memory.swap.peak",
+        compressed = nothing,
+        compressed_quality = "n/a",
+        compressed_source = "no cgroup (zswap not read)",
+    )
+end
+
+"""
+    swapouts_pages() -> Union{Int,Nothing}
+
+The machine's `swapouts` counter (pages moved out to swap since boot) from
+`host_statistics64(HOST_VM_INFO64)`. UNVERIFIED on a real Mac: the buffer size (34
+`natural_t`) and the offset of `swapouts` (byte 120) are taken from `mach/vm_statistics.h`
+and not yet checked on the machine.
+"""
+function swapouts_pages()::Union{Int,Nothing}
+    words = zeros(UInt64, 17)
+    count = Ref{UInt32}(34)
+    host = ccall(:mach_host_self, UInt32, ())
+    kr = ccall(
+        :host_statistics64,
+        Cint,
+        (UInt32, Cint, Ptr{UInt64}, Ptr{UInt32}),
+        host, 4, words, count,
+    )
+    return kr == 0 ? Int(words[16]) : nothing
+end
+
+"The page size of the machine in bytes (`sysconf(_SC_PAGESIZE)`)."
+page_size()::Int = Int(ccall(:getpagesize, Cint, ()))
+
+function finish_stage(acc::MacAccount; swapouts = swapouts_pages, pagesize = page_size)
+    acc.spawned == 0 && return (swapouts = nothing, swapouts_quality = "n/a",
+        swapouts_source = "no process spawned")
+    now = swapouts()
+    moved =
+        now === nothing || acc.before < 0 ? nothing :
+        max(now - acc.before, 0) * pagesize() ÷ 1024^2
+    return (
+        swapouts = moved,
+        swapouts_quality = "partial",
+        swapouts_source = "machine-wide swap-out volume",
+    )
+end
+
+function finish_stage(acc::NoAccount; kw...)
+    return na_linux(acc.reason)
+end
+
+"""
+    memory_figure(label, value, quality, source) -> String
+
+One figure of a stage line: `peak RAM 635 MiB (measured: cgroup memory.peak)`, or
+`swap n/a (n/a: why)` when there is no trustworthy value.
+"""
+function memory_figure(label::AbstractString, value, quality, source)::String
+    value === nothing && return "$label n/a (n/a: $source)"
+    return "$label $value MiB ($quality: $source)"
+end
+
+"""
+    memory_line(figures) -> String
+
+The memory part of a stage's report line, from the NamedTuple of [`finish_stage`](@ref):
+`peak RAM`, then `swap` (Linux, macOS, Windows as n/a) and `commit` (Windows) when present.
+"""
+function memory_line(m::NamedTuple)::String
+    # the figures this system has, each with its meaning: a system that keeps a RAM peak
+    # names it (a missing one says why); the other figures are printed only with a value
+    parts = String[]
+    haskey(m, :ram) && push!(
+        parts,
+        m.ram === nothing ?
+        "peak RAM n/a ($(m.ram_source))" :
+        "peak RAM $(m.ram) MiB ($(m.ram_quality): $(m.ram_source))",
+    )
+    for (key, label) in (("footprint", "footprint"), ("resident", "resident"),
+        ("swapouts", "swap-outs"), ("swap", "swap"), ("commit", "commit"),
+        ("compressed", "compressed"))
+        haskey(m, Symbol(key)) || continue
+        v = m[Symbol(key)]
+        v === nothing && continue
+        push!(
+            parts,
+            "$label $v MiB ($(m[Symbol(key * "_quality")]): " *
+            "$(m[Symbol(key * "_source")]))",
+        )
+    end
+    return join(parts, ", ")
 end
 
 """
@@ -1173,9 +1905,7 @@ function parallel_depot(
     peaks::AbstractDict = Dict{String,Int}(),
     admit = (peak, running) ->
         fits_memory(peak, running, free_memory_mib(), current_backing_mib()),
-    run_cmd = (cmd, log) -> success(
-        Base.run(pipeline(ignorestatus(cmd); stdout = log, stderr = log)),
-    ),
+    run_cmd = (cmd, log) -> success(spawn_active(ignorestatus(cmd); io = log)),
 )::Bool
     js = instantiate_jobs(julia, projects, peaks, run_cmd)
     t0 = time()

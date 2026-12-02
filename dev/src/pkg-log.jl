@@ -43,9 +43,33 @@ struct BuildLog
 end
 
 const STAGE_ROW = Regex(
-    "^(\\s*)(\\S.*?)\\s+(ok|FAIL)\\s+([0-9.]+) s" *
-    "(?:\\s+peak RAM (?:(\\d+) MiB|unknown)(?:, swap (\\d+) MiB)?)?\\s*\$",
+    "^(\\s*)(\\S.*?)\\s+(ok|FAIL)\\s+([0-9.]+) s(?:\\s+(peak RAM .*?))?\\s*\$",
 )
+
+"""
+    PEAK_FIGURE
+
+One memory figure of a stage line: its label (`peak RAM`, `swap`, `commit`, `footprint`,
+`compressed`) and its value in MiB (`n/a` and `unknown` have none). The figure's quality
+and source, in the parentheses after it, are not needed to read the value.
+"""
+const PEAK_FIGURE = r"(peak RAM|swap|commit|footprint|compressed) (?:(\d+) MiB|unknown|n/a)"
+
+"""
+    parse_peak(text) -> (ram, swap)
+
+The `peak RAM` and `swap` MiB of the memory part of a stage line, `nothing` for a figure
+that has no value. Reads the labelled lines of every system and the plain shape of the
+older LOGs (`peak RAM 5350 MiB, swap 0 MiB`) the same way.
+"""
+function parse_peak(text::AbstractString)
+    found = Dict{String,Union{Int,Nothing}}()
+    for m in eachmatch(PEAK_FIGURE, text)
+        found[m.captures[1]] =
+            m.captures[2] === nothing ? nothing : parse(Int, m.captures[2])
+    end
+    return (get(found, "peak RAM", nothing), get(found, "swap", nothing))
+end
 const SKIPPED_ROW = r"^(\w+)\s+skipped \(done before\)"
 const TOTAL_ROW = r"^total\s+([0-9.]+) min"
 
@@ -73,9 +97,7 @@ function parse_build_log(text::AbstractString)::BuildLog
             section = m[1]
         elseif section == "stages"
             if (s = match(STAGE_ROW, line)) !== nothing
-                peaks =
-                    s[5] === nothing ? (nothing, nothing) :
-                    (parse(Int, s[5]), s[6] === nothing ? nothing : parse(Int, s[6]))
+                peaks = s[5] === nothing ? (nothing, nothing) : parse_peak(s[5])
                 push!(
                     stages,
                     StageRow(s[2], isempty(s[1]), s[3] == "ok",

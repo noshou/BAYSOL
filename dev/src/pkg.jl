@@ -36,6 +36,7 @@ and `baysol-<semver>-macos-<arch>.dmg`.
     bysl pkg size DIR [--archive FILE] [--dry-run]
     bysl pkg probe DIR [--images] [--runs N] [--work DIR] [--applesauce PATH]
                 [--afsctool PATH]
+    bysl pkg memcheck                 a synthetic stage with known allocations, tracked
 
     --out DIR      the folder the archive is written to (default: the folder you run
                     this from)
@@ -256,20 +257,6 @@ function swap_low(info; floor = MIN_FREE_SWAP_MIB)::Bool
 end
 
 """
-    process_memory(status) -> NTuple{2,Int}
-
-The `(RSS, swap)` in MiB of one process, from the text of its `/proc/<pid>/status`
-(`VmRSS`, `VmSwap`); `(0, 0)` for a kernel thread or an empty text.
-"""
-function process_memory(status::AbstractString)::NTuple{2,Int}
-    function field(k)
-        m = match(Regex("^$k:\\s+(\\d+) kB", "m"), status)
-        return m === nothing ? 0 : parse(Int, m[1])
-    end
-    return (field("VmRSS") ÷ 1024, field("VmSwap") ÷ 1024)
-end
-
-"""
     descendants(parents, root; include_root = true) -> Vector{Int}
 
 `root` (unless `include_root` is false) and every process below it, from a
@@ -333,51 +320,6 @@ _sysctl_logicalcpu() = read(`sysctl -n hw.logicalcpu`, String)
 mib_or_unknown(v) = v === nothing ? "unknown" : "$v MiB"
 
 """
-    tree_memory(root = getpid()) -> (ram, swap)
-
-The `(RSS, swap)` MiB summed over the CHILDREN of `root` (every process below it, not
-`root` itself: the bysl driver would add its own ~1 GB to every step). Linux reads
-`/proc` (`VmRSS`, `VmSwap` of those processes). macOS reads `ps` for the RSS and gives the
-swap in use of the WHOLE machine (it has no per-process figure; [`watch_memory`](@ref)
-turns it into a delta); `swap` is `nothing` where the system does not give it.
-"""
-function tree_memory(root::Integer = getpid())
-    Platform.iswindows() && return windows_tree_memory(root)
-    if Platform.ismacos()
-        parents = Dict{Int,Int}()
-        rss = Dict{Int,Int}()
-        for l in split(read(`ps -axo pid=,ppid=,rss=`, String), '\n')
-            f = split(l)
-            length(f) == 3 || continue
-            pid, ppid, kb = parse.(Int, f)
-            parents[pid] = ppid
-            rss[pid] = kb
-        end
-        used = Platform.swap_usage()
-        kids = descendants(parents, root; include_root = false)
-        return (sum((get(rss, p, 0) for p in kids); init = 0) ÷ 1024,
-            used === nothing ? nothing : used[2] ÷ 1024^2)
-    end
-    parents = Dict{Int,Int}()
-    for d in readdir("/proc")
-        all(isdigit, d) || continue
-        try
-            m = match(r"^\d+ \(.*\) \S (\d+)"s, read("/proc/$d/stat", String))
-            m === nothing || (parents[parse(Int, d)] = parse(Int, m[1]))
-        catch
-        end
-    end
-    total = (0, 0)
-    for pid in descendants(parents, root; include_root = false)
-        try
-            total = total .+ process_memory(read("/proc/$pid/status", String))
-        catch
-        end
-    end
-    return total
-end
-
-"""
     sleep_unless(running, seconds; slice = 0.05)
 
 Sleeps `seconds` in slices of `slice`, returning early once `running[]` is false, so a
@@ -392,61 +334,6 @@ function sleep_unless(running::Ref{Bool}, seconds::Real; slice::Real = 0.05)
 end
 
 """
-    watch_memory(f; period = 2) -> (value, peak)
-
-Calls `f()` and samples the memory of the processes it starts (the children of this
-process: juliac, gcc, Nuitka or 7-Zip, never the bysl driver itself nor the rest of the
-machine) every `period` seconds meanwhile (Linux and macOS; on Windows the peak is
-`nothing`). `peak` is `(ram = MiB, swap = MiB or nothing)`, each the highest sample.
-Linux: the swapped-out memory of those processes. macOS: the swap in use is machine-wide
-and only grows, so it is reported as the increase over the swap in use when `f` started
-(never below 0). The watcher stops within about 0.1 s of `f` returning.
-"""
-function watch_memory(f; period = 2)
-    (Platform.islinux() || Platform.ismacos() || Platform.iswindows()) ||
-        return f(), nothing
-    peak = [0, 0]
-    ram_unknown = Ref(false)
-    unknown = Ref(false)
-    base = Ref(0)
-    first_sample = Ref(true)
-    function sample()
-        ram, swap = tree_memory()
-        if ram === nothing   # the probe gave nothing (Windows): unknown, never 0
-            ram_unknown[] = true
-            ram = 0
-        end
-        if swap === nothing
-            unknown[] = true
-            swap = 0
-        elseif Platform.ismacos()
-            first_sample[] && (base[] = swap)
-            swap = max(swap - base[], 0)
-        end
-        first_sample[] = false
-        peak .= max.(peak, (ram, swap))
-    end
-    sample()
-    running = Ref(true)
-    watcher = @async while running[]
-        sample()
-        sleep_unless(running, period)
-    end
-    value = try
-        f()
-    finally
-        running[] = false
-        wait(watcher)
-        sample()
-    end
-    return value,
-    (
-        ram = ram_unknown[] && peak[1] == 0 ? nothing : peak[1],
-        swap = unknown[] ? nothing : peak[2],
-    )
-end
-
-"""
     guarded(cmd; env = Dict(), dir = pwd(), log = nothing) -> Bool
 
 Runs `cmd` (output to the file `log` when given) and kills it, by PID, when the swap runs
@@ -455,7 +342,7 @@ low; true when it finished with status 0. The watch is Linux only (elsewhere: no
 function guarded(cmd::Cmd; env = Dict{String,String}(), dir = pwd(), log = nothing)::Bool
     c = addenv(Cmd(cmd; dir, ignorestatus = true), env...)
     out = log === nothing ? stdout : open(log, "w")
-    proc = Base.run(pipeline(c; stdout = out, stderr = out); wait = false)
+    proc = spawn_active(c; io = out)
     stopped = Ref("")
     watch = @async begin
         while process_running(proc)
@@ -583,35 +470,42 @@ function logged(f, path::AbstractString)
     end
 end
 
+"The number of steps begun by this driver (the `seq` of their [`begin_stage`](@ref))."
+const STAGE_SEQ = Ref(0)
+
 """
     step(name, f; top = false, pattern = PROBLEM_LINE) -> Bool
 
-Runs `f()` with its output in `<LOG_DIR>/<name>.log`, timing it and sampling the memory of
-the processes it starts ([`watch_memory`](@ref)), and adds one line to the report:
-`name`, `ok` or `FAIL`, the wall time and the peak RAM and swap. A step fails when `f`
-returns `false` or throws; the lines of its log that matter ([`problems`](@ref)) follow
-the report line, and a failure is also shown on the terminal, as every `top` step (a
-stage) is. True when it did not fail.
+Runs `f()` with its output in `<LOG_DIR>/<name>.log`, timing it, and adds one line to the
+report: `name`, `ok` or `FAIL`, the wall time, and the memory of the processes `f` spawns
+([`begin_stage`](@ref), read by [`finish_stage`](@ref) when `f` has returned: the OS
+high-water marks, never a sample). A step fails when `f` returns `false` or throws; the
+lines of its log that matter ([`problems`](@ref)) follow the report line, and a failure is
+also shown on the terminal, as every `top` step (a stage) is. True when it did not fail.
 """
 function step(name::AbstractString, f; top::Bool = false, pattern = PROBLEM_LINE)::Bool
     path = step_log(name)
     push!(STEP_LOGS, name => path)
     remember("S", name, path)
     t0 = time()
-    ok, peak = watch_memory() do
-        try
-            logged(f, path) !== false
-        catch e
-            open(path, "a") do io
-                println(io, "ERROR: ", sprint(showerror, e))
-            end
-            false
+    STAGE_SEQ[] += 1
+    acc = begin_stage(STAGE_SEQ[])
+    push!(STAGE_ACCOUNTS, acc)
+    mon = MONITOR[]
+    mon === nothing || monitor_begin!(mon)
+    ok = try
+        logged(f, path) !== false
+    catch e
+        open(path, "a") do io
+            println(io, "ERROR: ", sprint(showerror, e))
         end
+        false
+    finally
+        pop!(STAGE_ACCOUNTS)
     end
-    mem =
-        peak === nothing ? "" :
-        "   peak RAM $(peak.ram === nothing ? "unknown" : "$(peak.ram) MiB")" *
-        (peak.swap === nothing ? "" : ", swap $(peak.swap) MiB")
+    fig, mfig = finish_with_monitor(acc)
+    mem = "   " * memory_line(fig)
+    mfig === nothing || (mem *= ", " * monitor_text(mfig, mon.period))
     line = string(top ? "" : "  ", rpad(name, top ? 10 : 36), ok ? " ok    " : " FAIL  ",
         lpad(round(time() - t0; digits = 1), 8), " s", mem)
     note(line; terminal = top || !ok)
@@ -1295,7 +1189,7 @@ end
 # --- stages
 
 "Runs a command written as a backtick `Cmd` through the tools' runner."
-rc(cmd::Cmd) = run_cmd(cmd.exec)
+rc(cmd::Cmd) = Common.track_cache(() -> success(spawn_active(Common.to_cmd(cmd.exec))))
 
 marker(work, stage) = joinpath(work, stage * ".done")
 done(work, stage) = isfile(marker(work, stage))
@@ -1640,7 +1534,7 @@ function run_env(cmd::Cmd, env)
     # a step past its time, or silent with no CPU, is ended by PID and fails (see `watched`)
     return watched(; name = current_step(), limit_min = step_timeout_min(),
         hang_minutes = hang_min()) do
-        success(Base.run(c))
+        success(spawn_active(c))
     end
 end
 
@@ -3991,8 +3885,7 @@ function smoke_run(cmd::Cmd; timeout::Real = 60)
     file = tempname()
     try
         proc = try
-            piped = pipeline(ignorestatus(cmd); stdout = file, stderr = file)
-            Base.run(piped; wait = false)
+            spawn_active(ignorestatus(cmd); io = file)
         catch e
             return (false, "cannot start: " * sprint(showerror, e), -1)
         end
@@ -4550,6 +4443,192 @@ function preflight(archive)
     return cs
 end
 
+# --- `bysl pkg memcheck`: a synthetic stage with known allocations, through the tracker
+
+"The megabytes each synthetic child allocates and touches (`bysl pkg memcheck`)."
+const MEMCHECK_MIB = 400
+
+"The lowest share of a known allocation a figure may show and still pass."
+const MEMCHECK_TOLERANCE = 0.9
+
+"""
+    memcheck_checks(os, tree, spike) -> Vector{NamedTuple}
+
+The checks of `bysl pkg memcheck` on the figures `tree` (two sequential children and a
+grandchild of 400, 200 and 300 MiB: the tree holds 500 MiB at its concurrent peak and 900
+MiB summed over its processes) and `spike` (one child of 400 MiB for 150 ms). A check
+passes when the figure is at least [`MEMCHECK_TOLERANCE`](@ref) of the known value (a
+lower bound: the runtime of each Julia process adds to every figure, never subtracts).
+Linux checks the cgroup RAM peak, Windows the job commit peak and the summed working sets
+(the owner's rule), macOS none (never run there). A missing figure fails its check.
+"""
+function memcheck_checks(os::Symbol, tree, spike; tree_mon = nothing, spike_mon = nothing)
+    ok(v, bound) = v !== nothing && v >= MEMCHECK_TOLERANCE * bound
+    m = MEMCHECK_MIB
+    checks = NamedTuple[]
+    if os === :linux
+        push!(
+            checks,
+            (stage = "tree", figure = "peak RAM", value = tree.ram,
+                known = 500, pass = ok(tree.ram, 500)),
+        )
+        push!(
+            checks,
+            (stage = "spike", figure = "peak RAM", value = spike.ram,
+                known = m, pass = ok(spike.ram, m)),
+        )
+    elseif os === :windows
+        push!(
+            checks,
+            (stage = "tree", figure = "commit", value = tree.commit,
+                known = 500, pass = ok(tree.commit, 500)),
+        )
+        push!(
+            checks,
+            (stage = "tree", figure = "processes tracked",
+                value = tree.processes, known = 3, unit = "processes",
+                pass = tree.processes !== nothing && tree.processes >= 3),
+        )
+        push!(
+            checks,
+            (stage = "tree", figure = "sum of per-process peaks",
+                value = tree.ram, known = 900, pass = ok(tree.ram, 900)),
+        )
+        push!(
+            checks,
+            (stage = "spike", figure = "commit", value = spike.commit,
+                known = m, pass = ok(spike.commit, m)),
+        )
+        # the sampled concurrent figures: the 10 ms sampler must see the 150 ms spike
+        tree_mon === nothing || push!(
+            checks,
+            (stage = "tree",
+                figure = "concurrent, sampled", value = tree_mon.peak, known = 500,
+                pass = ok(tree_mon.peak, 500)),
+        )
+        spike_mon === nothing || push!(
+            checks,
+            (stage = "spike",
+                figure = "concurrent, sampled", value = spike_mon.peak, known = m,
+                pass = ok(spike_mon.peak, m)),
+        )
+    elseif os === :macos
+        # the footprint is RAM plus compressed memory, summed over the processes' lifetime
+        # peaks (the owner's rule); the resident size is the concurrent sample
+        push!(
+            checks,
+            (stage = "tree", figure = "footprint (RAM+compressed) sum",
+                value = tree.footprint, known = 900,
+                pass = ok(tree.footprint, 900)),
+        )
+        push!(
+            checks,
+            (stage = "tree", figure = "processes tracked",
+                value = tree.processes, known = 3, unit = "processes",
+                pass = tree.processes !== nothing && tree.processes >= 3),
+        )
+        push!(
+            checks,
+            (stage = "tree", figure = "resident, sampled",
+                value = tree.resident, known = 500, pass = ok(tree.resident, 500)),
+        )
+        push!(
+            checks,
+            (stage = "spike", figure = "resident, sampled",
+                value = spike.resident, known = m, pass = ok(spike.resident, m)),
+        )
+    end
+    return checks
+end
+
+"""
+    memcheck_command(argv) -> Int
+
+`bysl pkg memcheck`: runs the synthetic stages of [`memcheck_checks`](@ref) through the
+tracker of this system, prints each figure against its known value, and returns 1 when a
+check fails (0 when all pass; 0 with a note on macOS, where nothing is checked).
+"""
+function memcheck_command(argv::Vector{String})::Int
+    isempty(argv) || fail(WHO, "unexpected argument $(first(argv))")
+    os = Platform.os()
+    dir = mktempdir()
+    REAL_OUT[] = stdout
+    open_build_monitor()   # the same monitor a build opens: once, before the first stage
+    try
+        touch =
+            "x = zeros(UInt8, $(MEMCHECK_MIB)*2^20); x .= 0x01; " *
+            "println(sum(x[1:4096:end]) > 0)"
+        julia = Base.julia_cmd()
+        write(joinpath(dir, "touch.jl"), touch)
+        write(joinpath(dir, "grand.jl"),
+            "x = zeros(UInt8, 300*2^20); x .= 0x03; sleep(1); println(x[1])")
+        # the grandchild's command as an argument vector with forward slashes: a `Cmd`
+        # interpolated into a string brings its own backticks, and a Windows path in a
+        # command literal loses its backslashes; either way the grandchild would not start
+        slash(p) = replace(p, '\\' => '/')
+        exe = slash(joinpath(Sys.BINDIR, Base.julia_exename()))
+        grand = slash(joinpath(dir, "grand.jl"))
+        write(joinpath(dir, "mid.jl"),
+            "g = run(Cmd([\"$exe\", \"--startup-file=no\", \"$grand\"]); wait = false); " *
+            "y = zeros(UInt8, 200*2^20); y .= 0x02; wait(g); println(y[1])")
+        write(joinpath(dir, "spike.jl"),
+            "x = zeros(UInt8, $(MEMCHECK_MIB)*2^20); x .= 0x04; x = nothing; " *
+            "GC.gc(); sleep(0.15); println(\"spike\")")
+        child(file) = `$julia --startup-file=no $file`
+        tree = memcheck_stage(
+            () -> begin
+                spawned = [child(joinpath(dir, "touch.jl")), child(joinpath(dir, "mid.jl"))]
+                return spawned
+            end,
+        )
+        spike = memcheck_stage(() -> [child(joinpath(dir, "spike.jl"))])
+        println(
+            "memcheck on $os: tree = two sequential children (400 and 200 MiB) " *
+            "and a grandchild (300 MiB)",
+        )
+        println("  tree   ", memory_line(tree.fig),
+            tree.mon === nothing ? "" : ", " * monitor_text(tree.mon))
+        println("  spike  ", memory_line(spike.fig),
+            spike.mon === nothing ? "" : ", " * monitor_text(spike.mon))
+        checks = memcheck_checks(os, tree.fig, spike.fig;
+            tree_mon = tree.mon, spike_mon = spike.mon)
+        failed = 0
+        for c in checks
+            unit = haskey(c, :unit) ? c.unit : "MiB"
+            shown = c.value === nothing ? "n/a" : "$(c.value) $unit"
+            need = haskey(c, :unit) ? c.known : round(Int, MEMCHECK_TOLERANCE * c.known)
+            println(rpad("  check $(c.stage) $(c.figure)", 46), rpad(shown, 16),
+                "known $(c.known) $unit, needs >= $need $unit",
+                c.pass ? "  ok" : "  OUT OF TOLERANCE")
+            c.pass || (failed += 1)
+        end
+        return failed == 0 ? 0 : 1
+    finally
+        close_build_monitor()
+        rm(dir; recursive = true, force = true)
+    end
+end
+
+"""
+    memcheck_stage(spawn) -> NamedTuple
+
+Runs the commands `spawn()` returns one after another in one stage (a fresh account of the
+system's tracker), and returns the stage's figures in `fig`.
+"""
+function memcheck_stage(spawn)
+    acc = begin_stage(next_stage_seq())
+    mon = MONITOR[]
+    mon === nothing || monitor_begin!(mon)
+    for c in spawn()
+        p = spawn_stage(acc, c; io = devnull)
+        wait(p)
+    end
+    fig, mfig = finish_with_monitor(acc)
+    return (fig = fig, mon = mfig)
+end
+
+next_stage_seq() = (STAGE_SEQ[] += 1)
+
 "The tool's main program for the argument list `argv`; returns the exit status."
 function run(argv::Vector{String})::Int
     if any(a -> a in ("--help", "-h"), argv)
@@ -4559,6 +4638,7 @@ function run(argv::Vector{String})::Int
     isempty(argv) || argv[1] != "log" || return log_command(argv[2:end])
     isempty(argv) || argv[1] != "size" || return size_command(argv[2:end])
     isempty(argv) || argv[1] != "probe" || return probe_command(argv[2:end])
+    isempty(argv) || argv[1] != "memcheck" || return memcheck_command(argv[2:end])
     a = split_args(WHO, ["--out", "--work", "--workload", "--stage"],
         ["--dry-run", "--keep-work", "--resume"], argv)
     isempty(a.specs) || fail(WHO, "unexpected argument $(first(a.specs))")
@@ -4590,6 +4670,7 @@ function run(argv::Vector{String})::Int
     empty!(REPORT)
     empty!(STEP_LOGS)
     reset_machine_state()   # pkg-machine.jl (the daemon keeps the module between runs)
+    open_build_monitor()    # pkg-monitor.jl: opened once; the build goes on when it answers
     LOG_DIR[] = mkpath(joinpath(work, "logs"))
     HISTORY[] = joinpath(work, "history.tsv")
     load_history()   # nothing on a cold build (the folder was emptied above)
@@ -4671,6 +4752,7 @@ function run(argv::Vector{String})::Int
             step("smoke (frozen tools)", () -> smoke_pytools(shipped[]); top = true) ||
             (failed = true)
     end
+    close_build_monitor()
     note("total      $(round((time() - t_all) / 60; digits = 1)) min"; terminal = true)
     write_report(report, archive)
     println("report: ", report)
@@ -4705,5 +4787,7 @@ include("pkg-size.jl")
 include("pkg-probe.jl")
 include("pkg-log.jl")
 include("pkg-machine.jl")
+include("pkg-monitor.jl")
+include("pkg-monitor-macos.jl")
 
 end
