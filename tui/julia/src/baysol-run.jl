@@ -1646,23 +1646,23 @@ function runProject(
                 push!(st.errors, note)
                 @warn note
             end
-            # the reference curve and χ² each model is given (`model-references.json`);
-            # what is wrong with it is a note and the model has none
+            # the project's one reference (the entry `*` of `model-references.json`) is
+            # for every model and for the comparison; what is wrong with it is a note and
+            # the models have none
             refFile = joinpath(logs, MODEL_REFERENCES_FILE)
             ownRefs, refNotes =
                 isfile(refFile) ? _readModelReferences(refFile) :
                 (Dict{String,Dict{Symbol,Any}}(), String[])
-            # the project's one reference (key `*`) is for every model and for the
-            # comparison; without it the entries of single models apply
             projRef = pop!(ownRefs, PROJECT_REFERENCE_KEY, nothing)
-            for model in sort!(collect(keys(ownRefs)))
-                any(m -> m.name == model, st.models) && continue
+            for key in sort!(collect(keys(ownRefs)))
                 push!(
                     refNotes,
-                    "model references: there is no model named $model (it is ignored)",
+                    "model references: only the entry $PROJECT_REFERENCE_KEY is read, " *
+                    "$key is ignored",
                 )
             end
             qScale = _snapshotQScale(logs)
+            proj = (; references = Reference[], refChi2 = nothing)
             if projRef !== nothing
                 proj = _modelReference(logs, "the project", projRef, (q, I), qScale)
                 append!(refNotes, proj.problems)
@@ -1677,16 +1677,7 @@ function runProject(
                 )
                 sM = _modelSettings(settings, own, "model $(rec.name)")
                 rec.overrides = sort!(String.(collect(keys(own))))
-                mref = if projRef !== nothing
-                    (; references = proj.references, refChi2 = proj.refChi2)
-                else
-                    entry = _modelReference(
-                        logs, rec.name, get(ownRefs, rec.name, Dict{Symbol,Any}()),
-                        (q, I), qScale,
-                    )
-                    append!(refNotes, entry.problems)
-                    entry
-                end
+                mref = (; references = proj.references, refChi2 = proj.refChi2)
                 plans[rec.name] = (;
                     seedKw = seedKeywords(sM),
                     cfg = merge(

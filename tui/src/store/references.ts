@@ -17,7 +17,6 @@
 import { readFileSync, statSync, writeFileSync } from "node:fs"
 import { basename, extname, join } from "node:path"
 import type { Locked } from "../core/archive.js"
-import { isFile } from "../core/file-system.js"
 import { numberText } from "../core/terminal.js"
 import { readDataInfo, type Units } from "./data.js"
 import { DataFileError, type DataPoints } from "./data-table.js"
@@ -207,33 +206,18 @@ export function copyReferences(projectDir: string, into: string): number {
 
 /**
  * The project's ONE reference curve: the file its reference entry names (`fit`, see
- * `model-references.ts`) when the project has it and Julia can read it, else, for a folder
- * made before the single reference, the usable file changed most recently (ties by name).
- * Nothing is changed.
+ * `model-references.ts`) when the project has it and Julia can read it. Nothing is changed.
  *
  * @param fit - the `fit` of the project's reference entry (`""` for none).
- * @returns the curve, `undefined` when the folder holds no usable file.
+ * @returns the curve, `undefined` when the entry names no usable file.
  */
 export function currentReference(
     projectDir: string,
     fit: string,
 ): ReferenceEntry | undefined {
-    const usable = listReferences(projectDir).filter((e) => e.unusable === undefined)
-    const named = usable.find((e) => e.file === fit)
-    if (named !== undefined) return named
-    // an archive keeps no time of its own for an entry (all tie, the name order stays);
-    // the files of an old folder have theirs
-    const dir = referencesDir(projectDir)
-    const packed = isFile(packFile(projectDir, REFERENCES_PACK))
-    const changed = (e: ReferenceEntry): number => {
-        if (packed) return 0
-        try {
-            return statSync(join(dir, e.file)).mtimeMs
-        } catch {
-            return 0
-        }
-    }
-    return [...usable].sort((a, b) => changed(b) - changed(a))[0]
+    return listReferences(projectDir).find(
+        (e) => e.unusable === undefined && e.file === fit,
+    )
 }
 
 /**

@@ -12,7 +12,7 @@
 - *Julia*: install it as in Step 2 of the [script guide](script-guide.md) (`juliaup`, `winget`).
 - *Node.js*: from <https://nodejs.org> (the LTS download), or `winget install OpenJS.NodeJS` on
   Windows, or your package manager, or `nvm`. `npm` comes with it.
-- *BAYSOL*: download and unzip it as in Step 3 of the [script guide](script-guide.md), or `git clone` it, **from a
+- *BAYSOL*: download and unpack the source as in Step 3 of the [script guide](script-guide.md), or `git clone` it, **from a
   version that contains the `tui/` folder**. In the commands below the folder is `BAYSOL`.
 - *Your data*: a 3D model of your molecule (a `.cif` or `.pdb` file), your curve as a text file or
   a spreadsheet (`.xlsx`) with the columns q, I(q) and its error, and your buffer recipe (what is
@@ -62,23 +62,111 @@ written until you choose Apply). It comes back with `baysol setup` or with **shi
 also repairs the shortcuts and **uninstalls** (the app and caches, keeping your projects, or everything: type
 `delete` to confirm). The launcher passes the app's folder to the program as `BAYSOL_BUNDLE`.
 
+### Installing the packaged app on Linux
+
+The package is a single self-extracting file, `baysol-<version>-linux-<arch>.run`. Run it in a
+folder you can write to; it unpacks the folder `baysol` there and, once that worked, **deletes
+itself**:
+
+```
+sh baysol-0.5.2-linux-arm64.run
+./baysol/baysol
+```
+
+`sh FILE [--keep] [--no-setup] [DIR]` (or `./FILE` after `chmod +x`): `DIR` is where `baysol` goes
+(default: the current folder). After the unpack the file runs `DIR/baysol/baysol setup --installer`
+(the setup wizard) in the same terminal and waits for it; the file removes itself only when the
+wizard exits with status 0 (setup accepted). `--no-setup` skips the wizard and removes the file at
+once; `--keep` never removes it; `--help` prints the usage. If unpacking fails (a damaged
+download, a full disk) the file stays, no wizard starts, and the error is printed. The file also
+stays when the wizard ends with 23 (cancelled or quit, nothing saved), 22 (uninstalled), 130
+(Ctrl+C) or 1 (an error, or no terminal), when it crashes or is killed, or when the terminal is
+closed. It needs only `sh`, `tail`, `tar`
+and `xz`. To unpack by hand, the archive starts after the shell script at the byte that `--help`
+shows (`tail -c +N`):
+
+```
+tail -c +N baysol-0.5.2-linux-arm64.run | tar -xJ
+```
+
+**Double-click.** A file manager can start the `.run` too, but a downloaded file has no executable
+permission yet. Once, right-click it, choose *Properties*, *Permissions*, and tick *Allow executing
+file as program* (or `chmod +x FILE`); after that a double-click works. (`sh FILE` in a terminal
+needs no permission.) Started without a terminal in a graphical session, the file opens your
+system's default terminal itself (`$TERMINAL`, else `xdg-terminal-exec`, else
+`x-terminal-emulator`, else `gio launch` of a temporary launcher) and unpacks there, into the folder
+the file manager started it in (usually the file's folder, else your home folder). The window stays open
+until you press Enter, so you can read where `baysol` went. If no terminal can be opened, the file
+stays and one line is written to `~/baysol-install.log`; run it with `sh FILE` instead.
+
+The file is compressed for the download only; the unpacked folder is larger (see **Disk space**
+under macOS and [Known bugs](known-bugs.md) for the open install-size item).
+
+### Installing the packaged app on Windows
+
+The package is a single installer program, `baysol-<version>-windows-<arch>.exe` (there is no zip).
+Double-click it: the folder page offers the folder the `.exe` is in; press *Install* and it creates
+the `baysol` folder there and runs the setup wizard (`baysol.exe setup --installer`, a console
+window of its own); the `.exe` removes itself, without a question, when the wizard exits with
+status 0 (setup accepted). If the wizard ends otherwise (23 cancelled, 22 uninstalled, 130, 1, a
+crash, a closed window) the `.exe` stays. The installer itself adds no uninstaller, registry entry
+or shortcut (the wizard makes the Start menu entry; Windows has no interface to pin to the
+taskbar: right-click the Start menu entry, *Pin to taskbar*). The removal is a hidden helper that
+retries `del` on the `.exe` until it is gone (a running file cannot be deleted, so it succeeds
+once the installer has ended). To install without a window into
+another folder, run `baysol-<version>-windows-<arch>.exe /S /D=C:\path\to\folder` from a terminal
+(`/D=` must be the last argument, without quotes, also when the path has spaces). `/S` starts no
+wizard and removes the `.exe` after the install. `/NOSETUP` (any position) skips the wizard in the
+windowed install and removes the `.exe` at once. Add `--keep` (or `/KEEP`) anywhere to keep the
+`.exe` in every case. If the install fails (for example the folder cannot be
+written) the `.exe` stays and the exit status is 2. Start `baysol.exe` from the `baysol` folder.
+The program is **not signed**, so Windows SmartScreen warns that it is from an
+unknown publisher: choose *More info*, then *Run anyway*, and only for a file you got from the BAYSOL
+releases page. The unpacked folder is larger than the download.
+
 ### Installing the packaged app on macOS (Apple Silicon)
 
 The app is signed ad hoc, not with a paid Apple Developer ID, so macOS blocks a copy that was
 downloaded with a browser or came by AirDrop, e-mail or a chat program. There are two ways.
 
+The package is a disk image, `baysol-<version>-macos-<arch>.dmg` (LZMA-compressed, macOS 10.15 or
+later). Open it and double-click **Install BAYSOL.command**: it copies the folder `baysol` to
+`~/Applications/baysol` (set `BAYSOL_INSTALL_DIR` for another place; a folder that exists is never
+overwritten), stores the copy compressed on disk (`ditto --hfsCompression`, APFS reads it in place),
+clears the download mark of the copy and runs the setup wizard (`BAYSOL.command setup --installer`)
+in the same window, waiting for it. When the wizard exits with status 0 (setup accepted) the image
+is ejected and its `.dmg` file deleted; with 23 (cancelled, nothing saved), 22, 130, 1, a crash or
+a signal both stay. `--no-setup` skips the wizard and ejects at once; `--keep` never ejects or
+deletes. If macOS refuses the script, right-click it and choose Open once. Do not run BAYSOL from the open image: every read is decompressed and it goes away
+when the image is ejected.
+
+**Package managers.** The installer offers `applesauce` (a better compression, GPL-3.0, installed
+from Homebrew only) and iTerm2 (shows the figures inside the terminal). With no Homebrew it offers
+to install Homebrew for `applesauce`; say no and `ditto --hfsCompression` is used. iTerm2 is
+installed with the package manager you prefer: set `BAYSOL_PACKAGE_MANAGER=brew` or `=port` (MacPorts),
+else Homebrew if it is installed, else MacPorts. The command is shown first; MacPorts runs it with
+`sudo` and asks for your password. If that command fails, the other manager is tried. With neither
+installed the setup wizard offers iTerm2 later. Nothing is removed except what the installer itself
+installed and you agree to remove.
+
+**Disk space.** The image is compressed for the download; the installer's copy is stored with APFS
+compression, which saves less than the image (the ratio is not yet measured: `bysl pkg probe` on a Mac
+gives it). BAYSOL never writes inside this folder. Making it smaller still is an open item, see
+[Known bugs](known-bugs.md), macOS.
+
 **With curl** (a file it downloads is not marked, so nothing is blocked), once the package is
 attached to the release:
 
 ```
-curl -fLO https://github.com/noshou/BAYSOL/releases/download/v0.5.1/baysol-0.5.1-macos-arm64.zip
-unzip baysol-0.5.1-macos-arm64.zip
-./baysol/baysol
+curl -fLO https://github.com/noshou/BAYSOL/releases/download/v0.5.2/baysol-0.5.2-macos-arm64.dmg
+hdiutil attach baysol-0.5.2-macos-arm64.dmg
+"/Volumes/BAYSOL/Install BAYSOL.command"
+hdiutil detach /Volumes/BAYSOL
 ```
 
 **Downloaded in another way:** if macOS says that it cannot check the program, or that it is from
-an unidentified developer, unpack the ZIP, open Terminal in the folder it was unpacked in, remove
-the mark and start it:
+an unidentified developer, copy the folder out of the image, open Terminal in the folder you copied it to,
+remove the mark and start it:
 
 ```
 xattr -dr com.apple.quarantine baysol

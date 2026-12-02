@@ -4,11 +4,11 @@ Version 0.5.2 (`yãoonda`) is the second packaged pre-release. Only Linux (ARM) 
 checked from this source (29 November 2026); the macOS and Windows 11 packages of 0.5.1 are
 the last ones built there, and the bugs below that are marked *Fixed in the source* are still in
 them. The bundle is much smaller: UPX-packed executables (not on macOS), the interface as a
-packed Node plus files (Linux), numpy without its BLAS (Linux), and a download that holds the
-launcher and `payload.tar.xz`, which is unpacked in place on the first start (every system; the
-macOS and Windows launchers for it are untested). Linux ARM: 1020 MiB unpacked became 282 MiB, and
-the archive holds the 159 MiB payload. The first start needs a writable folder and `tar` (`xz` on
-Linux).
+packed Node plus files (Linux), numpy without its BLAS (Linux), and, on Windows, a UPX-packed
+`baysol.exe`. Linux ships a self-extracting `.run` file of the finished folder and Windows a 7-Zip self-extracting `.exe`. macOS ships an LZMA-compressed
+disk image (`.dmg`, macOS 10.15 or later): copy the folder `baysol` out of it before you start the
+app (an image that is open is slow, every read is decompressed); it is untested. Linux ARM: 1020 MiB
+unpacked became 281 MiB.
 
 **Unpacking at every start (packaged app, not macOS).** A UPX-packed executable unpacks itself
 into memory each time it starts and cannot keep the result, so `baysol` takes a few seconds to
@@ -190,6 +190,23 @@ were not rebuilt there.
 
 **macOS**
 
+- *TODO, open. GOAL (owner, 2026-12-01): reduce the size of the INSTALLED `baysol` folder, never just
+  the download; the folder is read-only (nothing is written inside it). It is large on macOS (about
+  1 GB; not measured, the 0.5.1 LOGs do not record it).* macOS has no UPX, and the `.dmg` (LZMA, `ULMO`) shrinks only the download. Hard rule:
+  precompilation must not break, so nothing that removes or rewrites runtime parts (`libLLVM`,
+  `libjulia-codegen`, stdlibs, pkgimages, `juliac --trim`) without the owner's approval. Routes to
+  try, in order: (1) APFS transparent compression applied while the folder is written
+  (`ditto --hfsCompression`, LZFSE/zlib; read in place, no second copy; lost by a Finder copy, so
+  it needs an install step in `BAYSOL.command` or the setup wizard); (2) keep a `ULFO` (LZFSE)
+  image as the install and mount it read-only at launch (smaller install, costs an attach and
+  slower first reads). An LZMA/LZFSE "split" does not shrink the install: only a codec the
+  system reads in place counts, LZMA only helps the download. On Linux, a zlib-class codec
+  made `sys.so` 24 % and `libLLVM` 35 % of their size, xz 14 % and 22 %. Next step: run
+  `bysl pkg probe <unpacked baysol folder> --images` on a Mac and read the sizes, the start
+  times (compressed against plain, against the mount), the `compressed` flag and `codesign`
+  result; then decide and implement the install step, and update `guides/install.md`. Details:
+  `dev/README.md` (compression probe).
+
 - *Quitting still leaves a window that says `[Process completed]`.* The launcher of the package
   (`launcher` in `dev/src/pkg.jl`) should close its own Terminal window after a clean end, but
   the window stays. The cause is not confirmed. One fault found: the launcher takes the first
@@ -210,10 +227,11 @@ were not rebuilt there.
   It should be Yes or No, and Yes should set the spacing to 1.0. Terminal has no scripting for
   it; importing a profile with that spacing is to be tried.
 - *`The icon opens it in:` says `Automatic (iTerm2 now)`*: the `(iTerm2 now)` should go.
-- *Uninstalling leaves the icon in the Dock* (macOS only: on Linux with GNOME `_unpin` removes
-  the pin), where it points to the deleted `BAYSOL.app`. The uninstall should remove every Dock
-  entry of `org.baysol.app`, also one the user dragged there (the wizard makes none and so lists
-  none in its manifest).
+- *Dock pin on macOS, pending a check on a real Mac.* The wizard adds `BAYSOL.app` to the Dock
+  (`defaults write com.apple.dock persistent-apps -array-add`, then `killall Dock`) only when no Dock
+  entry of `org.baysol.app` names that path, and uninstall removes every entry of `org.baysol.app`.
+  The Dock list is read with `PlistBuddy` from the plist file; whether `cfprefsd` has written a
+  `defaults write` to that file before the next read is not verified.
 - *The app icon is clipped.* The icon works, but its artwork has to be redone for macOS.
   Changed in the source (27 November 2026), pending a check on macOS: the macOS build now
   ships the hand-made `icons/icon.icns` verbatim instead of an `.icns` built from the PNG sizes.

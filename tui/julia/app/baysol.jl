@@ -30,6 +30,11 @@ usage: baysol                  the terminal interface (the setup on the first st
        baysol serve            what the interface starts to have a run ready (stdin)
        baysol setup            the setup wizard: folders, shortcuts, uninstall
        baysol setup --advanced the wizard, in Advanced (repair, dependencies, folders)
+       baysol setup --installer
+                               the wizard as an installer runs it after unpacking: it
+                               never starts the interface; exit status 0 setup saved,
+                               23 cancelled (nothing saved), 22 uninstalled,
+                               130 ^c, 1 error or no terminal
        baysol version
 """
 
@@ -67,6 +72,9 @@ function baysolMain(args::Vector{String})::Int
         return withThreads(bundle, args) do
             BAYSOLRun.serveProject(stdin, stdout)
         end
+    elseif cmd == "setup" && "--installer" in rest
+        return SetupWizard.runWizard(bundle; firstRun = true, launch = false,
+            installer = true)
     elseif cmd == "setup"
         return afterSetup(bundle,
             SetupWizard.runWizard(bundle; launch = !noLaunch(),

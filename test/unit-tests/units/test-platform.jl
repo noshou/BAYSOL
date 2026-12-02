@@ -12,6 +12,21 @@ using BAYSOL: Platform
         @test Platform.isunix() == !Platform.iswindows()
         @test Platform.islinuxx64() == (Platform.islinux() && Platform.isx64())
         @test !(Platform.islinuxx64() && Platform.ismacosx64())
+        # the named system-and-architecture switches
+        # agree with their parts and exclude each other
+        @test Platform.isarm64() == (Platform.arch() === :aarch64)
+        @test Platform.iswindowsx64() == (Platform.iswindows() && Platform.isx64())
+        @test Platform.islinuxarm64() == (Platform.islinux() && Platform.isarm64())
+        @test Platform.ismacosarm64() == (Platform.ismacos() && Platform.isarm64())
+        named = (
+            Platform.iswindowsx64(),
+            Platform.islinuxx64(),
+            Platform.islinuxarm64(),
+            Platform.ismacosx64(),
+            Platform.ismacosarm64(),
+        )
+        @test count(named) <= 1
+        @test !(Platform.isx64() && Platform.isarm64())
         @test Platform.os() in (:windows, :macos, :linux, :other)
         @test (Platform.os() === :windows) == Platform.iswindows()
         @test Platform.arch() isa Symbol
@@ -220,4 +235,274 @@ end
     @test abs(Platform.utc_offset(t) - Platform.utc_offset(t + 182 * 86400)) <= 3600
     # the stamp the logs use ends with that offset, never with a zone name
     @test occursin(r"[+-]\d{4}$", BAYSOL.Pipeline._logStamp())
+end
+
+# The package managers: detection from fake os-release text and a fake `which`, so every
+# system is tested on any machine.
+@testset "package managers" begin
+    fake(names...) = n -> n in names ? "/fake/bin/$n" : nothing
+    release(id, like = "") =
+        "NAME=\"x\"\nID=$id\n" * (isempty(like) ? "" : "ID_LIKE=\"$like\"\n")
+    managers(text, programs...; kw...) =
+        Platform.package_managers(:linux; osrelease = text, which = fake(programs...),
+            kw...)
+    pm(text, programs...) = Platform.package_manager(
+        :linux; osrelease = text, which = fake(programs...))
+
+    @testset "the native manager of each distribution" begin
+        @test pm(release("debian"), "apt-get") == :apt
+        @test pm(release("ubuntu", "debian"), "apt-get") == :apt
+        @test pm(release("linuxmint", "ubuntu debian"), "apt-get") == :apt
+        @test pm(release("fedora"), "dnf") == :dnf
+        @test pm(release("rocky", "rhel centos fedora"), "dnf", "yum") == :dnf
+        @test pm(release("centos", "rhel fedora"), "yum") == :yum  # no dnf: yum
+        @test pm(release("arch"), "pacman") == :pacman
+        @test pm(release("manjaro", "arch"), "pacman") == :pacman
+        @test pm(release("opensuse-tumbleweed", "opensuse suse"), "zypper") == :zypper
+        @test pm(release("alpine"), "apk") == :apk
+        @test pm(release("nixos"), "nix") == :nix
+        @test pm(release("void"), "xbps-install") == :xbps
+        @test pm(release("gentoo"), "emerge") == :emerge
+        @test pm(release("guix"), "guix") == :guix
+        # the os-release text decides before the programs found
+        @test pm(release("fedora"), "dnf", "apt-get", "pacman") == :dnf
+        # an unknown distribution: the manager that is found, else unknown
+        @test pm(release("mystery"), "zypper") == :zypper
+        @test pm(release("mystery")) == :unknown && pm("") == :unknown
+        # nix and brew only when no other manager is there
+        @test pm("", "nix", "apt-get") == :apt && pm("", "nix") == :nix
+        @test pm("", "brew") == :brew && pm("", "brew", "dnf") == :dnf
+        @test pm("ID=\"fedora\"\r\n", "dnf") == :dnf
+    end
+
+    @testset "Linux: the native manager, then flatpak and snap, never another native" begin
+        fed = release("fedora")
+        @test managers(fed, "dnf", "pacman", "apt-get", "nix") == [:dnf]
+        @test managers(fed, "dnf", "snap", "flatpak") == [:dnf, :flatpak, :snap]
+        @test managers(fed, "dnf", "snap") == [:dnf, :snap]
+        @test managers(fed, "dnf", "snap", "flatpak"; preferred = :snap) ==
+              [:dnf, :snap, :flatpak]
+        @test managers(fed, "dnf", "flatpak"; preferred = :apt) == [:dnf, :flatpak]
+        @test managers(fed, "dnf"; preferred = :flatpak) == [:dnf]
+        @test managers("", "snap") == [:snap] && pm("", "snap") == :snap
+        snap = Dict("BAYSOL_PACKAGE_MANAGER" => "snap")
+        @test managers(fed, "dnf"; env = snap) == [:dnf]
+        @test managers(fed, "dnf", "snap", "flatpak"; env = snap) == [:dnf, :snap, :flatpak]
+    end
+
+    @testset "macOS and Windows: the preferred manager first" begin
+        mac(programs...; kw...) =
+            Platform.package_managers(:macos; which = fake(programs...), kw...)
+        @test mac("brew", "port") == [:brew, :port] && mac("port") == [:port]
+        @test mac("brew", "port"; preferred = :port) == [:port, :brew]
+        @test mac("brew"; preferred = :port) == [:brew]  # not installed: ignored
+        @test mac("brew", "port"; preferred = :nonsense) == [:brew, :port]
+        @test mac() == Symbol[] &&
+              Platform.package_manager(:macos; which = fake()) == :unknown
+        @test Platform.package_manager(:macos; which = fake("port")) == :port
+        win(programs...; kw...) =
+            Platform.package_managers(:windows; which = fake(programs...), kw...)
+        @test win("winget", "choco", "scoop") == [:winget, :choco, :scoop]
+        @test win("winget", "choco", "scoop"; preferred = :choco) ==
+              [:choco, :winget, :scoop]
+        @test win("scoop") == [:scoop] && win() == Symbol[]
+        @test win("winget", "scoop"; env = Dict("BAYSOL_PACKAGE_MANAGER" => "scoop")) ==
+              [:scoop, :winget]
+        @test Platform.package_manager(:other; which = fake("apt-get")) == :unknown
+        note(system, p, programs...) =
+            Platform.preference_note(system, p; which = fake(programs...))
+        @test note(:windows, :choco, "winget", "choco") == ""
+        @test note(:windows, nothing, "winget") == ""
+        @test occursin("not installed", note(:windows, :choco, "winget"))
+        @test occursin("not a package manager", note(:windows, :nonsense, "winget"))
+    end
+
+    @testset "admin prefix" begin
+        @test Platform.admin_prefix(:linux; which = fake("sudo"), uid = 1000) == ["sudo"]
+        @test Platform.admin_prefix(:linux; which = fake("doas"), uid = 1000) == ["doas"]
+        @test Platform.admin_prefix(:linux; which = fake("sudo", "doas"), uid = 1000) ==
+              ["sudo"]
+        @test Platform.admin_prefix(:linux; which = fake(), uid = 1000) == ["sudo"]
+        @test isempty(Platform.admin_prefix(:linux; which = fake("sudo"), uid = 0))
+        @test isempty(Platform.admin_prefix(:windows; which = fake("sudo"), uid = nothing))
+        @test Platform.needs_admin(:apt; uid = 1000) && !Platform.needs_admin(:apt; uid = 0)
+        @test !Platform.needs_admin(:nix; uid = 1000) &&
+              !Platform.needs_admin(:brew; uid = 1000)
+        @test !Platform.needs_admin(:scoop; uid = nothing) &&
+              !Platform.needs_admin(:guix; uid = 1000) &&
+              !Platform.needs_admin(:flatpak; uid = 1000)
+        @test Platform.needs_admin(:choco; uid = nothing) &&
+              Platform.needs_admin(:port; uid = 1000) &&
+              Platform.needs_admin(:snap; uid = 1000)
+    end
+
+    @testset "install commands" begin
+        ic(tool, m; kw...) = Platform.install_command(tool, m; kw...)
+        @test ic("xz", :apt) == ["apt-get", "install", "-y", "xz-utils"]
+        @test ic("xz", :dnf) == ["dnf", "install", "-y", "xz"]
+        @test ic("xz", :yum) == ["yum", "install", "-y", "xz"]
+        @test ic("xz", :pacman) == ["pacman", "-S", "--needed", "--noconfirm", "xz"]
+        @test ic("xz", :zypper) == ["zypper", "--non-interactive", "install", "xz"]
+        @test ic("xz", :apk) == ["apk", "add", "xz"]
+        @test ic("xz", :xbps) == ["xbps-install", "-Sy", "xz"]
+        @test ic("xz", :nix) == ["nix", "profile", "install", "nixpkgs#xz"]
+        @test ic("xz", :emerge) == ["emerge", "--ask=n", "--noreplace", "app-arch/xz-utils"]
+        @test ic("xz", :guix) == ["guix", "install", "xz"]
+        @test ic("xz", :brew) == ["brew", "install", "xz"]
+        @test ic("xz", :port) == ["port", "-N", "install", "xz"]
+        @test ic("gcc", :apt) == ["apt-get", "install", "-y", "build-essential"]
+        @test ic("gcc", :dnf) == ["dnf", "install", "-y", "gcc", "make"]
+        @test ic("gcc", :pacman)[end] == "base-devel"
+        @test ic("gcc", :apk)[end] == "build-base"
+        @test ic("gcc", :nix)[(end-1):end] == ["nixpkgs#gcc", "nixpkgs#gnumake"]
+        @test ic("git", :winget)[1:4] == ["winget", "install", "--id", "Git.Git"]
+        @test ic("git", :choco) == ["choco", "install", "-y", "git"]
+        @test ic("git", :scoop) == ["scoop", "install", "git"]
+        @test ic("wezterm", :flatpak) ==
+              ["flatpak", "install", "--user", "-y", "--noninteractive", "flathub",
+            "org.wezfurlong.wezterm"]
+        @test ic("iterm2", :brew) == ["brew", "install", "--cask", "iterm2"]
+        @test ic("applesauce", :brew) ==
+              ["brew", "install", "Dr-Emann/homebrew-tap/applesauce"]
+        @test ic("applesauce", :port) === nothing
+        # no package: nothing, never a guess
+        @test ic("foot", :snap) === nothing && ic("foot", :brew) === nothing
+        # the names read from the package indexes (verified-package-names report)
+        @test ic("7z", :apt)[end] == "7zip" && ic("upx", :apt)[end] == "upx-ucl"
+        @test ic("7z", :pacman)[end] == "7zip" && ic("7z", :winget)[4] == "7zip.7zip"
+        @test ic("pdftocairo", :winget)[4] == "oschwartz10612.Poppler"
+        @test ic("upx", :winget)[4] == "UPX.UPX" && ic("iterm2", :port)[end] == "iTerm2"
+        @test ic("node", :dnf)[(end-1):end] == ["nodejs24", "nodejs24-npm"]
+        @test ic("node", :pacman)[(end-1):end] == ["nodejs-lts-krypton", "npm"]
+        @test ic("node", :nix)[end] == "nixpkgs#nodejs_24" && ic("node", :apt) === nothing
+        @test ic("uv", :apt) === nothing && ic("makensis", :dnf) === nothing
+        @test ic("makensis", :apt)[end] == "nsis"
+        @test ic("pdftocairo", :zypper)[end] == "poppler-tools"
+        @test ic("pdftocairo", :nix)[end] == "nixpkgs#poppler-utils"
+        # RHEL-likes: no foot, no upx; EPEL for 7zip
+        @test ic("upx", :dnf; rhel = true) === nothing && ic("upx", :dnf) !== nothing
+        @test ic("foot", :yum; rhel = true) === nothing
+        @test ic("git", :dnf; rhel = true) !== nothing
+        @test occursin("EPEL 10", Platform.repo_note("7z", :dnf; rhel = true))
+        @test isempty(Platform.repo_note("7z", :dnf))
+        @test isempty(Platform.repo_note("git", :dnf; rhel = true))
+        @test Platform.rhel_like("ID=rocky\nID_LIKE=\"rhel centos fedora\"\n")
+        @test !Platform.rhel_like("ID=fedora\n") && !Platform.rhel_like("")
+        # a Scoop bucket needs `scoop bucket add extras` first
+        @test Platform.install_commands("wezterm", :scoop) ==
+              [["scoop", "bucket", "add", "extras"], ["scoop", "install", "extras/wezterm"]]
+        @test Platform.install_commands("git", :scoop) == [["scoop", "install", "git"]]
+        @test isempty(Platform.install_commands("foot", :snap))
+        @test ic("nonsense", :apt) === nothing && ic("xz", :unknown) === nothing
+        @test Platform.package_names("xz", :unknown) === nothing
+    end
+
+    @testset "the table is consistent" begin
+        known = Set(vcat(values(Platform.MANAGERS)...))
+        @test allunique(Platform.package_tools())
+        for tool in Platform.package_tools()
+            row = Platform.PACKAGES[tool]
+            @test !isempty(row) && all(m -> m in known, keys(row))
+            @test all(names -> !isempty(names) && all(!isempty, names), values(row))
+            @test all(m -> Platform.install_command(tool, m) !== nothing, keys(row))
+        end
+        @test all(
+            m -> haskey(Platform.INSTALL_SHAPES, m) && haskey(Platform.MANAGER_PROGRAMS, m),
+            known)
+    end
+
+    @testset "bootstrap" begin
+        b = Platform.bootstrap(:macos)
+        @test b.manager == :brew && !b.admin && b.command[1] == "/bin/bash" &&
+              occursin("Homebrew/install", b.command[3])
+        b = Platform.bootstrap(:windows)
+        @test b.manager == :scoop && !b.admin && occursin("get.scoop.sh", b.command[end]) &&
+              occursin("App Installer", b.text) && occursin("elevated", b.text)
+        b = Platform.bootstrap(:linux)
+        @test b.command === nothing && occursin("snapd", b.text) &&
+              occursin("flatpak", b.text)
+        @test Platform.bootstrap(:other).command === nothing
+    end
+
+    @testset "the .run header text" begin
+        tools = ["tar", "xz", "tail"]
+        text = Platform.sh_missing_tools(tools)
+        # every table entry of the header's tools and every manager's command is there
+        for m in Platform.SH_MANAGERS
+            @test occursin(join(Platform.INSTALL_SHAPES[m][1], " "), text)
+            for t in tools
+                names = Platform.package_names(t, m)
+                names === nothing && continue
+                names = m == :nix ? "nixpkgs#" .* names : names
+                @test occursin("$m:$t) pkgs=\"\$pkgs $(join(names, " "))\"", text)
+            end
+        end
+        # the os-release words are those of the Julia table
+        for (word, m) in Platform.OSRELEASE_MANAGERS
+            @test occursin(word, text) && occursin("manager=$m", text)
+        end
+        sh = Sys.which("sh")
+        if sh !== nothing
+            # run it: the file is a fake os-release, PATH holds no program, so all three are
+            # missing and the message names the command of the manager
+            dir = mktempdir()
+            file = joinpath(dir, "os-release")
+            function message(id, like = "")
+                write(file, release(id, like))
+                script = Platform.sh_missing_tools(tools;
+                    osrelease = replace(file, '\\' => '/'))
+                err = IOBuffer()
+                cmd = addenv(`$sh -c $script`, "PATH" => dir)
+                ok = success(pipeline(ignorestatus(cmd); stderr = err, stdout = devnull))
+                return ok, String(take!(err))
+            end
+            for (id, like, expected) in (
+                ("debian", "", "sudo apt-get install -y tar xz-utils coreutils"),
+                ("ubuntu", "debian", "sudo apt-get install -y tar xz-utils coreutils"),
+                ("linuxmint", "ubuntu debian", "sudo apt-get install -y tar xz-utils"),
+                ("fedora", "", "sudo dnf install -y tar xz coreutils"),
+                ("rocky", "rhel centos fedora", "sudo dnf install -y tar xz coreutils"),
+                ("arch", "", "sudo pacman -S --needed --noconfirm tar xz coreutils"),
+                ("manjaro", "arch", "sudo pacman -S --needed --noconfirm tar xz"),
+                ("opensuse-leap", "opensuse suse",
+                    "sudo zypper --non-interactive install tar xz coreutils"),
+                ("alpine", "", "sudo apk add tar xz coreutils"),
+                ("void", "", "sudo xbps-install -Sy tar xz coreutils"),
+                ("gentoo", "",
+                    "sudo emerge --ask=n --noreplace app-arch/tar app-arch/xz-utils"),
+                ("guix", "", "guix install tar xz coreutils"),
+                ("nixos", "",
+                    "nix profile install nixpkgs#gnutar nixpkgs#xz nixpkgs#coreutils"),
+            )
+                ok, err = message(id, like)
+                @test !ok
+                @test occursin("missing: tar xz tail", err) && occursin(expected, err)
+                @test !occursin("apt-get", err) || startswith(expected, "sudo apt-get")
+            end
+            # an unknown distribution: the names of the tools, no command
+            ok, err = message("mystery")
+            @test !ok && occursin("missing: tar xz tail", err) &&
+                  occursin("install the packages that provide: tar xz tail", err)
+            # nothing is missing: the text does nothing
+            @test success(`$sh -c $(Platform.sh_missing_tools(["sh"]))`)
+        end
+    end
+
+    @testset "the zsh text of the macOS installer" begin
+        text = Platform.zsh_macos_managers(["applesauce", "iterm2"])
+        url = "https://raw.githubusercontent.com/Homebrew/install/HEAD"
+        @test occursin("pm_known=(brew port)", text)
+        @test occursin("brew_url=\"$url\"", text)
+        @test Platform.homebrew_scripts_url() == url
+        # the commands of the table, the program as a variable, sudo for MacPorts only
+        @test occursin("brew:iterm2) pm_cmd=(\"\$brew_bin\" install --cask iterm2)", text)
+        @test occursin("port:iterm2) pm_cmd=(sudo \"\$port_bin\" -N install iTerm2)", text)
+        @test occursin("brew:applesauce) pm_cmd=(\"\$brew_bin\" install Dr-Emann/", text)
+        @test !occursin("port:applesauce", text)
+        # the folders of each manager come from the table
+        for m in Platform.MANAGERS[:macos], h in Platform.MACOS_MANAGER_HOMES[m]
+            @test occursin(h, text)
+        end
+        @test Platform.zsh_word("a b") == "'a b'" && Platform.zsh_word("x-y") == "x-y"
+    end
 end

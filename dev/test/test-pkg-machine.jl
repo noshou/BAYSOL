@@ -5,6 +5,8 @@
 
 using Test
 using Dev
+using Dev: Platform
+using .Main.Helpers
 
 const P = Dev.PkgTool
 
@@ -295,34 +297,22 @@ end
     @test P.pick_archiver(c; probe = p -> p == "/npm/7za") == "/npm/7za"   # first fails
     @test P.pick_archiver(c; probe = _ -> true) == "/usr/bin/7z"
     @test P.pick_archiver(c; probe = _ -> false) === nothing
-    @test P.fallback_archiver(:linux; which = _ -> "/x") === nothing
-    @test P.fallback_archiver(
-        :macos;
-        which = n -> n == "zip" ? "/usr/bin/zip" : nothing,
-    ).kind ===
-          :zip
-    fb = P.fallback_archiver(:macos; which = n -> "/usr/bin/$n")
-    @test fb.kind === :ditto
-    @test P.fallback_archiver(:macos; which = _ -> nothing) === nothing
-    cmd, dir = P.fallback_archive_command(fb, "/out/a.zip", "/w/bundle/baysol")
-    @test dir == "/w/bundle" && occursin("--keepParent baysol /out/a.zip", string(cmd))
-    cmd, _ = P.fallback_archive_command((kind = :zip, path = "/usr/bin/zip"), "/o.zip",
-        "/w/bundle/baysol")
-    @test occursin("-y /o.zip baysol", string(cmd))
     # the start probe: a program that does not exist or does not say 7-Zip is not one
     @test !P.seven_zip_works("/no/such/program")
     mktempdir() do d
-        if !Sys.iswindows()
-            f = joinpath(d, "fake")
-            write(f, "#!/bin/sh\necho '7-Zip (a) 23.01'\n")
-            chmod(f, 0o755)
-            @test P.seven_zip_works(f)
-            write(f, "#!/bin/sh\necho hello\n")
-            @test !P.seven_zip_works(f)
-            write(f, "no shebang, not executable\n")
+        shims = Shims(joinpath(d, "shim"))
+        sz(out) = runnable(fake!(shims, d, "fake7z", [rule(["print", out])]))
+        @test P.seven_zip_works(sz("7-Zip (a) 23.01\n"))
+        @test !P.seven_zip_works(sz("hello\n"))
+        # a file that is not a program
+        f = joinpath(d, "plain")
+        write(f, "no shebang, not executable\n")
+        if Platform.iswindows()
+            skipped("the mode bits of a plain file", "Windows files carry no Unix mode")
+        else
             chmod(f, 0o644)
-            @test !P.seven_zip_works(f)
         end
+        @test !P.seven_zip_works(f)
     end
 end
 

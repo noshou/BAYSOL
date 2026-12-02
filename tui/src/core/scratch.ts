@@ -15,21 +15,18 @@
 // Contents:
 //   1. Where the scratch space is
 //   2. Dead processes' folders
-//   3. Leftovers of older versions
-//   4. Maintenance while the program runs
-//   5. Start and exit
+//   3. Maintenance while the program runs
+//   4. Start and exit
 
 import {
-    existsSync,
     mkdirSync,
     mkdtempSync,
     readdirSync,
     rmdirSync,
     rmSync,
     statSync,
-    writeFileSync,
 } from "node:fs"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 import { tmpFolder, tmpProcessFolder } from "./environment.js"
 
 // ========================================================================================
@@ -170,66 +167,7 @@ export function sweepDeadFolders(
 }
 
 // ========================================================================================
-// 3. Leftovers of older versions
-// ========================================================================================
-
-/**
- * What older versions left in the system's temporary folder: the process folders
- * `baysol-<pid>` and the per-operation folders (`baysol-book-`, `-pack-`, `-run-`, `-add-`,
- * `-sixel-`, `-extract-`, `-move-`, `-compile-` and six random characters).
- */
-/** The old process folder, `baysol-<pid>`. */
-const LEGACY_PROCESS = /^baysol-([1-9][0-9]*)$/
-
-const LEGACY_OPERATION =
-    /^baysol-(book|pack|run|add|sixel|extract|move|compile)-[A-Za-z0-9]{6}$/
-
-/** An operation folder this much older than now is a leftover (nothing runs that long). */
-const LEGACY_AGE_MS = 24 * 60 * 60 * 1000
-
-/**
- * One-time cleanup of the leftovers older versions made in the system's temporary folder:
- * a `baysol-<pid>` of a dead pid, and an operation folder (names above) not changed for a
- * day. Nothing else is touched, and no folder of a live process.
- *
- * @param base - the system's temporary folder.
- * @param alive - whether a pid exists (replaceable for tests).
- * @param now - the time, in milliseconds.
- * @returns the names removed.
- */
-export function sweepLegacy(
-    base: string,
-    alive: (pid: number) => boolean = pidAlive,
-    now: number = Date.now(),
-): string[] {
-    let names: string[]
-    try {
-        names = readdirSync(base)
-    } catch {
-        return []
-    }
-    const removed: string[] = []
-    for (const name of names) {
-        const old = LEGACY_PROCESS.exec(name)
-        const operation = LEGACY_OPERATION.test(name)
-        if (old === null && !operation) continue
-        try {
-            const path = join(base, name)
-            const st = statSync(path)
-            if (!st.isDirectory()) continue
-            if (old !== null ? alive(Number(old[1])) : now - st.mtimeMs < LEGACY_AGE_MS)
-                continue
-            removeFolder(path)
-            removed.push(name)
-        } catch {
-            // in use or not ours: left
-        }
-    }
-    return removed
-}
-
-// ========================================================================================
-// 4. Maintenance while the program runs
+// 3. Maintenance while the program runs
 // ========================================================================================
 
 /**
@@ -351,7 +289,7 @@ export function startMaintenance(
 }
 
 // ========================================================================================
-// 5. Start and exit
+// 4. Start and exit
 // ========================================================================================
 
 /** Whether the exit hook is registered (once per program). */
@@ -359,29 +297,20 @@ let hooked = false
 
 /**
  * The first thing the program does: sweeps the folders dead processes left in the scratch
- * root, once ever cleans the old leftovers in the system's temporary folder (a marker file
- * in the root says it was done), and registers, once, the exit hook that removes this
- * process's folder and starts the periodic maintenance ([[SCRATCH_POLICY]]). It never
- * throws: starting the program does not depend on it.
+ * root and registers, once, the exit hook that removes this process's folder and starts
+ * the periodic maintenance ([[SCRATCH_POLICY]]). It never throws: starting the program
+ * does not depend on it.
  *
  * @param root - the scratch root (a test names another).
- * @param legacyBase - the system's temporary folder (a test names another).
  * @param alive - whether a pid exists (replaceable for tests).
  * @returns the scratch root.
  */
 export function startScratch(
     root: string = scratchRoot(),
-    legacyBase: string = dirname(tmpFolder()),
     alive: (pid: number) => boolean = pidAlive,
 ): string {
     try {
         sweepDeadFolders(root, process.pid, alive)
-        const marker = join(root, ".legacy-swept")
-        if (!existsSync(marker)) {
-            sweepLegacy(legacyBase, alive)
-            mkdirSync(root, { recursive: true })
-            writeFileSync(marker, "")
-        }
     } catch {
         // housekeeping only
     }

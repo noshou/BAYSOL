@@ -22,7 +22,6 @@ import {
     readFileSync,
     rmSync,
     statSync,
-    writeFileSync,
 } from "node:fs"
 import { basename, extname, isAbsolute, join, relative, sep } from "node:path"
 import { extractEntries, withTempFolder } from "../core/archive.js"
@@ -159,29 +158,6 @@ export function freeNames(folder: string, names: readonly string[]): string[] {
 // ========================================================================================
 
 /**
- * Macros and labels an older BAYSOL wrote into figures (`\rhoE` is no LaTeX macro: it is
- * `\rho_e`; `$c1Factor$` is `c1`; `bkgrnd\_corr` is `bkgrnd corr`). A run's
- * files are never changed, so the copy in the temporary folder is mended before it is
- * compiled or moved.
- */
-const LEGACY_TEX: readonly (readonly [RegExp, string])[] = [
-    [/\\rhoE(?![A-Za-z])/g, "\\rho_e"],
-    [/\$c1Factor\$/g, "c1"],
-    [/bkgrnd\\_corr/g, "bkgrnd corr"],
-]
-
-/**
- * Mends the legacy macros of a `.tex` file in place (see [[LEGACY_TEX]]).
- *
- * @param file - the copy of the figure in the temporary folder.
- */
-function mendTex(file: string): void {
-    const text = readFileSync(file, "utf-8")
-    const mended = LEGACY_TEX.reduce((t, [from, to]) => t.replace(from, () => to), text)
-    if (mended !== text) writeFileSync(file, mended)
-}
-
-/**
  * Puts files of a unit into the temporary folder `tmp`, flat, under their own names: from
  * the plain files of its run where they are and from the run's archive otherwise.
  *
@@ -217,7 +193,6 @@ async function bring(
                 copyFileSync(join(from, ...rel.split("/")), join(tmp, basename(rel)))
         })
     }
-    for (const rel of rels) if (extname(rel) === ".tex") mendTex(join(tmp, basename(rel)))
     return rels.map((rel) => basename(rel))
 }
 

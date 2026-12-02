@@ -14,7 +14,7 @@ using REPL.TerminalMenus: RadioMenu, MultiSelectMenu, request
 using REPL.Terminals: TTYTerminal, raw!
 
 include(joinpath(@__DIR__, "..", "..", "platform.jl"))
-include(joinpath(@__DIR__, "dependencies.jl"))  # the optional-dependency check
+include(joinpath(@__DIR__, "deps.jl"))  # the optional-dependency check
 
 export formatClock, startClock, stopClock!, pauseClock!, resumeClock!, clockTick!,
     parseYesNo, parseThreads, describeInstall, startNow, advancedMenu,
@@ -24,7 +24,7 @@ export formatClock, startClock, stopClock!, pauseClock!, resumeClock!, clockTick
     rollback!, uninstall, runWizard,
     DepItem, Route, DepResult, defaultItems, scanDependencies, dependencyReport,
     checkDependencies, offerInstall, readDepAnswers, saveDepAnswers,
-    LAUNCH_TUI, LAUNCH_CLI, UNINSTALLED
+    LAUNCH_TUI, LAUNCH_CLI, UNINSTALLED, SETUP_CANCELLED
 
 "The marker file of a cache folder (the one the interface writes)."
 const CACHE_TAG = "CACHEDIR.TAG"
@@ -37,6 +37,12 @@ const LAUNCH_CLI = 21
 
 "The exit status after an uninstall: the app is gone, so a caller must not carry on."
 const UNINSTALLED = 22
+
+"""
+The exit status of `baysol setup --installer` when the user cancelled or quit and no
+`install.json` was written by the run.
+"""
+const SETUP_CANCELLED = 23
 
 "The word the user types to confirm that all the data is deleted."
 const CONFIRM_WORD = "delete"
@@ -62,17 +68,18 @@ const MAC_TERMINAL_IDS = ("auto", "terminal", (t.id for t in MAC_TERMINALS)...)
 """
 What the wizard decides. `home` is the BAYSOL folder (projects), `structureCache` THE cache
 folder (the structures that later runs reuse; what the fit reads as `BAYSOL_CACHE`; the
-wizard calls it the cache folder, the JSON key keeps its old name); `desktop` says whether
+wizard calls it the cache folder, the JSON key is `structureCache`); `desktop` says whether
 the entry in the application menu is made, `desktopIcon` whether the launcher is also put
 on the Desktop, `taskbarPin` whether it is pinned to the taskbar or dock, and `pathLink`
 whether the link on the PATH is made; `threads` is the default number of threads of a fit;
 `opens` says what the launcher (the icon, or `baysol` alone) starts: `"tui"` (the terminal
-interface) or `"cli"` (a shell with the command line ready). `terminal` is the terminal
+interface) or `"cli"` (a shell with the command line ready). `packageManager` is the
+package manager the user prefers
+(`""`: none, see `Platform.package_managers`). `terminal` is the terminal
 that the icon of macOS opens: `"auto"` (the first sixel terminal that is installed, else
 Terminal), `"terminal"` or an id of `MAC_TERMINALS`. `deps` holds the answers about the
-optional dependencies (`id => "yes" | "no" | "later" | "never"`, see `dependencies.jl`; no
-question gives `never` any more, but an `install.json` of an older version that holds it is
-still read and honoured); an `install.json` without them reads as no answers.
+optional dependencies (`id => "yes" | "no" | "later"`, see `deps.jl`); an `install.json`
+without them reads as no answers.
 """
 Base.@kwdef struct Install
     home::String
@@ -84,6 +91,7 @@ Base.@kwdef struct Install
     threads::Int = defaultThreads()
     opens::String = "tui"
     terminal::String = "auto"
+    packageManager::String = ""
     deps::Dict{String,String} = Dict{String,String}()
 end
 
@@ -93,7 +101,7 @@ Base.:(==)(a::Install, b::Install) =
     a.desktop == b.desktop && a.desktopIcon == b.desktopIcon &&
     a.taskbarPin == b.taskbarPin && a.pathLink == b.pathLink &&
     a.threads == b.threads && a.opens == b.opens && a.terminal == b.terminal &&
-    a.deps == b.deps
+    a.packageManager == b.packageManager && a.deps == b.deps
 
 # ---- the folders of the system (XDG on Linux, the usual ones elsewhere) ---------------
 
@@ -147,6 +155,9 @@ _within(path::AbstractString, dir::AbstractString) = Platform.within(path, dir)
 
 # ---- install.json: a flat object of strings and booleans ------------------------------
 
+"How many times `writeInstall` finished in this process (what `runWizard` compares)."
+const INSTALL_WRITES = Ref(0)
+
 _quote(s::AbstractString) = "\"" * replace(s, "\\" => "\\\\", "\"" => "\\\"") * "\""
 
 """
@@ -170,12 +181,14 @@ function writeInstall(file::AbstractString, i::Install)
         "threads" => string(i.threads), "opens" => _quote(i.opens),
         "terminal" => _quote(i.terminal),
     ]
+    isempty(i.packageManager) || push!(rows, "packageManager" => _quote(i.packageManager))
     for k in sort!(collect(keys(i.deps)))
         push!(rows, "dep.$k" => _quote(i.deps[k]))
     end
     tmp = file * ".tmp"
     write(tmp, "{\n" * join(["    \"$k\": $v" for (k, v) in rows], ",\n") * "\n}\n")
     mv(tmp, file; force = true)
+    INSTALL_WRITES[] += 1
     return file
 end
 
@@ -201,12 +214,11 @@ function readInstall(file::AbstractString)
         m !== nothing &&
             m[1] == "true"
     )
-    # an older file may still hold a `cache` key: it is ignored, and not written back
     (h, s) = (str("home"), str("structureCache"))
     any(isnothing, (h, s)) && return nothing
     t = match(r"\"threads\"\s*:\s*(\d+)", text)
     deps = Dict{String,String}()
-    for m in eachmatch(r"\"dep\.([a-z0-9]+)\"\s*:\s*\"(yes|no|later|never)\"", text)
+    for m in eachmatch(r"\"dep\.([a-z0-9]+)\"\s*:\s*\"(yes|no|later)\"", text)
         deps[String(m[1])] = String(m[2])
     end
     return Install(; home = h, structureCache = s,
@@ -214,7 +226,8 @@ function readInstall(file::AbstractString)
         taskbarPin = bool("taskbarPin"), pathLink = bool("pathLink"),
         threads = t === nothing ? defaultThreads() : parse(Int, t[1]),
         opens = str("opens") in ("tui", "cli") ? str("opens") : "tui",
-        terminal = str("terminal") in MAC_TERMINAL_IDS ? str("terminal") : "auto", deps)
+        terminal = str("terminal") in MAC_TERMINAL_IDS ? str("terminal") : "auto",
+        packageManager = something(str("packageManager"), ""), deps)
 end
 
 """
@@ -257,12 +270,6 @@ On Linux the wizard copies those files into the user's `hicolor` theme.
 const ICON_FILE =
     Platform.iswindows() ? "baysol.ico" : Platform.ismacos() ? "baysol.icns" : "icons"
 
-"""
-The `.icns` an older Linux bundle carries instead of the `icons` folder; the wizard still
-unpacks the sizes of it ([`iconPngs`](@ref)) when the folder is missing.
-"""
-const LEGACY_ICNS = "baysol.icns"
-
 "The icon name of the desktop entries; the theme finds the size that fits."
 const ICON_NAME = "baysol"
 
@@ -276,58 +283,23 @@ const HICOLOR_SIZES = Dict(
     1024 => "512x512@2",
 )
 
-"The PNG signature, which starts every PNG entry of an `.icns` and every PNG file."
+"The PNG signature, which starts every PNG file."
 const PNG_SIGNATURE = UInt8[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
-
-"""
-    iconPngs(icns) -> Vector{Pair{Int,Vector{UInt8}}}
-
-The PNG images of an `.icns` file as `pixels => bytes`, one per size (the first entry of a
-size wins; an entry that is not a square PNG is skipped).
-
-# Returns
-The images, empty when the file is missing or not an `.icns`.
-
-# Exceptions
-None.
-"""
-function iconPngs(icns::AbstractString)::Vector{Pair{Int,Vector{UInt8}}}
-    out = Pair{Int,Vector{UInt8}}[]
-    isfile(icns) || return out
-    d = read(icns)
-    (length(d) >= 8 && d[1:4] == codeunits("icns")) || return out
-    be(at) = Int(ntoh(only(reinterpret(UInt32, d[at:(at+3)]))))
-    i = 9
-    while i + 7 <= length(d)
-        n = be(i + 4)
-        n < 8 && break
-        body = d[(i+8):min(i+n-1, length(d))]
-        if length(body) >= 24 && body[1:8] == PNG_SIGNATURE
-            w = Int(ntoh(only(reinterpret(UInt32, body[17:20]))))
-            h = Int(ntoh(only(reinterpret(UInt32, body[21:24]))))
-            w == h && !any(p -> first(p) == w, out) && push!(out, w => body)
-        end
-        i += n
-    end
-    return sort!(out; by = first)
-end
 
 """
     bundleIcons(bundle) -> Vector{Pair{Int,Vector{UInt8}}}
 
 The icon sizes of `bundle` as `pixels => PNG bytes`, smallest first: the files
-`icons/hicolor/<size>/baysol.png` (a folder the theme lists, see `HICOLOR_SIZES`), or, in an
-older bundle without that folder, the entries of its `baysol.icns` ([`iconPngs`](@ref)).
+`icons/hicolor/<size>/baysol.png` (a folder the theme lists, see `HICOLOR_SIZES`).
 
 # Returns
-The images, empty when the bundle has neither.
+The images, empty when the bundle has none.
 
 # Exceptions
 None.
 """
 function bundleIcons(bundle::AbstractString)::Vector{Pair{Int,Vector{UInt8}}}
     root = joinpath(bundle, ICON_FILE, "hicolor")
-    isdir(root) || return iconPngs(joinpath(bundle, LEGACY_ICNS))
     out = Pair{Int,Vector{UInt8}}[]
     for (px, folder) in HICOLOR_SIZES
         file = joinpath(root, folder, ICON_NAME * ".png")
@@ -482,29 +454,45 @@ function _setFavorites(list)
     run(`gsettings set org.gnome.shell favorite-apps $value`)
 end
 
-"`list` with `id` added (once, at the end)."
-_pinned(list, id) = id in list ? list : [list; id]
+"`list` with `id` there exactly once (added at the end, or the repeats dropped)."
+function _pinned(list, id)
+    id in list || return [list; id]
+    first = findfirst(==(id), list)
+    return [x for (k, x) in enumerate(list) if x != id || k == first]
+end
 
 "`list` without `id`."
 _unpinned(list, id) = filter(!=(id), list)
 
+"What the wizard says about the taskbar on Windows, which has no interface to pin."
+const WINDOWS_PIN_NOTE =
+    "taskbar pin skipped (Windows has no interface for it; BAYSOL is in the Start " *
+    "menu: right click it there, Pin to taskbar)"
+
 """
-Pins the entry to the taskbar where that is possible and says what was done. GNOME is
-the only desktop done: KDE, macOS and Windows are told to pin by hand.
+Pins the entry to the taskbar of the system `os` and says what was done. Linux: GNOME's
+favourites (other desktops are told to pin by hand). macOS: `BAYSOL.app` at `app` goes
+into the Dock ([`_pinDock!`](@ref)). Windows: no pin is made, the line says so.
 """
-function _pin!(journal, env)
-    if !Platform.islinux()
-        return "taskbar pin skipped (Linux with GNOME only; pin it by hand)"
+function _pin!(journal, env; os::Symbol = Platform.os(), favorites = _favorites,
+    setFavorites = _setFavorites, app = joinpath(homedir(), "Applications", "BAYSOL.app"),
+    plist = _dockPlist(), capture = _dockCapture, exec = _dockExec)
+    if os == :macos
+        return _pinDock!(journal, app; plist, capture, exec)
+    elseif os == :windows
+        return WINDOWS_PIN_NOTE
+    elseif os != :linux
+        return "taskbar pin skipped (not supported on this system)"
     elseif !_gnome(env)
         return "taskbar pin skipped (not GNOME; open the menu entry, right click, pin it)"
     end
-    old = _favorites()
+    old = favorites()
     old === nothing && return "taskbar pin skipped (gsettings is not available)"
-    if PIN_ID in old
+    if _pinned(old, PIN_ID) == old  # there once: nothing to add, nothing to change
         return "taskbar pin already there"
     end
-    _setFavorites(_pinned(old, PIN_ID))
-    push!(journal, () -> _setFavorites(old))
+    setFavorites(_pinned(old, PIN_ID))  # absent: added; repeated: the repeats dropped
+    push!(journal, () -> setFavorites(old))
     return "pinned to the taskbar"
 end
 
@@ -570,6 +558,145 @@ function _unpinDock(; plist = _dockPlist(), capture = c -> read(c, String),
         e isa InterruptException && rethrow()
     end
     return "removed BAYSOL from the Dock"
+end
+
+"The output of a command (the Dock list is read with it; a test passes a stand-in)."
+_dockCapture(c) = read(c, String)
+
+"Runs a command and waits for it (a test passes a recorder)."
+_dockExec(c) = run(c; wait = true)
+
+"The command that adds one tile to the applications of the Dock."
+_dockAdd(tile::AbstractString) = Cmd(["/usr/bin/defaults", "write", "com.apple.dock",
+    "persistent-apps", "-array-add", tile])
+
+"The command that restarts the Dock so that it shows a change."
+const DOCK_RESTART = Cmd(["/usr/bin/killall", "Dock"])
+
+_xml(s::AbstractString) = replace(s, "&" => "&amp;", "<" => "&lt;", ">" => "&gt;")
+
+"""
+The Dock tile of `BAYSOL.app` as the property-list fragment that `defaults write ...
+-array-add` takes: `tile-data` with the bundle identifier, the label and `file-data` (the
+`_CFURLString`: a path for `type` 0, a `file://` URL for 15; and its `_CFURLStringType`).
+"""
+function _dockTile(path::AbstractString, type::Integer = 0)
+    return "<dict><key>tile-data</key><dict>" *
+           "<key>bundle-identifier</key><string>$MAC_BUNDLE_ID</string>" *
+           "<key>file-data</key><dict><key>_CFURLString</key>" *
+           "<string>$(_xml(path))</string>" *
+           "<key>_CFURLStringType</key><integer>$type</integer></dict>" *
+           "<key>file-label</key><string>BAYSOL</string></dict>" *
+           "<key>tile-type</key><string>file-tile</string></dict>"
+end
+
+"The text of a `%XX`-escaped string (a `file://` URL of the Dock)."
+function _unpercent(s::AbstractString)::String
+    bytes = UInt8[]
+    u = codeunits(s)
+    i = 1
+    while i <= length(u)
+        hex =
+            i + 2 <= length(u) && u[i] == UInt8('%') ?
+            tryparse(UInt8, String(u[(i+1):(i+2)]); base = 16) : nothing
+        push!(bytes, hex === nothing ? u[i] : hex)
+        i += hex === nothing ? 1 : 3
+    end
+    return String(bytes)
+end
+
+"The path a `_CFURLString` of the Dock names: no `file://`, no escapes, no final `/`."
+function _dockPath(url::AbstractString)::String
+    p = _unpercent(startswith(url, "file://") ? url[8:end] : url)
+    return length(p) > 1 ? rstrip(p, '/') : p
+end
+
+"""
+The Dock entries of BAYSOL in the text `PlistBuddy` printed, as `(index, url, type)`: the
+number from 0 (as in [`_dockIndices`](@ref)), the `_CFURLString` and the
+`_CFURLStringType` of its `file-data` (empty when the entry has none).
+"""
+function _dockApps(text::AbstractString)::Vector{Tuple{Int,String,String}}
+    ours, url, type = Set{Int}(), Dict{Int,String}(), Dict{Int,String}()
+    n = -1
+    key = r"^\s*(bundle-identifier|_CFURLString|_CFURLStringType) = (.*?)\s*$"
+    for line in eachline(IOBuffer(text))
+        if occursin(r"^    Dict \{\s*$", line)
+            n += 1
+            continue
+        end
+        m = match(key, line)
+        (n < 0 || m === nothing) && continue
+        if m[1] == "bundle-identifier"
+            m[2] == MAC_BUNDLE_ID && push!(ours, n)
+        elseif m[1] == "_CFURLString"
+            url[n] = m[2]
+        else
+            type[n] = m[2]
+        end
+    end
+    return [(k, get(url, k, ""), get(type, k, "")) for k in sort!(collect(ours))]
+end
+
+"""
+Adds `app` (`BAYSOL.app`) to the Dock (macOS) when none of its entries names that path,
+then restarts the Dock. An entry of BAYSOL that names another path is deleted first (a
+moved or reinstalled app), a second entry of the same path as well; entries of other
+applications are never touched, and nothing is written when the Dock already holds exactly
+one entry of `app`. `capture(cmd)` returns the output of the `PlistBuddy` print, `exec(cmd)`
+runs a command (a test passes stand-ins). The journal takes the undo before the first
+change: it removes the entry that was added and puts a deleted stale one back (at the end
+of the list). Returns a line to say what was done.
+"""
+function _pinDock!(journal, app::AbstractString; plist = _dockPlist(),
+    capture = _dockCapture, exec = _dockExec)
+    text = ""
+    if isfile(plist)
+        try
+            text = capture(pipeline(_dockPrint(plist); stderr = devnull))
+        catch e
+            e isa InterruptException && rethrow()
+            return "Dock pin skipped (the Dock list cannot be read)"
+        end
+    end
+    entries = _dockApps(text)
+    right = [e for e in entries if _dockPath(e[2]) == _dockPath(app)]
+    stale = [e for e in entries if !(e in right)]
+    drop = sort!([first(e) for e in [stale; right[2:end]]]; rev = true)
+    isempty(right) || !isempty(drop) || return "BAYSOL is already in the Dock"
+    added = Ref(false)
+    taken = Tuple{String,String}[]  # the url and type of the stale entries deleted
+    push!(
+        journal,
+        () -> begin
+            added[] && _unpinDock(; plist, capture, exec)
+            for (url, type) in taken
+                exec(_dockAdd(_dockTile(url, something(tryparse(Int, type), 0))))
+            end
+            isempty(taken) || _restartDock(exec)
+        end,
+    )
+    for n in drop
+        e = only(filter(x -> first(x) == n, entries))
+        e in stale && push!(taken, (e[2], e[3]))
+        exec(_dockDelete(plist, n))
+    end
+    isempty(right) && (exec(_dockAdd(_dockTile(app))); added[] = true)
+    _restartDock(exec)
+    isempty(right) || return "removed the extra Dock entries of BAYSOL"
+    return isempty(stale) ? "added BAYSOL to the Dock" :
+           "replaced the Dock entry of BAYSOL (it named " *
+           join(unique(_dockPath(e[2]) for e in stale), ", ") * ")"
+end
+
+"Restarts the Dock; a failure is ignored (the change shows at the next start)."
+function _restartDock(exec)
+    try
+        exec(DOCK_RESTART)
+    catch e
+        e isa InterruptException && rethrow()
+    end
+    return nothing
 end
 
 "Removes the pin again (an uninstall); returns a line, or `nothing` if there was none."
@@ -676,21 +803,140 @@ function _writeManifest(file, made)
     return file
 end
 
+"The target of a link, made absolute against the folder of the link."
+function _linkTarget(link::AbstractString)::String
+    t = readlink(link)
+    return normpath(isabspath(t) ? t : joinpath(dirname(link), t))
+end
+
+"The folder `X.app` that holds `path` (or is it), or `nothing`."
+function _appOf(path::AbstractString)::Union{String,Nothing}
+    d = path
+    while true
+        endswith(basename(d), ".app") && return d
+        p = dirname(d)
+        p == d && return nothing
+        d = p
+    end
+end
+
 """
-Removes what `entries` name: files (a link only if it points into `bundle` or is a link to
-the app bundle `app`), then the
-folders, deepest first, and only when they are empty. Nothing else is touched. Returns the
-log and the entries it kept (a link that points elsewhere).
+Where the app bundle `app` (macOS) leads: its script in `Contents/MacOS` names the
+`BAYSOL.command` it opens. Returns `(:ours | :elsewhere | :unknown, why)` for `bundle`.
 """
-function _removeManifest(entries, bundle, app = nothing)
+function _macAppOwner(app::AbstractString, bundle::AbstractString)
+    script = joinpath(app, "Contents", "MacOS", "BAYSOL")
+    lines = try
+        isfile(script) ? readlines(script) : String[]
+    catch
+        String[]
+    end
+    k = findfirst(startswith("command="), lines)
+    k === nothing && return :unknown, "the script of $app names no BAYSOL.command"
+    words = try
+        Base.shell_split(lines[k][9:end])
+    catch
+        String[]
+    end
+    length(words) == 1 || return :unknown, "the script of $app cannot be read"
+    return _within(only(words), bundle) ? (:ours, "") :
+           (:elsewhere, "$app opens $(only(words))")
+end
+
+"The target a Windows shortcut names (PowerShell's `WScript.Shell`), or `nothing`."
+function _shortcutTarget(lnk::AbstractString)::Union{String,Nothing}
+    Platform.iswindows() || return nothing
+    script =
+        "(New-Object -ComObject WScript.Shell).CreateShortcut(\$env:BAYSOL_LNK)." *
+        "TargetPath"
+    cmd = addenv(`powershell -NoProfile -NonInteractive -Command $script`,
+        "BAYSOL_LNK" => String(lnk))
+    try
+        t = strip(read(pipeline(cmd; stderr = devnull), String))
+        return isempty(t) ? nothing : String(t)
+    catch e
+        e isa InterruptException && rethrow()
+        return nothing
+    end
+end
+
+"""
+Whose entry `path` is, as far as its kind says, for the install in `bundle`:
+`(verdict, why)` with `verdict` `:ours` (it leads into `bundle`), `:elsewhere` (it leads
+into another folder), `:unknown` (the kind has a pointer that cannot be read) or `:shared`
+(a file with no pointer: an icon). The pointer is the target of a link, the `Exec` of a
+`.desktop` file, the script of an app bundle (and of the Desktop link to one) or the target
+of a Windows shortcut (`shortcutTarget(lnk)`, read only where `os` is `:windows`).
+"""
+function _entryOwner(path::AbstractString, bundle::AbstractString, os::Symbol,
+    shortcutTarget)
+    into(p) = _within(p, bundle) ? (:ours, "") : (:elsewhere, "it leads to $p")
+    if islink(path)
+        target = _linkTarget(path)
+        endswith(target, ".app") && return isdir(target) ? _macAppOwner(target, bundle) :
+               (:unknown, "its target $target is gone, so whose app it is cannot be told")
+        return into(target)
+    elseif (app = _appOf(path)) !== nothing
+        return _macAppOwner(app, bundle)
+    elseif endswith(path, ".desktop")
+        text = try
+            read(path, String)
+        catch
+            ""
+        end
+        m = match(r"^Exec=(.*)$"m, text)
+        words = try
+            m === nothing ? String[] : Base.shell_split(m[1])
+        catch
+            String[]
+        end
+        isempty(words) && return :unknown, "it has no readable Exec line"
+        return into(first(words))
+    elseif endswith(lowercase(path), ".lnk")
+        t = os == :windows ? shortcutTarget(path) : nothing
+        t === nothing && return :unknown, "its target cannot be read"
+        return into(t)
+    end
+    return :shared, ""
+end
+
+"""
+Removes what `entries` name, as far as they belong to the install in `bundle`: a file whose
+pointer ([`_entryOwner`](@ref): link target, `Exec` line, app script, shortcut target) leads
+into `bundle` is removed. One that leads elsewhere belongs to another install (a later
+install overwrote it) and is kept, one whose pointer cannot be read is kept, and the line
+says which. A file with no pointer (an icon) goes unless an entry was kept as another
+install's, whose icon it is as well. Then the folders, deepest first, and only when they
+are empty. Nothing else is touched. Returns the log and the entries it kept.
+`os` and `shortcutTarget` serve the shortcuts of Windows (a test passes stand-ins); `app`
+is unused (the app of a link is read from the link).
+"""
+function _removeManifest(entries, bundle, app = nothing; os::Symbol = Platform.os(),
+    shortcutTarget = _shortcutTarget)
     log, kept = String[], Pair{String,String}[]
+    todo = Pair{String,Symbol}[]
+    foreign = false
     for (kind, path) in entries
         kind == "file" || continue
-        if islink(path)
-            target = readlink(path)
-            startswith(target, bundle) || target == app ||
-                (push!(kept, kind => path); continue)
-        elseif !isfile(path)
+        islink(path) || isfile(path) || continue
+        verdict, why = _entryOwner(path, bundle, os, shortcutTarget)
+        if verdict == :elsewhere || verdict == :unknown
+            push!(kept, kind => path)
+            push!(
+                log,
+                verdict == :elsewhere ?
+                "kept $path (it belongs to another install: $why)" :
+                "kept $path (cannot tell whose it is: $why)",
+            )
+            foreign |= verdict == :elsewhere
+        else
+            push!(todo, path => verdict)
+        end
+    end
+    for (path, verdict) in todo
+        if verdict == :shared && foreign
+            push!(kept, "file" => path)
+            push!(log, "kept $path (another install still uses it)")
             continue
         end
         rm(path; force = true)
@@ -704,6 +950,50 @@ function _removeManifest(entries, bundle, app = nothing)
         end
     end
     return log, kept
+end
+
+"Whether `path` is an entry of BAYSOL of the system `os` (by its content or name)."
+function _isOurEntry(path::AbstractString, os::Symbol)::Bool
+    base = basename(path)
+    if os == :linux
+        endswith(path, ".desktop") && isfile(path) && !islink(path) || return false
+        text = try
+            read(path, String)
+        catch
+            return false
+        end
+        return occursin("\nName=BAYSOL\n", text) &&
+               occursin("Comment=Bayesian CRYSOL", text)
+    elseif os == :macos  # the Desktop icon: a link to a BAYSOL.app
+        return base == "BAYSOL.app" && islink(path) && basename(readlink(path)) == base
+    elseif os == :windows
+        return base == "BAYSOL.lnk" && isfile(path)
+    end
+    return false
+end
+
+"""
+Removes the entries of BAYSOL that are not the ones being made: a stale one that an earlier
+run left (another folder, another name, a changed Desktop or data folder) would be a second
+entry. They are found in the manifest `entries` and, for Linux, among the `.desktop` files
+of `dirs`; `keep` are the paths being made. Files of other programs are never touched. Every
+removal is undone by `journal`. Returns the log lines.
+"""
+function _dropStale!(journal, os::Symbol, keep, entries, dirs = String[])
+    found = String[p for (k, p) in entries if k == "file"]
+    for dir in dirs
+        isdir(dir) && append!(found, readdir(dir; join = true))
+    end
+    keep = Set(abspath.(keep))
+    log = String[]
+    for path in unique(abspath.(found))
+        path in keep && continue
+        _isOurEntry(path, os) || continue
+        _backup!(journal, path)
+        rm(path; force = true)
+        push!(log, "removed stale entry $path")
+    end
+    return log
 end
 
 """
@@ -872,9 +1162,10 @@ end
 Makes the folders, writes `install.json` and, if asked, the entry in the application
 menu, the icon on the Desktop, the taskbar pin and the link on the PATH. Every step
 pushes how to undo it onto `journal`; [`rollback!`](@ref) runs them. The entries are
-only written for Linux, the pin only for GNOME there (macOS and Windows: the wizard
-skips it), except the app bundle and Desktop icon of macOS and the Start Menu
-shortcut of Windows. A pin needs the menu entry, so it writes that too.
+only written for Linux, except the app bundle and Desktop icon of macOS and the Start
+Menu shortcut of Windows. The pin is GNOME's favourites on Linux and the Dock on macOS
+([`_pinDock!`](@ref)); Windows has none. A pin needs the menu entry, so it writes that
+too.
 
 # Returns
 A line for each thing done or skipped.
@@ -894,6 +1185,15 @@ function applyInstall(i::Install, bundle::AbstractString; env = ENV, home = home
     icon = ICON_FALLBACK
     # the Desktop icon of macOS is a link to the app bundle, so it needs that
     entries = i.desktop || i.taskbarPin || (Platform.ismacos() && i.desktopIcon)
+    if entries || i.desktopIcon  # one entry of each kind: drop a stale one first
+        keep = [t.desktop, t.icon, t.app, t.macIcon, t.lnk]
+        dirs = Platform.islinux() ? [dirname(t.desktop), dirname(t.icon)] : String[]
+        append!(
+            log,
+            _dropStale!(journal, Platform.os(), keep,
+                readManifest(manifestFile(; env, home)), dirs),
+        )
+    end
     if Platform.islinux() && (entries || i.desktopIcon)
         installed, line = _installIcons!(journal, made, bundle; env, home)
         installed && (icon = ICON_NAME)
@@ -945,7 +1245,7 @@ function applyInstall(i::Install, bundle::AbstractString; env = ENV, home = home
             push!(log, "desktop icon skipped (Linux and macOS only)")
         end
     end
-    i.taskbarPin && push!(log, _pin!(journal, env))
+    i.taskbarPin && push!(log, _pin!(journal, env; app = t.app, plist = _dockPlist(home)))
     if i.pathLink
         if Platform.isunix()
             _madeDir!(made, journal, dirname(t.link))
@@ -999,8 +1299,7 @@ const LAUNCHER_FILE =
 
 """
 The files of the bundle the launcher and the entry need (a repair cannot restore them). The
-icon is one of them except on Linux, where the entries fall back to a generic icon (an
-older bundle has the `.icns` instead of the `icons` folder).
+icon is one of them except on Linux, where the entries fall back to a generic icon.
 """
 const BUNDLE_FILES = (_exe("baysol"), _exe("baysol-tui"), LAUNCHER_FILE,
     joinpath("lib", "pytools", _exe("baysol-pytools")),
@@ -1141,8 +1440,9 @@ end
     uninstall(bundle; data, i, env, home, tmp) -> Vector{String}
 
 Removes the app side: the icons, menu entry, app bundle or shortcut, Desktop icon and
-PATH link that the install manifest names (a link only if it points into `bundle`;
-nothing the manifest does not name), the taskbar pin, the manifest, `install.json`,
+PATH link that the install manifest names (an entry only if it leads into `bundle`, see
+[`_removeManifest`](@ref); nothing the manifest does not name), the taskbar pin, the
+manifest, `install.json`,
 the configuration folder if it is empty, the bundle folder, the cache folders (the
 structure cache only if it carries the marker or is empty, then the rest of
 `Platform.cache_dir`) and the empty `<tmp>/baysol` (`tmp` is the temporary folder).
@@ -1792,8 +2092,9 @@ end
 
 """
 The entries of the shortcuts menu for the system `os`: the field of [`Install`](@ref) each
-one sets and its text. macOS has no pin (only GNOME's is done; drag BAYSOL to the Dock
-there). Windows has no PATH link: a link is a symlink (a privilege
+one sets and its text. The pin is GNOME's favourites on Linux and the Dock on macOS;
+Windows has no interface to pin, so it is not offered there (`WINDOWS_PIN_NOTE` says
+so). Windows has no PATH link: a link is a symlink (a privilege
 there), and editing the user's `PATH` in the registry from here would risk the whole
 variable (`setx` cuts it at 1024 characters and turns `%VARS%` into fixed text), so the
 item is not offered; the Start Menu shortcut starts BAYSOL instead.
@@ -1801,9 +2102,9 @@ item is not offered; the Start Menu shortcut starts BAYSOL instead.
 function shortcutChoices(os::Symbol = Platform.os())::Vector{Pair{Symbol,String}}
     link = :pathLink => "PATH link"
     os == :macos && return [:desktop => "Applications entry (BAYSOL.app)",
-        :desktopIcon => "Desktop icon", link]
-    items = [:desktop => "Application menu entry", :desktopIcon => "Desktop icon",
-        :taskbarPin => "Pin to taskbar (GNOME)"]
+        :desktopIcon => "Desktop icon", :taskbarPin => "Add to the Dock", link]
+    items = [:desktop => "Application menu entry", :desktopIcon => "Desktop icon"]
+    os == :windows || push!(items, :taskbarPin => "Pin to taskbar (GNOME)")
     os == :windows || push!(items, link)
     return items
 end
@@ -1979,7 +2280,8 @@ function describeInstall(io::IO, i::Install; os::Symbol = Platform.os(),
     i.desktop && println(io, "  shortcut    ",
         os == :macos ? "Applications entry (BAYSOL.app)" : "application menu entry")
     i.desktopIcon && println(io, "  shortcut    Desktop icon")
-    i.taskbarPin && println(io, "  shortcut    taskbar pin")
+    i.taskbarPin && println(io, "  shortcut    ",
+        os == :macos ? "Dock" : "taskbar pin")
     i.pathLink && println(io, "  shortcut    PATH link")
     return nothing
 end
@@ -2033,7 +2335,7 @@ The applied [`Install`](@ref), or `nothing` after a No or a failed apply (undone
 `InterruptException` on ^c.
 """
 function setupFlow(io::IO, cur::Install, bundle::AbstractString; lockHome::Bool = false,
-    env = ENV, home = homedir())
+    env = ENV, home = homedir(), os::Symbol = Platform.os())
     if lockHome
         println(io, "Found a BAYSOL folder:")
         println(io, "  ", cur.home)
@@ -2041,6 +2343,7 @@ function setupFlow(io::IO, cur::Install, bundle::AbstractString; lockHome::Bool 
     end
     println(io, "Settings:")
     describeInstall(io, cur)
+    os == :windows && println(io, "Windows: Start menu shortcut; no taskbar pin.")
     i = cur
     if _askYesNo(io, "Change any of these?", false)
         i = editInstall(io, cur; lockHome, home)
@@ -2130,7 +2433,7 @@ function advancedMenu(io::IO, bundle::AbstractString; launch::Bool = true, env =
 end
 
 """
-    runWizard(bundle; io, env, home, firstRun, launch, advanced, clock) -> Int
+    runWizard(bundle; io, env, home, firstRun, launch, advanced, clock, installer) -> Int
 
 The interactive wizard: welcome, then at the first run a short linear flow (the defaults
 as plain lines, `Change any of these? (Yes/No)`, `Apply? (Yes/No)`, `Start BAYSOL now?
@@ -2143,20 +2446,33 @@ takes) and one checklist of shortcuts. `advanced` opens the Advanced menu first.
 of at least 10 x 60, not `TERM=dumb`) a live clock ticks in the last row, stopped on every
 exit path; it is paused where a subprocess owns the terminal.
 
+With `installer` (`baysol setup --installer`, what an installer runs after it unpacked)
+the interface is never launched (`launch` is off) and the status says what became of
+the setup: it is 0 only when this run wrote `install.json` (`writeInstall` ran and the
+file reads back; the menu path does not matter), `SETUP_CANCELLED` when nothing was written
+(a No to the apply, Quit, an aborted menu, a failed apply).
+`tty`, `menu` (`request`), `flow` ([`setupFlow`](@ref)) and `readLine` stand for the
+terminal, the menus and the questions (a test passes its own).
+
 # Returns
 The exit status: 0, `LAUNCH_TUI` or `LAUNCH_CLI` (a Yes to starting), `UNINSTALLED` after
-an uninstall, 130 after ^c, or 1 if the input is not a terminal.
+an uninstall, 130 after ^c, or 1 if the input is not a terminal or a step failed; with
+`installer`: 0, `SETUP_CANCELLED`, `UNINSTALLED`, 130 or 1.
 
 # Exceptions
 None; a failure of a step is printed.
 """
 function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
     io::IO = stdout, env = ENV, home = homedir(), firstRun::Bool = false,
-    launch::Bool = true, advanced::Bool = false, clock::Bool = true)
-    if !(stdin isa Base.TTY)
+    launch::Bool = true, advanced::Bool = false, clock::Bool = true,
+    installer::Bool = false, tty = () -> stdin isa Base.TTY, menu = request,
+    flow = setupFlow, readLine = _readLine)
+    if !tty()
         println(io, "Needs a terminal.")
         return 1
     end
+    installer && (launch = false)
+    writes = INSTALL_WRITES[]
     _welcome(io)
     ck = clock && clockWanted(io, env) ? startClock(io) : nothing
     ACTIVE_CLOCK[] = ck
@@ -2170,7 +2486,7 @@ function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
             choice =
                 firstRun ? 1 :
                 initial && advanced ? 2 :
-                request("Choose:",
+                menu("Choose:",
                     RadioMenu([saved === nothing ? "Set up" : "Change", "Advanced",
                         "Uninstall", "Quit"]))
             initial = false
@@ -2180,12 +2496,12 @@ function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
             try
                 if choice == 1
                     lock = hasProject(cur.home) && saved === nothing
-                    i = setupFlow(io, cur, bundle; lockHome = lock, env, home)
+                    i = flow(io, cur, bundle; lockHome = lock, env, home)
                     i === nothing || (started = launch ? startNow(io, i) : 0)
                 elseif choice == 2
                     started = advancedMenu(io, bundle; launch, env, home)
                 elseif choice == 3
-                    what = request("Uninstall:",
+                    what = menu("Uninstall:",
                         RadioMenu(["App and caches (your projects stay)",
                             "Everything, projects too (no undo)", "Back"]))
                     if what == 1
@@ -2198,7 +2514,7 @@ function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
                     elseif what == 2
                         println(io, "Deletes your projects too.")
                         println(io, "Type \"$CONFIRM_WORD\", or anything else to cancel:")
-                        if _readLine(io) == CONFIRM_WORD
+                        if readLine(io) == CONFIRM_WORD
                             _show(
                                 io,
                                 _quiet(
@@ -2223,7 +2539,10 @@ function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
             removed |= gone
             (firstRun || gone || started != 0) && break  # setup once at the first run
         end
-        return removed ? UNINSTALLED : started
+        removed && return UNINSTALLED
+        installer || return started
+        saved = readInstall(installFile(; env, home))
+        return INSTALL_WRITES[] > writes && saved !== nothing ? 0 : SETUP_CANCELLED
     finally  # every exit path: ^c, an error, an uninstall, a normal end
         stopClock!(ck)
         ACTIVE_CLOCK[] = nothing

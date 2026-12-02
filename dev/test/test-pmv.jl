@@ -133,10 +133,12 @@ end
     with(P.Config.OUT => OUT) do
         status, out = run_tool("extract", "pmv", "estimate", "K002", "CCCO")
         @test status == 0
-        @test strip(out) == "K002: R 65.44 correction +3.81 (sd 3.01) -> V 69.25 +- 4.00"
+        @test strip(out) ==
+              "K002: R 65.44 correction +3.81 (sd 3.01) -> V 69.25 +- 4.00"
         dm = P.Model.ANCHOR_SMILES
         status, out = run_tool("extract", "pmv", "estimate", "DM", dm)
-        @test strip(out) == "DM: R 368.91 correction +11.56 (sd 3.69) -> V 380.47 +- 4.34"
+        @test strip(out) ==
+              "DM: R 368.91 correction +11.56 (sd 3.69) -> V 380.47 +- 4.34"
         status, out = run_tool("extract", "pmv", "estimate", "NOPE", "CCO")
         @test status == 1 && occursin("no finished run named NOPE", out)
         h = P.Model.holdout(P.load_model(), P.read_results())
@@ -174,9 +176,13 @@ end
     with(P.Config.OUT => OUT) do
         mdl = P.load_model()
         res = P.read_results()
-        row = P.Rows.make_row("K002", "CCCO", ("n-Propanol", "propan-1-ol", "C3H8O", 0),
-            ["propanol"], mdl, res)
-        @test startswith(row["note"], "3D-RISM raw value 65.4 (SD 0.1 over 3 conformers)")
+        row =
+            P.Rows.make_row("K002", "CCCO", ("n-Propanol", "propan-1-ol", "C3H8O", 0),
+                ["propanol"], mdl, res)
+        @test startswith(
+            row["note"],
+            "3D-RISM raw value 65.4 (SD 0.1 over 3 conformers)",
+        )
         @test occursin("bysl extract pmv", row["note"])
         m = match(P.Diagnostics.NOTE_RE, row["note"])
         @test m !== nothing && m[:n] == "3" && m[:corr] == "+3.8" && m[:psd] == "3.0"
@@ -191,8 +197,9 @@ end
         @test check(tab(; note = "hand-derived"))[1] == "FREE_TEXT"
         @test check(tab(); res = Dict("X" => (1, 1.0, 0.0)))[1] == "NO_RUN"
         # a single conformer writes `SD nan`, which the format and the reader accept
-        one = P.Rows.make_row("K001", "CCO", ("e", "ethanol", "C2H6O", 0), String[], mdl,
-            res)
+        one =
+            P.Rows.make_row("K001", "CCO", ("e", "ethanol", "C2H6O", 0), String[], mdl,
+                res)
         @test occursin("SD nan over 1 conformers", one["note"])
         @test match(P.Diagnostics.NOTE_RE, one["note"]) !== nothing
     end
@@ -231,7 +238,8 @@ end
         again = capture_stdout(() -> P.Rows.wire([row], true))
         @test occursin("skip existing test x iupac", again)
         @test read(joinpath(P.Config.POLYMERS(), "polymers.tsv"), String) == tsv
-        @test read(joinpath(P.Config.POLYMERS(), "polymers_lookup.json"), String) == look
+        @test read(joinpath(P.Config.POLYMERS(), "polymers_lookup.json"), String) ==
+              look
     finally
         Common.ROOT_OVERRIDE[] = nothing
     end
@@ -242,7 +250,10 @@ end
           "antechamber -i x.mol -fi mdl -o x.mol2 -fo mol2 -c bcc -nc -1 " *
           "-at gaff2 -rn MOL -s 0 -pf y"
     cmd = P.Rism.rism_command("/amber/x.xvv")
-    @test occursin("--xvv /amber/x.xvv --closure kh --buffer 25 --grdspc 0.5,0.5,0.5", cmd)
+    @test occursin(
+        "--xvv /amber/x.xvv --closure kh --buffer 25 --grdspc 0.5,0.5,0.5",
+        cmd,
+    )
     @test occursin("--tolerance 1e-6 --maxstep 5000 --centering 2 --verbose 1", cmd)
     @test occursin("source leaprc.gaff2", P.Rism.LEAP_INPUT)
     with(P.Config.AMBER => "/opt/amber") do
@@ -286,7 +297,10 @@ end
                 "DONE1\tCCO\t0\t1\t1", "BAD2\t((not a smiles\t0\t1\t2",
                 "BAD3\t((not a smiles\t0\t1\t3"], "\n") * "\n",
     )
-    with(P.Config.OUT => out) do
+    # stand-in programs: the rows fail at the SMILES, before any AmberTools program starts
+    fake_amber = mkpath(joinpath(scratch_dir(), "bin"))
+    foreach(p -> touch(joinpath(fake_amber, p)), P.AMBER_PROGRAMS)
+    with(P.Config.OUT => out, P.Config.AMBER => dirname(fake_amber)) do
         # the finished id is skipped; tiers keep only the named ones, in file order
         @test redirect_stdio(; stdout = devnull, stderr = devnull) do
             P.Rism.batch(spec, ["1"])
@@ -309,7 +323,11 @@ end
         end
         # nice adds to the level this process has
         base = parse(Int, strip(readchomp(`sh -c $probe`)))
-        @test parse(Int, strip(read(joinpath(dir, "n.log"), String))) == min(19, base + 7)
+        @test parse(Int, strip(read(joinpath(dir, "n.log"), String))) ==
+              min(19, base + 7)
+    else
+        skipped("the nice level of a command",
+            "Windows has no `ps -o nice` and no nice level")
     end
     status, out = run_tool("extract", "pmv", "batch", spec, "--nice", "40")
     @test status == 2 && occursin("--nice must be 0 to 19", out)
@@ -327,7 +345,8 @@ end
         @test c[k] == v
     end
     @test [c["id"] for c in cal] == [r[1] for r in rows]
-    res = [split(l, '\t') for l in eachline(joinpath(data, "pmv-results-old.tsv"))][2:end]
+    res =
+        [split(l, '\t') for l in eachline(joinpath(data, "pmv-results-old.tsv"))][2:end]
     @test length(P.RESULTS) == length(res) == 196
     @test collect(keys(P.RESULTS)) == [r[1] for r in res]
     for r in res
@@ -340,7 +359,8 @@ end
 @needs_rdkit @testset "calibration set, results and required --out" begin
     cal = P.calibration_table()
     @test length(cal) == 90 && count(r -> r["fit"] == "1", cal) == 88
-    @test cal[1]["id"] == "K001" && cal[1]["smiles"] == "CCO" && cal[1]["v_meas"] == "55.10"
+    @test cal[1]["id"] == "K001" && cal[1]["smiles"] == "CCO" &&
+          cal[1]["v_meas"] == "55.10"
     @test all(r -> length(r) == 8 && !isempty(r["provenance"]), cal)
     # long SMILES survive the line joins of the source text
     @test any(r -> length(r["smiles"]) > 80, cal)
@@ -369,6 +389,19 @@ end
     @test status == 2 && occursin("usage: run NAME", out)
     status, out = run_tool("extract", "pmv", "diagnostics")
     @test status == 0 && occursin("residuals", out)
+    # AmberTools missing: run and batch stop before they start; present: they go on
+    amber = scratch_dir()
+    with(P.Config.AMBER => amber) do
+        @test P.missing_amber() == collect(P.AMBER_PROGRAMS)
+        for args in (["run", "X", "CCO", "1", "0"], ["batch", "x.tsv"])
+            status, out = run_tool("extract", "pmv", args...)
+            @test status == 2 && occursin("AmberTools is not installed", out)
+            @test occursin("antechamber", out) && occursin("bysl deps", out)
+        end
+        mkpath(joinpath(amber, "bin"))
+        foreach(p -> touch(joinpath(amber, "bin", p)), P.AMBER_PROGRAMS)
+        @test isempty(P.missing_amber())
+    end
 end
 
 end

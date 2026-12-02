@@ -3,8 +3,10 @@
 using Test
 using SetupWizard
 const Platform = SetupWizard.Platform
+# the shell tools, the fake programs (Julia shims) and the skip line of the tests
+include(joinpath(@__DIR__, "..", "..", "dev", "test", "shell-tools.jl"))
 using SetupWizard: targets, defaultThreads, desktopDir, desktopEntry, _pinned, _unpinned,
-    iconPngs, bundleIcons, iconFiles, hicolorDir, ICON_FILE, readManifest, manifestFile,
+    bundleIcons, iconFiles, hicolorDir, ICON_FILE, readManifest, manifestFile,
     _installMacApp!, _installWindows!
 
 # a stand-in PNG (signature and header only) of px x px pixels
@@ -78,7 +80,7 @@ winOr(win, other) = Platform.iswindows() ? win : other
             offered = first.(SetupWizard.shortcutChoices(os))
             @test :desktop in offered && :desktopIcon in offered
             @test (:pathLink in offered) == (os != :windows)
-            @test (:taskbarPin in offered) == (os != :macos)
+            @test (:taskbarPin in offered) == (os != :windows)
         end
         # the whole default Install survives the file
         f = joinpath(mktempdir(), "install.json")
@@ -204,10 +206,10 @@ winOr(win, other) = Platform.iswindows() ? win : other
             # by name: the theme picks
             @test occursin("Icon=baysol\n", read(t.icon, String))
             @test [first(p) for p in bundleIcons(b)] == [16, 22, 1024]
-            # an older bundle with the `.icns` instead of the folder still installs
-            old = mkpath(joinpath(d, "oldbundle"))
+            # a bundle with an `.icns` and no `icons` folder has no PNG sizes
+            old = mkpath(joinpath(d, "icnsbundle"))
             fakeIcns(joinpath(old, "baysol.icns"), ["icp4" => 16, "ix22" => 22])
-            @test [first(p) for p in bundleIcons(old)] == [16, 22]
+            @test isempty(bundleIcons(old))
             @test isempty(bundleIcons(mkpath(joinpath(d, "nobundle"))))
             sizes = iconFiles([16, 22, 1024]; env = e, home = d)
             @test all(isfile, sizes)
@@ -291,7 +293,7 @@ winOr(win, other) = Platform.iswindows() ? win : other
             read(joinpath(app, "Contents", "Info.plist"), String))
         @test isfile(joinpath(app, "Contents", "Resources", "baysol.icns"))
         # the hand-made macOS file (TOC, ARGB and mask entries, duplicate PNG sizes) is
-        # copied byte for byte, and the PNG reader of the Linux side does not choke on it
+        # copied byte for byte
         be(n) = collect(reinterpret(UInt8, [hton(UInt32(n))]))
         entry(t, d) = vcat(codeunits(t), be(8 + length(d)), d)
         body = vcat(entry("TOC ", zeros(UInt8, 8)), entry("ic04", codeunits("ARGB....")),
@@ -304,7 +306,6 @@ winOr(win, other) = Platform.iswindows() ? win : other
             macIcns)
         @test read(joinpath(macApp, "Contents", "Resources", "baysol.icns")) ==
               read(macIcns)
-        @test [first(p) for p in iconPngs(macIcns)] == [32, 256]
         exe = joinpath(app, "Contents", "MacOS", "BAYSOL")
         @test occursin("BAYSOL.command", read(exe, String))
         # the path survives the shell, and a moved bundle is noticed
@@ -339,7 +340,8 @@ winOr(win, other) = Platform.iswindows() ? win : other
         @test isfile(lnk) && isfile(joinpath(d, "cfg", "baysol.ico"))
         @test seen[][2] == joinpath(d, "bundle", "baysol.exe")
         entries = [first(split(l, '\t')) => last(split(l, '\t')) for l in made]
-        SetupWizard._removeManifest(entries, joinpath(d, "bundle"))
+        SetupWizard._removeManifest(entries, joinpath(d, "bundle"); os = :windows,
+            shortcutTarget = l -> joinpath(d, "bundle", "baysol.exe"))
         @test !ispath(lnk) && !ispath(joinpath(d, "cfg", "baysol.ico")) &&
               !isdir(dirname(lnk))
     end
@@ -359,26 +361,34 @@ winOr(win, other) = Platform.iswindows() ? win : other
         end
         write(f, replace(read(f, String), "wezterm" => "bogus"))
         @test readInstall(f).terminal == "auto"
-        # the script run for real, with a stand-in `open` and application folder
-        if Platform.ismacos()
+        # the script run for real by zsh, with a stand-in `open` (a Julia shim) and an
+        # application folder of its own
+        zsh = need_tool("zsh")
+        begin
             apps = mkpath(joinpath(d, "Apps"))
             seen = joinpath(d, "seen")
-            open_ = joinpath(d, "open")
-            write(open_, "#!/bin/zsh\nprint -rl -- \"\$@\" > $seen\n")
-            chmod(open_, 0o755)
+            shims = Shims(joinpath(d, "shim"))
+            open_ = fake!(shims, d, "open", [rule(["write_args", seen])])
             b = joinpath(d, "my 'b'")
             cmd = joinpath(b, "BAYSOL.command")
             function opened(id)
-                s = replace(SetupWizard._macAppScript(b, id), "/usr/bin/open" => open_,
-                    "in /Applications" => "in $apps")
+                s = replace(SetupWizard._macAppScript(b, id),
+                    "/usr/bin/open" => Platform.posix_path(open_),
+                    "in /Applications" => "in $(Platform.posix_path(apps))")
                 file = joinpath(d, "run.zsh")
                 write(file, s)
-                run(addenv(`/bin/zsh $file`, "HOME" => joinpath(d, "nohome")))
+                run(
+                    addenv(Cmd([zsh, Platform.posix_path(file)]),
+                        "HOME" => joinpath(d, "nohome"),
+                        "PATH" => tools_path()),
+                )
                 return readlines(seen)
             end
             term = ["-a", "Terminal", cmd]
-            wez = ["-a", joinpath(apps, "WezTerm.app"), "-n", "--args", "start", "--", cmd]
-            iterm = ["-a", joinpath(apps, "iTerm.app"), cmd]
+            # MSYS2's zsh hands a native program the path as `C:/...`
+            wez = ["-a", slash(joinpath(apps, "WezTerm.app")), "-n", "--args", "start",
+                "--", cmd]
+            iterm = ["-a", slash(joinpath(apps, "iTerm.app")), cmd]
             @test all(opened(id) == term for id in SetupWizard.MAC_TERMINAL_IDS)
             mkdir(joinpath(apps, "WezTerm.app"))
             @test opened("auto") == wez && opened("wezterm") == wez
@@ -389,6 +399,8 @@ winOr(win, other) = Platform.iswindows() ? win : other
         end
     end
 
+    Platform.ismacos() || skipped("macOS Desktop icon",
+        "an .app bundle and a Desktop link: macOS only")
     Platform.ismacos() && @testset "macOS Desktop icon" begin
         d = mktempdir()
         e = placeEnv(d)
@@ -686,8 +698,8 @@ winOr(win, other) = Platform.iswindows() ? win : other
     @testset "PATH link is offered except on Windows" begin
         fields(os) = first.(SetupWizard.shortcutChoices(os))
         @test fields(:linux) == [:desktop, :desktopIcon, :taskbarPin, :pathLink]
-        @test fields(:windows) == [:desktop, :desktopIcon, :taskbarPin]
-        @test fields(:macos) == [:desktop, :desktopIcon, :pathLink]  # no GNOME pin
+        @test fields(:windows) == [:desktop, :desktopIcon]  # no pin interface
+        @test fields(:macos) == [:desktop, :desktopIcon, :taskbarPin, :pathLink]  # Dock
         @test !any(occursin("GNOME", last(c)) for c in SetupWizard.shortcutChoices(:macos))
         @test SetupWizard.shortcutChoices() == SetupWizard.shortcutChoices(Platform.os())
     end
@@ -753,6 +765,37 @@ winOr(win, other) = Platform.iswindows() ? win : other
         @test any(l -> startswith(l, "kept $keep") && occursin("contains", l), log)
         @test isdir(keep)
     end
+    @testset "PowerShell: a shortcut and the cleanup command, for real" begin
+        if Platform.iswindows()
+            need_tool("powershell")
+            t = mkpath(joinpath(mktempdir(), "sh ort"))
+            target = joinpath(t, "baysol.exe")
+            ico = joinpath(t, "baysol.ico")
+            write(target, "x")
+            write(ico, "i")
+            # the wizard's own functions create the .lnk and read its target back
+            lnk = joinpath(t, "BAYSOL.lnk")
+            SetupWizard._makeShortcut(lnk, target, ico, t)
+            @test isfile(lnk)
+            @test lowercase(SetupWizard._shortcutTarget(lnk)) == lowercase(target)
+            @test SetupWizard._shortcutTarget(joinpath(t, "none.lnk")) === nothing
+            # the uninstall helper removes folders whose names hold shell characters
+            names = ["sp ace", "dollar\$env", "uni-\u00e9-\u00df-\u65e5\u672c",
+                "semi;colon'"]
+            gone = [mkpath(joinpath(mktempdir(), n)) for n in names]
+            foreach(g -> write(joinpath(g, "f.txt"), "x"), gone)
+            procs = [
+                run(
+                    pipeline(SetupWizard._cleanupCommand(g); stdout = devnull,
+                        stderr = devnull); wait = false) for g in gone
+            ]
+            foreach(wait, procs)
+            @test all(!ispath, gone)
+        else
+            skipped("the PowerShell shortcut and cleanup helper of the wizard",
+                "WScript.Shell and Remove-Item exist on Windows only")
+        end
+    end
     @testset "clearCache empties only a BAYSOL cache" begin
         d = mkpath(joinpath(mktempdir(), "c"))
         write(joinpath(d, SetupWizard.CACHE_TAG), "")
@@ -799,8 +842,8 @@ winOr(win, other) = Platform.iswindows() ? win : other
         end
     end
     @testset "dependency check" begin
-        # Homebrew (macOS) comes first and has tests of its own
-        items = filter(i -> i.id != "brew", defaultItems())
+        # the package manager comes first and has tests of its own
+        items = filter(i -> i.id != "pkgmgr", defaultItems())
         byId(rs, id) = only(r for r in rs if r.item.id == id)
         # a PATH that holds only the programs named; nothing real is looked at
         fakeWhich(names...) = n -> n in names ? "/fake/bin/$n" : nothing
@@ -850,10 +893,12 @@ winOr(win, other) = Platform.iswindows() ? win : other
         end
         @testset "Homebrew on macOS" begin
             brew = first(defaultItems())
-            @test brew.id == "brew" && brew.oses == [:macos]
+            @test brew.id == "pkgmgr" && brew.oses == [:windows, :macos, :linux]
             scan(w; os = :macos) = only(scanDependencies([brew]; os, which = w, dims = big))
             @test !scan(fakeWhich()).found && scan(fakeWhich("brew")).found
-            @test !scan(fakeWhich(); os = :linux).applicable
+            @test scan(fakeWhich("port")).found && scan(fakeWhich("brew", "port")).found
+            @test !scan(fakeWhich(); os = :windows).found &&
+                  scan(fakeWhich("scoop"); os = :windows).found
             ran, have = Cmd[], Set{String}()
             which = n -> n in have ? "/fake/bin/$n" : nothing
             offer(k, runner = c -> (push!(ran, c); true)) =
@@ -1040,8 +1085,10 @@ winOr(win, other) = Platform.iswindows() ? win : other
                 ask = ask(1))  # Yes
             @test a == "yes" && length(ran) == 1
             @test all(==(["Yes", "No"]), prompts)
-            @test ran[1] == Cmd(["/fake/bin/winget", "install", "--id",
-                "Microsoft.WindowsTerminal", "-e"])
+            @test ran[1] == Cmd(
+                ["/fake/bin/winget";
+                    Platform.install_command("windows-terminal", :winget)[2:end]],
+            )
             # a failing install is "later", not "yes"
             a = offerInstall(io, term, :windows; which = fakeWhich("winget"),
                 runner = c -> false, ask = ask(1))
@@ -1089,18 +1136,17 @@ winOr(win, other) = Platform.iswindows() ? win : other
             empty!(asks)
             run1([2])
             @test length(asks) == 1
-            # a "never" stored by an older version is still honoured, never asked
-            @test saveDepAnswers(Dict("latex" => "never", "sixel" => "never");
+            # "never" is not an answer: it is not read
+            @test saveDepAnswers(Dict("latex" => "never", "sixel" => "no");
                 env = e, home = d)
-            empty!(asks)
-            run1(Int[])
-            @test isempty(asks)
+            @test readDepAnswers(file) == Dict("sixel" => "no")
+            @test !("never" in SetupWizard.DEP_ANSWERS)
             # applying a setup again keeps the answers (Repair uses the current ones)
             cur = readInstall(file)
             applyInstall(cur, d; env = e, home = d)
-            @test readDepAnswers(file) == Dict("latex" => "never", "sixel" => "never")
+            @test readDepAnswers(file) == Dict("sixel" => "no")
         end
-        @testset "an old install.json still reads" begin
+        @testset "install.json: missing keys read as defaults" begin
             d = mktempdir()
             f = joinpath(d, "install.json")
             write(
@@ -1108,7 +1154,6 @@ winOr(win, other) = Platform.iswindows() ? win : other
                 """
            {
                "home": "/h",
-               "cache": "/c",
                "structureCache": "/s",
                "desktop": true,
                "threads": 4,
@@ -1119,16 +1164,14 @@ winOr(win, other) = Platform.iswindows() ? win : other
             i = readInstall(f)
             @test i !== nothing && i.opens == "cli" && i.threads == 4 && i.desktop
             @test isempty(i.deps)
-            # the old `cache` key is ignored and not written back
             out = joinpath(d, "out.json")
             writeInstall(out, i)
-            @test !occursin("\"cache\"", read(out, String))
             @test readInstall(out) == i
             @test isempty(readDepAnswers(f)) && isempty(readDepAnswers(f * ".none"))
             # an unknown answer word is ignored, a known one is read
             write(
                 f,
-                "{\"home\":\"/h\",\"cache\":\"/c\",\"structureCache\":\"/s\"," *
+                "{\"home\":\"/h\",\"structureCache\":\"/s\"," *
                 "\"dep.latex\":\"bogus\",\"dep.sixel\":\"no\"}",
             )
             @test readDepAnswers(f) == Dict("sixel" => "no")
@@ -1140,7 +1183,7 @@ winOr(win, other) = Platform.iswindows() ? win : other
             i = Install(;
                 home = joinpath(d, "h"),
                 structureCache = joinpath(d, "s"),
-                deps = Dict("latex" => "never"),
+                deps = Dict("latex" => "no"),
             )
             writeInstall(file, i)
             journal = Function[]
@@ -1254,4 +1297,154 @@ winOr(win, other) = Platform.iswindows() ? win : other
         @test !S.useColor(IOBuffer(), Dict{String,String}())
         @test sprint(io -> S.drawIcon(io)) == plain
     end
+
+    @testset "no second entry of any kind (twice, stale, moved, two folders)" begin
+        S = SetupWizard
+        ours(f) = S._isOurEntry(f, :linux)
+        put(f, text) = (write(f, text); f)  # `write` returns a byte count
+        function old(dir, name, bundle)  # an entry of an older run, under any name
+            return put(joinpath(mkpath(dir), name), desktopEntry(bundle))
+        end
+        @testset "GNOME favourites: one pin, repeats dropped, others kept" begin
+            favs = ["a.desktop", "b.desktop"]
+            sets = Vector{Vector{String}}()
+            pin() = S._pin!(Function[], Dict("XDG_CURRENT_DESKTOP" => "ubuntu:GNOME");
+                os = :linux, favorites = () -> copy(favs),
+                setFavorites = l -> (favs = l; push!(sets, l)))
+            @test pin() == "pinned to the taskbar"
+            @test favs == ["a.desktop", "b.desktop", "baysol.desktop"]
+            @test occursin("already", pin()) && length(sets) == 1  # no second write
+            favs = ["baysol.desktop", "a.desktop", "baysol.desktop"]
+            pin()
+            @test favs == ["baysol.desktop", "a.desktop"]
+            @test count(==("baysol.desktop"), favs) == 1
+            # undone by the journal: the list as it was
+            j = Function[]
+            favs = ["a.desktop"]
+            S._pin!(j, Dict("XDG_CURRENT_DESKTOP" => "GNOME"); os = :linux,
+                favorites = () -> copy(favs), setFavorites = l -> (favs = l))
+            rollback!(j)
+            @test favs == ["a.desktop"]
+            # other systems and desktops: no write at all
+            nowrite(l) = error("must not write")
+            gnome = Dict("XDG_CURRENT_DESKTOP" => "GNOME")
+            kde = Dict("XDG_CURRENT_DESKTOP" => "KDE")
+            @test occursin(
+                "Windows has no interface",
+                S._pin!(Function[], gnome;
+                    os = :windows, favorites = () -> String[], setFavorites = nowrite),
+            )
+            @test occursin(
+                "not GNOME",
+                S._pin!(Function[], kde;
+                    os = :linux, favorites = () -> String[], setFavorites = nowrite),
+            )
+        end
+        @testset "Linux menu entry and Desktop file: stale ones replaced" begin
+            d = mktempdir()
+            apps, desk = joinpath(d, "apps"), joinpath(d, "Desktop")
+            keep = [joinpath(apps, "baysol.desktop"), joinpath(desk, "BAYSOL.desktop")]
+            oldb = joinpath(d, "old-bundle")
+            old(apps, "baysol.desktop", oldb)       # stale, same name: overwritten later
+            old(apps, "baysol-old.desktop", oldb)   # stale, another name
+            old(desk, "BAYSOL (2).desktop", oldb)   # stale, another name
+            other = put(joinpath(apps, "other.desktop"), "[Desktop Entry]\nName=Other\n")
+            mine = put(joinpath(apps, "mine.desktop"),
+                "[Desktop Entry]\nName=BAYSOL tools\nExec=x\n")  # not ours
+            entries = ["file" => joinpath(d, "gone", "baysol.desktop")]  # in the manifest
+            for n in 1:2  # a second run finds nothing more to drop
+                log = S._dropStale!(Function[], :linux, keep, entries, [apps, desk])
+                for k in keep
+                    write(k, desktopEntry(joinpath(d, "bundle")))
+                end
+                @test length(log) == (n == 1 ? 2 : 0)
+            end
+            left = [f for dir in (apps, desk) for f in readdir(dir; join = true) if ours(f)]
+            @test sort(left) == sort(keep)
+            @test isfile(other) && isfile(mine)  # other programs' entries are left alone
+            # the manifest names an entry of an older Desktop folder: dropped, journaled
+            stale = old(joinpath(d, "Schreibtisch"), "BAYSOL.desktop", oldb)
+            j = Function[]
+            @test !isempty(S._dropStale!(j, :linux, keep, ["file" => stale]))
+            @test !isfile(stale)
+            rollback!(j)
+            @test isfile(stale)  # a rollback puts it back
+        end
+        @testset "macOS Desktop icon and Windows shortcut: stale ones dropped" begin
+            d = mktempdir()
+            lnk = joinpath(d, "new", "BAYSOL.lnk")
+            old_lnk = put(joinpath(mkpath(joinpath(d, "old")), "BAYSOL.lnk"), "x")
+            foreign = put(joinpath(d, "old", "Other.lnk"), "x")
+            write(joinpath(mkpath(dirname(lnk)), "BAYSOL.lnk"), "x")
+            ents = ["file" => old_lnk, "file" => lnk, "file" => foreign]
+            S._dropStale!(Function[], :windows, [lnk], ents)
+            S._dropStale!(Function[], :windows, [lnk], ents)  # again: the same
+            @test !isfile(old_lnk) && isfile(lnk) && isfile(foreign)
+            if Platform.isunix()
+                app = mkpath(joinpath(d, "Applications", "BAYSOL.app"))
+                icon = joinpath(d, "Desktop", "BAYSOL.app")
+                oldicon = joinpath(mkpath(joinpath(d, "Old Desktop")), "BAYSOL.app")
+                symlink(app, joinpath(mkpath(dirname(icon)), "BAYSOL.app"))
+                symlink(app, oldicon)
+                s2 = ["file" => icon, "file" => oldicon]
+                S._dropStale!(Function[], :macos, [icon], s2)
+                S._dropStale!(Function[], :macos, [icon], s2)
+                @test islink(icon) && !islink(oldicon) && isdir(app)
+            end
+        end
+        @testset "applyInstall twice, a moved folder, two folders: one of each" begin
+            d = mktempdir()
+            e = placeEnv(d)
+            t = targets(; env = e, home = d)
+            i = Install(; home = joinpath(d, "h"), structureCache = joinpath(d, "s"),
+                desktop = true, desktopIcon = true, pathLink = true)
+            mkpath(dirname(t.icon))
+            Platform.islinux() && mkpath(dirname(t.desktop))
+            bundles = [mkpath(joinpath(d, "b1")), mkpath(joinpath(d, "moved", "b1")),
+                mkpath(joinpath(d, "b2"))]
+            for b in bundles
+                write(joinpath(b, "baysol"), "")
+                write(joinpath(b, "baysol.exe"), "")
+                applyInstall(i, b; env = e, home = d)
+                applyInstall(i, b; env = e, home = d)
+            end
+            b = last(bundles)
+            if Platform.islinux()
+                found = [
+                    f for dir in (dirname(t.desktop), dirname(t.icon))
+                    for f in readdir(dir; join = true) if ours(f)
+                ]
+                @test sort(found) == sort([t.desktop, t.icon])
+                @test all(
+                    occursin("Exec=\"$(joinpath(b, "baysol"))\"", read(f, String))
+                    for f in found
+                )
+                # an entry left by an older run under another name is gone after a repair
+                old(dirname(t.desktop), "baysol-1.desktop", bundles[1])
+                applyInstall(i, b; env = e, home = d)
+                @test !isfile(joinpath(dirname(t.desktop), "baysol-1.desktop"))
+                @test count(ours, readdir(dirname(t.desktop); join = true)) == 1
+            end
+            if Platform.ismacos()
+                @test count(contains("BAYSOL"), readdir(dirname(t.app))) == 1
+                @test readlink(t.macIcon) == t.app
+            end
+            if Platform.iswindows()
+                @test readdir(dirname(t.lnk)) == ["BAYSOL.lnk"]
+            end
+            if Platform.isunix()
+                @test readdir(dirname(t.link)) == ["baysol"]
+                @test readlink(t.link) == joinpath(b, "baysol")
+            end
+            if Platform.islinux()  # the sizes of the icon: the same files, once
+                f = iconFiles([16, 22]; env = e, home = d)
+                @test length(unique(f)) == 2
+            end
+            m = readManifest(manifestFile(; env = e, home = d))
+            @test length(unique(m)) == length(m)  # no entry named twice
+            @test isempty(check(b; env = e, home = d).fixable)
+        end
+    end
+    include("test-installer.jl")
+    include("test-managers.jl")
 end

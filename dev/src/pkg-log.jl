@@ -32,7 +32,7 @@ The parts of a build log that [`format_build_log`](@ref) shows.
 - `stages`: the [`StageRow`](@ref)s.
 - `skipped`: the stages the build found done before (`--resume`).
 - `total`: the `total` line in minutes, `nothing` without one.
-- `size`: the [`SizeRow`](@ref)s of the `--- size ---` block (empty in older logs).
+- `size`: the [`SizeRow`](@ref)s of the `--- size ---` block (empty without that block).
 """
 struct BuildLog
     rows::Dict{String,String}
@@ -52,8 +52,7 @@ const TOTAL_ROW = r"^total\s+([0-9.]+) min"
 """
     parse_build_log(text) -> BuildLog
 
-Reads the text of a build log. Lines it does not know are left out, so an older or newer
-log still reads.
+Reads the text of a build log. Lines it does not know are left out.
 
 # Returns
 The [`BuildLog`](@ref).

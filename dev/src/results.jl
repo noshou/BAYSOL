@@ -378,8 +378,7 @@ present(v) = !(v === nothing || v == "")
 # The non-empty values of `k` over a map of reports, as numbers.
 column(reports, k) = filter(present, [as_number(get(r, k, "")) for r in values(reports)])
 
-# Sum of `k` over the reports, or `nothing` if no report has it (older formats lack some
-# fields).
+# Sum of `k` over the reports, or `nothing` if no report has it.
 function total(reports, k)
     xs = column(reports, k)
     return isempty(xs) ? nothing : foldl(+, xs; init = 0.0)
@@ -699,7 +698,7 @@ const STAGES = [("forwardCache", "forwardCache"), ("MAP search", "MAP search"),
     ("modified amino acid hydrogens", "modified amino acid hydrogens")]
 
 # Seconds of `field` (:stageSeconds, :stageCompile or :stageGc) summed over the stages
-# named `prefix`*, `nothing` when the fit has no such stage (an older run, or a stage that
+# named `prefix`*, `nothing` when the fit has no such stage (a stage that
 # did not apply to that structure).
 function stage_total(fit, field, prefix)
     vs = [

@@ -275,7 +275,6 @@ export function DataScreen({ project }: { project: ProjectRef }): ReactNode {
         () => currentReference(dir, refEntry.fit),
         [dir, refEntry.fit, nav.depth, active, version],
     )
-    // an older folder may hold more curves: the run draws the project's one reference
     const referenceLines = referenceFacts(current?.name, refEntry, columns - 22)
     const loaded = status?.kind === "ok"
     const unusable = status?.kind === "unusable"
@@ -347,11 +346,7 @@ export function DataScreen({ project }: { project: ProjectRef }): ReactNode {
     /** Saves a changed reference entry at once; a failed save is a line of text. */
     const change = (next: ModelReference) => {
         try {
-            // an older folder's curve in use is named in the entry once it is edited
-            saveProjectReference(dir, {
-                ...next,
-                fit: next.fit === "" ? (current?.file ?? "") : next.fit,
-            })
+            saveProjectReference(dir, next)
         } catch (error) {
             say(saveErrorNote(error), true)
         }
