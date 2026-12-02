@@ -464,10 +464,17 @@ function merge_monitor(fig, mfig)
         (
             pid_peaks = merged,
             processes = n,
+            # the peak of the stage is the sampled concurrent
+            # one; the sum over the processes (one after another,
+            # a stage can have hundreds) is named for what it is
+            concurrent = mfig.peak,
+            concurrent_source = "sampled $(round(Int, MONITOR_PERIOD * 1000)) ms, p99 " *
+                                "$(round(mfig.p99; digits = 1)) ms" *
+                                (mfig.degraded ? "; degraded" : ""),
             ram = sum(values(merged)) ÷ 1024^2,
+            ram_label = "per-process peaks summed",
             ram_quality = "partial",
-            ram_source = "sum of per-process peaks over $n processes (descendants by " *
-                         "job events and a parent-id walk), not simultaneous",
+            ram_source = "over $n processes, not simultaneous",
         ),
     )
 end

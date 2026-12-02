@@ -505,7 +505,8 @@ function step(name::AbstractString, f; top::Bool = false, pattern = PROBLEM_LINE
     end
     fig, mfig = finish_with_monitor(acc)
     mem = "   " * memory_line(fig)
-    mfig === nothing || (mem *= ", " * monitor_text(mfig, mon.period))
+    mfig === nothing || haskey(fig, :concurrent) || haskey(fig, :resident) ||
+        (mem *= ", " * monitor_text(mfig, mon.period))
     line = string(top ? "" : "  ", rpad(name, top ? 10 : 36), ok ? " ok    " : " FAIL  ",
         lpad(round(time() - t0; digits = 1), 8), " s", mem)
     note(line; terminal = top || !ok)
@@ -4587,9 +4588,11 @@ function memcheck_command(argv::Vector{String})::Int
             "and a grandchild (300 MiB)",
         )
         println("  tree   ", memory_line(tree.fig),
-            tree.mon === nothing ? "" : ", " * monitor_text(tree.mon))
+            tree.mon === nothing || haskey(tree.fig, :concurrent) ? "" :
+            ", " * monitor_text(tree.mon))
         println("  spike  ", memory_line(spike.fig),
-            spike.mon === nothing ? "" : ", " * monitor_text(spike.mon))
+            spike.mon === nothing || haskey(spike.fig, :concurrent) ? "" :
+            ", " * monitor_text(spike.mon))
         checks = memcheck_checks(os, tree.fig, spike.fig;
             tree_mon = tree.mon, spike_mon = spike.mon)
         failed = 0

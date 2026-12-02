@@ -952,11 +952,16 @@ function memory_line(m::NamedTuple)::String
     # the figures this system has, each with its meaning: a system that keeps a RAM peak
     # names it (a missing one says why); the other figures are printed only with a value
     parts = String[]
+    # a sampled concurrent peak, where a monitor ran, is the stage's peak RAM; the figure
+    # `ram` then carries its own label (the sum over the processes is not a peak)
+    haskey(m, :concurrent) &&
+        push!(parts, "peak RAM $(m.concurrent) MiB ($(m.concurrent_source))")
+    label = get(m, :ram_label, "peak RAM")
     haskey(m, :ram) && push!(
         parts,
         m.ram === nothing ?
-        "peak RAM n/a ($(m.ram_source))" :
-        "peak RAM $(m.ram) MiB ($(m.ram_quality): $(m.ram_source))",
+        "$label n/a ($(m.ram_source))" :
+        "$label $(m.ram) MiB ($(m.ram_quality): $(m.ram_source))",
     )
     for (key, label) in (("footprint", "footprint"), ("resident", "resident"),
         ("swapouts", "swap-outs"), ("swap", "swap"), ("commit", "commit"),

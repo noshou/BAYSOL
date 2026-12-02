@@ -151,15 +151,24 @@ end
 @testset "the stage figure is completed with the monitor: the sum over every process" begin
     mib = 2^20
     fig = (pid_peaks = Dict(10 => 100 * mib, 11 => 200 * mib), processes = 2, ram = 300,
-        ram_quality = "partial", ram_source = "x", commit = 5)
+        ram_quality = "partial", ram_source = "x", commit = 5,
+        commit_quality = "measured", commit_source = "job")
     # the monitor saw a grandchild (pid 12) and a larger peak of process 11
-    mfig = (peaks = Dict(11 => 250 * mib, 12 => 300 * mib), peak = 400, processes = 3)
+    mfig = (peaks = Dict(11 => 250 * mib, 12 => 300 * mib), peak = 400, processes = 3,
+        p99 = 12.0, degraded = false)
     merged = P.merge_monitor(fig, mfig)
     @test merged.processes == 3
     @test merged.ram == 100 + 250 + 300          # the larger per process, summed over all
     @test merged.pid_peaks == Dict(10 => 100 * mib, 11 => 250 * mib, 12 => 300 * mib)
     @test merged.commit == 5 && merged.ram_quality == "partial"
-    @test occursin("sum of per-process peaks over 3 processes", merged.ram_source)
+    @test merged.ram_label == "per-process peaks summed"
+    @test occursin("over 3 processes, not simultaneous", merged.ram_source)
+    @test merged.concurrent == 400
+    # the line: the sampled concurrent figure is the peak RAM, the sum has its own name
+    line = P.memory_line(merged)
+    @test startswith(line, "peak RAM 400 MiB (sampled 10 ms, p99 ")
+    @test occursin("per-process peaks summed 650 MiB (partial: over 3 processes", line)
+    @test !occursin("peak RAM 650", line)
     # without per-process peaks on either side the figure stays as it is
     @test P.merge_monitor(fig, (peaks = Dict{Int,Int}(),)) === fig
     @test P.merge_monitor((ram = 1,), mfig) == (ram = 1,)
