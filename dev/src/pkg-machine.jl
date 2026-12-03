@@ -361,11 +361,16 @@ end
 so that the kernel puts the command (and everything it forks) into the stage's cgroup
 before it runs; the environment, the folder, the stdio and the exit status are the
 command's own. Other systems run `cmd` unchanged.
+
+`systemd-run` expands `\$NAME` and `\${NAME}` in the arguments it is given (an unset name
+becomes empty), so every `\$` of the command is doubled: `\$\$` reaches the program as one
+`\$`. Without it `patchelf --set-rpath '\$ORIGIN/...'` got an empty RUNPATH and failed.
 """
 function stage_cmd(acc::CgroupAccount, cmd::Cmd)::Cmd
     acc.spawned += 1
     argv = ["systemd-run", "--user", "--scope", "--quiet", "--slice=" * acc.slice, "--"]
-    c = Cmd(Cmd(vcat(argv, cmd.exec)); ignorestatus = cmd.ignorestatus, dir = cmd.dir)
+    args = [replace(a, "\$" => "\$\$") for a in cmd.exec]
+    c = Cmd(Cmd(vcat(argv, args)); ignorestatus = cmd.ignorestatus, dir = cmd.dir)
     return cmd.env === nothing ? c : Cmd(c; env = bus_env(cmd.env))
 end
 

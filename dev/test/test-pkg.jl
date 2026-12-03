@@ -155,6 +155,9 @@ end
         "--slice=bysl_1_2.slice", "--"]
     @test wrapped.exec[7:end] == ["echo", "hi"]
     @test wrapped.dir == "/tmp" && acc.spawned == 1
+    # systemd-run expands `$NAME` in its arguments: a `$` of the command is doubled
+    dollar = P.stage_cmd(acc, Cmd(["patchelf", "--set-rpath", "\$ORIGIN/julia:\$ORIGIN"]))
+    @test dollar.exec[end] == "\$\$ORIGIN/julia:\$\$ORIGIN"
 
     # begin_stage: a cgroup when there is one, the fallback when there is none
     @test P.begin_stage(3; os = :linux, start_cgroup = _ -> nothing,
