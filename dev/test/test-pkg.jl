@@ -155,9 +155,20 @@ end
         "--slice=bysl_1_2.slice", "--"]
     @test wrapped.exec[7:end] == ["echo", "hi"]
     @test wrapped.dir == "/tmp" && acc.spawned == 1
-    # systemd-run expands `$NAME` in its arguments: a `$` of the command is doubled
-    dollar = P.stage_cmd(acc, Cmd(["patchelf", "--set-rpath", "\$ORIGIN/julia:\$ORIGIN"]))
-    @test dollar.exec[end] == "\$\$ORIGIN/julia:\$\$ORIGIN"
+    # a `systemd-run` that expands `$NAME` gets each `$` doubled; one that does not, none
+    rpath = Cmd(["patchelf", "--set-rpath", "\$ORIGIN/julia:\$ORIGIN"])
+    @test P.stage_cmd(acc, rpath; expands = true).exec[end] ==
+          "\$\$ORIGIN/julia:\$\$ORIGIN"
+    @test P.stage_cmd(acc, rpath; expands = false).exec[end] == "\$ORIGIN/julia:\$ORIGIN"
+    # the probe: an empty answer means the build expands, the text back means it does not
+    keep = P.SYSTEMD_EXPANDS[]
+    P.SYSTEMD_EXPANDS[] = nothing
+    @test P.systemd_expands(; probe = () -> "\n")
+    P.SYSTEMD_EXPANDS[] = nothing
+    @test !P.systemd_expands(; probe = () -> "\$BYSL_PROBE_UNSET\n")
+    P.SYSTEMD_EXPANDS[] = nothing
+    @test !P.systemd_expands(; probe = () -> error("no systemd-run"))
+    P.SYSTEMD_EXPANDS[] = keep
 
     # begin_stage: a cgroup when there is one, the fallback when there is none
     @test P.begin_stage(3; os = :linux, start_cgroup = _ -> nothing,
