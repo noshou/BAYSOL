@@ -628,6 +628,76 @@ function merge_monitor(fig, mfig)
     )
 end
 
+"The figures of a stage that hold the highest value of a stage and its nested steps."
+const ROLLUP_PEAKS =
+    (:ram, :swap, :commit, :concurrent, :footprint, :resident, :compressed)
+
+"""
+    rollup(fig, kids) -> NamedTuple
+
+The figure of a step with the figures `kids` of the steps nested in it. A spawn belongs to
+the innermost step only, so a stage that runs its programs through steps of its own would
+otherwise report almost nothing (a stage of arm64 showed 4 MiB and 0 swap above an inner
+step with 12549 MiB and 10016 MiB of swap). For each peak the highest value of the step
+and its kids counts, with the quality and source of the figure it came from (the nested
+steps run one after another, so the highest is the stage's peak). Where a system's RAM
+figure is a sum over processes, it is summed over the kids too, as are the process counts
+and the swap-out volume of macOS; the per-process peaks are merged, the larger of each.
+"""
+function rollup(fig::NamedTuple, kids)
+    isempty(kids) && return fig
+    all = Any[fig; kids...]
+    out = fig
+    summed = any(f -> haskey(f, :ram_label), all)
+    nproc =
+        sum((f.processes for f in all if haskey(f, :processes) && f.processes isa Number);
+            init = 0)
+    for key in ROLLUP_PEAKS
+        have = [f for f in all if haskey(f, key) && getfield(f, key) isa Number]
+        isempty(have) && continue
+        qual, src = Symbol(key, "_quality"), Symbol(key, "_source")
+        if key === :ram && summed
+            out = merge(
+                out,
+                (ram = sum(f.ram for f in have), ram_label = "per-process peaks summed",
+                    ram_quality = "partial",
+                    ram_source = "over $nproc processes, not simultaneous"),
+            )
+            continue
+        end
+        best = have[argmax([Float64(getfield(f, key)) for f in have])]
+        best === fig && continue
+        change = Pair{Symbol,Any}[key=>getfield(best, key)]
+        haskey(best, qual) && push!(change, qual => getfield(best, qual))
+        haskey(best, src) && push!(
+            change,
+            src => string(getfield(best, src),
+                "; highest of the nested steps"),
+        )
+        out = merge(out, (; change...))
+    end
+    haskey(out, :processes) && nproc > 0 && (out = merge(out, (processes = nproc,)))
+    if any(f -> haskey(f, :pid_peaks), all)
+        merged = Dict{Int,Int}()
+        for f in all
+            haskey(f, :pid_peaks) && mergewith!(max, merged, f.pid_peaks)
+        end
+        out = merge(out, (pid_peaks = merged,))
+    end
+    if any(f -> haskey(f, :swapouts) && f.swapouts isa Number, all)
+        out = merge(
+            out,
+            (
+                swapouts = sum(
+                    f.swapouts for f in all
+                    if haskey(f, :swapouts) && f.swapouts isa Number
+                ),
+            ),
+        )
+    end
+    return out
+end
+
 """
     finish_with_monitor(acc) -> (fig, mfig or nothing)
 

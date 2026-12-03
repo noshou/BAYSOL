@@ -365,3 +365,86 @@ end
         P.release!(r)
     end
 end
+
+@testset "a stage's figure holds its nested steps (Linux shape)" begin
+    own = (ram = nothing, ram_quality = "n/a", ram_source = "no process spawned",
+        swap = nothing, swap_quality = "n/a", swap_source = "no process spawned")
+    k1 = (ram = 1298, ram_quality = "measured", ram_source = "cgroup memory.peak",
+        swap = 0, swap_quality = "measured", swap_source = "cgroup memory.swap.peak")
+    k2 = (ram = 12549, ram_quality = "measured", ram_source = "cgroup memory.peak",
+        swap = 10016, swap_quality = "measured", swap_source = "cgroup memory.swap.peak",
+    )
+    r = P.rollup(own, [k1, k2])
+    @test r.ram == 12549 && r.swap == 10016
+    @test r.ram_quality == "measured" && r.swap_quality == "measured"
+    @test occursin("cgroup memory.swap.peak; highest of the nested steps", r.swap_source)
+    # a figure that is already the highest keeps its own source
+    top = (ram = 20000, ram_quality = "measured", ram_source = "own", swap = 5,
+        swap_quality = "measured", swap_source = "own")
+    r2 = P.rollup(top, [k2])
+    @test r2.ram == 20000 && r2.ram_source == "own" && r2.swap == 10016
+    # nothing nested: the figure as it is
+    @test P.rollup(own, []) === own
+end
+
+@testset "a stage's figure holds its nested steps (Windows shape)" begin
+    own = (pid_peaks = Dict{Int,Int}(), processes = 0, ram = nothing, ram_quality = "n/a",
+        ram_source = "no process spawned", commit = nothing, commit_quality = "n/a",
+        commit_source = "no process spawned")
+    k1 = (pid_peaks = Dict(1 => 100, 2 => 50), processes = 2, ram = 150,
+        ram_quality = "partial",
+        ram_label = "per-process peaks summed", ram_source = "x", concurrent = 120,
+        concurrent_source = "sampled 10 ms", commit = 400, commit_quality = "measured",
+        commit_source = "job")
+    k2 = (pid_peaks = Dict(2 => 80, 3 => 70), processes = 2, ram = 150,
+        ram_quality = "partial",
+        ram_label = "per-process peaks summed", ram_source = "x", concurrent = 300,
+        concurrent_source = "sampled 10 ms", commit = 900, commit_quality = "measured",
+        commit_source = "job")
+    r = P.rollup(own, [k1, k2])
+    @test r.processes == 4 && r.ram == 300                # summed over the processes
+    @test r.concurrent == 300 && r.commit == 900          # the highest of the steps
+    @test r.pid_peaks == Dict(1 => 100, 2 => 80, 3 => 70)
+    @test r.ram_label == "per-process peaks summed"
+    @test occursin("over 4 processes", r.ram_source)
+end
+
+@testset "a stage's figure holds its nested steps (macOS shape)" begin
+    own = (swapouts = nothing, swapouts_quality = "n/a", swapouts_source = "no process")
+    k1 = (footprint = 700, footprint_quality = "partial", footprint_source = "x",
+        resident = 500, resident_quality = "partial", resident_source = "y",
+        swapouts = 3,
+        swapouts_quality = "partial", swapouts_source = "machine-wide")
+    k2 = (footprint = 900, footprint_quality = "partial", footprint_source = "x",
+        resident = 400, resident_quality = "partial", resident_source = "y",
+        swapouts = 4,
+        swapouts_quality = "partial", swapouts_source = "machine-wide")
+    r = P.rollup(own, [k1, k2])
+    @test r.footprint == 900 && r.resident == 500 && r.swapouts == 7
+end
+
+@testset "nested steps: the outer line shows the inner step's memory" begin
+    io = IOBuffer()
+    P.REAL_OUT[] = io
+    julia = joinpath(Sys.BINDIR, Base.julia_exename())
+    code = "x = zeros(UInt8, 300*2^20); x .= 0x01; sleep(0.2); println(sum(x[1:4096:end]))"
+    P.STAGE_SEQ[] += 1
+    ok = P.step("outer-step",
+        () -> begin
+            inner = () -> P.rc(`$julia --startup-file=no -e $code`)
+            P.step("inner-step", inner; top = true)
+        end; top = true)
+    P.REAL_OUT[] = devnull
+    text = String(take!(io))
+    lines = split(text, '\n')
+    inner = first(filter(l -> occursin("inner-step", l), lines))
+    outer = first(filter(l -> occursin("outer-step", l), lines))
+    first_mib(l) = (
+        m = match(r"(?:peak RAM|footprint) (\d+) MiB", l);
+        m === nothing ? nothing : parse(Int, m[1])
+    )
+    @test ok === true
+    @test first_mib(inner) !== nothing && first_mib(inner) >= 250
+    @test first_mib(outer) !== nothing && first_mib(outer) >= first_mib(inner)
+    @test !occursin("no process spawned", outer)
+end

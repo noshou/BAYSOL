@@ -470,6 +470,9 @@ function logged(f, path::AbstractString)
     end
 end
 
+"The figures of the steps finished inside each step still running (one list per level)."
+const STEP_KIDS = Vector{Any}[]
+
 "The number of steps begun by this driver (the `seq` of their [`begin_stage`](@ref))."
 const STAGE_SEQ = Ref(0)
 
@@ -491,6 +494,7 @@ function step(name::AbstractString, f; top::Bool = false, pattern = PROBLEM_LINE
     STAGE_SEQ[] += 1
     acc = begin_stage(STAGE_SEQ[])
     push!(STAGE_ACCOUNTS, acc)
+    push!(STEP_KIDS, Any[])
     mon = MONITOR[]
     mon === nothing || monitor_begin!(mon)
     ok = try
@@ -504,6 +508,8 @@ function step(name::AbstractString, f; top::Bool = false, pattern = PROBLEM_LINE
         pop!(STAGE_ACCOUNTS)
     end
     fig, mfig = finish_with_monitor(acc)
+    fig = rollup(fig, pop!(STEP_KIDS))
+    isempty(STEP_KIDS) || push!(last(STEP_KIDS), fig)
     mem = "   " * memory_line(fig)
     mfig === nothing || haskey(fig, :concurrent) || haskey(fig, :resident) ||
         (mem *= ", " * monitor_text(mfig, mon.period))
