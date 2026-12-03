@@ -129,3 +129,18 @@ baysol-pkg-report.txt
 
 # the build logs of `bysl pkg` are kept (the *.log rule above matches *.LOG where the file system ignores case)
 !dev/build-logs/**/*.LOG
+
+# Build outputs and archives are never tracked (packaged apps, installers, bundles)
+*.dmg
+*.run
+*.exe
+*.tar
+*.tar.*
+*.tgz
+*.txz
+*.tbz
+*.tbz2
+*.7z
+*.zip
+# the one exception: the packed SASBDB experiments the fitting tests read (bysl fixtures)
+!test/fixtures/experiments/*.7z
