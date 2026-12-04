@@ -273,6 +273,20 @@ const ICON_FILE =
 "The icon name of the desktop entries; the theme finds the size that fits."
 const ICON_NAME = "baysol"
 
+"""
+    launcherDir(bundle, env = ENV) -> String
+
+The folder that holds the `baysol` the user starts: `BAYSOL_LAUNCHER_DIR` when it names a
+folder (the Linux `squashfs` package, whose program is a SquashFS image mounted for the
+length of a run: `bundle` is the temporary mount, the launcher and the image live in the
+install folder), else `bundle`. The menu entries, the PATH link and the uninstall name this
+folder, never the mount.
+"""
+function launcherDir(bundle::AbstractString, env = ENV)::String
+    named = strip(get(env, "BAYSOL_LAUNCHER_DIR", ""))
+    return !isempty(named) && isdir(named) ? String(named) : String(bundle)
+end
+
 "The icon name of the entries when the bundle has no PNG sizes to install."
 const ICON_FALLBACK = "application-x-executable"
 
@@ -373,14 +387,18 @@ function _refreshEntries(dir::AbstractString)
 end
 
 "The desktop entry of a bundle: absolute paths, as the specification asks."
-function desktopEntry(bundle::AbstractString; icon::AbstractString = ICON_NAME)
+function desktopEntry(
+    bundle::AbstractString;
+    icon::AbstractString = ICON_NAME,
+    launcher::AbstractString = bundle,
+)
     return """
         [Desktop Entry]
         Type=Application
         Name=BAYSOL
         Icon=$icon
         Comment=Bayesian CRYSOL
-        Exec="$(joinpath(bundle, "baysol"))"
+        Exec="$(joinpath(launcher, "baysol"))"
         Path=$(homedir())
         Terminal=true
         Categories=Science;
@@ -1176,6 +1194,7 @@ An `IOError` if a folder or file cannot be written.
 function applyInstall(i::Install, bundle::AbstractString; env = ENV, home = homedir(),
     journal::Vector{Function} = Function[])
     log = String[]
+    launcher = launcherDir(bundle, env)   # what the entries and the link start
     made = String[]  # the manifest lines of the icons and entries
     for d in (i.home, i.structureCache)
         _mkpath!(journal, d)
@@ -1203,7 +1222,7 @@ function applyInstall(i::Install, bundle::AbstractString; env = ENV, home = home
         if Platform.islinux()
             _madeDir!(made, journal, dirname(t.desktop))
             _backup!(journal, t.desktop)
-            write(_madeFile!(made, t.desktop), desktopEntry(bundle; icon))
+            write(_madeFile!(made, t.desktop), desktopEntry(bundle; icon, launcher))
             _refreshEntries(dirname(t.desktop))
             push!(log, "menu entry $(t.desktop)")
         elseif Platform.ismacos()
@@ -1226,7 +1245,7 @@ function applyInstall(i::Install, bundle::AbstractString; env = ENV, home = home
     if i.desktopIcon
         if Platform.islinux() && isdir(dirname(t.icon))
             _backup!(journal, t.icon)
-            write(_madeFile!(made, t.icon), desktopEntry(bundle; icon))
+            write(_madeFile!(made, t.icon), desktopEntry(bundle; icon, launcher))
             chmod(t.icon, 0o755)  # the desktops start an executable entry
             # GNOME also wants it marked as trusted; other desktops ignore the attribute
             Platform.which("gio") === nothing || try
@@ -1251,7 +1270,7 @@ function applyInstall(i::Install, bundle::AbstractString; env = ENV, home = home
             _madeDir!(made, journal, dirname(t.link))
             _backup!(journal, t.link)
             islink(t.link) && rm(t.link)
-            symlink(joinpath(bundle, "baysol"), t.link)
+            symlink(joinpath(launcher, "baysol"), t.link)
             _madeFile!(made, t.link)
             push!(log, "link $(t.link)")
         else
@@ -1347,7 +1366,7 @@ function check(bundle::AbstractString; env = ENV, home = homedir())
         end
     end
     t = targets(; env, home)
-    launcher = joinpath(bundle, "baysol")
+    launcher = joinpath(launcherDir(bundle, env), "baysol")
     macApp = Platform.ismacos() && (i.desktop || i.taskbarPin || i.desktopIcon)
     if macApp && !isdir(t.app)
         push!(fixable, "the app bundle is missing: $(t.app)")
@@ -1463,7 +1482,8 @@ function uninstall(bundle::AbstractString; data::Bool = false,
     t = targets(; env, home)
     mf = manifestFile(; env, home)
     # the icons and entries: exactly what the manifest names, and nothing else
-    lines, kept = _removeManifest(readManifest(mf), bundle, t.app)
+    own = launcherDir(bundle, env)    # the install folder (the bundle, or the squashfs one)
+    lines, kept = _removeManifest(readManifest(mf), own, t.app)
     append!(log, lines)
     if Platform.islinux()
         _refreshIcons(; env, home)
@@ -1506,8 +1526,8 @@ function uninstall(bundle::AbstractString; data::Bool = false,
         rm(cfgDir)
         push!(log, "removed $cfgDir")
     end
-    isdir(bundle) && push!(log,
-        _removeBundle(bundle, String[i.home, i.structureCache, dirname(cfg)]))
+    isdir(own) && push!(log,
+        _removeBundle(own, String[i.home, i.structureCache, dirname(cfg)]))
     gone = _removeTmp(; base = tmp)
     gone === nothing || push!(log, gone)
     return log
@@ -1701,16 +1721,17 @@ const ICON_RGB = Dict('k' => (0, 0, 0), 'p' => (255, 97, 126), 't' => (0, 255, 2
 const ICON_256 = Dict('k' => 16, 'p' => 204, 't' => 49)
 
 """
-The icon at 10 x 5 cells, one letter a cell: k black, p pink, t teal (a B). A cell is about
-twice as high as wide, so the icon is roughly square. It is drawn with coloured spaces
-only, which every terminal fills the same way (no glyph, no font quirks).
+The icon as 6 x 6 pixels, one letter a pixel: k black, p pink, t teal (a B). Two pixel rows
+make one text row (an upper half block, `▀`, with the upper pixel as foreground and the
+lower as background), so the icon is 6 columns by 3 rows and the pixels are square.
 """
 const ICON_CELLS = (
-    "pkktttkkkp",
-    "pkktkktkkp",
-    "pkktttkkkp",
-    "pkktkktkkp",
-    "pkktttkkkp",
+    "ptttkp",
+    "ptkktp",
+    "ptttkp",
+    "ptkktp",
+    "ptttkp",
+    "pkkkkp",
 )
 
 "The icon without colour: a small box with the name (3 rows, 10 columns)."
@@ -1734,7 +1755,7 @@ useColor(io::IO = stdout, env = ENV) =
 """
     drawIcon(io; color, truecolor) -> Nothing
 
-Draws the icon ([`ICON_CELLS`](@ref)) with coloured spaces, two spaces of indent; truecolor
+Draws the icon ([`ICON_CELLS`](@ref)) with half blocks, two spaces of indent; truecolor
 where the terminal says so (`COLORTERM`), else the nearest of the 256 colours. With `color`
 false (not a terminal, `NO_COLOR`, no colour: [`useColor`](@ref)) it prints
 [`ICON_PLAIN`](@ref), a box with the name, and no escape codes.
@@ -1751,14 +1772,13 @@ function drawIcon(io::IO = stdout; color::Bool = useColor(io),
         foreach(row -> println(io, "  ", row), ICON_PLAIN)
         return nothing
     end
+    fg = truecolor ? c -> "38;2;" * join(ICON_RGB[c], ';') : c -> "38;5;$(ICON_256[c])"
     bg = truecolor ? c -> "48;2;" * join(ICON_RGB[c], ';') : c -> "48;5;$(ICON_256[c])"
-    for row in ICON_CELLS
+    # two pixel rows per text row: the upper half block, upper colour as foreground
+    for r in 1:2:length(ICON_CELLS)
         print(io, "  ")
-        last = nothing
-        for c in row
-            c == last || print(io, "\e[", bg(c), "m")
-            print(io, ' ')
-            last = c
+        for (top, bottom) in zip(ICON_CELLS[r], ICON_CELLS[r+1])
+            print(io, "\e[", fg(top), ';', bg(bottom), "m▀")
         end
         println(io, "\e[0m")
     end
@@ -2546,6 +2566,7 @@ function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
     finally  # every exit path: ^c, an error, an uninstall, a normal end
         stopClock!(ck)
         ACTIVE_CLOCK[] = nothing
+        io isa Base.TTY && print(io, "\e[0m")  # no colour of the wizard stays on the tty
     end
 end
 

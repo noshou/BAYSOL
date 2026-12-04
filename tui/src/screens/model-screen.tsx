@@ -9,7 +9,7 @@
 import { Box, Text } from "ink"
 import { type ReactNode, useMemo, useState } from "react"
 import { truncate } from "../core/terminal.js"
-import { listModels, type ProjectRef } from "../store/projects.js"
+import { deleteModelAsync, listModels, type ProjectRef } from "../store/projects.js"
 import { modelOverrides, modelScope, modelStem } from "../store/settings-store.js"
 import { Frame } from "../ui/frame.js"
 import {
@@ -40,6 +40,7 @@ import { SettingsMenu } from "./settings-menu.js"
 const modelOptions = [
     { id: "load", label: "load a model" },
     { id: "change", label: "change a model" },
+    { id: "remove", label: "remove a model" },
     { id: "settings", label: "settings" },
 ] as const
 
@@ -96,9 +97,16 @@ export function ModelScreen({ project }: { project: ProjectRef }): ReactNode {
     const { note, say, clear } = useNote()
     const [picking, setPicking] = useState(false)
     const [current, setCurrent] = useState<string | undefined>()
+    // asking whether the current model is removed;
+    // bumped when one was, to read the list again
+    const [confirming, setConfirming] = useState(false)
+    const [version, setVersion] = useState(0)
     // read again when this screen is shown again (a load, a delete, a settings sheet)
     // biome-ignore lint/correctness/useExhaustiveDependencies: these only re-read
-    const names = useMemo(() => listModels(project.dir), [project.dir, nav.depth, active])
+    const names = useMemo(
+        () => listModels(project.dir),
+        [project.dir, nav.depth, active, version],
+    )
     // biome-ignore lint/correctness/useExhaustiveDependencies: these only re-read
     const own = useMemo(
         () => modelOverrides(project.dir),
@@ -133,12 +141,27 @@ export function ModelScreen({ project }: { project: ProjectRef }): ReactNode {
             chooser.set(Math.max(0, names.indexOf(file)))
             return setPicking(true)
         }
+        if (id === "remove") return setConfirming(true)
         if (id === "settings")
             return nav.push(<SettingsMenu scope={modelScope(project, modelStem(file))} />)
     }
 
     useKeys((press: KeyInput) => {
         clear()
+        if (confirming) {
+            // Enter removes the current model, Esc keeps it
+            if (press.is(keys.back)) setConfirming(false)
+            else if (press.is(keys.enter)) {
+                setConfirming(false)
+                if (file === undefined) return
+                const name = file
+                void deleteModelAsync(project.dir, name).then((deleted) => {
+                    setVersion((v) => v + 1)
+                    say(deleted ? `removed ${name}` : `could not remove ${name}`, !deleted)
+                })
+            }
+            return
+        }
         if (picking) {
             if (press.is(keys.up)) chooser.move(-1)
             else if (press.is(keys.down)) chooser.move(1)
@@ -158,7 +181,9 @@ export function ModelScreen({ project }: { project: ProjectRef }): ReactNode {
         }
     })
 
-    const legend: LegendItem[] = picking
+    const legend: LegendItem[] = confirming
+        ? legendOf([legendBack, legendEnter])
+        : picking
         ? legendOf([
             legendBack,
             legendEnter,
@@ -170,12 +195,16 @@ export function ModelScreen({ project }: { project: ProjectRef }): ReactNode {
             moveLegend(cursorMoves(cursor.index, modelOptions.length)),
         ])
 
+    let hint: string | undefined
+    if (confirming) hint = `remove ${file}? enter removes it, esc keeps it`
+    else if (picking) hint = "enter takes the highlighted model"
+
     return (
         <Frame
             title="model"
             subtitle={project.id}
             legend={legend}
-            note={note?.text ?? (picking ? "enter takes the highlighted model" : undefined)}
+            note={note?.text ?? hint}
             noteIsError={note?.error}
         >
             <Panel paddingX={1} flexDirection="column">

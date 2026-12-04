@@ -377,7 +377,7 @@ test("the model screen lists the facts of the model and its options", () => {
     assert.equal(facts.find(([n]) => n === "settings")?.[1], "c1Max")
     assert.deepEqual(modelFacts(0, undefined, undefined, 40), [])
     const text = drawLines(createElement(ModelScreen, { project }), 90).join("\n")
-    for (const word of ["load a model", "change a model", "settings"])
+    for (const word of ["load a model", "change a model", "remove a model", "settings"])
         assert.match(text, new RegExp(word))
     // the reference fit is the project's one: no row of the model screen edits it
     assert.doesNotMatch(text, /reference|curve|software|chi2|rescale|\btag\b/)
