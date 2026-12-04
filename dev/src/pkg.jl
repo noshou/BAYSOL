@@ -3060,7 +3060,7 @@ function stage_bundle(work)
     # they pack nothing at the start. macOS packs nothing, so it has no second bundle.
     plain = joinpath(work, "bundle-plain")
     rm(plain; recursive = true, force = true)
-    Platform.ismacos() || cp(out, joinpath(plain, "baysol"))
+    Platform.ismacos() || cp(out, joinpath(mkpath(plain), "baysol"))
     # Packs the executables in `upx_targets`: after every other binary edit, before signing
     # (pkg-size.jl).
     upx_pack!(upx_targets(out))
