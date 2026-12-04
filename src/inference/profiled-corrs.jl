@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The profiled likelihood: weighted least squares for the scale and background (WLS),
-# and the excluded-volume correction c1 profiled out per evaluation (ProfiledCorrs).
+# The profiled likelihood: weighted least squares (WLS) for the scale and background,
+# and the excluded-volume correction c1, profiled out at each evaluation.
 
 using StaticArrays
 using Optim: minimizer, optimize, Brent, iterations
@@ -19,7 +19,7 @@ using FastClosures
 
 
 # Fits `I_calc(q) = scale · I(q) + bkgrndCorr`. The data-only sums are precomputed in
-# WLSData, so the hot path `wlsFit(yModel, data)` needs only three model sums:
+# `WLSData`, so the hot path `wlsFit(yModel, data)` needs only three model sums:
 #
 #     SwI  = Σ wᵢ y_modelᵢ,   SwII = Σ wᵢ y_modelᵢ²,   SwIy = Σ wᵢ y_modelᵢ I_obsᵢ
 
@@ -28,7 +28,7 @@ Base.showerror(io::IO, e::WLSError) = print(io, "WLSError: ", e.msg)
 """
 Construct the precomputed weighted data used by [`wlsFit`](@ref).
 
-`iObs` and σ are assumed to remain unchanged for subsequent fits.
+`iObs` and σ are assumed to stay unchanged for later fits.
 """
 function WLSData(
     iObs::AbstractVector,
@@ -123,10 +123,10 @@ function wlsFit(
 end
 
 """
-The closed-form weighted least-squares fit behind [`wlsFit`](@ref), from the three
-model-dependent sums Σwᵢyᵢ, Σwᵢyᵢ², Σwᵢyᵢ·Iᵢ (y = `yModel`, I = `iObs`) and the
-data-only sums in `data`. Shared with the c1 search in [`profiledCorrs`](@ref), which
-gets those sums without forming `yModel`.
+The closed-form weighted least-squares fit behind [`wlsFit`](@ref). It takes the three
+model-dependent sums Σwᵢyᵢ, Σwᵢyᵢ², Σwᵢyᵢ·Iᵢ (y = `yModel`, I = `iObs`) and the data-only
+sums in `data`. The c1 search in [`profiledCorrs`](@ref) shares it, and gets those sums
+without forming `yModel`.
 
 # Arguments
 - `SwI`, `swII`, `swIy`: the three model-dependent weighted sums.
@@ -176,8 +176,8 @@ end
 """
 Convenience interface for a one-off weighted least-squares fit.
 
-For repeated fits against the same data, construct `WLSData(I_obs, σ)`
-once and use `wlsFit(yModel, data)` instead.
+For repeated fits to the same data, build `WLSData(I_obs, σ)` once and use
+`wlsFit(yModel, data)` instead.
 """
 function wlsFit(
     yModel::AbstractVector,
@@ -210,15 +210,14 @@ wlsProfLl(f::WLSFit) =
 
 
 # ---------------------------------------------------------------------------
-# c1 enters only through the envelope g(q; c1): for fixed ξ, ŷ(q; c1) = A + g·B + g²·C,
-# with A, B, C from `Scattering.intensityTerms` built once per ξ.
+# c1 enters only through the envelope g(q; c1). For fixed ξ, ŷ(q; c1) = A + g·B + g²·C, with
+# A, B, C from `Scattering.intensityTerms`, built once per ξ.
 # ---------------------------------------------------------------------------
 
 
 """
-Build the static c1-search tables for `fw` (see [`_C1Tables`](@ref)).
-g is evaluated with `Scattering.excludedVolumeFactor`, the same
-function the forward model uses.
+Build the static c1-search tables for `fw` (see [`_C1Tables`](@ref)). g is evaluated with
+`Scattering.excludedVolumeFactor`, the same function the forward model uses.
 
 # Keywords
 - `cmin, cmax = EXCL_VOL_CORR_BOUNDS`
@@ -256,15 +255,15 @@ end
 #
 #     g(q; c1) = g(q; cⱼ) · (c1/cⱼ)³ · exp(−q²·(k(c1) − k(cⱼ)))
 #
-# needs the exponential only of a tiny argument (|q²·Δk| ≲ 0.02), which a short Taylor
-# polynomial gives to full precision. This avoids a library call per q and vectorizes.
+# The exponential is needed only for a tiny argument (|q²·Δk| ≲ 0.02). A short Taylor
+# polynomial gives that to full precision, which avoids a library call per q and vectorizes.
 # ---------------------------------------------------------------------------
 
 
 """
-The anchor of the envelope at `c1` (whose exponent coefficient is `k = k(c1)`):
-the index `j` of the grid point of `tab` nearest to `c1`, the factor `(c1/cⱼ)³`,
-and `Δk = k(c1) − k(cⱼ)`. Then g(q; c1) = g1[q, j]·(c1/cⱼ)³·exp(−q²Δk).
+The anchor of the envelope at `c1`, whose exponent coefficient is `k = k(c1)`. It gives the
+index `j` of the grid point of `tab` nearest to `c1`, the factor `(c1/cⱼ)³`, and
+`Δk = k(c1) − k(cⱼ)`. Then g(q; c1) = g1[q, j]·(c1/cⱼ)³·exp(−q²Δk).
 """
 @inline function _anchor(tab::_C1Tables, c1::Float64, k::Float64)
     cs = tab.cs
@@ -275,9 +274,9 @@ and `Δk = k(c1) − k(cⱼ)`. Then g(q; c1) = g1[q, j]·(c1/cⱼ)³·exp(−q²
 end
 
 """
-g(q; c1) for every q, written into `g`: from the anchored table column and
-a Taylor polynomial where its argument is small enough
-([`ENVELOPE_TAYLOR_LIMIT`](@ref)), from the library exponential otherwise.
+g(q; c1) for every q, written into `g`. It uses the anchored table column with a Taylor
+polynomial where the argument is small enough ([`ENVELOPE_TAYLOR_LIMIT`](@ref)), and the
+library exponential otherwise.
 """
 function _envelope!(g::AbstractVector{Float64}, tab::_C1Tables, c1::Float64)
     k = (c1^2 - 1) * EV_EXP_COEFF * tab.rM^2
@@ -298,10 +297,10 @@ function _envelope!(g::AbstractVector{Float64}, tab::_C1Tables, c1::Float64)
 end
 
 """
-The three model-dependent weighted sums of the fit, Σwŷ, Σwŷ², Σwŷ·I, for ŷ =
-A + g·B + g²·C at one arbitrary c1, in a single fused pass with g evaluated
-on the fly from the anchored table column (the Brent step). Same g as
-`Scattering.excludedVolumeFactor` (see the note above [`_anchor`](@ref)).
+The three model-dependent weighted sums Σwŷ, Σwŷ², Σwŷ·I, for ŷ = A + g·B + g²·C at one
+arbitrary c1. They come from a single fused pass, with g computed from the anchored table
+column (the Brent step). It is the same g as `Scattering.excludedVolumeFactor` (see the note
+above [`_anchor`](@ref)).
 
 # Returns
 - `(SwI, SwII, SwIy)::NTuple{3,Float64}`.
@@ -356,12 +355,12 @@ Expanding the sums in powers of g,
     Σwŷ·I = ⟨wI, A⟩ + Σ g·(wIB + g·wIC)
     Σwŷ²  = ⟨w, A²⟩ + Σ g·(2wAB + g·(w(B² + 2AC) + g·(2wBC + g·wC²))),
 
-the seven coefficient vectors are built once in a fused pass, then each scan point is
-one fused `@simd` pass over q in Horner form (three accumulators, g read from `tab.g1`).
+The seven coefficient vectors are built once in a fused pass. Each scan point then takes one
+fused `@simd` pass over q in Horner form, with three accumulators and g read from `tab.g1`.
 
-Writes into `chis` (length `length(tab.cs)`) and takes the eight length-
-Q work vectors from the task's Bumper buffer, so the call allocates nothing
-on the heap. `A`, `B`, `C` may be Bumper arrays.
+Writes into `chis` (length `length(tab.cs)`). The eight length-Q work vectors come from the
+task's Bumper buffer, so the call allocates nothing on the heap. `A`, `B`, `C` may be Bumper
+arrays.
 
 # Arguments
 - `chis::AbstractVector{Float64}`: output, one entry per scan point.
@@ -467,7 +466,8 @@ function _c1Search(
         hiB = iBest == length(cs) ? hi : cs[iBest+1]
     end
 
-    # Brent polish. No assignments inside the closure (they would box the variables).
+    # Brent polish. The closure has no assignments
+    # inside it, since they would box the variables.
     χ²_at_c1 = @closure c1 -> reducedChi2(
         _wlsFromSums(_sumsAt(A, B, C, tab, wls, c1)..., n, wls),
     )
@@ -485,9 +485,9 @@ function _c1Search(
 end
 
 """
-Column of the packed Gram matrix of the pair (i, j), i ≤ j, among the
-`M` species that carry a contrast (vac and the shells): the row-major
-upper triangle, the envelope-free ("A") block of `_GRAM_PAIRS`.
+Column of the packed Gram matrix for the pair (i, j), i ≤ j, among the
+`M` species that carry a contrast (vac and the shells). It is the
+row-major upper triangle, the envelope-free ("A") block of `_GRAM_PAIRS`.
 """
 @inline _pairCol(i::Int, j::Int, M::Int) =
     (i - 1) * M - ((i - 1) * (i - 2)) ÷ 2 + (j - i + 1)
@@ -500,11 +500,11 @@ The contrast weights of the species that carry one,
     ntuple(k -> k == 1 ? 1.0 : UNIT_OF_δρ * ξ[k], Val(N))
 
 """
-[`intensityTerms`](@ref) for Float64 arguments, writing A, B, C in place (column by
-column over the packed Gram matrix `Gc`) and taking `ρ` and the contrast weights
-`a = (1, s₁, …)` of [`_contrasts`](@ref): no heap allocation. The columns are the
-`M(M+1)/2` envelope-free pairs, then the `M` pairs with the excluded-volume species,
-then its self term (`M = length(a)`; 15 columns for the five-species model).
+[`intensityTerms`](@ref) for Float64 arguments. It writes A, B, C in place, column by
+column over the packed Gram matrix `Gc`, and takes `ρ` and the contrast weights
+`a = (1, s₁, …)` of [`_contrasts`](@ref). It does no heap allocation. The columns are the
+`M(M+1)/2` envelope-free pairs, then the `M` pairs with the excluded-volume species, then
+its self term. Here `M = length(a)`, which gives 15 columns for the five-species model.
 """
 function _intensityTerms!(
     A::AbstractVector{Float64},
@@ -548,13 +548,13 @@ function _dotcol(gc::Matrix{Float64}, c::Int, v::AbstractVector{Float64})
 end
 
 """
-The profile log-likelihood of [`wlsProfLl`](@ref) at ξ and its gradient, without automatic
-differentiation. By the envelope theorem the gradient of the profiled χ² is the partial
-gradient at the fitted scale m, background b and c1:
+The profile log-likelihood of [`wlsProfLl`](@ref) at ξ, and its gradient, without automatic
+differentiation. By the envelope theorem, the gradient of the profiled χ² is the partial
+gradient at the fitted scale m, background b, and c1:
 
     ∂ℓ/∂ξₖ = m · Σᵢ pᵢ ∂ŷᵢ/∂ξₖ,    pᵢ = wᵢ(Iᵢ − m·ŷᵢ − b).
 
-The contractions Σᵢ pᵢ·gⁿ·Gc[i, c] over the 15 Gram columns are all it needs.
+It needs only the contractions Σᵢ pᵢ·gⁿ·Gc[i, c] over the 15 Gram columns.
 
 # Keywords
 -   `c1::Union{Nothing,Float64} = nothing`: evaluate at this c1 instead of searching for
@@ -642,8 +642,8 @@ function _profileLlGrad(
 end
 
 """
-The model curve and its WLS fit at the given c1 (no search), the per-draw report of a run
-that samples c1.
+The model curve and its WLS fit at the given c1, with no search. This is the per-draw report
+of a run that samples c1.
 
 # Returns
 - `(ŷ::Vector{Float64}, fit::WLSFit)`.
@@ -669,8 +669,8 @@ function fixedC1Corrs(
 end
 
 """
-∂ℓ/∂c1 at fixed ξ and c1, needed by the five-parameter model (the envelope theorem does
-not apply at a sampled c1). With m, b the scale and background fitted at that c1,
+∂ℓ/∂c1 at fixed ξ and c1, needed by the five-parameter model. The envelope theorem does not
+apply at a sampled c1. With m, b the scale and background fitted at that c1,
 
     ∂ℓ/∂c1 = m · Σᵢ pᵢ (Bᵢ + 2 gᵢ Cᵢ) ∂gᵢ/∂c1,    ∂g/∂c1 = g (3/c1 − 2 c1 q² EV rM²),
 
@@ -709,7 +709,7 @@ end
 
 """
 [`_profileLlGrad`](@ref) of the five-parameter ξ = (ρₑ, δρ₁, δρ₂, δρ₃, c1): ℓ and its
-gradient at the sampled c1, no profile search.
+gradient at the sampled c1. There is no profile search.
 
 # Returns
 - `(ll::Float64, ∇ℓ::SVector{5,Float64})`.
@@ -737,14 +737,14 @@ end
 """
     _c1Centre(wls, ξ₄, fw, tab, lo, W) -> t̂
 
-The c1 coordinate that the NUTS runs of a kinked fit are centred on: the mode t̂(ξ₄) of
-t = logit((c1 − lo)/W) given ξ₄, likelihood times the logistic prior density (finite even
-when the likelihood wants c1 at a bound). The run samples z = t − t̂(ξ₄): a shift with
-Jacobian 1 that turns the narrow c1–δρ ridge into a round blob. Any t̂ leaves the target
-exact; a better t̂ gives better conditioning.
+The c1 coordinate that the NUTS runs of a kinked fit are centred on. This is the mode
+t̂(ξ₄) of t = logit((c1 − lo)/W) given ξ₄: the likelihood times the logistic prior
+density, which is finite even when the likelihood wants c1 at a bound. The run samples z =
+t − t̂(ξ₄). This is a shift with Jacobian 1 that turns the narrow c1–δρ ridge into a round
+blob. Any t̂ leaves the target exact, and a better t̂ gives better conditioning.
 
-Newton from the profiled c1, with central differences for the curvature. A dual ξ₄ gets
-the partials of t̂ from the implicit function theorem, ∂t̂/∂ξⱼ = −(∂f/∂ξⱼ)/(∂f/∂t) with
+Newton from the profiled c1, with central differences for the curvature. A dual ξ₄ gets the
+partials of t̂ from the implicit function theorem, ∂t̂/∂ξⱼ = −(∂f/∂ξⱼ)/(∂f/∂t), with
 f = [`_dLogDensT`](@ref).
 
 # Arguments
@@ -772,7 +772,7 @@ function _c1Centre(
                 _dLogDensT(wls, ξ4, fw, tab, t + h, lo, W) -
                 _dLogDensT(wls, ξ4, fw, tab, t - h, lo, W)
             ) / 2h
-        # Newton where the log density is concave in t, a fixed uphill step where it is not
+        # Newton where the log density is concave in t. Elsewhere, a fixed uphill step.
         dt = clamp(fp < -1.0e-8 ? -f / fp : 0.1 * sign(f), -1.0, 1.0)
         t = clamp(t + dt, -tMax, tMax)
         abs(dt) < C1_CENTRE_TOL && break
@@ -811,10 +811,9 @@ function _c1Centre(
 end
 
 """
-[`profiledCorrs`](@ref) for a plain Float64 ξ: A, B, C and the c1
-search's work vectors come from the Bumper buffer, ŷ is written in
-one fused pass (the only heap allocation besides the returned fit),
-no dual numbers.
+[`profiledCorrs`](@ref) for a plain Float64 ξ. A, B, C and the c1 search's work
+vectors come from the Bumper buffer, and ŷ is written in one fused pass. The only
+heap allocation, besides the returned fit, is ŷ itself. No dual numbers are used.
 
 # Returns
 -   `(ŷ::Vector{Float64}, fit::WLSFit, c1Star::Float64)`,
@@ -847,11 +846,11 @@ end
 Profiles out the scale, background and excluded-volume correction c1.
 
 Scale and background are fitted by WLS at each trial c1. c1 is nonlinear in I(q) (see
-`Scattering.excludedVolumeFactor`), so it needs an iterative 1-D search. The search is a
-gradient-free coarse grid pre-scan over `(cmin-eps):eps:(cmax+eps)` (it cannot miss a
-second basin at the resolution `eps`), then a `Brent()` polish inside the bracket of the
-best grid point, to absolute tolerance `tol` on c1. A bare `Brent()` over the whole window
-could converge to the wrong basin without noticing.
+`Scattering.excludedVolumeFactor`), so it needs an iterative 1-D search. The search
+has two steps. A gradient-free coarse pre-scan over `(cmin-eps):eps:(cmax+eps)`
+cannot miss a second basin at the resolution `eps`. Then a `Brent()` polish runs
+inside the bracket of the best grid point, to absolute tolerance `tol` on c1. A bare
+`Brent()` over the whole window could converge to the wrong basin without noticing.
 
 # Arguments
 - `wls::WLSData`: precomputed data-only weighted sums, from [`WLSData`](@ref).
@@ -871,9 +870,9 @@ could converge to the wrong basin without noticing.
 
 # Implementation
 
-ŷ(q; c1) = A(q) + g(q; c1)·B(q) + g(q; c1)²·C(q), with A, B, C depending on ξ only. The
-scan uses the precomputed g table and each Brent step one exp per q, instead of a full
-forward pass per trial c1.
+ŷ(q; c1) = A(q) + g(q; c1)·B(q) + g(q; c1)²·C(q), with A, B, C depending on ξ only. The scan
+uses the precomputed g table. Each Brent step takes one exp per q, instead of a full forward
+pass per trial c1.
 
 # Exceptions
 - `ArgumentError`: `tables` were built for a different q grid, `rM` or a given scan
@@ -881,10 +880,10 @@ forward pass per trial c1.
 - `WLSError`: as [`wlsFit`](@ref).
 
 # Returns
-- `(ŷ::Vector, fit::WLSFit, c1Star::Float64)`: the `c1Star`-corrected model
-    curve (at the caller's real ξ), its WLS fit, and the profiled c1 itself.
-    `posterior.jl`'s hot-path likelihood call drops `ŷ`/`c1Star`; its
-    posterior-draw curve/report loop needs all three.
+- `(ŷ::Vector, fit::WLSFit, c1Star::Float64)`: the `c1Star`-corrected
+    model curve (at the caller's real ξ), its WLS fit, and the profiled
+    c1. The hot-path likelihood call in `posterior.jl` drops `ŷ` and
+    `c1Star`. The posterior-draw curve and report loop needs all three.
 """
 function profiledCorrs end
 
@@ -898,7 +897,7 @@ function profiledCorrs(
     tol::Float64 = EXCL_VOL_CORR_TOL,
     tables::Union{Nothing,_C1Tables} = nothing,
 ) where {N}
-    # tables carry the scan settings they were built for; a given setting must match
+    # the tables carry the scan settings they were built for, and a given setting must match
     tab =
         tables === nothing ?
         _C1Tables(
@@ -922,7 +921,8 @@ function profiledCorrs(
     # plain Float64 ξ: no dual numbers
     ξ isa SVector{N,Float64} && return _profiledValue(wls, ξ, fw, tab, tol)
 
-    # c1 from the same A, B, C construction as the value path, so value and gradient agree
+    # c1 comes from the same A, B, C construction as
+    # the value path, so value and gradient agree
     ξ_val = ForwardDiff.value.(ξ)
     Q = length(tab.qvals)
     c1Star = 0.0
@@ -932,58 +932,54 @@ function profiledCorrs(
         c1Star = _c1Search(A, B, C, tab, wls, tol)
     end
 
-    # the one fit that matters: at the caller's real (possibly Dual) ξ
+    # the one fit that matters: at the caller's real ξ, which may be Dual
     ad, bd, cd = intensityTerms(fw, ξ[1], ntuple(k -> ξ[k+1], Val(N - 1)))
     ŷ = modelIntensity(ad, bd, cd, excludedVolumeFactor(tab.qvals, tab.rM, c1Star))
     return ŷ, wlsFit(ŷ, wls), c1Star
 end
 
 """
-Classifies a profiled `c1Star` (from [`profiledCorrs`](@ref)) against the
-physical bounds `(cmin, cmax)`:
+Classifies a profiled `c1Star` (from [`profiledCorrs`](@ref)) against the physical bounds
+`(cmin, cmax)`:
 
 - `-1`: `c1Star` < cmin, i.e. the search wanted to go lower than the
     physical bound even with `eps` of extra room.
 - `+1`: `c1Star` > cmax, symmetric case.
 - `0`: `c1Star` ∈ [cmin, cmax], not saturated.
 
-With `margin` > 0 (a share of `cmax - cmin`) the test is inside the bounds, for a SAMPLED
-c1, which cannot leave them: `-1` below `cmin + margin·(cmax - cmin)`, `+1` above
-`cmax - margin·(cmax - cmin)`. The default 0 is the test above.
+With `tol` > 0 the bounds are `(cmin - tol, cmax + tol)`: a c1 within `tol` past a bound
+is a small miss and is not saturated. The default 0 gives the strict test above.
 
-Meant to be called once, on a single reported value (e.g. the MAP draw's
-c1), not per posterior draw or inside the sampler's hot path.
+Call it once, on a single reported value (e.g. the MAP draw's c1). Do not call it per
+posterior draw or inside the sampler's hot path.
 """
 function exclVolSaturation(
     c1::Real;
     cmin::Float64 = EXCL_VOL_CORR_BOUNDS[1],
     cmax::Float64 = EXCL_VOL_CORR_BOUNDS[2],
-    margin::Float64 = 0.0,
+    tol::Float64 = 0.0,
 )::Int
-    pad = margin * (cmax - cmin)
-    c1 < cmin + pad && return -1
-    c1 > cmax - pad && return 1
+    c1 < cmin - tol && return -1
+    c1 > cmax + tol && return 1
     return 0
 end
 
 """
-    exclVolPiling(c1s; cmin, cmax, margin, share) -> Int
+    exclVolPiling(c1s; cmin, cmax, share) -> Int
 
-Whether the draws `c1s` of a SAMPLED c1 pile up on a bound: `-1` when at least `share` of
-them lie in the lower `margin` of the range `(cmin, cmax)`, `+1` for the upper margin (the
-larger share when both), `0` otherwise and for no draws.
+Whether the draws `c1s` of a SAMPLED c1 pile up on a bound. It returns `-1` when at least
+`share` of them lie below `cmin`, and `+1` when at least `share` lie above `cmax` (the
+larger share when both). It returns `0` otherwise, and for no draws.
 """
 function exclVolPiling(
     c1s::AbstractVector{<:Real};
     cmin::Float64 = EXCL_VOL_CORR_BOUNDS[1],
     cmax::Float64 = EXCL_VOL_CORR_BOUNDS[2],
-    margin::Float64 = EXCL_VOL_PILE_MARGIN,
     share::Float64 = EXCL_VOL_PILE_SHARE,
 )::Int
     isempty(c1s) && return 0
-    pad = margin * (cmax - cmin)
-    lo = count(<(cmin + pad), c1s) / length(c1s)
-    hi = count(>(cmax - pad), c1s) / length(c1s)
+    lo = count(<(cmin), c1s) / length(c1s)
+    hi = count(>(cmax), c1s) / length(c1s)
     max(lo, hi) >= share || return 0
     return hi >= lo ? 1 : -1
 end
@@ -991,9 +987,10 @@ end
 """
     _twoBranches(ll) -> Bool
 
-Whether the log-likelihood scan `ll` over c1 has two prominent interior maxima (at least
-`C1_KINK_PROMINENCE` nats) whose tops lie within `C1_KINK_GAP` nats of each other: a
-second branch the sampler would pick up. A low-mass branch is no kink.
+Whether the log-likelihood scan `ll` over c1 has two prominent interior
+maxima. Each must have a prominence of at least `C1_KINK_PROMINENCE` nats,
+and their tops must lie within `C1_KINK_GAP` nats of each other. That is a
+second branch the sampler would pick up. A low-mass branch is not a kink.
 
 # Returns
 - `Bool`.
@@ -1009,14 +1006,14 @@ function _twoBranches(ll::AbstractVector{<:Real})::Bool
 end
 
 """
-Whether the c1 profile has a kink at the draws `ξs`, the signature of a profile that
-switches between basins. At up to `C1_KINK_DRAWS` draws taken evenly from `ξs`, the
-scan is searched for prominent maxima; the profile is kinked when at least a share
-`C1_KINK_SHARE` of the draws has two whose tops lie within `C1_KINK_GAP` nats. A
-basin pinned at a bound is not a basin (see `EXCL_VOL_CORR_BOUNDS`).
+Whether the c1 profile has a kink at the draws `ξs`. A kink is the signature of a
+profile that switches between basins. At up to `C1_KINK_DRAWS` draws taken evenly from
+`ξs`, the scan is searched for prominent maxima. The profile is kinked when at least a
+share `C1_KINK_SHARE` of the draws has two maxima whose tops lie within `C1_KINK_GAP`
+nats. A basin pinned at a bound is not a basin (see `EXCL_VOL_CORR_BOUNDS`).
 
-Asked every few hundred draws of a profiled run after warm-up (see `_chainRunner`). A kink
-stops the run and `runModel` samples c1 instead.
+This is asked every few hundred draws of a profiled run after warm-up (see `_chainRunner`).
+A kink stops the run, and `runModel` then samples c1 instead.
 
 # Returns
 - `Bool`.
@@ -1029,7 +1026,7 @@ function _c1Kinked(
 end
 
 """
-The count behind [`_c1Kinked`](@ref): at the draws it looks at, how many have two basins.
+The count behind [`_c1Kinked`](@ref): of the draws it looks at, how many have two basins.
 
 # Returns
 - `(; nLooked, nChecked, nKinked)`: the draws looked at, those of them with a finite scan,
@@ -1051,8 +1048,8 @@ function _c1KinkCount(
         ξ = ξs[i]
         _intensityTerms!(A, B, C, fw.gc, ξ[1], _contrasts(ξ))
         _scanChi2!(chis, A, B, C, tab, wls)
-        # Cheap pre-check without allocation: fewer than two local maxima cannot be two
-        # basins, so the allocating peak search runs only for scans that may have them
+        # Cheap pre-check, no allocation: fewer than two local maxima cannot be two basins,
+        # so the allocating peak search runs only on scans that might have them
         half = dof / 2
         finite = true
         @inbounds for j in eachindex(chis)

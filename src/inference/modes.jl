@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Several posterior modes: chains are grouped by mode, each mode's mass is estimated by
-# bridge sampling, and the pooled draws are thinned to the modes' mass shares (NUTS chains
-# do not jump between modes, so the chain count alone would weight them wrongly).
+# Several posterior modes. Chains are grouped by mode, each mode's mass is estimated by
+# bridge sampling, and the pooled draws are thinned to the modes' mass shares. NUTS chains
+# do not jump between modes, so the chain count alone would weight them wrongly.
 
 using ..Runtime: tmapBlocks
 using LinearAlgebra: LowerTriangular, cholesky, diag, inv, issuccess, Symmetric
@@ -12,10 +12,9 @@ using Statistics: median
 
 
 """
-Groups the chains into modes. `cube` is `draws × chains × quantities`
-(the parameters and log π, after the warm-up). Two chains are linked
-when their pairwise R̂ ([`convergence`](@ref)) is at most
-[`MODE_RHAT`](@ref); a mode is a connected group of linked chains.
+Groups the chains into modes. `cube` is `draws × chains × quantities` (the parameters and
+log π, after warm-up). Two chains are linked when their pairwise R̂ ([`convergence`](@ref))
+is at most [`MODE_RHAT`](@ref). A mode is a connected group of linked chains.
 
 # Returns
 - `Vector{Int}`: the mode of every chain, numbered
@@ -26,7 +25,7 @@ when their pairwise R̂ ([`convergence`](@ref)) is at most
 """
 function chainModes(cube::AbstractArray{<:Real,3})::Vector{Int}
     m = size(cube, 2)
-    # No shortcut on the all-chain R̂: one far chain only raises it to about the limit.
+    # No shortcut on the all-chain R̂. One far chain only raises it to about the limit.
     m == 1 && return ones(Int, m)
     mode = zeros(Int, m)
     nmodes = 0
@@ -40,8 +39,8 @@ function chainModes(cube::AbstractArray{<:Real,3})::Vector{Int}
             for b in 1:m
                 mode[b] == 0 || continue
                 r = convergence(view(cube, :, [a, b], :)).rhat
-                # a pair is linked when every quantity agrees;
-                # NaN (too few draws) counts as agreeing
+                # a pair is linked when every quantity agrees.
+                # NaN (too few draws) counts as agreeing.
                 if all(x -> isnan(x) || x ≤ MODE_RHAT, r)
                     mode[b] = nmodes
                     push!(stack, b)
@@ -53,9 +52,9 @@ function chainModes(cube::AbstractArray{<:Real,3})::Vector{Int}
 end
 
 """
-`q[p] = ‖L⁻¹(W[p, :] − μ)‖²` for every row of `W` (`linv` is
-L⁻¹, lower triangular), vectorized across the rows: the columns
-of `W` are contiguous, so every inner loop runs down a column.
+`q[p] = ‖L⁻¹(W[p, :] − μ)‖²` for every row of `W`, where `linv` is L⁻¹ (lower triangular).
+It is vectorized across the rows. The columns of `W` are contiguous, so every inner loop
+runs down a column.
 """
 function _quadform!(q::AbstractVector{Float64}, t::AbstractVector{Float64},
     W::AbstractMatrix{Float64}, μ::Vector{Float64},
@@ -79,8 +78,8 @@ function _quadform!(q::AbstractVector{Float64}, t::AbstractVector{Float64},
 end
 
 """
-`P[p, :] = μ + L·Z[p, :]` for every row (points of N(μ, LLᵀ)
-from standard normal rows), vectorized across the rows.
+`P[p, :] = μ + L·Z[p, :]` for every row: points of N(μ, LLᵀ) drawn from standard normal
+rows, vectorized across the rows.
 """
 function _affine!(
     P::Matrix{Float64},
@@ -105,9 +104,9 @@ function _affine!(
 end
 
 """
-Exponentials of the log ratios `l` relative to `shift`, clamped to ±`BRIDGE_CLAMP`
-in the exponent so that no sum can overflow and no infinity reaches the
-`@fastmath` loops (a zero density, `l = -Inf`, becomes the smallest weight).
+Exponentials of the log ratios `l` relative to `shift`. The exponent is clamped to
+±`BRIDGE_CLAMP`, so no sum can overflow and no infinity reaches the `@fastmath` loops.
+A zero density (`l = -Inf`) becomes the smallest weight.
 """
 function _weights(l::Vector{Float64}, shift::Float64)
     w = similar(l)
@@ -120,9 +119,9 @@ end
 
 
 """
-One bridge-sampling estimate of log Z from the draws `Wb` of the mode with log densities
-`logpB`: a Gaussian proposal g is fitted to the other half `Wa`, and Meng and Wong's optimal
-bridge iteration is run to its fixed point,
+One bridge-sampling estimate of log Z from the draws `Wb` of the mode, with log densities
+`logpB`. A Gaussian proposal g is fitted to the other half, `Wa`. Meng and Wong's optimal
+bridge iteration then runs to its fixed point,
 
     r ← (N₁/N₂) Σⱼ lⱼ / (s₁lⱼ + s₂r)  /  Σᵢ 1 / (s₁lᵢ + s₂r),    l = p/g,
 
@@ -150,7 +149,7 @@ function _bridgeHalf(wa::AbstractMatrix{Float64}, wb::AbstractMatrix{Float64},
     n1, d = size(wb)
     na = size(wa, 1)
     any(isnan, logpB) && return NaN
-    # the proposal: the Gaussian of the fitting half
+    # the proposal: the Gaussian fitted to the fitting half
     μ = [sum(view(wa, :, j)) / na for j in 1:d]
     X = wa .- μ'
     Σ = (X' * X) ./ (na - 1)
@@ -218,9 +217,9 @@ function _bridgeHalf(wa::AbstractMatrix{Float64}, wb::AbstractMatrix{Float64},
 end
 
 """
-Bridge-sampling estimate of the log mass of one mode from its draws:
-[`_bridgeHalf`](@ref) twice, each half of the draws fitting the proposal
-for the other, averaged. The difference of the two halves gives the error.
+Bridge-sampling estimate of the log mass of one mode from its draws. [`_bridgeHalf`](@ref)
+runs twice, each half of the draws fitting the proposal for the other, and the two estimates
+are averaged. Half the difference of the two halves gives the error.
 
 # Arguments
 -  `W::AbstractMatrix`: the mode's draws in the sampler's whitened coordinates, one draw per
@@ -256,8 +255,8 @@ function bridgeLogmass(
 end
 
 """
-The mass shares of the modes from their log masses: `softmax(logZ)`,
-with a mode whose log mass is not finite given zero share.
+The mass shares of the modes from their log masses: `softmax(logZ)`. A mode whose log
+mass is not finite gets a zero share.
 
 # Returns
 - `Vector{Float64}` summing to 1.
@@ -273,11 +272,11 @@ function modeWeights(logZ::AbstractVector{<:Real})::Vector{Float64}
 end
 
 """
-Whether the mode weights cannot be trusted: some mode's log mass has a
-bridge-sampling error above [`BRIDGE_MAX_ERR`](@ref) and that error matters,
-i.e. the mode's share would be at least [`MODE_NEGLIGIBLE`](@ref) at the log
-mass moved up or down by the error. (A mode whose share stays negligible
-even at its optimistic estimate cannot change the pool, whatever its error.)
+Whether the mode weights cannot be trusted. Some mode's log mass has a
+bridge-sampling error above [`BRIDGE_MAX_ERR`](@ref), and that error matters:
+the mode's share would reach at least [`MODE_NEGLIGIBLE`](@ref) when its log
+mass moves up or down by the error. A mode whose share stays negligible even
+at its optimistic estimate cannot change the pool, whatever its error.
 
 # Arguments
 - `logZ`, `err`: the log mass and its error of every mode ([`bridgeLogmass`](@ref)).
@@ -303,10 +302,10 @@ end
 
 """
 The weights when the bridge-sampling errors are too large to apply the shares
-([`weightsUncertain`](@ref)): a mode that is negligible even at its most
-optimistic estimate (its log mass raised by its error, every other lowered by
-theirs) has weight 0, and the others are weighted by their chain counts, i.e.
-the chains of the modes that can matter are pooled as they came.
+([`weightsUncertain`](@ref)). A mode that is negligible even at its most optimistic estimate
+(its log mass raised by its error, every other mode's lowered by theirs) gets weight 0. The
+others are weighted by their chain counts, so the chains of the modes that can matter are
+pooled as they came.
 
 # Arguments
 - `logZ`, `err`: the log mass and its error of every mode.
@@ -337,10 +336,10 @@ function uncertainWeights(
 end
 
 """
-How many post-warm-up draws per chain each mode keeps so that the pooled draws
-carry the modes' mass shares, without repeating a draw: the mode that is most
-under-represented by its chain count keeps all its draws and the others are
-thinned (evenly) to its share. A mode below [`MODE_NEGLIGIBLE`](@ref) keeps none.
+How many post-warm-up draws per chain each mode keeps, so that the pooled draws carry the
+modes' mass shares without repeating a draw. The mode most under-represented by its chain
+count keeps all its draws. The others are thinned evenly to their share. A mode below
+[`MODE_NEGLIGIBLE`](@ref) keeps none.
 
 # Arguments
 - `weights::AbstractVector`: the mass share of every mode.
@@ -386,9 +385,10 @@ end
 
 """
 Convergence statistics of the post-warm-up draws, from MCMCDiagnosticTools.jl (Vehtari et
-al., 2021): the rank-normalized split R̂ (the larger of its location and folded,
-scale-and-tail versions), the bulk ESS and the tail ESS (for the 5 % and 95 % quantiles).
-Each chain is split in halves first, so a drifting chain shows up as two that disagree.
+al., 2021). They are the rank-normalized split R̂ (the larger of its location and its folded
+scale-and-tail versions), the bulk ESS, and the tail ESS for the 5 % and 95 % quantiles.
+Each chain is split in halves first, so a drifting chain shows up as two halves that
+disagree.
 
 # Arguments
 - `x::AbstractArray{<:Real,3}`: the draws, `draws × chains × quantities`.
@@ -411,17 +411,17 @@ end
 """
     OptimumReport
 
-An optimum of the posterior that carries mass (a Laplace share of at least
-[`OPTIMUM_MIN_SHARE`](@ref)), as [`infer`](@ref) found it: by the MAP search, by its
-jittered starts, or by L-BFGS from the draws of the first round of chains.
+An optimum of the posterior that carries mass, i.e. a Laplace share of at least
+[`OPTIMUM_MIN_SHARE`](@ref). [`infer`](@ref) found it by the MAP search, by its jittered
+starts, or by L-BFGS from the draws of the first round of chains.
 
 # Fields
 - `ξ::Vector{Float64}`: the optimum, in the sampled parameters (ρₑ, δρ₁, δρ₂, δρ₃).
 - `logmass::Float64`, `share::Float64`: its Laplace log-mass and its share of the
     total over the optima with a mass.
-- `chains::Int`: chains at it at the end (chains with at least
-    [`OPTIMUM_CHAIN_FRACTION`](@ref) of their draws within [`OPTIMUM_CHAIN_RADIUS`](@ref)
-    of it under its own Hessian).
+- `chains::Int`: chains at it at the end. A chain counts when at least
+    [`OPTIMUM_CHAIN_FRACTION`](@ref) of its draws lie within [`OPTIMUM_CHAIN_RADIUS`](@ref)
+    of the optimum, under its own Hessian.
 - `started::Int`: of those, how many `infer` started there because fewer than
     [`OPTIMUM_MIN_CHAINS`](@ref) chains were.
 """
@@ -440,38 +440,38 @@ What the chains of one [`infer`](@ref) call looked like.
 
 # Fields
 - `nChains::Int`: chains run, those started at optima included (the last `nExtra`).
-- `startScale::Vector{Float64}`: per chain, the signed distance of its start from the
-    MAP in posterior standard deviations, after any halving
+- `startScale::Vector{Float64}`: per chain, the signed distance of its start from the MAP,
+    in posterior standard deviations, after any halving
     ([`CHAIN_JITTER_MAX_HALVINGS`](@ref)).
 - `pooled::Vector{Bool}`: per chain, whether it was pooled.
 - `reason::Vector{String}`: per chain, `"ok"` or why it was not pooled.
-- `rhat::Vector{Float64}`: [`convergence`](@ref)'s R̂ over each mode's draws (the worst
-    over the modes that keep draws), one entry per coordinate of ξ followed by log π.
+- `rhat::Vector{Float64}`: [`convergence`](@ref)'s R̂ over each mode's draws, the worst over
+    the modes that keep draws. One entry per coordinate of ξ, then one for log π.
 - `ess::Vector{Float64}`: the bulk effective sample size, same layout.
 - `essTail::Vector{Float64}`: the tail effective sample size, same layout.
-- `rewhitened::Float64`: 0, or the nats by which the first round found a better basin
-    than the MAP search ([`BASIN_RESTART_NATS`](@ref)); the diagnostics are then of the
-    second round.
-- `mode::Vector{Int}`: per chain, the posterior mode it settled in (chains
-    that agree, [`chainModes`](@ref)); 0 for a chain that was not pooled.
-- `modeWeight::Vector{Float64}`: per mode, its share of
-    the posterior mass; the pooled draws carry these shares.
-- `modeLogmass::Vector{Float64}`: per mode, the bridge-sampling
-    estimate of log mass ([`bridgeLogmass`](@ref)).
+- `rewhitened::Float64`: 0, or the nats by which the first round found a better basin than
+    the MAP search ([`BASIN_RESTART_NATS`](@ref)). The diagnostics then describe the second
+    round.
+- `mode::Vector{Int}`: per chain, the posterior mode it settled in (chains that agree,
+    [`chainModes`](@ref)). It is 0 for a chain that was not pooled.
+- `modeWeight::Vector{Float64}`: per mode, its share of the posterior mass. The pooled draws
+    carry these shares.
+- `modeLogmass::Vector{Float64}`: per mode, the bridge-sampling estimate of the log mass
+    ([`bridgeLogmass`](@ref)).
 - `modeErr::Vector{Float64}`: per mode, its approximate standard error in nats.
-- `weightsUncertain::Bool`: whether a bridge-sampling error was too large to apply
-    the weights ([`weightsUncertain`](@ref)): the chains of the modes that can matter
-    were then pooled as they came, and `modeWeight` is each mode's share of those
-    chains (0 for a mode that is negligible even at its most optimistic estimate).
-- `nAdapt::Int`: warm-up iterations per chain of the run these draws come from (the
-    caller's `nAdapt`, or [`RETRY_N_ADAPT`](@ref) when the rerun was kept).
-- `firstRhat::Float64`: the worst R̂ of the first run when [`infer`](@ref) reran
-    (see [`RHAT_OK`](@ref)); NaN when it did not.
-- `retryKept::Bool`: whether the rerun's draws are the ones returned (false if there
-    was no rerun, or the first run's R̂ was no worse).
+- `weightsUncertain::Bool`: whether a bridge-sampling error was too large to apply the
+    weights ([`weightsUncertain`](@ref)). If so, the chains of the modes that can matter
+    were pooled as they came, and `modeWeight` is each mode's share of those chains. A mode
+    that is negligible even at its most optimistic estimate gets 0.
+- `nAdapt::Int`: warm-up iterations per chain of the run these draws come from. This is the
+    caller's `nAdapt`, or [`RETRY_N_ADAPT`](@ref) when the rerun was kept.
+- `firstRhat::Float64`: the worst R̂ of the first run when [`infer`](@ref) reran (see
+    [`RHAT_OK`](@ref)). NaN when it did not rerun.
+- `retryKept::Bool`: whether the rerun's draws are the ones returned. False if there was no
+    rerun, or if the first run's R̂ was no worse.
 - `nExtra::Int`: chains started at an optimum that carries mass but had fewer than
-    [`OPTIMUM_MIN_CHAINS`](@ref) chains at it after the first round (they are the last
-    `nExtra` chains; `startScale` is the distance of the optimum from the MAP).
+    [`OPTIMUM_MIN_CHAINS`](@ref) chains at it after the first round. They are the last
+    `nExtra` chains, and `startScale` is the distance of the optimum from the MAP.
 - `optima::Vector{OptimumReport}`: the optima that carry mass, the best first.
 """
 struct ChainDiagnostics
@@ -496,9 +496,9 @@ struct ChainDiagnostics
 end
 
 """
-The largest R̂ of `d`; `Inf` if there is none or any is NaN (an R̂ that could not be
-computed counts as not converged), so that a run that could not be judged never beats one
-that could.
+The largest R̂ of `d`. It is `Inf` if there is none or any is NaN, since an R̂ that could
+not be computed counts as not converged. A run that could not be judged then never beats
+one that could.
 """
 function _worstRhat(d::ChainDiagnostics)
     (isempty(d.rhat) || any(isnan, d.rhat)) && return Inf
@@ -506,16 +506,16 @@ function _worstRhat(d::ChainDiagnostics)
 end
 
 """
-The smallest of the effective sample sizes `v`; NaN if there are none or any is NaN (an ESS
-that could not be computed counts as not converged).
+The smallest of the effective sample sizes `v`. It is NaN if there are none or any is NaN,
+since an ESS that could not be computed counts as not converged.
 """
 _worstEss(v::AbstractVector) = (isempty(v) || any(isnan, v)) ? NaN : minimum(v)
 
 """
-Why a run does not count as converged, from its worst R̂, smallest
-bulk ESS and smallest tail ESS: R̂ not below [`RHAT_OK`](@ref) or not
-computable, or an ESS not above [`ESS_MIN`](@ref) or not computable.
-NaN means "could not be computed" and is never read as fine.
+Why a run does not count as converged, from its worst R̂, smallest bulk ESS, and smallest
+tail ESS. The problems are an R̂ not below [`RHAT_OK`](@ref) or not computable, and an ESS
+not above [`ESS_MIN`](@ref) or not computable. NaN means "could not be computed" and is
+never read as fine.
 
 # Returns
 - `Vector{String}`: one sentence per problem, empty for a converged run.
@@ -544,8 +544,8 @@ end
 
 """
 Thrown by [`infer`](@ref) when the profiled c1 of a four-parameter run is kinked
-([`_c1Kinked`](@ref), asked after warm-up): the profile switches between basins, NUTS
-cannot sample it, and the run stops at once. [`runModel`](@ref BAYSOL.Pipeline.runModel)
+([`_c1Kinked`](@ref), checked after warm-up). The profile switches between basins, which
+NUTS cannot sample, so the run stops at once. [`runModel`](@ref BAYSOL.Pipeline.runModel)
 catches it and samples c1 as a fifth parameter instead.
 """
 struct KinkDetected <: Exception end
@@ -555,7 +555,7 @@ Base.showerror(io::IO, ::KinkDetected) =
 
 """
 Thrown by [`runModel`](@ref BAYSOL.Pipeline.runModel) when a run is still not converged
-after its retry: a fit that did not converge has nothing worth reporting, so no result is
+after its retry. A fit that did not converge has nothing worth reporting, so no result is
 returned and no report is written.
 
 # Fields
@@ -579,17 +579,18 @@ end
 """
     C1SaturatedError(side, c1, sampled, bounds)
 
-Thrown by `runModel` when the excluded-volume correction c1 sits on a bound of its range
-([`EXCL_VOL_CORR_BOUNDS`](@ref)): the model cannot describe the data inside its physical
-range and compensates through c1, so the result cannot be trusted whatever its χ². It is
-not a convergence failure and no seed or retry rung changes it, so the retry ladder does not
-catch it: the run ends at once.
+Thrown by `runModel` when the excluded-volume correction c1 is past a bound of its range
+([`EXCL_VOL_CORR_BOUNDS`](@ref)) by more than [`EXCL_VOL_SAT_TOL`](@ref), or a share of
+its sampled draws is. The model cannot describe the data inside its physical
+range and compensates through c1, so the result cannot be trusted, whatever its χ². It is
+not a convergence failure. No seed or retry rung changes it, so the retry ladder does not
+catch it, and the run ends at once.
 
 # Fields
 - `side::Symbol`: `:lower` or `:upper`.
 - `c1::Float64`: the best-fit c1.
-- `sampled::Bool`: c1 was sampled (a draw cannot leave the bounds, so this is the best
-  fit or a pile-up of the draws in the outer margin), else profiled.
+- `sampled::Bool`: c1 was sampled (the best fit is past a bound, or a share of the draws
+  is), else profiled.
 - `bounds::NTuple{2,Float64}`: the range of c1.
 """
 struct C1SaturatedError <: Exception
@@ -611,8 +612,8 @@ end
 
 """
 Which chains are pooled: every chain that ran, unless it failed or more than
-[`CHAIN_MAX_DIVERGENT`](@ref) of its post-warm-up transitions diverged. `divRate[j]` is
-chain `j`'s divergent fraction and `error[j]` is `nothing` or why the chain could not run.
+[`CHAIN_MAX_DIVERGENT`](@ref) of its post-warm-up transitions diverged. `divRate[j]` is the
+divergent fraction of chain `j`. `error[j]` is `nothing`, or why the chain could not run.
 
 # Returns
 - `(pooled::Vector{Bool}, reason::Vector{String})`,

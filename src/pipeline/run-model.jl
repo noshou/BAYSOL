@@ -3,9 +3,9 @@
 # runModel: NUTS on a Seed, then the MAP draw and the posterior quantiles.
 
 """
-The quantile levels of a run's interval and the label that names its sheet, from the
-`sigma` given to [`runModel`](@ref); `nothing` means `VAL_SIGMA`. The levels are those a
-Normal has at ±`sigma` σ.
+The quantile levels of a run's interval, and the label of its sheet, from the `sigma` given
+to [`runModel`](@ref). `nothing` means `VAL_SIGMA`. The levels are those a Normal has at
+±`sigma` σ.
 
 # Returns
 - `(pLo, pHi, label)`: the levels in [0, 1] and the label, `"<k>sigma"`.
@@ -23,10 +23,10 @@ end
 _sigmaLabel(k::Real) = (isinteger(k) ? string(Int(k)) : string(k)) * "sigma"
 
 """
-The posterior band of the predicted curve at every q: for the draws `curves[q, :]`
-of each q, the `pLo` and `pHi` empirical quantiles and the smallest and largest
-draw inside them. Each q's draws are sorted once (on a contiguous copy, q's in
-parallel), and the quantiles and the bounds both read the sorted draws.
+The posterior band of the predicted curve at every q. For the draws `curves[q, :]` of each
+q, it gives the `pLo` and `pHi` empirical quantiles, and the smallest and largest draw
+inside them. Each q's draws are sorted once (on a contiguous copy, q's in parallel), and
+the quantiles and the bounds both read the sorted draws.
 
 # Arguments
 - `qvals::AbstractVector`: the q grid.
@@ -67,11 +67,11 @@ end
 
 """
 The raw points the measured χ² sums over: those inside the fitted range, `q[1] ≤ qRaw ≤
-q[end]` (the first and last bin centres). A raw point below the first fitted bin or above
-the last is one the fit never used, and the model there is only an extrapolation, so
-an unusable point (negative intensity with a large σ at the beam stop) would count
-tens to hundreds of σ² against a model that was never fitted to it, and the χ² would
-not be comparable with the depositor's, which covers the program's own range.
+q[end]` (the first and last bin centres). A raw point below the first fitted bin, or above
+the last, is one the fit never used. The model there is only an extrapolation. An unusable
+point (negative intensity with a large σ at the beam stop) would count tens to hundreds of
+σ² against a model that was never fitted to it, and the χ² would not be comparable with
+the depositor's, which covers the program's own range.
 
 # Returns
 - `BitVector`, one entry per raw point; `true` where the point enters the χ².
@@ -81,14 +81,13 @@ function _chisqMask(sh::DataGrid.ShannonInfo)::BitVector
 end
 
 """
-The reduced χ² of the model curve `y` (on the fitted grid of `sh`) against
-the measured curve: `y` is interpolated onto the measured q points
-([`DataGrid.modelOnRaw`](@ref BAYSOL.DataGrid.modelOnRaw)) and the
-sum of squared normalized residuals over the raw points inside the fitted range
-([`_chisqMask`](@ref)) is divided by their number less the three parameters fitted
-to the curve by minimization (scale, background and the excluded-volume correction
-c1). This is the χ² on the grid a program such as CRYSOL or FoXS evaluates,
-whatever binning the fit used.
+The reduced χ² of the model curve `y` (on the fitted grid of `sh`) against the measured
+curve. `y` is interpolated onto the measured q points
+([`DataGrid.modelOnRaw`](@ref BAYSOL.DataGrid.modelOnRaw)). The sum of squared normalized
+residuals over the raw points inside the fitted range ([`_chisqMask`](@ref)) is divided by
+their number less three: the parameters fitted to the curve by minimization (scale,
+background and the excluded-volume correction c1). This is the χ² on the grid that a
+program such as CRYSOL or FoXS evaluates, whatever binning the fit used.
 """
 function _chisqMeasured(sh::DataGrid.ShannonInfo, y::AbstractVector{<:Real})::Float64
     use = _chisqMask(sh)
@@ -120,9 +119,9 @@ function _chisqMeasuredAll(sh::DataGrid.ShannonInfo, curves::AbstractMatrix{<:Re
 end
 
 """
-Run NUTS on the seed's posterior, returning the posterior draws of ξ = (ρₑ, δρ₁, δρ₂,
-δρ₃), the per-draw scale, background, c1 and curve, and AdvancedHMC.jl's diagnostics. The
-sampler itself is described in [`Inference.infer`](@ref).
+Run NUTS on the seed's posterior. Returns the posterior draws of ξ = (ρₑ, δρ₁, δρ₂, δρ₃),
+the per-draw scale, background, c1 and curve, and AdvancedHMC.jl's diagnostics. The sampler
+itself is described in [`Inference.infer`](@ref).
 
 # Arguments
 - `seed::Seed`: priors, initial point, forward cache, and data.
@@ -153,13 +152,13 @@ sampler itself is described in [`Inference.infer`](@ref).
     only warns (the fitting scripts of entries known to saturate).
 - `ladder=LADDER` (the setting `LADDER`; needs `retry`): when a run does not converge after
     its retry and the fallback, the failure is classified (see [`LADDER`](@ref) and
-    `_failureClass`) and the fit is rerun with the next rung of that class, which changes
-    only the settings it names. A map from class to a list of `(name, overrides)` rungs, a
-    JSON text or file of it, `true` (the default ladder), `false` or `"off"`. The winning
-    rung and every failed attempt are in the LOG rows `ladder*` and `ladderRung`.
+    `_failureClass`) and the fit is rerun with the next rung of that class. A rung changes
+    only the settings it names. Accepts a map from class to a list of `(name, overrides)`
+    rungs, a JSON text or file of one, `true` (the default ladder), `false` or `"off"`. The
+    winning rung and every failed attempt are in the LOG rows `ladder*` and `ladderRung`.
 - `callerSet=nothing`: the names of the settings the caller set (a set of `Symbol`s). A
     rung never changes `CHAIN_START_RADII`, `RETRY_N_ADAPT` or `RETRY_N_DRAWS` when that
-    name is in it. With `nothing` a value still at its default counts as unset.
+    name is in it. With `nothing`, a value still at its default counts as unset.
 - `retryNAdapt`, `retryNDraws`, `chainStartRadii`, `optimumChainCap`,
     `optimumMinChains`, `optimumChainRadius`, `optimumChainFraction`, `mapMaxIter`,
     `mapNStarts`, `mapFSuccessive`, `mapOptimaKept`, `mapJitterRadii`,
@@ -275,8 +274,8 @@ _sameValue(a, b) = a isa Union{Tuple,AbstractVector} ? Tuple(a) == Tuple(b) : a 
 # Thresholds that classify a failed attempt (`_failureClass`): heuristics, not settings.
 
 """
-The worst R̂ from which a failure counts as far from converged, not marginal: 1.05 (the
-marginal band is R̂ 1.01 to 1.05).
+The worst R̂ from which a failure counts as far from converged, not marginal: 1.05. The
+marginal band is R̂ 1.01 to 1.05.
 """
 const LADDER_RHAT_FAR = 1.05
 
@@ -287,14 +286,14 @@ step is about 0.002, a healthy one 0.1 to 0.3).
 const LADDER_COLLAPSE_STEP = 0.01
 
 """
-The mean tree depth that counts as at the limit (the maximum depth is 10): 8, a supporting
-signal of a collapse when R̂ is far. Depth alone is no collapse.
+The mean tree depth that counts as at the limit (the maximum depth is 10): 8. It is a
+supporting signal of a collapse when R̂ is far. Depth alone is no collapse.
 """
 const LADDER_COLLAPSE_DEPTH = 8.0
 
 """
-The divergent share from which divergences that survived a raised `TARGET_ACCEPT` count as
-structural, not a step too large: 1 %.
+The divergent share from which divergences that survive a raised `TARGET_ACCEPT` count as
+structural, not as a step that is too large: 1 %.
 """
 const LADDER_STRUCTURAL_SHARE = 0.01
 
@@ -325,10 +324,10 @@ function _noteC1Saturation!(seed, err::Inference.C1SaturatedError, fit, chisq)
 end
 
 """
-The failure `summary` of an attempt as a map of what `_failureClass` reads: the fit's own
-diagnostics after its warm-up (`rhat`, `ess` the smaller of the bulk and tail ESS,
-`divergentShare`, `treeDepthAvg`, `treeDepthMax`, `meanNSteps`, `meanAccept`, `stepSize`
-the median over the chains of the adapted step size, `stepSizeMin`, `modes`).
+The failure `summary` of an attempt, as a map of what `_failureClass` reads: the fit's own
+diagnostics after its warm-up. Fields: `rhat`; `ess`, the smaller of the bulk and tail ESS;
+`divergentShare`; `treeDepthAvg`, `treeDepthMax`, `meanNSteps`, `meanAccept`; `stepSize`,
+the median over the chains of the adapted step size; `stepSizeMin`; `modes`.
 
 # Returns
 - A `NamedTuple`, or `nothing` when the fit has no draws after the warm-up.
@@ -416,11 +415,11 @@ end
 
 """
 The arguments of `runModel` that the rung `rung` changes: the keywords `kw`, `nSamples`
-and `nAdapt` of the caller, with the overrides of the rung applied. `CHAIN_START_RADII`,
+and `nAdapt` of the caller, with the rung's overrides applied. `CHAIN_START_RADII`,
 `RETRY_N_ADAPT` and `RETRY_N_DRAWS` are applied only when the caller did not set that
 setting (`_CALLER_FIRST`): its name is not in `callerSet`, or, when `callerSet` is
-`nothing`, its value is still the default; `RNG_SEED_STEP` is added to
-`rngSeed` (nothing when the seed is `nothing`, a fresh draw); `SAMPLE_C1` sets `sampleC1`.
+`nothing`, its value is still the default. `RNG_SEED_STEP` is added to `rngSeed` (nothing
+when the seed is `nothing`, a fresh draw). `SAMPLE_C1` sets `sampleC1`.
 
 # Returns
 - `(kw, nSamples, nAdapt)`.
@@ -453,17 +452,16 @@ function _applyRung(
 end
 
 """
-Run `runner` (one attempt of [`runModel`](@ref), `_runModelOnce`) and, when the run does
-not converge, walk the ladder `ladder` (a map from failure class to rungs, see
-[`LADDER`](@ref)) before giving up: the failed attempt is classified (`_failureClass`)
-and the next unused rung of that class is run; the class is taken anew from each failed
-rerun, so the walk can change class. The walk ends when a rerun passes or the class the
-last failure falls into has no unused rung left (every rung is used at most once, so it
-always ends). A rung that would
-change nothing for the caller's settings is skipped. Every attempt, the class that
+Run `runner` (one attempt of [`runModel`](@ref), `_runModelOnce`). When the run does not
+converge, walk the ladder `ladder` (a map from failure class to rungs, see [`LADDER`](@ref))
+before giving up. The failed attempt is classified (`_failureClass`) and the next unused
+rung of that class is run. The class is taken anew from each failed rerun, so the walk can
+change class. The walk ends when a rerun passes, or when the class of the last failure has
+no unused rung left. Every rung is used at most once, so the walk always ends. A rung that
+would change nothing for the caller's settings is skipped. Every attempt, the class that
 triggered it, its settings and why it failed are in the run's timing info (LOG rows
-`ladder`, `ladderClass`, `ladderAttempts`, `ladderRungs`, `ladderRung`); when no rung is
-left a [`Inference.NotConvergedError`](@ref) is thrown, with the attempts listed and the
+`ladder`, `ladderClass`, `ladderAttempts`, `ladderRungs`, `ladderRung`). When no rung is
+left, a [`Inference.NotConvergedError`](@ref) is thrown, with the attempts listed and the
 last attempt's summary. With the ladder off, or with `retry` off, the base run's error is
 rethrown as it is.
 
@@ -695,8 +693,7 @@ function _runModelOnce(
     end
     tPost = tick()
 
-    # filter-out the warm-up draws of every chain
-    # (a rerun for R̂ has its own warm-up length)
+    # Drop the warm-up draws of every chain. A rerun for R̂ has its own warm-up length.
     keep = findall(>(fitUnfiltered.diagnostics.nAdapt), fitUnfiltered.iteration)
     fit = Inference.Inferred(
         fitUnfiltered.samples[keep],
@@ -713,9 +710,9 @@ function _runModelOnce(
     )
 
     # The χ² every program compares is the reduced χ² on the measured points. For a
-    # Shannon-binned fit that is not the fit's own (the fitted grid is the binned curve,
-    # whose smaller σ makes a smooth misfit count several times more), so it is evaluated
-    # on the measured grid for every draw, from the curve interpolated onto it.
+    # Shannon-binned fit that is not the fit's own χ²: the fitted grid is the binned curve,
+    # whose smaller σ makes a smooth misfit count several times more. So it is evaluated on
+    # the measured grid for every draw, from the curve interpolated onto it.
     binned = seed.shannon !== nothing && seed.shannon.rebin > 0
     chisqMeas = if binned
         sh_ = seed.shannon
@@ -771,31 +768,33 @@ function _runModelOnce(
             mapParams["z"*uppercasefirst(key)] = zMap[k]
         end
         # c1 saturation is checked once, on the MAP value only (transient saturation during
-        # warm-up is expected, see EXCL_VOL_CORR_BOUNDS).
-        # A sampled c1 (five parameters) cannot leave its bounds, so it is saturated when it
-        # sits in the outer margin of the range; a profiled one only when outside.
+        # warm-up is expected, see EXCL_VOL_CORR_BOUNDS). Both a profiled and a sampled c1
+        # search the range padded by `eps`. Past a bound is a miss that is flagged and
+        # warned about (`exclVolSat`); past it by more than `EXCL_VOL_SAT_TOL` it fails.
         c1Sampled = length(ξ_map) == 5
+        c1Best = fit.c1[maxIdx]
+        c1Bounds = (Float64(seed.c1tab.cmin), Float64(seed.c1tab.cmax))
         exclVolSat = Inference.exclVolSaturation(
-            fit.c1[maxIdx];
-            cmin = seed.c1tab.cmin,
-            cmax = seed.c1tab.cmax,
-            margin = c1Sampled ? Inference.EXCL_VOL_SAT_MARGIN : 0.0,
+            c1Best; cmin = c1Bounds[1], cmax = c1Bounds[2],
+        )
+        exclVolFail = Inference.exclVolSaturation(
+            c1Best; cmin = c1Bounds[1], cmax = c1Bounds[2],
+            tol = Inference.EXCL_VOL_SAT_TOL,
         )
         mapParams["exclVolSat"] = Float64(exclVolSat)
         if exclVolSat != 0
             side = exclVolSat > 0 ? "upper" : "lower"
             kind = c1Sampled ? "sampling" : "profiling"
-            c1Fatal = Inference.C1SaturatedError(
-                Symbol(side), fit.c1[maxIdx], c1Sampled,
-                (Float64(seed.c1tab.cmin), Float64(seed.c1tab.cmax)),
-            )
-            if c1SaturationFatal
+            if exclVolFail != 0 && c1SaturationFatal
+                c1Fatal = Inference.C1SaturatedError(
+                    Symbol(side), c1Best, c1Sampled, c1Bounds,
+                )
                 _noteC1Saturation!(seed, c1Fatal, fitUnfiltered, chisqMeas[maxIdx])
                 throw(c1Fatal)
             end
             @warn(
                 "excluded-volume correction c1 saturated at the $side $kind bound",
-                c1 = fit.c1[maxIdx],
+                c1 = c1Best,
             )
         end
         mapCurve = hcat(seed.fw.qvals, fit.curves[:, maxIdx])
@@ -810,18 +809,15 @@ function _runModelOnce(
         chisqFilt   = chisqMeas[filter]
         curves      = fit.curves[:, filter]
 
-        # a sampled c1 that piles up on a bound (a share of its draws in the outer margin)
-        # is saturated too, even when the MAP draw lies a little inside
+        # a sampled c1 that piles up on a bound (a share of its draws past it) is saturated
+        # too, even when the MAP draw is not past it
         if c1Sampled && mapParams["exclVolSat"] == 0
-            piling = Inference.exclVolPiling(
-                c1Filt; cmin = seed.c1tab.cmin, cmax = seed.c1tab.cmax,
-            )
+            piling = Inference.exclVolPiling(c1Filt; cmin = c1Bounds[1], cmax = c1Bounds[2])
             if piling != 0
                 mapParams["exclVolSat"] = Float64(piling)
                 if c1SaturationFatal
                     pileErr = Inference.C1SaturatedError(
-                        piling > 0 ? :upper : :lower, fit.c1[maxIdx], true,
-                        (Float64(seed.c1tab.cmin), Float64(seed.c1tab.cmax)),
+                        piling > 0 ? :upper : :lower, c1Best, true, c1Bounds,
                     )
                     _noteC1Saturation!(seed, pileErr, fitUnfiltered, chisqMeas[maxIdx])
                     throw(pileErr)
@@ -840,14 +836,15 @@ function _runModelOnce(
         zLo    = Inference.priorZScores(SVector{N,Float64}(first.(ξ_q)), seed.pr)
         zHi    = Inference.priorZScores(SVector{N,Float64}(last.(ξ_q)), seed.pr)
 
-        # calculate the quantiles of the remaining quantities
+        # Quantiles of the remaining quantities.
         llLo, llHi         = quantile(llFilt, [q1, q2])
         scaleLo, scaleHi   = quantile(scaleFilt, [q1, q2])
         bkgrndLo, bkgrndHi = quantile(bkgrndFilt, [q1, q2])
         c1Lo, c1Hi         = quantile(c1Filt, [q1, q2])
         chisqLo, chisqHi   = quantile(chisqFilt, [q1, q2])
 
-        # returns a tuple of (low, high) bounds; fails loudly
+        # The (low, high) bounds of the draws inside
+        # the quantile interval. Fails loudly if none.
         function mapBounds(lo, hi, x)
             filtered = (item for item in x if lo ≤ item ≤ hi)
             if (isempty(filtered))
@@ -860,7 +857,7 @@ function _runModelOnce(
             return extrema(filtered)
         end
 
-        # dict of parameters
+        # Parameters.
         params = Dict{String,Dict{String,Tuple{Float64,Float64}}}(
             "logDensity" => Dict{String,Tuple{Float64,Float64}}(
                 "quantiles" => (llLo, llHi),
@@ -892,7 +889,7 @@ function _runModelOnce(
             )
         end
 
-        # curve is Q x I_low(Q) x I_hi(Q)
+        # Curve bands, each Q × 3: (q, low, high).
         qvals = seed.fw.qvals
         curveQuantiles, curveBounds = _curveBands(qvals, curves, q1, q2)
 

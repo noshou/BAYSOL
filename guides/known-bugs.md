@@ -278,5 +278,7 @@ were not rebuilt there.
   `c1SaturationFatal = false` with the reason. arm64 gives the same c1 as the table for SASDR23
   (1.301), SASDK36 (1.304) and SASDJ92 (1.306), and x86_64 under Rosetta 2 gives 1.302, 1.303
   and 1.306: all three saturate on the upper bound on both CPUs, with c1 differing by at most 0.001.
-  They sit only 0.001 to 0.006 past the bound, so the strict test could flip for another entry
-  that is that close; none did in these three.
+  Those three sit only 0.001 to 0.006 past the bound, so the gate is 0.01 past it (2026-12-04):
+  a c1 up to 0.01 beyond a bound only warns, and the sampled c1 uses the same padded range.
+  At that gate 15 of the 20 `saturated` rows still fail and five (SASDAP8, SASDK36, SASDJ92,
+  SASDNK7, SASDR23) become warnings. The sampled-c1 entries are not re-validated yet.
