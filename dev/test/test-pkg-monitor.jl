@@ -429,6 +429,8 @@ end
     julia = joinpath(Sys.BINDIR, Base.julia_exename())
     code = "x = zeros(UInt8, 300*2^20); x .= 0x01; sleep(0.2); println(sum(x[1:4096:end]))"
     P.STAGE_SEQ[] += 1
+    oldLogs = P.LOG_DIR[]
+    P.LOG_DIR[] = mktempdir()   # the step logs go here, not into the working folder
     P.open_build_monitor()      # macOS and Windows: figures only while a monitor runs
     ok = P.step("outer-step",
         () -> begin
@@ -436,6 +438,7 @@ end
             P.step("inner-step", inner; top = true)
         end; top = true)
     P.close_build_monitor()
+    P.LOG_DIR[] = oldLogs
     P.REAL_OUT[] = devnull
     text = String(take!(io))
     lines = split(text, '\n')

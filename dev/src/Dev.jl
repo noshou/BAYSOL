@@ -21,6 +21,7 @@ include("pmv.jl")
 include("extract.jl")
 include("plots.jl")
 include("vis.jl")
+include("assets.jl")
 include("audit.jl")
 include("deps.jl")
 include("checks.jl")
@@ -59,6 +60,7 @@ const TASKS = [
     "extract" => (Extract, "Regenerate bundled data: formfactor, components, pmv"),
     "plots" => (Plots, "LaTeX figures: render, fonts"),
     "vis" => (Vis, "The visual checks of the geometry code"),
+    "assets" => (Assets, "Preview the logos and other assets in the terminal"),
     "test" =>
         (TestTool, "The tests of the dev tools (names pick the files: bysl test fmt)"),
 ]

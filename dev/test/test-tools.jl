@@ -38,6 +38,15 @@ end
     @test dry[1] == 0 && says(dry[2], "=== plastic_2d", "visPlasticPoints2d(2000)")
 end
 
+@testset "assets" begin
+    dry = run_tool("assets", "--dry-run", "logo", "small", "blocky")
+    @test dry[1] == 0 && says(dry[2], "showAsset(\"logo-small-blocky\")")
+    dry = run_tool("assets", "--dry-run")
+    @test dry[1] == 0 && says(dry[2], "listAssets()")
+    @test run_tool("assets", "--dry-run", "--all")[1] == 0
+    @test run_tool("assets", "--bogus")[1] == 2
+end
+
 @testset "profile" begin
     @test run_tool("fits", "profile")[1] == 2
     r = run_tool("fits", "profile", "NOPE", "--dry-run")

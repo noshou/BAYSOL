@@ -33,6 +33,7 @@ bysl results compare v0.4.0                            # the working tree agains
 bysl plots render test/fitting_tests --recursive       # render the figures' .tex files to PDF (--type svg|png|jpeg)
 bysl plots fonts "TeX Gyre Pagella"                    # is a font available to LaTeX? prints true or false (--list: every font)
 bysl vis --list                                        # the visual checks
+bysl assets                                            # list the assets; bysl assets logo large shows one
 bysl harvest                                           # regenerate the harvested files and constants
 bysl harvest solutes --check                           # only compare the solute index with its sources
 bysl extract components --check                        # is the bundled component table current?
@@ -201,6 +202,19 @@ bysl vis [NAME ...] [--list] [--dry-run]
 
 - **`NAME ...`** are the visual checks (see `--list`): `plastic_2d`, `plastic_3d`, `sasa_hydro` and `sasaHydroReport`. An unknown name stops the run before anything starts. With none given, every check runs, one after the other.
 - Each check is one call in a fresh Julia process in `test/visualize`'s own environment. Everything but `sasaHydroReport` opens a window, so it needs a display; `sasaHydroReport` prints numbers only.
+
+## bysl assets
+
+```
+bysl assets [NAME ...] [--all] [--dry-run]
+```
+
+Lists the assets, or shows one in the terminal. It needs no window, and each file is read again at every run, so an edit shows at the next one.
+
+- **No argument** lists every asset by name with its folder: `wizard-logo` (`setup-wizard/assets/wizard-logo.txt`) and the text files of `tui/assets` (`logo-large`, `logo-small-blocky`, the menu options, the menu arrows).
+- **`NAME`** shows one asset: the file name without `.txt`. The words may be separated by spaces: `bysl assets logo small blocky`, `bysl assets logo large`, `bysl assets wizard logo`.
+- **`--all`** shows every asset.
+- The wizard icon is drawn as the wizard draws it, in colour and plain. In `wizard-logo.txt` a line is a pixel row and its words are the pixels. A pixel is a colour name (`red`, `light_blue`, `gray`: those of Julia's `printstyled`), a number 0 to 255 (xterm), or hex (`#rrggbb`, `#rgb`). A `.` is an empty pixel, so the shape need not be a rectangle. The wizard reads the file when it is compiled.
 
 ## bysl unit, bysl test
 

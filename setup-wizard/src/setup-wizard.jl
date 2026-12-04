@@ -1713,25 +1713,110 @@ function openFolder(dir::AbstractString; io::IO = stdout, managers = fileManager
     return true
 end
 
-# ---- the icon: 10 x 5 cells of coloured spaces ----------------------------------------
+# ---- the icon: pixels from assets/wizard-logo.txt, drawn with half blocks ------------
 
-"The colours of the letters: truecolor (RGB), and the nearest of the 256 colours."
-const ICON_RGB = Dict('k' => (0, 0, 0), 'p' => (255, 97, 126), 't' => (0, 255, 204))
-const ICON_256 = Dict('k' => 16, 'p' => 204, 't' => 49)
+"A pixel colour: red, green, blue (0 to 255), or `nothing` for an empty pixel."
+const IconPixel = Union{Nothing,NTuple{3,Int}}
 
-"""
-The icon as 6 x 6 pixels, one letter a pixel: k black, p pink, t teal (a B). Two pixel rows
-make one text row (an upper half block, `▀`, with the upper pixel as foreground and the
-lower as background), so the icon is 6 columns by 3 rows and the pixels are square.
-"""
-const ICON_CELLS = (
-    "ptttkp",
-    "ptkktp",
-    "ptttkp",
-    "ptkktp",
-    "ptttkp",
-    "pkkkkp",
+"The 16 terminal colours (xterm), by index."
+const ANSI16 = (
+    (0, 0, 0), (205, 0, 0), (0, 205, 0), (205, 205, 0), (0, 0, 238), (205, 0, 205),
+    (0, 205, 205), (229, 229, 229), (127, 127, 127), (255, 0, 0), (0, 255, 0),
+    (255, 255, 0), (92, 92, 255), (255, 0, 255), (0, 255, 255), (255, 255, 255),
 )
+
+"The names of the 16 colours, as Julia's `printstyled` has them, and their index."
+const COLOR_NAMES = Dict{String,Int}(
+    "black" => 0, "red" => 1, "green" => 2, "yellow" => 3, "blue" => 4, "magenta" => 5,
+    "cyan" => 6, "white" => 7, "gray" => 8, "grey" => 8, "light_black" => 8,
+    "light_red" => 9, "light_green" => 10, "light_yellow" => 11, "light_blue" => 12,
+    "light_magenta" => 13, "light_cyan" => 14, "light_white" => 15,
+    "bright_black" => 8, "bright_red" => 9, "bright_green" => 10, "bright_yellow" => 11,
+    "bright_blue" => 12, "bright_magenta" => 13, "bright_cyan" => 14,
+    "bright_white" => 15,
+)
+
+"The RGB of the xterm colour `n` (0 to 255): the 16, the 6x6x6 cube, the 24 greys."
+function xtermRGB(n::Integer)::NTuple{3,Int}
+    n < 16 && return ANSI16[n+1]
+    n < 232 && return let c = n - 16, levels = (0, 95, 135, 175, 215, 255)
+        (levels[c÷36+1], levels[c÷6%6+1], levels[c%6+1])
+    end
+    g = 8 + 10 * (n - 232)
+    return (g, g, g)
+end
+
+"""
+    parseColor(token) -> NTuple{3,Int}
+
+The RGB of a colour written as a name of `COLOR_NAMES` (`red`, `light_blue`, `gray`, ...),
+a number 0 to 255 (the xterm 256 colours), or hex: `#rgb` or `#rrggbb`.
+
+# Exceptions
+`ArgumentError` for anything else.
+"""
+function parseColor(token::AbstractString)::NTuple{3,Int}
+    t = lowercase(strip(token))
+    haskey(COLOR_NAMES, t) && return ANSI16[COLOR_NAMES[t]+1]
+    if startswith(t, '#') && all(c -> c in "0123456789abcdef", t[2:end])
+        if length(t) == 7
+            return Tuple(parse(Int, t[k:(k+1)]; base = 16) for k in (2, 4, 6))
+        elseif length(t) == 4
+            return Tuple(17 * parse(Int, t[k]; base = 16) for k in 2:4)
+        end
+    end
+    n = tryparse(Int, t)
+    n !== nothing && 0 <= n <= 255 && return xtermRGB(n)
+    throw(ArgumentError("unknown icon colour: $token"))
+end
+
+"The nearest of the xterm colours 16 to 255 to the RGB `c`: its number."
+function nearest256(c::NTuple{3,Int})::Int
+    best, bestd = 16, typemax(Int)
+    for n in 16:255
+        d = sum(abs2, xtermRGB(n) .- c)
+        d < bestd && ((best, bestd) = (n, d))
+    end
+    return best
+end
+
+"The file of the icon, `setup-wizard/assets/wizard-logo.txt`."
+const ICON_FILE_PATH = joinpath(@__DIR__, "..", "assets", "wizard-logo.txt")
+include_dependency(ICON_FILE_PATH)
+
+"""
+    parseIcon(text) -> Tuple{Vararg{Vector{IconPixel}}}
+
+The pixel rows of an icon file. One text line is one pixel row, and the words of a line
+(separated by spaces) are its pixels, left to right. A pixel is a colour, as
+[`parseColor`](@ref) reads it (a name such as `red` or `light_blue`, a number 0 to 255, or
+`#rrggbb`), or `.` for an empty pixel, where the terminal background shows through. That
+makes a shape that is not a rectangle. Blank lines are skipped, and a short row is padded
+with empty pixels.
+
+# Exceptions
+`ArgumentError` for no rows or an unknown colour.
+"""
+function parseIcon(text::AbstractString)
+    rows = Vector{IconPixel}[]
+    for line in split(text, '\n')
+        words = split(line)
+        isempty(words) && continue
+        push!(rows, IconPixel[w == "." ? nothing : parseColor(w) for w in words])
+    end
+    isempty(rows) && throw(ArgumentError("the icon has no rows"))
+    width = maximum(length, rows)
+    foreach(r -> append!(r, fill(nothing, width - length(r))), rows)
+    return Tuple(rows)
+end
+
+"""
+The icon: its pixel rows, read from [`ICON_FILE_PATH`](@ref) when the package is compiled.
+Two pixel rows make one text row (an upper half block, `▀`, with the upper pixel as
+foreground and the lower as background), so the pixels are square. A last odd row is drawn
+on the terminal's own background, like an empty pixel (`.`).
+"""
+const ICON_CELLS = parseIcon(read(ICON_FILE_PATH, String))
 
 "The icon without colour: a small box with the name (3 rows, 10 columns)."
 const ICON_PLAIN = ("+--------+", "| BAYSOL |", "+--------+")
@@ -1771,13 +1856,26 @@ function drawIcon(io::IO = stdout; color::Bool = useColor(io),
         foreach(row -> println(io, "  ", row), ICON_PLAIN)
         return nothing
     end
-    fg = truecolor ? c -> "38;2;" * join(ICON_RGB[c], ';') : c -> "38;5;$(ICON_256[c])"
-    bg = truecolor ? c -> "48;2;" * join(ICON_RGB[c], ';') : c -> "48;5;$(ICON_256[c])"
-    # Two pixel rows per text row: the upper half block, upper colour as foreground.
+    code(kind, c) =
+        truecolor ? "$kind;2;" * join(c, ';') : "$kind;5;$(nearest256(c))"
+    fg(c) = code(38, c)
+    bg(c) = code(48, c)
+    # Two pixel rows per text row: the upper half block, upper colour as foreground. An
+    # empty pixel is the terminal's background: a half block of the other pixel, or a space.
     for r in 1:2:length(ICON_CELLS)
         print(io, "  ")
-        for (top, bottom) in zip(ICON_CELLS[r], ICON_CELLS[r+1])
-            print(io, "\e[", fg(top), ';', bg(bottom), "m▀")
+        lower =
+            r < length(ICON_CELLS) ? ICON_CELLS[r+1] : fill(nothing, length(ICON_CELLS[r]))
+        for (top, bottom) in zip(ICON_CELLS[r], lower)
+            if top === nothing && bottom === nothing
+                print(io, ' ')
+            elseif bottom === nothing
+                print(io, "\e[", fg(top), ";49m▀")
+            elseif top === nothing
+                print(io, "\e[0;", fg(bottom), "m▄")
+            else
+                print(io, "\e[", fg(top), ';', bg(bottom), "m▀")
+            end
         end
         println(io, "\e[0m")
     end
