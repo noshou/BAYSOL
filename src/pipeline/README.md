@@ -11,6 +11,8 @@ BAYSOL.writeLog(res) # the run log out/out.LOG (what `results` does last)
 BAYSOL.printSummary(res) # what a run says at the end: one parameter, check or file per row, every line under 80 columns
 ```
 
+`runModel` throws `Inference.C1SaturatedError` when the excluded-volume correction c1 sits on a bound of its range (profiled c1 outside `EXCL_VOL_CORR_BOUNDS`; sampled c1 within `EXCL_VOL_SAT_MARGIN` of a bound at the best draw, or `EXCL_VOL_PILE_SHARE` of the draws in the outer `EXCL_VOL_PILE_MARGIN`): the model compensates through c1 and the result cannot be trusted, whatever its χ². It is not a convergence failure, so no rung of the retry ladder catches it and the run ends at once; the message gives the side, c1 and the range, and the run's `.LOG` section (`status failed`, `errorType C1SaturatedError`) carries `c1Saturated`, `c1Mode`, `c1`, `c1Min`, `c1Max`, `chisqRed`, `rhatMax`, `essMin` and `divergenceRate` next to it. `runModel(...; c1SaturationFatal = false)` only warns (the scripts of entries known to saturate, such as SASDAP8 and SASDJ66, and the precompile workload). In `bysl pkg` a fit that ends so is a warning of the trace stage, not a failure (never for the `WORKLOAD` fits).
+
 A fitting-test script that throws (`NotConvergedError` after the retry, or anything else) leaves no result to log, so `bysl fits run` starts each script through the internal `BAYSOL.Pipeline._runLogged`: it writes the run's section as `status` `failed`, `errorType`, `error` (one line), the setup facts and the timing so far, and the machine, with no fit rows, then rethrows. The section replaces that run's earlier one. A script run directly with `julia script.jl` writes no such section.
 
 

@@ -120,148 +120,54 @@ function _chisqMeasuredAll(sh::DataGrid.ShannonInfo, curves::AbstractMatrix{<:Re
 end
 
 """
-Run NUTS on [`Inference._logπ`](@ref) starting from seed, returning posterior
-draws of the physical parameters ξ = (ρₑ, δρ₁, δρ₂, δρ₃), one
-(scale, `bkgrndCorr`) pair and predicted curve per draw, and
-AdvancedHMC.jl's diagnostics.
-
-# The Hamiltonian
-
-HMC adds an auxiliary momentum r ~ N(0, M) (M the mass matrix) and defines
-a Hamiltonian:
-
-    H(θ, r) = -log π(θ) + ½ rᵀM⁻¹r
-
-with potential energy as the negative log-posterior, and Gaussian kinetic energy.
-Leapfrog integration simulates the system's dynamics forward in time,
-alternating half-steps in r with full steps in θ:
-
-    r ← r - (ε/2)·∇[-log π(θ)]
-    θ ← θ + ε·M⁻¹r
-    r ← r - (ε/2)·∇[-log π(θ)]
-
-which needs ∇[log π(θ)] at every step.
-
-Because energy is conserved, leapfrog proposes long, correlated jumps through
-parameter space far more cheaply than random-walk Metropolis. NUTS removes the
-need to hand-pick a trajectory length: it grows the leapfrog trajectory by
-doubling a binary tree of steps, forward and backward in time, until the trajectory
-starts to double back on itself (a U-turn), then samples from the valid part of that tree.
-
-# MAP search and whitening
-
-Before NUTS, [`Inference.infer`](@ref) finds the mode of the same log π with a
-multi-start L-BFGS search and takes a central-difference Hessian there. NUTS then
-samples coordinates w with θ = μ + σ·(ẑ + S·w), in which the posterior is ≈ N(0,
-I) and the chain starts at the mode. The map is affine, so the target distribution
-is unchanged; it only puts the adaptation below on the O(1) scales Stan's defaults
-assume. c1 is profiled out at every evaluation, to `EXCL_VOL_CORR_TOL`.
-
-# Step-size adaptation
-
-δ is the target Metropolis acceptance rate. During the first `nAdapt` iterations,
-StepSizeAdaptor tunes the leapfrog step size ε via dual-averaging so the empirical
-acceptance rate converges to δ; too-small ε wastes computation taking tiny steps,
-too-large ε causes leapfrog's discretization error (and therefore the rejection rate) to
-blow up. A gradient that is inconsistent with the value (a loosely profiled c1, see
-`EXCL_VOL_CORR_TOL`) has the same effect and is the usual cause of a step size far below
-what the local curvature allows. MassMatrixAdaptor learns M (here the full parameter
-covariance, since ρₑ/δρ are physically coupled through the forward model) from the
-trajectory's sample covariance, starting from the identity in the whitened coordinates.
+Run NUTS on the seed's posterior, returning the posterior draws of ξ = (ρₑ, δρ₁, δρ₂,
+δρ₃), the per-draw scale, background, c1 and curve, and AdvancedHMC.jl's diagnostics. The
+sampler itself is described in [`Inference.infer`](@ref).
 
 # Arguments
 - `seed::Seed`: priors, initial point, forward cache, and data.
-- `nSamples::Int64=N_ADAPT + N_DRAWS`: total number of NUTS iterations (including the
-    `nAdapt` warm-up steps); the default is 1000.
-- `nAdapt::Int64=N_ADAPT`: number of warm-up iterations spent adapting the step
-    size and mass matrix before sampling proper; the default is 300, leaving
-    `N_DRAWS` = 700 posterior draws.
+- `nSamples::Int64=N_ADAPT + N_DRAWS`: total NUTS iterations (including the `nAdapt`
+    warm-up steps); the default is 1000.
+- `nAdapt::Int64=N_ADAPT`: warm-up iterations spent adapting the step size and mass
+    matrix; the default is 300.
 
 # Keywords
-- `sigma::Union{Nothing,Real}=nothing`: the half-width, in σ, of the interval of
-    [`QuantileResult`](@ref)'s "quantiles"/"bounds" entries: the empirical quantiles of
-    the draws at the percentiles a Normal has at ±`sigma` σ (`2` gives 2.28 – 97.72, `1`
-    gives 15.87 – 84.13, `0.5` gives 30.85 – 69.15), any finite `sigma > 0` (there is no
-    upper limit: beyond about 3σ the quantiles of a few thousand draws rest on a handful
-    of draws). The interval is that of the draws, not a Normal fitted to them, and the
-    percentiles used are in the `run` sheet. `nothing` means `VAL_SIGMA` (2).
-- `δ::Real=TARGET_ACCEPT`: target acceptance rate as a percentage,
-    (0, 100) exclusive (validated below); the default, `TARGET_ACCEPT`,
-    is 95%.
-- `rngSeed::Union{Nothing,Integer}=Inference.RNG_SEED` (0):
-    the run's random seed (see [`Inference.infer`](@ref)). To reproduce a fit exactly,
-    pass the `rngSeed` row of its run log (or the `run` sheet); `nothing` picks
-    a fresh one (so `Random.seed!` before the call also fixes the run). The default, 0,
-    makes every run reproducible.
-
-- `nChains::Int=Inference.N_CHAINS`: number of NUTS chains (8; chain
-    1 at the MAP, the others at deterministic distances from it, in mirrored
-    pairs); see [`Inference.infer`](@ref). The draws of the chains that did not
-    fail are pooled, and the report gives the split R̂ and ESS of the pool.
-- `retry::Bool=Inference.RETRY` (true; a CLI and developer switch, not a setting):
-    rerun the sampler once, longer, always adapting again and from derived seeds, when
-    the run does not count as converged (R̂ not below [`Inference.RHAT_OK`](@ref), an
-    ESS not above [`Inference.ESS_MIN`](@ref), or either not computable); see
-    [`Inference.infer`](@ref). If the run is still not converged, `runModel` throws
-    [`Inference.NotConvergedError`](@ref) and nothing is reported. `retry = false`
-    skips both the rerun and the error: the run is only flagged in its summary.
-- `kinkFallback::Bool=true` (a developer switch, not a setting): when the profiled c1 has a
-    kink and the sampled-c1 run then misses a gate, run the profiled four-parameter run
-    once without the kink watch and keep it if it passes (LOG rows `c1KinkFallback`,
-    `c1KinkProblems`).
-- `ladder=LADDER` (the setting `LADDER`; needs `retry`): when a run does not converge
-    after its retry and the fallback, the failure is classified from the failed
-    attempt's own diagnostics (`stepCollapse`, `splitChains`, `divergent`,
-    `structural`, `marginal` or `generic`, see [`LADDER`](@ref) and `_failureClass`)
-    and the fit is rerun with the next rung of that class, which changes only the
-    settings it names in `overrides` (`LADDER_OVERRIDABLE` lists what a rung may
-    change); the reruns stop when one passes or the class has no unused rung left. A
-    map from class to a list of `(name, overrides)` rungs (it replaces only the classes
-    it names), a JSON text of it, the path of a JSON file, `true` (the default ladder),
-    `false` or `"off"`. The winning rung, the class that triggered each rerun and every
-    failed attempt are in the LOG rows `ladder`, `ladderClass`, `ladderAttempts`,
-    `ladderRungs` and `ladderRung`. Only when no rung is left does `runModel` throw.
-- `callerSet=nothing`: the names of the settings the caller set (a set of `Symbol`s, e.g.
-    `Set([:RETRY_N_DRAWS])`). A rung never changes `CHAIN_START_RADII`, `RETRY_N_ADAPT` or
-    `RETRY_N_DRAWS` when that name is in it, even if the value equals the default;
-    `runProject` fills it from the keywords, the settings file and the model's own
-    settings. With `nothing` a value still at its default counts as unset.
-- `retryNAdapt::Integer=Inference.RETRY_N_ADAPT`, `retryNDraws::Integer=
-    Inference.RETRY_N_DRAWS` (2000, 2000): warm-up and post-warm-up iterations per chain of
-    the rerun.
-- `chainStartRadii=Inference.CHAIN_START_RADII` ((4, 10, 20)): the distances from the
-    MAP, in posterior standard deviations, at which the mirrored pairs of chains start;
-    pairs beyond the list reuse the last radius.
-- `optimumChainCap::Integer=Inference.OPTIMUM_CHAIN_CAP` (6),
-    `optimumMinChains::Integer=Inference.OPTIMUM_MIN_CHAINS` (2),
-    `optimumChainRadius::Real=Inference.OPTIMUM_CHAIN_RADIUS` (4),
-    `optimumChainFraction::Real=Inference.OPTIMUM_CHAIN_FRACTION` (0.5): how many chains
-    an optimum that carries mass should have, how many extra chains are started in all,
-    and what counts as a chain being at an optimum (the share of its draws within the
-    Mahalanobis radius).
-- `mapMaxIter::Integer=Inference.MAP_MAX_ITER` (500), `mapNStarts::Integer=
-    Inference.MAP_N_STARTS` (64), `mapFSuccessive::Integer=Inference.MAP_F_SUCCESSIVE`
-    (3), `mapOptimaKept::Integer=Inference.MAP_OPTIMA_KEPT` (8): the MAP search's
-    iteration cap and number of L-BFGS starts, the successive small decreases that end a
-    start, and the optima kept for comparison by Laplace mass.
-- `mapJitterRadii=Inference.MAP_JITTER_RADII` ((3, 6, 12)),
-    `mapJitterDirections::Integer=Inference.MAP_JITTER_DIRECTIONS` (2),
-    `mapJitterMaxOptima::Integer=Inference.MAP_JITTER_MAX_OPTIMA` (4),
-    `mapJitterWithinNats::Real=Inference.MAP_JITTER_WITHIN_NATS` (15): the jittered
-    starts around the optima found.
-- `basinRestartNats::Real=Inference.BASIN_RESTART_NATS` (2): how far above the MAP a
-    draw must be for the sampler to re-whiten at its basin.
-- `harvestCover::Integer=Inference.HARVEST_COVER` (16),
-    `harvestDivergent::Integer=Inference.HARVEST_DIVERGENT` (8): the draws, and divergent
-    draws, from which L-BFGS looks for optima the search missed.
-
-Every setting of `loadSettings` that the sampler depends on is a keyword here
-(`nSamples` and `nAdapt` are the positional arguments): [`runKeywords`](@ref) and
-[`runArguments`](@ref) turn the settings into them. The keywords from `retryNAdapt` on
-are those of [`Inference.SamplerOptions`](@ref); they are checked as `loadSettings`
-checks the setting of the same name (the keyword is the setting's name in lower case,
-`MAP_N_STARTS` → `mapNStarts`) and a bad value throws the same
-[`InvalidSettingsError`](@ref) lines.
+- `sigma::Union{Nothing,Real}=nothing`: the half-width, in σ, of the interval of the
+    "quantiles"/"bounds" entries: the empirical quantiles at the percentiles a Normal has
+    at ±`sigma` σ (`2` gives 2.28 – 97.72, `1` gives 15.87 – 84.13). `nothing` means
+    `VAL_SIGMA` (2).
+- `δ::Real=TARGET_ACCEPT`: target acceptance rate as a percentage, (0, 100) exclusive.
+- `rngSeed::Union{Nothing,Integer}=Inference.RNG_SEED` (0): the run's random seed (see
+    [`Inference.infer`](@ref)); `nothing` picks a fresh one.
+- `nChains::Int=Inference.N_CHAINS`: number of NUTS chains (see [`Inference.infer`](@ref)).
+- `retry::Bool=Inference.RETRY` (true; a CLI and developer switch, not a setting): rerun
+    the sampler once, longer, when the run does not count as converged. If the run is
+    still not converged, `runModel` throws [`Inference.NotConvergedError`](@ref) and
+    nothing is reported. `retry = false` skips both the rerun and the error.
+- `kinkFallback::Bool=true` (a developer switch): when the profiled c1 has a kink and the
+    sampled-c1 run then misses a gate, run the profiled four-parameter run once without
+    the kink watch and keep it if it passes (LOG rows `c1KinkFallback`, `c1KinkProblems`).
+- `c1SaturationFatal::Bool=true`: a best-fit c1 on a bound of its range (or, for a sampled
+    c1, a pile-up of its draws against one) throws [`Inference.C1SaturatedError`](@ref) at
+    once, with no retry: the model is compensating through c1 and cannot be trusted. `false`
+    only warns (the fitting scripts of entries known to saturate).
+- `ladder=LADDER` (the setting `LADDER`; needs `retry`): when a run does not converge after
+    its retry and the fallback, the failure is classified (see [`LADDER`](@ref) and
+    `_failureClass`) and the fit is rerun with the next rung of that class, which changes
+    only the settings it names. A map from class to a list of `(name, overrides)` rungs, a
+    JSON text or file of it, `true` (the default ladder), `false` or `"off"`. The winning
+    rung and every failed attempt are in the LOG rows `ladder*` and `ladderRung`.
+- `callerSet=nothing`: the names of the settings the caller set (a set of `Symbol`s). A
+    rung never changes `CHAIN_START_RADII`, `RETRY_N_ADAPT` or `RETRY_N_DRAWS` when that
+    name is in it. With `nothing` a value still at its default counts as unset.
+- `retryNAdapt`, `retryNDraws`, `chainStartRadii`, `optimumChainCap`,
+    `optimumMinChains`, `optimumChainRadius`, `optimumChainFraction`, `mapMaxIter`,
+    `mapNStarts`, `mapFSuccessive`, `mapOptimaKept`, `mapJitterRadii`,
+    `mapJitterDirections`, `mapJitterMaxOptima`, `mapJitterWithinNats`,
+    `basinRestartNats`, `harvestCover`, `harvestDivergent`: the sampler's settings,
+    the lower-case keywords of the `SamplerOptions` fields, each defaulting to its
+    constant. They are checked as `loadSettings` checks the setting of the same
+    name, and a bad value throws [`InvalidSettingsError`](@ref).
 
 # Returns
 A 4-tuple (fit, divergencerate, map, curve):
@@ -309,6 +215,7 @@ function runModel(
     harvestCover = Inference.HARVEST_COVER,
     harvestDivergent = Inference.HARVEST_DIVERGENT,
     kinkFallback::Bool = true,
+    c1SaturationFatal::Bool = true,
     ladder = LADDER,
     callerSet::Union{Nothing,AbstractSet{Symbol}} = nothing,
 )::Union{
@@ -340,6 +247,7 @@ function runModel(
         harvestCover,
         harvestDivergent,
         kinkFallback,
+        c1SaturationFatal,
         sampleC1 = false,
     )
     return _runLadder(
@@ -348,19 +256,14 @@ function runModel(
 end
 
 
-# The settings of a rung, by the keyword of `runModel` that carries each (the rows of
-# `SETTING_KEYWORDS` of `runModel`). `N_ADAPT` and `N_DRAWS` are the positional arguments
-# (`nSamples = nAdapt + nDraws`); `RNG_SEED_STEP` and `SAMPLE_C1` are ladder-only keys.
+# The keyword of `runModel` that carries each setting of a rung. `N_ADAPT` and `N_DRAWS` are
+# the positional arguments; `RNG_SEED_STEP` and `SAMPLE_C1` are ladder-only keys.
 const _RUNG_KEYWORD = Dict(
     r.setting => r.keyword for r in SETTING_KEYWORDS if r.entry === :runModel
 )
 
-# The settings a rung changes only when the caller did not set them (a script's own
-# `retryNDraws = 8000` or `chainStartRadii` stays), with their defaults. Which settings the
-# caller set is `callerSet` of `runModel` (names of settings; `runProject` passes it: the
-# keywords, the settings file and the model's own settings). A direct caller of `runModel`
-# that gives no `callerSet` is judged by the value: one left at its default is unset, so
-# an explicit default looks unset there.
+# Settings a rung changes only when the caller did not set them, with their
+# defaults. Without `callerSet` a value still at its default counts as unset.
 const _CALLER_FIRST = Dict(
     :CHAIN_START_RADII => Inference.CHAIN_START_RADII,
     :RETRY_N_ADAPT => Inference.RETRY_N_ADAPT,
@@ -369,40 +272,57 @@ const _CALLER_FIRST = Dict(
 
 _sameValue(a, b) = a isa Union{Tuple,AbstractVector} ? Tuple(a) == Tuple(b) : a == b
 
-# The thresholds that classify a failed attempt (`_failureClass`). They are heuristics
-# read off the benchmark runs and the README fix ladder, not settings: the evidence for
-# each, and what no run has checked, is in `src/inference/README.md`.
+# Thresholds that classify a failed attempt (`_failureClass`): heuristics, not settings.
 
 """
-The worst R̂ from which a failure counts as far from converged, not marginal: 1.05. The
-README's marginal band is R̂ 1.01 to 1.05 (SASDMS6, SASDDG7 at 1.045 with a bulk ESS of
-237), and the split-chain and collapsed-step cases it names sit well above it (SASDVA2 1.57
-to 1.82).
+The worst R̂ from which a failure counts as far from converged, not marginal: 1.05 (the
+marginal band is R̂ 1.01 to 1.05).
 """
 const LADDER_RHAT_FAR = 1.05
 
 """
-The median adapted step size below which the step counts as collapsed: 0.01. The README
-gives about 0.002 for a collapsed step (SASDMC6 before its fix, tree depth 10) against 0.1
-to 0.3 for a healthy one; 0.01 is five times above the collapse and ten times below the
-healthy step. Not yet checked against LOGs (the `stepSize` row is new).
+The median adapted step size below which the step counts as collapsed: 0.01 (a collapsed
+step is about 0.002, a healthy one 0.1 to 0.3).
 """
 const LADDER_COLLAPSE_STEP = 0.01
 
 """
-The mean tree depth that counts as at the limit (the sampler's maximum depth is 10): 8,
-the supporting signal of a collapse when R̂ is far and no step size is known. Depth alone
-is no collapse: SASDP74 passes its gates at a mean depth of 9.8.
+The mean tree depth that counts as at the limit (the maximum depth is 10): 8, a supporting
+signal of a collapse when R̂ is far. Depth alone is no collapse.
 """
 const LADDER_COLLAPSE_DEPTH = 8.0
 
 """
 The divergent share from which divergences that survived a raised `TARGET_ACCEPT` count as
-structural, not a step too large: 1 %. The README's structural entries (SASDWS5, SASDM96)
-diverge at 1.3 % to 2 % at δ 95, 98 and 99; the near-gate failures of the 2026-11-18
-validation (SASDGA7, SASDPV7, SASDVE2) were 0.1 % to 0.43 % and δ 99 cleared 14 of 15.
+structural, not a step too large: 1 %.
 """
 const LADDER_STRUCTURAL_SHARE = 0.01
+
+"""
+    _noteC1Saturation!(seed, err, fit, chisq)
+
+Records a saturated c1 in the stage log before `runModel` throws `err`, so the run's log
+section (`status failed`) carries the facts next to the statistics of the run: `c1Saturated`
+(`lower` or `upper`), `c1Mode` (`sampled` or `profiled`), `c1` and its range, the reduced χ²
+of the best draw (`chisqRed`), the worst R̂ (`rhatMax`), the smallest ESS (`essMin`) and the
+divergent share (`divergenceRate`).
+"""
+function _noteC1Saturation!(seed, err::Inference.C1SaturatedError, fit, chisq)
+    seed.timing === nothing && return nothing
+    info = seed.timing.info
+    sm = fit === nothing ? nothing : _attemptSummary(fit)
+    info["c1Saturated"] = String(err.side)
+    info["c1Mode"] = err.sampled ? "sampled" : "profiled"
+    info["c1"] = err.c1
+    info["c1Min"], info["c1Max"] = err.bounds
+    info["chisqRed"] = chisq
+    if sm !== nothing
+        info["rhatMax"] = sm.rhat
+        info["essMin"] = sm.ess
+        info["divergenceRate"] = sm.divergentShare
+    end
+    return nothing
+end
 
 """
 The failure `summary` of an attempt as a map of what `_failureClass` reads: the fit's own
@@ -653,6 +573,7 @@ function _runModelOnce(
     harvestCover,
     harvestDivergent,
     kinkFallback,
+    c1SaturationFatal,
     sampleC1::Bool,
 )::Union{
     Tuple{Inference.Inferred,Float64,MAPResult,QuantileResult},
@@ -686,9 +607,8 @@ function _runModelOnce(
         seed.timing.info["quantileHiPct"] = 100 * q2
     end
 
-    # calculate unfiltered fit
-    # c1 is profiled; if that profile has a kink the run stops (`KinkDetected`, after the
-    # warm-up) and c1 is sampled as a fifth parameter instead, the LOG row `c1Kink`
+    # Fit without filtering. c1 is profiled; a kinked profile stops the run (`KinkDetected`)
+    # and c1 is sampled as a fifth parameter instead (LOG row `c1Kink`).
     seed.timing === nothing || (seed.timing.info["c1Kink"] = false)
     runInfer =
         s -> Inference.infer(s, nSamples, nAdapt; δ = δ, rngSeed = rngSeed,
@@ -716,9 +636,8 @@ function _runModelOnce(
         seed.timing === nothing || (seed.timing.info["c1Kink"] = true)
         runInfer(seed)
     end
-    # The kink detector can fire on a profile whose sampled-c1 run then misses a gate. If
-    # the profiled (four-parameter) run, without the watch, passes them, it is the fit
-    # (the kink is recorded in the LOG: `c1KinkFallback`, `c1KinkProblems`).
+    # If the kink detector fired but the sampled-c1 run misses a gate, the profiled run
+    # without the watch is the fit when it passes (LOG: `c1KinkFallback`).
     gateProblems =
         f -> begin
             ps = Inference._convergenceProblems(f.diagnostics)
@@ -805,9 +724,7 @@ function _runModelOnce(
         fit.chisqRed
     end
 
-    # Numerical instabilities can occur when the posterior has very
-    # different curvature/scales across dimensions. Such samples are
-    # flagged as divergent and excluded from MAP selection.
+    # Divergent draws are excluded from the MAP selection and the quantiles.
     filter = trues(length(fit.stats))
     maxLlh = -Inf
     maxIdx = 0
@@ -837,10 +754,7 @@ function _runModelOnce(
     else
         divergenceRate = diverged / length(fit.stats)
 
-        # calculate MAP params + curves
-        # ξ = (ρₑ, δρ₁, δρ₂, δρ₃) for the protein parameterization, see Inference.paramKeys
-        # zMap: how many prior standard deviations (θ-space) the MAP draw
-        # sits from its own prior, one entry per physical parameter.
+        # MAP params and curve; zMap is the MAP's distance from each prior in prior SDs.
         ξ_map = fit.samples[maxIdx]
         zMap = Inference.priorZScores(ξ_map, seed.pr)
         mapParams = Dict{String,Float64}(
@@ -856,19 +770,31 @@ function _runModelOnce(
             mapParams[key] = ξ_map[k]
             mapParams["z"*uppercasefirst(key)] = zMap[k]
         end
-        # c1 is profiled (no prior), so saturation against its physical
-        # bounds is checked once, here, on the single MAP value -- not per
-        # posterior draw, since transient saturation during warmup is
-        # expected (see EXCL_VOL_CORR_BOUNDS) and
-        # not itself diagnostic.
+        # c1 saturation is checked once, on the MAP value only (transient saturation during
+        # warm-up is expected, see EXCL_VOL_CORR_BOUNDS).
+        # A sampled c1 (five parameters) cannot leave its bounds, so it is saturated when it
+        # sits in the outer margin of the range; a profiled one only when outside.
+        c1Sampled = length(ξ_map) == 5
         exclVolSat = Inference.exclVolSaturation(
-            fit.c1[maxIdx]; cmin = seed.c1tab.cmin, cmax = seed.c1tab.cmax,
+            fit.c1[maxIdx];
+            cmin = seed.c1tab.cmin,
+            cmax = seed.c1tab.cmax,
+            margin = c1Sampled ? Inference.EXCL_VOL_SAT_MARGIN : 0.0,
         )
         mapParams["exclVolSat"] = Float64(exclVolSat)
         if exclVolSat != 0
             side = exclVolSat > 0 ? "upper" : "lower"
+            kind = c1Sampled ? "sampling" : "profiling"
+            c1Fatal = Inference.C1SaturatedError(
+                Symbol(side), fit.c1[maxIdx], c1Sampled,
+                (Float64(seed.c1tab.cmin), Float64(seed.c1tab.cmax)),
+            )
+            if c1SaturationFatal
+                _noteC1Saturation!(seed, c1Fatal, fitUnfiltered, chisqMeas[maxIdx])
+                throw(c1Fatal)
+            end
             @warn(
-                "excluded-volume correction c1 saturated at the $side profiling bound",
+                "excluded-volume correction c1 saturated at the $side $kind bound",
                 c1 = fit.c1[maxIdx],
             )
         end
@@ -883,6 +809,29 @@ function _runModelOnce(
         c1Filt      = fit.c1[filter]
         chisqFilt   = chisqMeas[filter]
         curves      = fit.curves[:, filter]
+
+        # a sampled c1 that piles up on a bound (a share of its draws in the outer margin)
+        # is saturated too, even when the MAP draw lies a little inside
+        if c1Sampled && mapParams["exclVolSat"] == 0
+            piling = Inference.exclVolPiling(
+                c1Filt; cmin = seed.c1tab.cmin, cmax = seed.c1tab.cmax,
+            )
+            if piling != 0
+                mapParams["exclVolSat"] = Float64(piling)
+                if c1SaturationFatal
+                    pileErr = Inference.C1SaturatedError(
+                        piling > 0 ? :upper : :lower, fit.c1[maxIdx], true,
+                        (Float64(seed.c1tab.cmin), Float64(seed.c1tab.cmax)),
+                    )
+                    _noteC1Saturation!(seed, pileErr, fitUnfiltered, chisqMeas[maxIdx])
+                    throw(pileErr)
+                end
+                @warn(
+                    "excluded-volume correction c1 piles up at the " *
+                    "$(piling > 0 ? "upper" : "lower") sampling bound",
+                )
+            end
+        end
 
         # per-parameter draws, quantiles and prior z-scores, one entry per coordinate of ξ
         ξ_filt = [getindex.(samplesFilt, k) for k in eachindex(pkeys)]

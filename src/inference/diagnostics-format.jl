@@ -49,9 +49,8 @@ fmtDiagMap(seconds, nOk, nStarts, nModes, whitened) =
     "whitened=$whitened"
 
 """
-The NUTS line: seconds, the step size the adaptation began from and ended at, the mean
-leapfrog steps and tree depth of the draws after the warm-up, the share of them at depth 10
-or more and the divergent transitions among them.
+The NUTS line: seconds, the initial and final step size, mean leapfrog steps and tree depth
+after warm-up, the share at depth 10 or more, and the divergent transitions.
 
 # Returns
 - `String`.
@@ -104,11 +103,8 @@ fmtDiagAccept(accept, absdH) =
     "mean accept = " * _pf("%.3f", accept) * "   mean |ΔH| = " * _pf("%.3f", absdH)
 
 """
-The line of one L-BFGS start of the MAP search: its number, the objective at its optimum,
-the iterations and which stopping rules fired, the objective evaluations and the final
-gradient (an infeasible start says so). The last two columns are the run's own records and
-replace the `|∇f(tol) − ∇f(ref)|∞` and `c1` columns of `bysl fits diagnose`, which need a
-second evaluation.
+The line of one L-BFGS start of the MAP search: its number, objective, iterations, stopping
+rules, evaluations and final gradient (an infeasible start says so).
 
 # Returns
 - `String`.
@@ -191,11 +187,9 @@ function fmtDiagModes(modes)
 end
 
 """
-The columns of the table of the chains: those of `chain_report` of `bysl fits diagnose`
-(start, mode, kept draws, divergent draws and their share, step size, leapfrog steps,
-acceptance, mean log π) with the warm-up's divergent draws, the spread of the energy
-error, the share of trees at depth 10, BFMI, the share of draws with c1 at a bound, and the
-gradient evaluations and the non-finite ones of the chain.
+The columns of the table of the chains (as in `bysl fits diagnose`), with the warm-up's
+divergent draws, the energy-error spread, the share of deep trees, BFMI, the share of draws
+with c1 at a bound, and the gradient evaluations and non-finite ones.
 """
 const CHAIN_COLUMNS = [
     "chain", "start σ", "mode", "pooled", "kept", "div", "div%", "warm-up div",
@@ -209,8 +203,7 @@ _ci(::Missing) = "unavailable"
 """
 The cells of one chain; `r` is `(; k, start, mode, pooled, nPost, div, warmDiv, warmN, ε,
 steps, accept, logπ, eSd, deep, bfmi, pin, grads, bad, note)`. A quantity the chain did not
-produce (it stopped, kept no draws, was not pooled) is `missing` or `NaN` and is written as
-`unavailable`, never as a zero; the percentages are of `nPost` and `warmN` draws.
+produce is written as `unavailable`, never as a zero.
 
 # Returns
 - `Vector{String}`, one per column of [`CHAIN_COLUMNS`](@ref).

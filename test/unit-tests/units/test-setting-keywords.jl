@@ -66,7 +66,9 @@ quiet(f) = redirect_stdout(f, devnull)
         @test s1.fw.gc != s0.fw.gc
         # the run reads the window and the support from the seed, not from the constants
         res = quiet() do
-            BAYSOL.runModel(s1, 40, 20; retry = false, nChains = 2)
+            BAYSOL.runModel(
+                s1, 40, 20; retry = false, nChains = 2, c1SaturationFatal = false,
+            )
         end
         mapParams = res[3][1]
         @test 0.9 - 0.025 ≤ mapParams["exclVolCorr"] ≤ 1.2 + 0.025

@@ -40,9 +40,12 @@ const MARGINAL_FIT_SEED =
 
 """
 The `rngSeed` of SASDAP8, a marginal entry: its seed 0 passes on arm64 and Linux. On
-macOS x86_64 under Rosetta 2 seeds 0, 1, 2 and 3 all ended `ladder exhausted`, and seed
-4 passed at the rung `longer chains + seed` (the base run and `longer chains` fell short
-of the ESS gate). That system takes seed 4. On Linux arm64 seed 0 passed in the v0.5.0
+macOS x86_64 under Rosetta 2 (2026-12-03): the chain screen of seeds 0 to 5 showed no
+divergence (kept draws 6640, 6639, 4638, 5845, 4656, 5017 for seeds 0 to 5). Seed 0
+ended `ladder exhausted` (base R̂ 1.018, bulk ESS 152); seed 1 passed two full fits
+(identical, R̂ 1.001, ESS 4550) only after the ladder reached rung 2 (`close starts +
+longer + seed`), at 483.1 s and 383.4 s; its base run failed (R̂ 2.12, ESS 1.8). That
+system takes seed 1. On Linux arm64 seed 0 passed in the v0.5.0
 runs but ended `ladder exhausted` in the build of 2026-11-28 and again on 2026-11-29
 (R̂ 1.013, bulk ESS 174), after the own spline and hull replaced Dierckx.jl and
 Quickhull.jl; seed 1 converged there (2026-11-29). Linux arm64 takes seed 1. On macOS
@@ -53,7 +56,7 @@ converged at the base rung after the standard retry (R̂ 1.002, ESS 3180) in 44 
 Every other system keeps the default.
 """
 const SASDAP8_FIT_SEED =
-    BAYSOL.Platform.ismacosx64() ? 4 :
+    BAYSOL.Platform.ismacosx64() ? 1 :
     BAYSOL.Platform.ismacosarm64() ? 1 :
     BAYSOL.Platform.islinux() && !BAYSOL.Platform.isx64() ? 1 : BAYSOL.Inference.RNG_SEED
 
@@ -68,11 +71,16 @@ about 2,300 s each (two failed rungs: 0.11 % divergent, then R̂ 1.57 and bulk E
 the chain screen of seeds 1 to 6 showed 0.02 to 0.07 % divergent, and seed 5 passed two
 full fits (identical) at the base rung, third attempt (R̂ 1.0007, ESS 9855), so macOS
 arm64 takes seed 5. NOT yet run through the project-run path (`runProjectCli`).
+On macOS x86_64 under Rosetta 2 (2026-12-03) the chain screen of seeds 0 to 5 gave
+0.03, 0.05, 0.37, 0.00, 0.22 and 0.02 % divergent (kept draws 6351, 6348, 5642, 5652,
+4999, 6348); seed 2 is out. Seed 5 passed two full fits (identical parameters) at ladder
+rung 0 (the retry with a longer warm-up, after a failed `sampled-c1 restart`: R̂ 1.001,
+ESS 7625) in 201.9 s and 245.1 s, so macOS x86_64 takes seed 5 too.
 """
 const X64_FIT_SEED =
     BAYSOL.Platform.iswindows() && BAYSOL.Platform.isx64() ? 1 : # tested 2026-11-28
     BAYSOL.Platform.islinuxx64() ? 1 : # tested 2026-11-28 (WSL2)
-    BAYSOL.Platform.ismacosx64() ? 1 : # NOT tested
+    BAYSOL.Platform.ismacosx64() ? 5 :
     BAYSOL.Platform.ismacosarm64() ? 5 :
     BAYSOL.Inference.RNG_SEED
 

@@ -7,7 +7,8 @@
 
 include(joinpath(@__DIR__, "..", "testsetup.jl"))
 
-using BAYSOL.Inference: WLSData, wlsFit, reducedChi2, profiledCorrs, exclVolSaturation
+using BAYSOL.Inference: WLSData, wlsFit, reducedChi2, profiledCorrs
+using BAYSOL.Inference: exclVolSaturation, exclVolPiling
 using BAYSOL.Scattering: forwardCache, ForwardCache
 using BAYSOL.MolecularStructure: MolecularStructure
 using BAYSOL.Inference: EXCL_VOL_CORR_BOUNDS, EXCL_VOL_CORR_EPS
@@ -71,6 +72,25 @@ end
         @test exclVolSaturation(CMIN - 1.0e-9; cmin = CMIN, cmax = CMAX) == -1
         @test exclVolSaturation(CMAX + 1.0e-9; cmin = CMIN, cmax = CMAX) == 1
         @test exclVolSaturation(0.5 * (CMIN + CMAX); cmin = CMIN, cmax = CMAX) == 0
+        # a sampled c1 cannot leave the bounds: the outer margin of the range is saturated
+        w = CMAX - CMIN
+        m = 0.02
+        sat(c1) = exclVolSaturation(c1; cmin = CMIN, cmax = CMAX, margin = m)
+        @test sat(CMIN + 0.5 * m * w) == -1
+        @test sat(CMAX - 0.5 * m * w) == 1
+        @test sat(CMIN + 2m * w) == 0
+        @test sat(CMAX) == 1
+        @test sat(1.0) == 0
+
+        # draws piling up on a bound: a share of them in the outer 10 % of the range
+        pm = 0.10
+        spread = collect(range(CMIN, CMAX; length = 1000))       # flat: 10 % on each side
+        @test exclVolPiling(spread; cmin = CMIN, cmax = CMAX) == 0
+        up = vcat(spread, fill(CMAX - 0.5 * pm * w, 500))        # 600 of 1500 in the margin
+        @test exclVolPiling(up; cmin = CMIN, cmax = CMAX) == 1
+        down = vcat(spread, fill(CMIN + 0.5 * pm * w, 500))
+        @test exclVolPiling(down; cmin = CMIN, cmax = CMAX) == -1
+        @test exclVolPiling(Float64[]; cmin = CMIN, cmax = CMAX) == 0
     end
 
     #------------------------------------------------------------------

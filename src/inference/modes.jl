@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Several posterior modes: chains that settled in different modes are grouped, each
-# mode's probability mass is estimated by bridge sampling, and the pooled draws are
-# thinned to the modes' mass shares. NUTS chains do not jump between modes, so pooling
-# them as they come would weight the modes by how many chains happened to start in each.
+# Several posterior modes: chains are grouped by mode, each mode's mass is estimated by
+# bridge sampling, and the pooled draws are thinned to the modes' mass shares (NUTS chains
+# do not jump between modes, so the chain count alone would weight them wrongly).
 
 using ..Runtime: tmapBlocks
 using LinearAlgebra: LowerTriangular, cholesky, diag, inv, issuccess, Symmetric
@@ -27,8 +26,7 @@ when their pairwise R̂ ([`convergence`](@ref)) is at most
 """
 function chainModes(cube::AbstractArray{<:Real,3})::Vector{Int}
     m = size(cube, 2)
-    # (no shortcut for "the R̂ of all chains is below the limit": one chain far from nine
-    # others only raises the rank-normalized R̂ to about the limit, so it would be pooled)
+    # No shortcut on the all-chain R̂: one far chain only raises it to about the limit.
     m == 1 && return ones(Int, m)
     mode = zeros(Int, m)
     nmodes = 0
@@ -122,16 +120,14 @@ end
 
 
 """
-One bridge-sampling estimate of log Z, `Z = ∫ exp(logp(w)) dw`, from the draws `Wb`
-of the mode (rows) with their log densities `logpB`: a Gaussian proposal g is
-fitted to the other half `Wa`, as many points are drawn from it as there are draws
-in `Wb`, and Meng and Wong's optimal bridge iteration is run to its fixed point,
+One bridge-sampling estimate of log Z from the draws `Wb` of the mode with log densities
+`logpB`: a Gaussian proposal g is fitted to the other half `Wa`, and Meng and Wong's optimal
+bridge iteration is run to its fixed point,
 
     r ← (N₁/N₂) Σⱼ lⱼ / (s₁lⱼ + s₂r)  /  Σᵢ 1 / (s₁lᵢ + s₂r),    l = p/g,
 
-`i` over the draws, `j` over the proposal points, `s₁ = N₁/(N₁+N₂)`,
-`s₂ = N₂/(N₁+N₂)`. The ratios are taken relative to the median draw ratio, so that the
-sums stay in range. The densities at the proposal points are evaluated in parallel.
+with `i` over the draws, `j` over the proposal points and `s₁ = N₁/(N₁+N₂)`,
+`s₂ = N₂/(N₁+N₂)`. The ratios are taken relative to the median draw ratio.
 
 # Arguments
 - `Wa`, `Wb::AbstractMatrix{Float64}`: the fitting half and
@@ -389,14 +385,10 @@ end
 # ---------------------------------------------------------------------------
 
 """
-Convergence statistics of the pooled chains' post-warm-up draws, from MCMCDiagnosticTools.jl
-(Vehtari et al., 2021): the rank-normalized split R̂ (`rhat(kind = :rank)`: the larger of
-the value on the rank-normalized draws, which asks whether the chains agree in location, and
-on the rank-normalized draws folded around the median, which asks whether they agree in
-scale and tails), the bulk effective sample size (how many independent draws the centre of
-the distribution is worth) and the tail effective sample size (the same for the 5% and 95%
-quantiles, which the report's intervals and curve bands are made of). Every chain is split
-in halves first, so a chain that drifts shows up as two that disagree.
+Convergence statistics of the post-warm-up draws, from MCMCDiagnosticTools.jl (Vehtari et
+al., 2021): the rank-normalized split R̂ (the larger of its location and folded,
+scale-and-tail versions), the bulk ESS and the tail ESS (for the 5 % and 95 % quantiles).
+Each chain is split in halves first, so a drifting chain shows up as two that disagree.
 
 # Arguments
 - `x::AbstractArray{<:Real,3}`: the draws, `draws × chains × quantities`.
@@ -448,22 +440,18 @@ What the chains of one [`infer`](@ref) call looked like.
 
 # Fields
 - `nChains::Int`: chains run, those started at optima included (the last `nExtra`).
-- `startScale::Vector{Float64}`: per chain, the signed distance of its start
-    from the MAP in posterior standard deviations (negative: the mirrored chain
-    of a pair; 0: the MAP): the distance actually used, after any halving, see
-    [`CHAIN_JITTER_MAX_HALVINGS`](@ref) and [`chainRadius`](@ref).
+- `startScale::Vector{Float64}`: per chain, the signed distance of its start from the
+    MAP in posterior standard deviations, after any halving
+    ([`CHAIN_JITTER_MAX_HALVINGS`](@ref)).
 - `pooled::Vector{Bool}`: per chain, whether it was pooled.
 - `reason::Vector{String}`: per chain, `"ok"` or why it was not pooled.
-- `rhat::Vector{Float64}`: [`convergence`](@ref)'s R̂ over each mode's
-    chains' post-warm-up draws (the worst of the modes that keep draws,
-    see [`MODE_NEGLIGIBLE`](@ref)), one entry per coordinate of ξ followed
-    by log π (with one chain in a mode it compares its two halves).
+- `rhat::Vector{Float64}`: [`convergence`](@ref)'s R̂ over each mode's draws (the worst
+    over the modes that keep draws), one entry per coordinate of ξ followed by log π.
 - `ess::Vector{Float64}`: the bulk effective sample size, same layout.
 - `essTail::Vector{Float64}`: the tail effective sample size, same layout.
-- `rewhitened::Float64`: 0, or the nats by which the first round of chains
-    found a better basin than the MAP search ([`BASIN_RESTART_NATS`](@ref)):
-    the sampler was then re-whitened there and the chains rerun, and these
-    diagnostics are those of the second round.
+- `rewhitened::Float64`: 0, or the nats by which the first round found a better basin
+    than the MAP search ([`BASIN_RESTART_NATS`](@ref)); the diagnostics are then of the
+    second round.
 - `mode::Vector{Int}`: per chain, the posterior mode it settled in (chains
     that agree, [`chainModes`](@ref)); 0 for a chain that was not pooled.
 - `modeWeight::Vector{Float64}`: per mode, its share of
@@ -589,11 +577,42 @@ function Base.showerror(io::IO, e::NotConvergedError)
 end
 
 """
+    C1SaturatedError(side, c1, sampled, bounds)
+
+Thrown by `runModel` when the excluded-volume correction c1 sits on a bound of its range
+([`EXCL_VOL_CORR_BOUNDS`](@ref)): the model cannot describe the data inside its physical
+range and compensates through c1, so the result cannot be trusted whatever its χ². It is
+not a convergence failure and no seed or retry rung changes it, so the retry ladder does not
+catch it: the run ends at once.
+
+# Fields
+- `side::Symbol`: `:lower` or `:upper`.
+- `c1::Float64`: the best-fit c1.
+- `sampled::Bool`: c1 was sampled (a draw cannot leave the bounds, so this is the best
+  fit or a pile-up of the draws in the outer margin), else profiled.
+- `bounds::NTuple{2,Float64}`: the range of c1.
+"""
+struct C1SaturatedError <: Exception
+    side::Symbol
+    c1::Float64
+    sampled::Bool
+    bounds::NTuple{2,Float64}
+end
+
+function Base.showerror(io::IO, e::C1SaturatedError)
+    print(
+        io, "C1SaturatedError: the excluded-volume correction c1 is saturated at the ",
+        e.side, " ", e.sampled ? "sampling" : "profiling", " bound (c1 = ",
+        round(e.c1; digits = 3), ", range ", e.bounds[1], " to ", e.bounds[2],
+        "): the model does not describe the data within its physical range, so the ",
+        "result cannot be trusted. Check the structure, the buffer and the data.",
+    )
+end
+
+"""
 Which chains are pooled: every chain that ran, unless it failed or more than
-[`CHAIN_MAX_DIVERGENT`](@ref) of its post-warm-up transitions diverged. (A
-chain in a poorer mode is not dropped for that: the modes are weighted by their
-mass, see [`bridgeLogmass`](@ref).) `divRate[j]` is chain `j`'s divergent
-fraction and `error[j]` is `nothing` or why the chain could not be run.
+[`CHAIN_MAX_DIVERGENT`](@ref) of its post-warm-up transitions diverged. `divRate[j]` is
+chain `j`'s divergent fraction and `error[j]` is `nothing` or why the chain could not run.
 
 # Returns
 - `(pooled::Vector{Bool}, reason::Vector{String})`,

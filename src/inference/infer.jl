@@ -4,10 +4,9 @@
 #   infer: the driver of a run (MAP search, chains, optima, modes, pooling, retry)
 # ---------------------------------------------------------------------------
 #
-# The result of a run, what one chain returns, and `infer` itself with its retry. The
-# pieces it calls live where they belong by topic: the MAP search, chain starts and optima
-# in map.jl; modes, bridge sampling and the convergence gates in modes.jl; the NUTS chain
-# runner and the re-profile of the draws in posterior.jl; the seed in posterior.jl.
+# The result of a run, what one chain returns, and `infer` with its retry. The pieces
+# it calls are in map.jl (MAP search, chain starts, optima), modes.jl (modes, bridge
+# sampling, gates) and posterior.jl (seed, NUTS chain runner, re-profile).
 
 """
     Inferred{S,N}
@@ -18,26 +17,15 @@ The result of [`infer`](@ref) (and, minus the warm-up draws, of
 curve per draw, and AdvancedHMC.jl's own per-iteration diagnostics.
 
 # Fields
-- `samples::Vector{SVector{N,Float64}}`: posterior draws of ξ, `nSamples` per pooled chain.
-- `stats::Vector{S}`: AdvancedHMC.jl's per-iteration diagnostics, matching
-    samples index-for-index.
-- `scale::Vector{Float64}`: the WLS estimate of the scale correction at samples[i].
-- `bkgrndCorr::Vector{Float64}`: the WLS estimate
-    of the background correction at samples[i].
-- `c1::Vector{Float64}`: the profiled excluded-volume correction
-    ([`profiledCorrs`](@ref)) at samples[i]. Profiled, not sampled -- it
-    has no prior and therefore no z-score, unlike `samples`.
-- `chisqRed::Vector{Float64}`:  the reduced χ² of the WLS estimate
-- `curves::Matrix{Float64}, (Q, nSamples)`: the detector-scale predicted
-    curve `I_calc(q)` = scale[i]·`yModel(q)` + `bkgrndCorr[i]` for each
-    samples[i], column-matching `scale/bkgrndCorr`, with the model `yModel` the
-    five-species contraction v(q)ᵀ G(q) v(q) at samples[i] and c1[i].
-- `chain::Vector{Int}`: the chain each draw comes from (only the pooled chains are kept, see
-    [`ChainDiagnostics`](@ref)); the draws are stored chain after chain.
-- `iteration::Vector{Int}`: the draw's iteration within its
-    chain, 1 to `nSamples` (the first `nAdapt` are warm-up).
-- `diagnostics::ChainDiagnostics`: which chains were pooled and why not, the
-    start scale of each, and the split R̂ and ESS of the pooled post-warm-up draws.
+- `samples`: posterior draws of ξ, stored chain after chain (pooled chains only).
+- `stats`: AdvancedHMC.jl's per-iteration diagnostics, matching `samples`.
+- `scale`, `bkgrndCorr`, `chisqRed`: the WLS estimates and reduced χ² at `samples[i]`.
+- `c1::Vector{Float64}`: the profiled excluded-volume correction at `samples[i]`.
+- `curves::Matrix{Float64}, (Q, nSamples)`: the predicted curve `I_calc(q)` =
+    scale·`yModel(q)` + `bkgrndCorr` for each draw.
+- `chain`, `iteration`: the chain of each draw and its iteration (the first `nAdapt`
+    are warm-up).
+- `diagnostics::ChainDiagnostics`: which chains were pooled and why not, and the R̂ and ESS.
 - `timing::Union{Nothing,StageLog}`: the run's stage log (from the `Seed`), if timing is on.
 """
 struct Inferred{S,N}
@@ -55,14 +43,11 @@ struct Inferred{S,N}
 end
 
 """
-What one NUTS chain tallied while it ran (kept for the run statistics, nothing recomputed):
-`ws` its draws in the whitened coordinates, `nGrad` the gradient evaluations, `nNonFinite`
-those where the log density or a component of its gradient was not finite, and `curvature`
-the quotient ‖Δ∇ℓπ‖/‖Δw‖ of every pair of successive gradient evaluations (the leapfrog
-states of the trajectories, in order), `fromPost` the index of the first one of the
-sampling phase. Each quotient is a lower bound of the largest eigenvalue of −∇²ℓπ (the
-norm of the Hessian applied to a vector is at most λ_max times the vector's norm, exactly
-so for a quadratic target), never an estimate of it.
+What one NUTS chain tallied while it ran, for the run statistics: `ws` its draws in
+whitened coordinates, `nGrad` the gradient evaluations, `nNonFinite` those with a
+non-finite value or gradient, `curvature` the quotient ‖Δ∇ℓπ‖/‖Δw‖ of successive gradient
+evaluations (each a lower bound of the largest eigenvalue of −∇²ℓπ), and `fromPost` the
+index of the first sampling draw.
 """
 struct _ChainTally
     ws::Vector{Vector{Float64}}
@@ -87,63 +72,33 @@ struct _ChainRun{N,S}
     tally::Union{Nothing,_ChainTally}
 end
 
-# A run without its initial step size or tally (a chain that stopped on an error, or a
-# hand-made one): it is `unavailable` in the statistics, never a zero.
+# Without its step size or tally (a chain that stopped on an error): `unavailable` in the
+# statistics, never a zero.
 _ChainRun(k, ξ::Vector{SVector{N,Float64}}, stats, error, seconds) where {N} =
     _ChainRun(k, ξ, stats, error, seconds, NaN, nothing)
 _ChainRun(k, ξ::Vector{SVector{N,Float64}}, stats, error, seconds, ε0) where {N} =
     _ChainRun(k, ξ, stats, error, seconds, ε0, nothing)
 
 """
-Run NUTS on [`_logπ`](@ref) starting from seed, returning posterior draws
-of the physical parameters ξ = (ρₑ, δρ₁, δρ₂, δρ₃), one (scale,
-`bkgrndCorr`) pair per draw (see # Returns below), and AdvancedHMC.jl's
-own per-iteration diagnostics.
-
-# The Hamiltonian
-
-HMC adds an auxiliary momentum r ~ N(0, M) (M the mass matrix) and defines
-a Hamiltonian:
-
-    H(θ, r) = -log π(θ) + ½ rᵀM⁻¹r
-
-with potential energy as the negative log-posterior, and Gaussian kinetic energy.
-Leapfrog integration simulates the system's dynamics forward in time,
-alternating half-steps in r with full steps in θ:
-
-    r ← r - (ε/2)·∇[-log π(θ)]
-    θ ← θ + ε·M⁻¹r
-    r ← r - (ε/2)·∇[-log π(θ)]
-
-which needs ∇[log π(θ)] at every step.
-
-Because energy is conserved, leapfrog proposes long, correlated jumps through
-parameter space far more cheaply than random-walk Metropolis. NUTS removes the
-need to hand-pick a trajectory length: it grows the leapfrog trajectory by
-doubling a binary tree of steps, forward and backward in time, until the trajectory
-starts to double back on itself (a "U-turn"), then samples from the valid part of that tree.
+Run NUTS on [`_logπ`](@ref) from the seed, returning posterior draws of ξ and
+AdvancedHMC.jl's per-iteration diagnostics. The sampler is Hamiltonian Monte Carlo with
+the No-U-Turn criterion: leapfrog integration of `H(θ, r) = −log π(θ) + ½ rᵀM⁻¹r`,
+growing the trajectory until it doubles back, then sampling from the valid part of the
+tree.
 
 # MAP search and whitening
 
-Before NUTS, [`_samplingSpace`](@ref) runs multi-start L-BFGS on the same log π
-to find its mode, takes a central-difference Hessian there, and NUTS then samples
-w with θ = μ + σ·(ẑ + S·w), in which the posterior is ≈ N(0, I) and the chain
-starts at the mode. The map is affine, so the target is unchanged; it only puts
-Stan's adaptation (identity starting metric, covariance shrunk toward 1e-3·I) on
-the O(1) scales it assumes, instead of posteriors up to ~10⁴ times narrower
-than the prior along some directions.
+Before NUTS, [`_samplingSpace`](@ref) finds the mode by multi-start L-BFGS and takes a
+Hessian there; NUTS then samples w with θ = μ + σ·(ẑ + S·w), where the posterior is
+≈ N(0, I). The map is affine, so the target is unchanged.
 
 # Step-size adaptation
 
-δ is the target Metropolis acceptance rate. During the first `nAdapt` iterations,
-StepSizeAdaptor tunes the leapfrog step size ε via dual-averaging so the empirical
-acceptance rate converges to δ; too-small ε wastes computation taking tiny steps,
-too-large ε causes leapfrog's discretization error (and therefore the rejection
-rate) to blow up. A gradient that is inconsistent with the value (a loosely
-profiled c1, see [`EXCL_VOL_CORR_TOL`](@ref)) has the same effect and shows up as
-a step size far below what the local curvature allows. MassMatrixAdaptor learns M
-(here the full parameter covariance, since ρₑ/δρ are physically coupled through
-the forward model) from the trajectory's sample covariance.
+δ is the target acceptance rate. During the first `nAdapt` iterations, StepSizeAdaptor
+tunes the leapfrog step size ε by dual averaging. A gradient inconsistent with the value
+(a loosely profiled c1, see [`EXCL_VOL_CORR_TOL`](@ref)) shows up as a step size far
+below what the curvature allows. MassMatrixAdaptor learns the full covariance as the mass
+matrix M.
 
 # Arguments
 - `seed::Seed`: priors, initial point, forward cache, and data.
@@ -155,37 +110,24 @@ the forward model) from the trajectory's sample covariance.
 - `δ::Real=TARGET_ACCEPT`: target acceptance rate as a percentage,
                                 (0, 100) exclusive; the default,
                                 [`TARGET_ACCEPT`](@ref), is 95%.
-- `nChains::Int=N_CHAINS`: number of NUTS chains
-                                ([`N_CHAINS`](@ref) = 8, whatever the number of
-                                Julia threads; the threads only decide how many run at
-                                once). Chain 1 starts at the MAP, the others at
+- `nChains::Int=N_CHAINS`: number of NUTS chains (the threads only decide how many run
+                                at once). Chain 1 starts at the MAP, the others at
                                 deterministic distances from it ([`chainRadius`](@ref)).
-                                Each chain adapts on its own; chains that did not fail
-                                are pooled, the modes they settled in weighted by their
-                                mass (see [`bridgeLogmass`](@ref)). With `nChains = 1`
-                                the run is the single-chain run of earlier versions.
-- `retry::Bool=RETRY` (true): when the run does not count as converged (worst R̂ above
-    [`RHAT_OK`](@ref), an ESS below [`ESS_MIN`](@ref), or either not computable), sample
-                                once more with [`RETRY_N_ADAPT`](@ref) warm-up and
-                                [`RETRY_N_DRAWS`](@ref) post-warm-up iterations per chain,
-                                from `rngSeed` offset deterministically
-                                ([`RETRY_SEED_OFFSET`](@ref)), and keep the run with the
-                                smaller worst R̂. The same seeds always give the same
-                                result, retried or not. `diagnostics.firstRhat` and
-                                `retryKept` record what happened. The rerun always
-                                adapts again, however long the first run was.
-- `rngSeed::Union{Nothing,Integer}=RNG_SEED` (0): the run's
-                                random seed. Every random draw of the run (the extra MAP
-                                starts, the NUTS chain) comes from a stream derived from
-                                it by the draw's index, so the same `rngSeed` reproduces
-                                the run exactly, whatever the number of Julia threads.
-                                `nothing` draws a fresh one from the default RNG (so
-                                `Random.seed!` before the call also fixes it). It is
-                                the `rngSeed` row of the run log and the `run` sheet.
-- `options::SamplerOptions = SamplerOptions()`: the rerun's length, the chain starts, the
-                                MAP search, its jitter, the harvest and the basin
-                                restart (see [`SamplerOptions`](@ref)); the defaults are
-                                the constants of `params.jl`.
+                                Chains that did not fail are pooled, the modes weighted by
+                                their mass (see [`bridgeLogmass`](@ref)). With `nChains = 1`
+                                it is a single chain.
+- `retry::Bool=RETRY`: when the run does not count as converged, sample once more with
+                                [`RETRY_N_ADAPT`](@ref) warm-up and [`RETRY_N_DRAWS`](@ref)
+                                post-warm-up iterations, from `rngSeed` offset
+                                deterministically ([`RETRY_SEED_OFFSET`](@ref)), and keep
+                                the run with the smaller worst R̂. `diagnostics.firstRhat`
+                                and `retryKept` record what happened.
+- `rngSeed::Union{Nothing,Integer}=RNG_SEED`: the run's random seed. Every random draw
+                                comes from a stream derived from it by the draw's index, so
+                                the same seed reproduces the run at any thread count.
+                                `nothing` draws a fresh seed from the default RNG.
+- `options::SamplerOptions = SamplerOptions()`: the tunable settings (see
+                                [`SamplerOptions`](@ref)).
 
 # Returns
 An [`Inferred`](@ref) of the pooled chains, chain after chain. Includes the
@@ -238,8 +180,7 @@ function infer(
         return r1
     end
 
-    # R̂ above the limit: once more, longer, from streams and jitter directions derived
-    # from the seeds (a different draw of the starts too, since a bad R̂ can be seed luck)
+    # R̂ above the limit: once more, longer, from seeds derived from this run's
     info = seed.timing === nothing ? nothing : copy(seed.timing.info)
     sbuf = statBuffer(seed.timing)
     statNext!(
@@ -327,11 +268,8 @@ function _divergentShare(r::Inferred)
 end
 
 """
-The body of [`infer`](@ref), run with the garbage collector paused
-(see [`withGcPaused`](@ref BAYSOL.Runtime.withGcPaused)): the MAP
-objective, the NUTS gradient and the re-profile loop call
-[`gcCheckpoint`](@ref BAYSOL.Runtime.gcCheckpoint),
-which collects once per byte budget.
+The body of [`infer`](@ref), run with the garbage collector paused (see
+[`withGcPaused`](@ref BAYSOL.Runtime.withGcPaused)).
 """
 function _infer(
     seed::Seed{<:Real,N},
@@ -352,8 +290,7 @@ function _infer(
         throw(DomainError((nAdapt, nSamples), "nAdapt must be < nSamples"))
     end
 
-    # MAP search + Laplace whitening (map.jl): NUTS samples w, θ = μ + σ·(ẑ + S·w),
-    # in which the posterior is ≈ N(0, I) and the chain starts at the MAP.
+    # MAP search and whitening (map.jl)
     tMap = tick()
     seed.timing === nothing || (seed.timing.info["rngSeed"] = base)
     sbuf = statBuffer(seed.timing)
@@ -370,9 +307,8 @@ function _infer(
             tMap)
     end
 
-    # the chains; if their best draw beats the MAP the sampler was whitened
-    # at, the MAP search missed a better basin: re-whiten there (L-BFGS
-    # from that draw, the heaviest basin wins) and run the chains once more
+    # If a chain's best draw beats the MAP by `basinRestartNats`, the MAP search missed a
+    # better basin: re-whiten there and run the chains once more
     post = (nAdapt+1):nSamples
     chains = _runChains(
         seed, sp, nSamples, nAdapt, δ, base, nChains; options = options,
@@ -402,8 +338,7 @@ function _infer(
     end
     tNuts = chains.tNuts
 
-    # optima the chains visited that the search did not report, and chains for the ones that
-    # carry mass but have too few chains at them (their draws could not get their weight)
+    # optima the chains visited that the search missed, and chains for those with too few
     tH = tick()
     ext = _withOptimaChains(
         seed, sp, chains.runs, chains.starts, post, nSamples, nAdapt, δ, base,
@@ -469,10 +404,7 @@ function _infer(
         cube[:, c, N+1] = ld[:, k]
     end
 
-    # The modes the chains settled in, their mass and the draws each keeps. NUTS chains do
-    # not jump between modes, so chains pooled as they come would weight the modes by how
-    # many started in each: the mass of each mode is estimated by bridge sampling (from
-    # its chains' draws and the density), and the draws are thinned to those shares.
+    # The modes the chains settled in, their bridge-sampled mass, and the draws each keeps.
     tModes = tick()
     modeOf = chainModes(cube)
     M = maximum(modeOf)
@@ -517,9 +449,7 @@ function _infer(
     ]
 
     tReprofile = tick()
-    # scale/bkgrndCorr are fit in closed form (wlsFit) and discarded on every single
-    # ℓπ/gradient evaluation above; re-profile c1 at each posterior draw so the
-    # reported curve/χ² match what _ll actually evaluated at that ξ during sampling.
+    # Re-profile c1 at each posterior draw so the reported curve and χ² match the sampling.
     reprof = tmapItems(c -> _reprofile(seed, runs[pk[c]].ξ[rows[c]]), eachindex(pk))
     tock!(
         seed.timing,
@@ -529,9 +459,7 @@ function _infer(
         tReprofile,
     )
 
-    # convergence of the chains of each mode (between modes they differ by
-    # construction); the worst mode is reported. A mode below MODE_NEGLIGIBLE keeps
-    # no draws, so what its chains did is not part of the posterior: not diagnosed.
+    # convergence within each live mode (between modes the chains differ by construction)
     live = [m for m in 1:M if weights[m] ≥ MODE_NEGLIGIBLE]
     cvs = [
         convergence(cube[:, findall(==(m), modeOf), :]) for

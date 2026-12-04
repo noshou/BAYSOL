@@ -6,21 +6,15 @@ using Optim: Optim, optimize, LBFGS, Options, OnceDifferentiable, minimizer
 using ForwardDiff, DiffResults
 
 # ---------------------------------------------------------------------------
-# NUTS samples log π in prior-standardized z-space, θ = μ + σ·z. The posterior is
-# often far narrower than the prior (σ_z down to ~1e-4 along δρ₁/δρ₂), and Stan's
-# windowed adaptation assumes O(1) scales: it starts from M⁻¹ = I and shrinks every
-# covariance estimate toward 1e-3·I, which then dominates the narrow directions and
-# forces tiny steps / deep trees all through warmup. So before NUTS:
+# NUTS samples log π in prior-standardized z-space, where the posterior can be far narrower
+# than the prior. Before NUTS:
 #
-#   1. multi-start L-BFGS on −log π(z) finds the MAP ẑ (same density NUTS samples,
-#      Jacobian included, so it always has an interior mode);
-#   2. a central-difference Hessian H of −log π at ẑ (of the envelope-theorem gradient,
-#      which is exact only if c1 is profiled tightly: see `EXCL_VOL_CORR_TOL`);
+#   1. multi-start L-BFGS on −log π(z) finds the MAP ẑ;
+#   2. a central-difference Hessian H of −log π at ẑ;
 #   3. NUTS samples w with z = ẑ + S·w, S = V·diag(λ)^(-1/2) from H = V·diag(λ)·Vᵀ,
-#      so the posterior is ≈ N(0, I) in w and starts at its mode.
+#      so the posterior is ≈ N(0, I) in w.
 #
-# The map z ↦ w is affine (constant Jacobian), so the target distribution is
-# unchanged; only the chain's path is.
+# The map z ↦ w is affine, so the target distribution is unchanged; only the path is.
 # ---------------------------------------------------------------------------
 
 """
@@ -47,11 +41,8 @@ end
 """
     _StartRecord
 
-How one L-BFGS start of the MAP search ended, as the optimizer reported it (kept for the
-run statistics): the start's number, whether it was feasible, the objective at its optimum
-the iterations and objective evaluations, which stopping rules fired and the final gradient
-(`gNorm`, the largest absolute component, in z space). An infeasible start has `NaN` for `f`
-and `gNorm` and `0` iterations and evaluations.
+How one L-BFGS start of the MAP search ended (for the run statistics). An infeasible start
+has `NaN` for `f` and `gNorm` and `0` iterations and evaluations.
 """
 struct _StartRecord
     start::Int
@@ -68,24 +59,19 @@ end
 """
     _SamplingSpace
 
-The affine map from NUTS's coordinates w to θ-space, θ = μ + σ·(ẑ + S·w), plus what
-the MAP search found. Immutable, built once per [`infer`](@ref) call.
+The affine map from NUTS's coordinates w to θ-space, θ = μ + σ·(ẑ + S·w), plus what the
+MAP search found. Built once per [`infer`](@ref) call.
 
 # Fields
-- `μ`, `σ::SVector{N,Float64}`: the prior standardization, from [`θ_prior_moments`](@ref).
-- `ẑ::SVector{N,Float64}`: the MAP in z-space (the seed's z₀ if every start failed).
-- `S::SMatrix{N,N,Float64,L}`: the whitening matrix (identity if the Hessian was unusable).
-- `nOk::Int`: L-BFGS starts that reached a finite optimum.
-- `nStarts::Int`: L-BFGS starts made (prior draws, jittered starts, any extra ones).
-- `nModes::Int`: distinct optima among them (Mahalanobis distance > `MAP_MODE_SEP`
-    under the MAP Hessian).
-- `whitened::Bool`: whether `S` comes from the Hessian (`false`: identity fallback).
-- `nEvals::Int`: objective evaluations (value and gradient) over all L-BFGS starts.
-- `logπ::Float64`: log π at the MAP (`NaN` if every start failed):
-    the value NUTS's chains are measured against (a draw that beats it
-    by [`BASIN_RESTART_NATS`](@ref) shows that a better basin exists).
-- `optima::Vector{_Optimum}`: the distinct optima found (the best [`MAP_OPTIMA_KEPT`](@ref)
-    of them, lowest −log π first), each with its Laplace mass.
+- `μ`, `σ`: the prior standardization, from [`θ_prior_moments`](@ref).
+- `ẑ`: the MAP in z-space (the seed's z₀ if every start failed).
+- `S`: the whitening matrix (identity if the Hessian was unusable).
+- `nOk`, `nStarts`, `nModes`: L-BFGS starts that reached a finite optimum, starts made, and
+    distinct optima (Mahalanobis distance > `MAP_MODE_SEP`).
+- `whitened::Bool`: whether `S` comes from the Hessian.
+- `nEvals::Int`: objective evaluations over all L-BFGS starts.
+- `logπ::Float64`: log π at the MAP (`NaN` if every start failed).
+- `optima`: the best [`MAP_OPTIMA_KEPT`](@ref) distinct optima, each with its Laplace mass.
 - `starts::Vector{_StartRecord}`: how each L-BFGS start ended, in the order they ran.
 """
 struct _SamplingSpace{N,L}
@@ -156,8 +142,7 @@ end
 
 """
 Symmetrized central-difference Hessian of [`_neglogπ`](@ref) at z, step `h[i]` along
-coordinate i, from its envelope-theorem gradient, with c1 profiled to
-`EXCL_VOL_CORR_TOL`.
+coordinate i, from its gradient.
 
 # Returns
 - `SMatrix{N,N,Float64}`: may contain non-finite entries if a probe hit a flat model.
@@ -173,10 +158,8 @@ function _fdHessian(
 end
 
 """
-Jacobian at the origin of the vector function `g` with central differences of step `h[i]`
-along coordinate i (`FiniteDiff.finite_difference_jacobian`
-on the rescaled argument u = x/h with a unit absolute step), as a plain `Matrix`.
-`g` takes the rescaled argument, so a gradient `∇f(x₀ + h∘u)` gives the Hessian of `f`.
+Jacobian at the origin of the vector function `g` by central differences of step `h[i]`
+along coordinate i, as a plain `Matrix`.
 """
 function _centralJacobian(g, h::SVector{N,Float64}) where {N}
     J = FiniteDiff.finite_difference_jacobian(
@@ -198,11 +181,9 @@ function _flooredEigen(H::SMatrix{N,N,Float64}) where {N}
 end
 
 """
-The L-BFGS machinery of the MAP search, as a closure: `run(z)` minimizes −log π (c1
-profiled to `EXCL_VOL_CORR_TOL`, the density NUTS samples) from `z`, and returns
-`(z, f, evals, iters, gConverged, fConverged, iterLimit)` of the optimum (the last four
-how the optimizer stopped), or `nothing` if the start is infeasible or ends
-non-finite. `f` is the objective itself. `maxIter` caps the iterations of each start.
+The L-BFGS machinery of the MAP search, as a closure: `run(z)` minimizes −log π from `z` and
+returns the optimum and how the optimizer stopped, or `nothing` if the start is infeasible
+or ends non-finite. `maxIter` caps the iterations of each start.
 """
 function _lbfgsRunner(
     seed::Seed{<:Real,N};
@@ -298,19 +279,13 @@ end
 """
 Pre-NUTS MAP search and Laplace whitening (see the note at the top of `map.jl`).
 
-L-BFGS runs from the seed's θ₀ and `MAP_N_STARTS - 1` further prior draws (and any
-`extraStarts`), on −log π in prior-standardized z-space with c1 profiled to
-`EXCL_VOL_CORR_TOL` (the same objective NUTS then samples). A second round of L-BFGS
-runs then starts around the optima found: from [`MAP_JITTER_RADII`](@ref) ×
-[`MAP_JITTER_DIRECTIONS`](@ref) points at distances from each optimum measured in
-its own Hessian (at most [`MAP_JITTER_MAX_OPTIMA`](@ref) optima, those within
-[`MAP_JITTER_WITHIN_NATS`](@ref) of the lowest), which reaches basins next to the ones
-already found that random starts rarely hit. The distinct basins among all the optima
-(Mahalanobis distance under the Hessian at the lowest one) are compared by their Laplace
-mass, `−f − ½ log det H`, for the best `MAP_OPTIMA_KEPT` of them: a narrow basin can have
-the lowest f and still carry less mass than a wide one. The heaviest basin's optimum is the
-MAP ẑ. Its Hessian is taken in two central-difference passes: step `MAP_HESS_STEP`, then
-`MAP_HESS_REL_STEP` × each coordinate's Laplace σ from the first pass.
+L-BFGS runs from the seed's θ₀ and `MAP_N_STARTS - 1` prior draws (and any `extraStarts`).
+A second round starts around the optima found, at [`MAP_JITTER_RADII`](@ref) ×
+[`MAP_JITTER_DIRECTIONS`](@ref) distances measured in each optimum's own Hessian. The
+distinct basins are compared by Laplace mass, `−f − ½ log det H`, since a narrow basin can
+have the lowest f and still less mass than a wide one. The heaviest basin's optimum is the
+MAP ẑ. Its Hessian is taken in two passes: step `MAP_HESS_STEP`, then
+`MAP_HESS_REL_STEP` × each coordinate's Laplace σ.
 
 # Arguments
 - `seed::Seed`: priors, data, forward cache and c1 tables; `seed.θ₀` is the first start.
@@ -347,8 +322,7 @@ function _samplingSpace(
     noOptima = _Optimum{N,L}[]
 
     z₀ = _standardize(seed.θ₀, seed.pr)
-    # start i ≥ 2 draws from its own stream, so the
-    # starts do not depend on the order they run in
+    # start i ≥ 2 draws from its own stream, independent of the run order
     starts = vcat(
         [z₀],
         [
@@ -360,9 +334,7 @@ function _samplingSpace(
         ],
         [SVector{N,Float64}(z) for z in extraStarts],
     )
-    # serial on purpose: the whole search is ~8 ms warm (a start is ~1
-    # ms), so threading it was measured slower (0.71× at 4 threads, a
-    # validation run since removed from `test/validation/threading/`)
+    # serial on purpose: threading measured slower (0.71× at 4 threads)
     optima = Tuple{SVector{N,Float64},Float64}[]
     nEvals = 0
     nTry = 0
@@ -443,10 +415,8 @@ function _samplingSpace(
     λ₁, V₁ = max.(o₁.λ, MAP_HESS_EIG_FLOOR), o₁.V
     H₁f = V₁ * (λ₁ .* V₁')
 
-    # The heaviest basin, not just the lowest optimum: representatives of the
-    # distinct basins (the lowest optimum of each, Mahalanobis distance under H₁),
-    # the best MAP_OPTIMA_KEPT of them compared by Laplace mass −f − ½ log det H
-    # (eigenvalues floored, as for the whitening).
+    # The heaviest basin, not just the lowest optimum (eigenvalues floored, as for the
+    # whitening).
     reps = basins(H₁f)
     found = [mk(optima[i]...) for i in reps[1:min(end, options.mapOptimaKept)]]
     mass₁ = -fMode - sum(log, λ₁) / 2
@@ -478,12 +448,8 @@ end
 
 """
 Optima the chains visit that the MAP search did not report. L-BFGS runs from a
-farthest-point cover ([`_farthestCover`](@ref)) of `HARVEST_COVER` of the draws `W`
-(rows, in the whitened coordinates of `sp`; the one of highest log density `ld` first)
-and of up to `HARVEST_DIVERGENT` of the divergent ones (`diverged`). Each optimum that
-is not within `MAP_MODE_SEP` (Mahalanobis, under the Hessian of `sp`) of one already
-known is added with its Laplace mass. `options` (`harvestCover`, `harvestDivergent`,
-`mapMaxIter`, `mapFSuccessive` of [`SamplerOptions`](@ref)) replace those constants.
+farthest-point cover ([`_farthestCover`](@ref)) of the draws `W` (whitened coordinates)
+and of the divergent ones. An optimum not within `MAP_MODE_SEP` of a known one is added.
 
 # Returns
 - `(optima::Vector{_Optimum}, nEvals::Int)`: `sp.optima` and the new
@@ -528,13 +494,10 @@ end
 # ---------------------------------------------------------------------------
 
 """
-The nominal signed distance from the MAP, in posterior standard deviations, at which
-chain `k` of `n` starts: a single chain at the MAP (0); with several, chains 1 and 2
-both at the MAP (two independent chains of their own random streams from the same point:
-independent effective sample size within the main mode and a baseline for R̂ there), and
-chains 3 and up in mirrored pairs at the radii of [`CHAIN_START_RADII`](@ref) (the first
-of a pair positive, the second negative: the same random direction, opposite sides).
-`radii` replaces [`CHAIN_START_RADII`](@ref) (a non-empty vector or tuple).
+The nominal signed distance from the MAP, in posterior standard deviations, at which chain
+`k` of `n` starts: a single chain at the MAP (0); chains 1 and 2 both at the MAP; chains
+3 and up in mirrored pairs at the radii of [`CHAIN_START_RADII`](@ref) (first of a pair
+positive, second negative). `radii` replaces [`CHAIN_START_RADII`](@ref).
 
 # Returns
 - `Float64`.
@@ -551,16 +514,10 @@ function chainRadius(
 end
 
 """
-Start of chain `k` of `n` in NUTS's whitened coordinates w, with its signed distance
-from the MAP in posterior standard deviations ([`chainRadius`](@ref)). The start is
-`r·u` for a direction `u` on the unit sphere: a single chain, and chain 1, at the MAP
-(`w = 0`); chain 2 also at the MAP (its own random stream makes it an independent
-chain); chains 3 and up in mirrored pairs, chains `2p+1` and `2p+2` at `+r_p·u_p` and
-`-r_p·u_p`. The directions come from streams of the run's `base` (its
-`rngSeed`), under their own purpose tag. A start where log π or its gradient is not
-finite is pulled halfway back toward the MAP, up to [`CHAIN_JITTER_MAX_HALVINGS`](@ref)
-times, and the distance returned is the one used; a start that never becomes usable is the
-MAP itself (0).
+Start of chain `k` of `n` in NUTS's whitened coordinates w, at distance `r` from the MAP
+([`chainRadius`](@ref)) along a random unit direction `u`. A start where log π or its
+gradient is not finite is pulled halfway back toward the MAP, up to
+[`CHAIN_JITTER_MAX_HALVINGS`](@ref) times; a start never usable is the MAP itself.
 
 # Returns
 - `(w₀::Vector{Float64}, r::Float64)`.
@@ -631,8 +588,7 @@ end
 # ---------------------------------------------------------------------------
 
 """
-The Laplace share of every optimum: `exp(logmass)` over the sum over those that have
-one; 0 for an optimum with none (`NaN`).
+The Laplace share of every optimum; 0 for one without a log mass (`NaN`).
 """
 function _optimumShares(optima)
     lm = [o.logmass for o in optima]
@@ -644,11 +600,10 @@ function _optimumShares(optima)
 end
 
 """
-How many of the chains, whose post-warm-up draws are the rows of `wsRows` (whitened
-coordinates of `sp`), are at the optimum `o`: at least [`OPTIMUM_CHAIN_FRACTION`](@ref) of
-a chain's draws lie within [`OPTIMUM_CHAIN_RADIUS`](@ref) of it in the Mahalanobis distance
-of the Hessian there. 0 for an optimum without a positive definite Hessian. `radius` and
-`fraction` replace the two constants.
+How many chains (rows of `wsRows`, whitened draws) are at the optimum `o`: at least
+[`OPTIMUM_CHAIN_FRACTION`](@ref) of a chain's draws lie within
+[`OPTIMUM_CHAIN_RADIUS`](@ref) in Mahalanobis distance. 0 for an optimum without a
+positive definite Hessian.
 """
 function _chainsAt(
     o, sp, wsRows;
@@ -667,10 +622,8 @@ function _chainsAt(
 end
 
 """
-The first round of chains `runs` (with their `starts`), extended: L-BFGS from their draws
-for optima the MAP search did not report ([`_optimaAndExtraChains`](@ref)), then the
-chains that optima carrying mass are missing, run and appended (none for `nChains == 1`,
-which is a single chain). Also the [`OptimumReport`](@ref)s of the optima that carry mass.
+The first round of chains `runs`, extended by the chains that optima carrying mass are
+missing (none for `nChains == 1`). Also the [`OptimumReport`](@ref)s of those optima.
 
 # Returns
 - `NamedTuple` `(runs, starts, nExtra, optimaReport)`.
@@ -700,11 +653,9 @@ function _withOptimaChains(seed::Seed{<:Real,N}, sp, runs, starts, post,
 end
 
 """
-After the first round of chains: the optima known (the MAP search's and those found by
-L-BFGS from the chains' draws, [`_harvestOptima`](@ref)), and the whitened starts of the
-chains that optima carrying mass ([`OPTIMUM_MIN_SHARE`](@ref)) are missing: up to
-[`OPTIMUM_MIN_CHAINS`](@ref) chains at each, [`OPTIMUM_CHAIN_CAP`](@ref) in all,
-the heaviest optimum first.
+After the first round of chains: the known optima ([`_harvestOptima`](@ref)) and the
+whitened starts of the chains that optima carrying mass ([`OPTIMUM_MIN_SHARE`](@ref))
+are missing, up to [`OPTIMUM_MIN_CHAINS`](@ref) each and [`OPTIMUM_CHAIN_CAP`](@ref) in all.
 
 # Returns
 - `(optima, extraW, owner, wsRows)`: the optima, the starts and, for each

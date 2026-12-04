@@ -14,7 +14,7 @@ using BAYSOL.Pipeline:
     InvalidSettingsError, _ladderValue, _checkedLadder, _runLadder, _applyKeywords!,
     _failureClass, LADDER, LADDER_CLASSES, LADDER_OVERRIDABLE, LADDER_VALIDATED,
     LADDER_RHAT_FAR, LADDER_COLLAPSE_STEP, _ladderText
-using BAYSOL.Inference: NotConvergedError, CHAIN_START_RADII
+using BAYSOL.Inference: NotConvergedError, C1SaturatedError, CHAIN_START_RADII
 
 const _OFF = NamedTuple{LADDER_CLASSES}(ntuple(_ -> (), length(LADDER_CLASSES)))
 
@@ -252,6 +252,26 @@ _summary(; kw...) = merge(
         # the ladder off: the base run once, its own error
         e = run(_OFF, [div])
         @test length(calls) == 1 && e.problems == ["R-hat 1.5"]
+        # a saturated c1 is no convergence failure: no rung catches it, the run ends at once
+        sat(s, n, a; kw...) = (
+            push!(calls, (; n, a, kw = (; kw...)));
+            throw(C1SaturatedError(:upper, 1.31, false, (0.8, 1.3)))
+        )
+        empty!(calls)
+        @test_throws C1SaturatedError _runLadder(
+            seed, 1000, 300, base, LADDER; runner = sat,
+        )
+        @test length(calls) == 1
+        # the run log of the failed run carries c1 and its side next to the statistics
+        err = C1SaturatedError(:upper, 1.31, false, (0.8, 1.3))
+        BAYSOL.Pipeline._noteC1Saturation!(seed, err, nothing, 2.8)
+        @test info()["c1Saturated"] == "upper" && info()["c1Mode"] == "profiled"
+        @test info()["c1"] == 1.31 && info()["chisqRed"] == 2.8
+        @test info()["c1Min"] == 0.8 && info()["c1Max"] == 1.3
+        empty!(info())
+        msg = sprint(showerror, C1SaturatedError(:lower, 0.78, true, (0.8, 1.3)))
+        @test occursin("saturated at the lower sampling bound", msg)
+        @test occursin("cannot be trusted", msg)
         # a divergent failure walks every rung of its class, in order, then stops
         e = run(LADDER, [div])
         @test length(calls) == 1 + length(LADDER[:divergent])
