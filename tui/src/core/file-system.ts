@@ -762,6 +762,16 @@ function runShellIn(system: System, dir: string): string | undefined {
 }
 
 /**
+ * Resets the text attributes and clears the whole screen (and its scroll-back) with the
+ * cursor at the top: what a child program that draws on the normal screen needs, so that
+ * nothing of the previous screen shows through. Nothing is written unless stdout is a
+ * terminal.
+ */
+function clearScreen(): void {
+    if (process.stdout.isTTY) process.stdout.write("\u001b[0m\u001b[2J\u001b[3J\u001b[H")
+}
+
+/**
  * The exit status of the setup wizard after an uninstall (`UNINSTALLED` of `SetupWizard`).
  */
 export const SETUP_UNINSTALLED = 22
@@ -795,10 +805,14 @@ export function runSetupWizard(env: NodeJS.ProcessEnv): {
             uninstalled: false,
         }
     }
+    // the wizard prints on the normal screen: reset the colours and clear what the screen
+    // holds (the frame of this program, a logo) before it starts and after it ends
+    clearScreen()
     const result = spawnSync(program, ["setup"], {
         stdio: "inherit",
         env: { ...env, BAYSOL_NO_LAUNCH: "1" },
     })
+    clearScreen()
     if (result.error) {
         return {
             problem: `could not start the setup wizard: ${result.error.message}`,

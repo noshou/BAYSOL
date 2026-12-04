@@ -24,7 +24,7 @@ RAM plus usable swap (MiB) the build needs: the juliac stage is the peak, and wh
 resident and what is swapped depends on the machine. On macOS and Windows the usable
 swap is the free space of the system volume above [`MIN_FREE_DISK_MIB`](@ref).
 """
-const NEED_MEMORY_MIB = 24_000
+const NEED_MEMORY_MIB = 20_480
 
 "Whether the swap of `os` is made on demand on the disk (so the disk is what to watch)."
 disk_backed_swap(os::Symbol = Platform.os()) = os === :macos || os === :windows
@@ -329,6 +329,31 @@ function systemd_ok(args::Cmd)::Bool
     end
 end
 
+const SYSTEMD_EXPANDS = Ref{Union{Bool,Nothing}}(nothing)
+
+"""
+    systemd_expands(; probe = ...) -> Bool
+
+Whether the installed `systemd-run` expands `\$NAME` in the arguments of a command: it runs
+`echo \$BYSL_PROBE_UNSET` in a scope, and an expanding build prints an empty line where
+the others print the text unchanged. Asked once per process; `false` when the probe fails.
+"""
+function systemd_expands(;
+    probe = () -> read(
+        `systemd-run --user --scope --quiet -- /bin/echo \$BYSL_PROBE_UNSET`,
+        String,
+    ),
+)::Bool
+    SYSTEMD_EXPANDS[] === nothing || return SYSTEMD_EXPANDS[]
+    answer = try
+        isempty(strip(probe()))
+    catch
+        false
+    end
+    SYSTEMD_EXPANDS[] = answer
+    return answer
+end
+
 "The text of a `systemctl --user show` property (`nothing` when it fails)."
 function systemd_show(unit::AbstractString, prop::AbstractString)
     try
@@ -362,14 +387,21 @@ so that the kernel puts the command (and everything it forks) into the stage's c
 before it runs; the environment, the folder, the stdio and the exit status are the
 command's own. Other systems run `cmd` unchanged.
 
-`systemd-run` expands `\$NAME` and `\${NAME}` in the arguments it is given (an unset name
-becomes empty), so every `\$` of the command is doubled: `\$\$` reaches the program as one
-`\$`. Without it `patchelf --set-rpath '\$ORIGIN/...'` got an empty RUNPATH and failed.
+Some `systemd-run` builds expand `\$NAME` and `\${NAME}` in the arguments they are given
+(an unset name becomes empty), others pass them on untouched (systemd 255 in `--scope`
+mode does). [`systemd_expands`](@ref) asks the installed one with a probe, and only when
+it expands is every `\$` of the command doubled (`\$\$` reaches the program as one `\$`).
+Doubling for a build that does not expand put a literal `\$\$ORIGIN` in the RUNPATH of
+the exe, and not doubling for one that does gave `patchelf` an empty RUNPATH.
 """
-function stage_cmd(acc::CgroupAccount, cmd::Cmd)::Cmd
+function stage_cmd(
+    acc::CgroupAccount,
+    cmd::Cmd;
+    expands::Bool = systemd_expands(),
+)::Cmd
     acc.spawned += 1
     argv = ["systemd-run", "--user", "--scope", "--quiet", "--slice=" * acc.slice, "--"]
-    args = [replace(a, "\$" => "\$\$") for a in cmd.exec]
+    args = expands ? [replace(a, "\$" => "\$\$") for a in cmd.exec] : copy(cmd.exec)
     c = Cmd(Cmd(vcat(argv, args)); ignorestatus = cmd.ignorestatus, dir = cmd.dir)
     return cmd.env === nothing ? c : Cmd(c; env = bus_env(cmd.env))
 end

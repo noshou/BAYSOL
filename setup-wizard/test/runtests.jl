@@ -5,6 +5,7 @@ using SetupWizard
 const Platform = SetupWizard.Platform
 # the shell tools, the fake programs (Julia shims) and the skip line of the tests
 include(joinpath(@__DIR__, "..", "..", "dev", "test", "shell-tools.jl"))
+using SetupWizard: launcherDir
 using SetupWizard: targets, defaultThreads, desktopDir, desktopEntry, _pinned, _unpinned,
     bundleIcons, iconFiles, hicolorDir, ICON_FILE, readManifest, manifestFile,
     _installMacApp!, _installWindows!
@@ -1280,13 +1281,19 @@ winOr(win, other) = Platform.iswindows() ? win : other
     @testset "icon" begin
         S = SetupWizard
         @test allequal(length.(S.ICON_CELLS))
-        @test length(S.ICON_CELLS) <= 5 && length(S.ICON_CELLS[1]) <= 10
+        @test iseven(length(S.ICON_CELLS)) && length(S.ICON_CELLS) <= 6
+        @test length(S.ICON_CELLS[1]) <= 6
         @test all(c -> haskey(S.ICON_RGB, c) && haskey(S.ICON_256, c), join(S.ICON_CELLS))
         for truecolor in (true, false)
             drawn = sprint(io -> S.drawIcon(io; color = true, truecolor))
-            @test count('\n', drawn) == length(S.ICON_CELLS)
-            @test isempty(strip(replace(drawn, r"\e\[[0-9;]*m" => "")))  # spaces only
-            @test !occursin('▀', drawn)
+            @test count('\n', drawn) == length(S.ICON_CELLS) ÷ 2   # two pixel rows a line
+            # half blocks only: no other glyph, and every line ends with the reset
+            @test all(
+                ==('▀'),
+                strip(replace(drawn, r"\e\[[0-9;]*m" => "")) |> x -> filter(!isspace, x),
+            )
+            @test all(endswith("\e[0m"), split(drawn, '\n'; keepempty = false))
+            @test occursin(truecolor ? "38;2;" : "38;5;", drawn)
             @test occursin(truecolor ? "48;2;" : "48;5;", drawn)
         end
         # no colour: plain text, no escape codes, an ASCII box
@@ -1447,4 +1454,22 @@ winOr(win, other) = Platform.iswindows() ? win : other
     end
     include("test-installer.jl")
     include("test-managers.jl")
+end
+
+@testset "launcherDir: the squashfs package names its launcher folder, not the mount" begin
+    mktempdir() do d
+        bundle = mkpath(joinpath(d, "mount"))
+        own = mkpath(joinpath(d, "install", "baysol"))
+        @test launcherDir(bundle, Dict{String,String}()) == bundle
+        @test launcherDir(bundle, Dict("BAYSOL_LAUNCHER_DIR" => own)) == own
+        # a name that is no folder is ignored (a stale variable)
+        stale = Dict("BAYSOL_LAUNCHER_DIR" => joinpath(d, "no"))
+        @test launcherDir(bundle, stale) == bundle
+        @test launcherDir(bundle, Dict("BAYSOL_LAUNCHER_DIR" => "  ")) == bundle
+        # the entry starts the launcher
+        text = desktopEntry(bundle; launcher = own)
+        @test occursin("Exec=\"$(joinpath(own, "baysol"))\"", text)
+        @test !occursin(bundle, text)
+        @test occursin("Exec=\"$(joinpath(bundle, "baysol"))\"", desktopEntry(bundle))
+    end
 end

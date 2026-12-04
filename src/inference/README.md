@@ -157,9 +157,9 @@ The coordinates have prior scales differing by orders of magnitude (`σ(ρₑ)` 
 
 ## Mode search, Laplace approximation and whitening
 
-Stan's windowed adaptation, which AdvancedHMC copies, starts from `M⁻¹ = I` and shrinks every covariance estimate toward `10⁻³ I` with weight `5/(n+5)`. For a true variance of 10⁻⁸ that regulariser is 10⁴–10⁵ times too large, forcing tiny steps and deep trees all through warm-up. `infer` therefore first calls `_samplingSpace(seed, l)`:
+Stan's windowed adaptation, which AdvancedHMC copies, shrinks every covariance estimate toward `10⁻³ I`. For a true variance of 10⁻⁸ that regulariser is 10⁴–10⁵ times too large, forcing tiny steps all through warm-up. `infer` therefore first calls `_samplingSpace(seed, l)`:
 
-1. **Multi-start L-BFGS** (`Optim.jl`, memory 10, Hager–Zhang line search) on `f(z) = −log π` from the seed's `ξ₀` and `MAP_N_STARTS − 1` further prior draws, then `MAP_JITTER_RADII × MAP_JITTER_DIRECTIONS` jittered starts around each of at most `MAP_JITTER_MAX_OPTIMA` optima within `MAP_JITTER_WITHIN_NATS` of the lowest (radius in posterior sd under that optimum's own Hessian). Many cheap starts (~1 ms each, N = 4) replace one careful one: a basin with hit rate `p` is missed by `K` starts with probability `(1−p)^K` (0.7 % for `p = 7.4 %`, `K = 64`; after `K` misses the 95 % bound on `p` is `3/K`). L-BFGS is needed because the problem is conditioned ~10⁶ in z-space: steepest descent would take ~κ/2 iterations (≈10⁶ against the cap `MAP_MAX_ITER = 500`) while L-BFGS behaves like a preconditioned method (26 iterations on a toy with the measured spectrum). A start ends at the gradient tolerance `MAP_G_TOL`, after four consecutive iterations with `|Δf| ≤ MAP_F_ABSTOL = 1e-6` (Optim stops when its counter *exceeds* `MAP_F_SUCCESSIVE = 3`), or at `MAP_MAX_ITER`. The `f`-test exists because near a minimum `|∇f| = √(2λ(f−f*))`: a gradient of 1e-6 along the stiffest direction (`λ = 9·10⁵`) is `f − f* ≈ 5·10⁻¹⁹`, far below anything meaningful. Non-finite values and `WLSError` count as +Inf; `f` always has an interior minimum because the Jacobian is included.
+1. **Multi-start L-BFGS** (`Optim.jl`, memory 10, Hager–Zhang line search) on `f(z) = −log π` from the seed's `ξ₀` and `MAP_N_STARTS − 1` further prior draws, then `MAP_JITTER_RADII × MAP_JITTER_DIRECTIONS` jittered starts around each of at most `MAP_JITTER_MAX_OPTIMA` optima within `MAP_JITTER_WITHIN_NATS` of the lowest (radius in posterior sd under that optimum's own Hessian). Many cheap starts (~1 ms each, N = 4) replace one careful one: a basin with hit rate `p` is missed by `K` starts with probability `(1−p)^K` (0.7 % for `p = 7.4 %`, `K = 64`). L-BFGS is needed because the z-space problem is conditioned ~10⁶: steepest descent would need ~κ/2 iterations, far above the cap `MAP_MAX_ITER = 500`. A start ends at the gradient tolerance `MAP_G_TOL`, after four consecutive iterations with `|Δf| ≤ MAP_F_ABSTOL = 1e-6` (Optim stops when its counter *exceeds* `MAP_F_SUCCESSIVE = 3`), or at `MAP_MAX_ITER`. The `f`-test exists because a gradient of 1e-6 along the stiffest direction (`λ = 9·10⁵`) already means `f − f* ≈ 5·10⁻¹⁹`. Non-finite values and `WLSError` count as +Inf.
 2. **Laplace approximation.** At a minimum `ẑ` with Hessian `H ≻ 0`, `π ≈ N(ẑ, H⁻¹)` and the mass of the basin is
 
    ```math
@@ -170,20 +170,20 @@ Stan's windowed adaptation, which AdvancedHMC copies, starts from `M⁻¹ = I` a
 3. **Hessian** by symmetrised central differences of the envelope gradient (`2N = 8` gradient evaluations), in two passes: step `MAP_HESS_STEP = 1e-4`, then `MAP_HESS_REL_STEP` (0.1) × each coordinate's Laplace σ from the first pass. The truncation error of a column is `h²/6 · ∇⁴f` and the noise `ε_g/h` (the gradient error of the `c1` tolerance), so the step must scale with `σ_i`; this is where the 1e-8 tolerance matters most.
 4. `H = V diag(λ) Vᵀ`, eigenvalues **floored** at `MAP_HESS_EIG_FLOOR = 1` (a ridge, saddle or direction wider than the prior keeps the prior scaling), `S = V diag(λ̃)^{−1/2}`. The whitening factor, the clustering metric and the basin comparison use the floored eigenvalues; the stored `logmass = −f − ½Σ ln λ_i` (and so the shares) uses the unfloored ones, and is NaN if any `λ_i ≤ 0`. The optima are clustered (Mahalanobis distance ≤ `MAP_MODE_SEP = 3`); the best `MAP_OPTIMA_KEPT = 8` are compared by floored Laplace mass, and the heaviest becomes the whitening centre (not necessarily the lowest optimum).
 
-NUTS samples `w` with `θ = μ_θ + σ_θ ⊙ (ẑ + S w)` (`_θ_of_w`), in which the posterior is ≈ `N(0, I)` and the chain starts at the mode (`w₀ = 0`). Without flooring `Sᵀ H S = I`; the whitened Hessian elsewhere measures only the non-Gaussian remainder (condition number ~1–10 instead of 10⁶). Whitening *is* the choice of the initial HMC metric: HMC with mass matrix `M = LLᵀ` in `x` is step-for-step identical to identity-metric HMC in `u = Lᵀx`. For a leapfrog step on a mode of curvature `λ` the stable range is `ε√λ < 2`, and a trajectory needs ~`(π/2)√(λ_max/λ_min)` steps, which is why the conditioning governs the cost. If no start reaches a finite optimum, `ẑ = z₀` and `S = I`; likewise if the Hessian is non-finite. Draws need no Jacobian to be mapped back; only converting a density does.
+NUTS samples `w` with `θ = μ_θ + σ_θ ⊙ (ẑ + S w)` (`_θ_of_w`), in which the posterior is ≈ `N(0, I)` and the chain starts at the mode (`w₀ = 0`). Without flooring `Sᵀ H S = I`; the whitened Hessian measures only the non-Gaussian remainder (condition number ~1–10 instead of 10⁶). Whitening is the choice of the initial HMC metric. For a leapfrog step on a mode of curvature `λ` the stable range is `ε√λ < 2`, and a trajectory needs ~`(π/2)√(λ_max/λ_min)` steps. If no start reaches a finite optimum, or the Hessian is non-finite, `ẑ = z₀` and `S = I`.
 
 **Re-whitening.** For a Gaussian target `f(z) − f(ẑ) ~ ½χ²_N` (mean 2, median 1.68 nats for `N = 4`), so a non-divergent draw more than `BASIN_RESTART_NATS = 2` above `log π(ẑ)` is evidence of a missed basin. The sampler then re-runs the search from that draw, re-whitens there and re-runs the chains, once (`rewhitened` in the report).
 
 ## NUTS
 
-`infer(...; rngSeed)` is reproducible at any thread count, and by default (`RNG_SEED` = 0) every run is: the `UInt64` seed is mixed (SplitMix64) with each draw's purpose and index into that item's own `Xoshiro` stream (MAP start `i`, chain `k`; bridge proposals; the chain-start directions, each under its own purpose tag). The seed's own initial point, the first MAP start, is drawn by `seedSampler` from a stream of `RNG_SEED`, so the global RNG plays no part in a run. The seed is the `rngSeed` row of the run log and of the `run` sheet; `rngSeed = nothing` draws a fresh 53-bit seed instead (so a spreadsheet holds it exactly). The MAP search stays serial (threading measured slower, in a validation run now in git history under `test/validation/threading/`).
+`infer(...; rngSeed)` is reproducible at any thread count. The `UInt64` seed is mixed (SplitMix64) with each draw's purpose and index into that item's own `Xoshiro` stream (MAP start `i`, chain `k`, bridge proposals, chain-start directions). The global RNG plays no part. The seed is the `rngSeed` row of the run log; `rngSeed = nothing` draws a fresh 53-bit seed instead. The MAP search stays serial (threading measured slower).
 
 Each chain uses multinomial NUTS with the generalised U-turn criterion (as in Stan; max tree depth 10, divergence threshold `Δ_max` = 1000), a `DenseEuclideanMetric(N)` (full covariance: the parameters multiply each other in `Î`, and a diagonal metric would cost ~√((1+r)/(1−r)) more steps for a pair with correlation `r`), `Leapfrog`, and `StanHMCAdaptor`:
 
 - **Dynamics.** `H(x, p) = U(x) + ½ pᵀM⁻¹p`; kick–drift–kick leapfrog is volume-preserving, reversible and symplectic (second order, energy error ≈ O(ε²) bounded within the stability range), so the weights `e^{−H}` are the whole correction: the next state is drawn from the trajectory with probability ∝ `e^{−H}` (biased progressive sampling at the top level) and no accept–reject step is needed. The criterion stops when `ρ·p♯₋ ≤ 0` or `ρ·p♯₊ ≤ 0`, `ρ` the sum of the momenta.
 - **Step size.** Nesterov dual averaging in `log ε` (γ = 0.05, t₀ = 10, κ = 0.75, shrinkage point `log 10ε₀`) toward a tree-averaged acceptance `α̅ = mean_leaves min(1, e^{−(H'−H₀)})` of `TARGET_ACCEPT = 95` percent. The posteriors are strongly curved and often multimodal; on the 53 fits δ = 0.95 removed the divergences (three fits above 1 % went to ≤ 0.04 %) for 1.3× the steps of Stan's 0.8.
 - **Metric windows** (`nAdapt = 300`): ε only for iterations 1–75, covariance windows ending at 100, 150, 250, ε only for 251–300; at each window end the metric becomes `n/(n+5) Σ̂ + 10⁻³·5/(n+5) I` and dual averaging restarts. The retry (`nAdapt = 2000`) has windows ending at 100, 150, 250, 450, 850, 1950.
-- **Divergences.** A subtree diverges when `H' − H₀ > 1000` or `H'` is non-finite. They mark curvature the step cannot follow. A chain is dropped only if it errored or more than `CHAIN_MAX_DIVERGENT = 0.5` of its transitions diverged, and a whole run fails (`NotConvergedError`, checked by `runModel` with the convergence gate) when `MAX_DIVERGENT_RATE = 0.001` (0.1 %) or more of its pooled post-warm-up transitions diverged (owner, 2026-11-16), whatever its R̂ and ESS. Divergent draws are excluded from the MAP and the summaries, and up to `HARVEST_DIVERGENT` seed the optimum harvest. **E-BFMI** `= Σ(H_t − H_{t−1})² / Σ(H_t − H̄)² ≈ 2(1 − ρ₁)` is reported for the worst chain (below ~0.3 the energy random-walks slowly).
+- **Divergences.** A subtree diverges when `H' − H₀ > 1000` or `H'` is non-finite. They mark curvature the step cannot follow. A chain is dropped only if it errored or more than `CHAIN_MAX_DIVERGENT = 0.5` of its transitions diverged, and a whole run fails (`NotConvergedError`, checked by `runModel` with the convergence gate) when `MAX_DIVERGENT_RATE = 0.001` (0.1 %) or more of its pooled post-warm-up transitions diverged, whatever its R̂ and ESS. Divergent draws are excluded from the MAP and the summaries, and up to `HARVEST_DIVERGENT` seed the optimum harvest. **E-BFMI** `= Σ(H_t − H_{t−1})² / Σ(H_t − H̄)² ≈ 2(1 − ρ₁)` is reported for the worst chain (below ~0.3 the energy random-walks slowly).
 
 ## Chains, modes and pooling
 
@@ -191,11 +191,11 @@ NUTS chains do not hop between separated modes (the tail probability of a kineti
 
 **Starts.** `nChains = N_CHAINS = 8`, whatever the thread count. Chains 1 and 2 start at the mode (independent streams: independent ESS in the main mode and a baseline for R̂); chains 3–8 form three **mirrored pairs** at `+r_p û_p` and `−r_p û_p`, `r_p ∈ CHAIN_START_RADII = (4, 10, 20)` whitened standard deviations (a typical draw is at ≈ 2; a start at `r` has potential energy `r²/2` above the mode), with random directions from a stream of the run seed; both sides matter because the posteriors are skewed against hard bounds. A start with non-finite density or gradient is pulled halfway back, up to eight times. `nChains = 1` is exactly one chain, with none of the machinery below.
 
-**Optima beyond the search.** A basin that attracts almost no random start is missed (SASDX52's third optimum, ~4 % of the Laplace mass, was hit by none of 500 starts). After the first round, L-BFGS is run from a farthest-point cover of `HARVEST_COVER = 16` post-warm-up draws (each the draw farthest from those chosen; a 2-approximation of the k-center problem) and up to `HARVEST_DIVERGENT = 8` divergent ones, and the optima merged with the search's (100 % recall in the recall study at ≈1.5× the evaluations). An optimum with Laplace share `s_k = e^{L_k−L_max}/Σ e^{L_j−L_max} ≥ OPTIMUM_MIN_SHARE = 1 %` should have at least `OPTIMUM_MIN_CHAINS = 2` chains **at** it (≥ `OPTIMUM_CHAIN_FRACTION` of a chain's draws within Mahalanobis radius `OPTIMUM_CHAIN_RADIUS = 4`, which holds > 99 % of a Gaussian mass in 4-D); the missing ones are started at the optimum, at most `OPTIMUM_CHAIN_CAP = 6` extra *chains* in all (not optima). A chain started at a sparse excursion from the main mode may leave it (SASDX52).
+**Optima beyond the search.** A basin that attracts almost no random start is missed (SASDX52's third optimum, ~4 % of the Laplace mass, was hit by none of 500 starts). After the first round, L-BFGS is run from a farthest-point cover of `HARVEST_COVER = 16` post-warm-up draws and up to `HARVEST_DIVERGENT = 8` divergent ones, and the optima are merged with the search's. An optimum with Laplace share `s_k = e^{L_k−L_max}/Σ e^{L_j−L_max} ≥ OPTIMUM_MIN_SHARE = 1 %` should have at least `OPTIMUM_MIN_CHAINS = 2` chains **at** it (≥ `OPTIMUM_CHAIN_FRACTION` of a chain's draws within Mahalanobis radius `OPTIMUM_CHAIN_RADIUS = 4`, which holds > 99 % of a Gaussian mass in 4-D); the missing ones are started at the optimum, at most `OPTIMUM_CHAIN_CAP = 6` extra *chains* in all (not optima). A chain started at a sparse excursion from the main mode may leave it (SASDX52).
 
 **Grouping.** `chainModes` links two chains if the rank-normalised split R̂ of their pair is ≤ `MODE_RHAT = 1.25` for the four parameters and `log π`; a mode is a connected component. Chains in disjoint modes give 1.83 (pair) to 1.66 (many chains), within-mode chains ≈ 1, so 1.25 sits in the gap. There is deliberately no "all-chain R̂ small, so one mode" shortcut.
 
-**Bridge sampling.** The mass `Z_m = ∫_{B_m} π_w dw` of each mode (`modes.jl`, hand-written: BridgeSampling.jl requires Turing, BAT.jl's version is experimental) is estimated by the optimal iterative estimator of Meng and Wong. For draws `w₁ᵢ ~ p/Z` and proposal draws `w₂ⱼ ~ g`, with `ℓ = p/g` and `s₁ = N₁/(N₁+N₂)`, `s₂ = 1 − s₁`, the bridge function minimising the relative mean-square error is `α* ∝ 1/(s₁p + s₂Zg)` and gives the fixed-point iteration (unique root)
+**Bridge sampling.** The mass `Z_m = ∫_{B_m} π_w dw` of each mode (`modes.jl`, hand-written) is estimated by the optimal iterative estimator of Meng and Wong. For draws `w₁ᵢ ~ p/Z` and proposal draws `w₂ⱼ ~ g`, with `ℓ = p/g` and `s₁ = N₁/(N₁+N₂)`, `s₂ = 1 − s₁`, the bridge function minimising the relative mean-square error is `α* ∝ 1/(s₁p + s₂Zg)` and gives the fixed-point iteration (unique root)
 
 ```math
 r_{t+1}=\frac{\frac1{N_2}\sum_j \dfrac{\ell_{2j}}{s_1\ell_{2j}+s_2r_t}}{\frac1{N_1}\sum_i\dfrac{1}{s_1\ell_{1i}+s_2r_t}}\ \longrightarrow\ \hat Z
@@ -210,7 +210,7 @@ Within each mode (modes differ by construction), on the unthinned post-warm-up d
 - **Split R̂** on `2M` half-chains: `W` the mean within-sequence variance, `B` the between-sequence variance of means, `var⁺ = (n−1)/n W + B/n`, `R̂ = √(var⁺/W)`, so `R̂² − 1 ≈ τ_μ²/W` is the between-mean variance as a fraction of the within variance (1.01 ⇔ means within ≈ 0.14 within-sd). Rank normalisation (Blom scores) makes it location-robust; the folded version (about the median) catches differences of scale and tails; the larger is kept.
 - **ESS** `= S/τ̂`, `τ = 1 + 2Σρ_t`, the autocorrelation from the variogram (`ρ̂_t = 1 − (W − γ̄_t)/var⁺`) truncated by Geyer's initial positive/monotone pair sequence (max lag 250). A Monte Carlo standard error of a mean is `σ/√ESS`, of a 16/84 % interval end `1.52σ/√ESS` (more in the tails, where the default 2σ interval ends) (a few percent of σ at the default 5600 draws). The **tail ESS** is the one the intervals stand on; the rule of thumb is R̂ < 1.01 and ESS ≥ 100 per chain.
 
-The worst values over the diagnosed modes are reported (`rhatMax` flagged when not below `RHAT_OK = 1.01`, `essMin`, `essTailMin`). **Convergence and retry:** a run counts as converged when its worst R̂ is strictly below `RHAT_OK` (1.01) and its smallest bulk and tail ESS are strictly above `ESS_MIN` (400) (every gate is strict, owner 2026-11-16: a value equal to the limit fails); an R̂ or ESS that could not be computed (too few draws, a constant quantity) counts as not converged. Otherwise the whole procedure, warm-up included, is always run once more with `RETRY_N_ADAPT = RETRY_N_DRAWS = 2000` and seeds derived by an odd-constant multiplication of `rngSeed` (`RETRY_SEED_OFFSET`: a different search, streams and directions, still deterministic), and the run with the smaller worst R̂ is kept (`retry = false` disables it (a CLI and developer switch); the report's `retry` line and `diagnostics.firstRhat`, `retryKept` say what happened). If the run is still not converged, `runModel` throws `NotConvergedError` and nothing is reported (`retry = false` skips both the rerun and the error). It cannot repair a structural failure (a second mode explored by a single chain keeps R̂ ≈ 1.7). Outcomes: 53/53 at R̂ ≤ 1.01 on the latest run, 8 retries (the validation records were removed; git history under `test/validation/rhat_retry/`). Convergence statistics detect chains that disagree, not chains that agree on a wrong region.
+The worst values over the diagnosed modes are reported (`rhatMax` flagged when not below `RHAT_OK = 1.01`, `essMin`, `essTailMin`). **Convergence and retry:** a run counts as converged when its worst R̂ is strictly below `RHAT_OK` (1.01) and its smallest bulk and tail ESS are strictly above `ESS_MIN` (400) (every gate is strict: a value equal to the limit fails); an R̂ or ESS that could not be computed (too few draws, a constant quantity) counts as not converged. Otherwise the whole procedure, warm-up included, is always run once more with `RETRY_N_ADAPT = RETRY_N_DRAWS = 2000` and seeds derived by an odd-constant multiplication of `rngSeed` (`RETRY_SEED_OFFSET`: a different search, streams and directions, still deterministic), and the run with the smaller worst R̂ is kept (`retry = false` disables it (a CLI and developer switch); the report's `retry` line and `diagnostics.firstRhat`, `retryKept` say what happened). If the run is still not converged, `runModel` throws `NotConvergedError` and nothing is reported (`retry = false` skips both the rerun and the error). It cannot repair a structural failure (a second mode explored by a single chain keeps R̂ ≈ 1.7). Convergence statistics detect chains that disagree, not chains that agree on a wrong region.
 
 ## When a run fails
 
@@ -225,12 +225,13 @@ and the reasons in its `error` row) when any of three gates is not passed. Every
 
 ### The retry ladder (a setting)
 
-When the base run, its own longer retry and the sampled-c1 fallback have failed, `runModel` **classifies the
-failure** from the diagnostics of the failed attempt and walks the **rungs of that class**: each rung is a set
-of settings that replaces the call's for one more attempt, and the first attempt that passes the gates wins. After
-every failed attempt the failure is classified again (the class can change), and reruns stop only when one passes or the class the last
-failure falls into has no unused rung left (each rung runs at most once; there is no fixed cap), and then `NotConvergedError` lists every attempt. The
-setting `LADDER` (keyword `ladder`) is a map from class to a list of rungs `{name?, overrides: {SETTING: value}}`.
+When the base run, its retry and the sampled-c1 fallback have failed, `runModel`
+**classifies the failure** from the diagnostics of the failed attempt and walks the **rungs
+of that class**: each rung is a set of settings that replaces the call's for one more
+attempt, and the first attempt that passes the gates wins. The failure is classified again
+after every attempt, and the walk stops when one passes or the class has no unused rung left
+(each rung runs at most once). The setting `LADDER` (keyword `ladder`) maps each class to a
+list of rungs `{name?, overrides: {SETTING: value}}`.
 
 | class | diagnosed when (first match wins) | default rungs |
 |---|---|---|
@@ -251,17 +252,14 @@ the pooled chains' adapted step size, LOG and `run` sheet) and `ladderClass`, so
 checked against the LOGs of any set of runs. Lower `TARGET_ACCEPT` values raise divergences, which is why 70
 and 35 are used only for `stepCollapse`.
 
-`retry = false` switches the whole walk off. A rung's `CHAIN_START_RADII`, `RETRY_N_ADAPT` and `RETRY_N_DRAWS` apply only when the
-caller did not set them, so a script's own values win (SASDMS6's `retryNDraws = 8000` stays 8000), and so does a value
-set to its default. `runProject` (and so the command line and the TUI) tracks what was set: a keyword or flag, an entry of
-`settings.json` or of the model's own settings; it hands the names to `runModel` as `callerSet`. A direct call of
-`runModel` without `callerSet` judges by the value instead: one still at its default counts as unset.
-A map names only the classes it changes
-(the others keep their default rungs), `[]` switches a class off, `false` or `"off"` every class. The ladder is given like
-any setting: `ladder` of `runModel`, `runProject`, the terminal interface (the ladder editor) and the command line
-(`--ladder`, `--model-setting`); `ladder` in `settings.json`; per model in `model-settings.json` (or the `modelSettings`
-keyword of `runProject`). Strength, weakest to strongest: default, `settings.json`, the keywords of the call (the command
-line), `model-settings.json`, the `modelSettings` keyword.
+`retry = false` switches the whole walk off. A rung's `CHAIN_START_RADII`, `RETRY_N_ADAPT`
+and `RETRY_N_DRAWS` apply only when the caller did not set them, so a script's own values
+win (SASDMS6's `retryNDraws = 8000` stays 8000). `runProject` tracks what was set (a keyword
+or flag, `settings.json`, the model's own settings) and passes the names to `runModel` as
+`callerSet`. A map names only the classes it changes; `[]` switches a class off, `false` or
+`"off"` every class. The ladder is given like any setting, from the weakest source to the
+strongest: default, `settings.json`, the call's keywords (or the command line),
+`model-settings.json`, the `modelSettings` keyword.
 
 ```julia
 runProject(dir; ladder = "ladder.json")                          # every model
@@ -269,20 +267,17 @@ runProject(dir; ladder = (; divergent = []))                      # no divergent
 runProject(dir; modelSettings = (; m1 = (; ladder = "off")))      # this model: no ladder
 ```
 
-A rung may override only fitting settings (anything that is a keyword of `runModel`): the ones the ladder uses are
-`TARGET_ACCEPT`, `CHAIN_START_RADII`, `RETRY_N_ADAPT`, `RETRY_N_DRAWS` and `RNG_SEED_STEP`, and `SAMPLE_C1` (a ladder-only
-switch: sample c1 as a fifth parameter); `N_ADAPT`, `N_DRAWS`, `VAL_SIGMA`, `N_CHAINS`, the `OPTIMUM_*`, `MAP_*`,
-`BASIN_RESTART_NATS` and `HARVEST_*` settings are accepted but no default rung uses them.
-Plot, output, run-level and prior or bound settings (`BOUNDS_*`, which `seedModel` reads once) are refused with an
-`InvalidSettingsError` naming the rung. The LOG records the class (`ladderClass`), the attempts (`ladderAttempts`), the
-rungs walked (`ladderRungs`, JSON) and the winner (`ladderRung`: 0 the base run, `i` a rung, -1 none).
+A rung may override only fitting settings (keywords of `runModel`): the ones the ladder uses
+are `TARGET_ACCEPT`, `CHAIN_START_RADII`, `RETRY_N_ADAPT`, `RETRY_N_DRAWS` and
+`RNG_SEED_STEP`, and `SAMPLE_C1` (sample c1 as a fifth parameter). Plot, output, run-level
+and prior or bound settings (`BOUNDS_*`) are refused with an `InvalidSettingsError` naming
+the rung. The LOG records the class (`ladderClass`), the attempts (`ladderAttempts`), the
+rungs walked (`ladderRungs`, JSON) and the winner (`ladderRung`: 0 the base run, `i` a rung,
+-1 none).
 
-The ladder below is what we do, in this order, when a fit fails. It comes from fixing the benchmark entries
-(`test/fitting_tests/`); the entry named at each step is a real case, and its script carries the setting
-and a comment saying why. Every setting is a keyword of `runModel` (a script passes it there; the terminal
-interface takes it per model in `model-settings.json`). After any change, **check it on three seeds
-(`rngSeed` 0, 1, 2)**: one clean seed is luck, not a fix, and a rate close to a limit is noisy (4 divergent
-draws in 5600 are 0.07 %).
+The ladder below is what we do, in this order, when a fit fails. It comes from fixing the
+benchmark entries (`test/fitting_tests/`). After any change, **check it on three seeds
+(`rngSeed` 0, 1, 2)**: one clean seed is luck, not a fix (4 divergent draws in 5600 are 0.07 %).
 
 1. **R̂ or ESS only marginal (R̂ 1.01 to 1.05, ESS a few hundred).** Longer chains. The first run is
    retried once with a longer warm-up and more draws; when even that is marginal, raise

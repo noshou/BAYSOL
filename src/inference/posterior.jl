@@ -4,13 +4,9 @@
 # likelihood, the prior and the Jacobian.
 
 """
-Log-likelihood of the data at a given ξ = (ρₑ, δρ₁, δρ₂, δρ₃). The forward
-model produces a predicted curve `yModel(q)`, but the data `I_exp(q)` sits at
-some unknown overall scale scale and background offset `bkgrndCorr`, i.e.
-`I_calc` = scale·`yModel` + `bkgrndCorr`. `wlsFit` (profiled-corrs.jl) fits
-(scale, `bkgrndCorr`) in closed form (2-parameter weighted linear regression),
-and the likelihood is the profile log-likelihood: (scale, `bkgrndCorr`) are
-pinned at their best-fit values (a point estimate), [`wlsProfLl`](@ref):
+Log-likelihood of the data at a given ξ = (ρₑ, δρ₁, δρ₂, δρ₃). The model `yModel(q)` is
+fitted as `I_calc = scale·yModel + bkgrndCorr`, with (scale, `bkgrndCorr`) pinned at their
+weighted least-squares optimum: the profile log-likelihood [`wlsProfLl`](@ref):
 
     -½χ² - ½ Σln(σᵢ²) - ½n·ln(2π)
 
@@ -40,11 +36,8 @@ function _ll(
 end
 
 """
-[`_ll`](@ref) at a ForwardDiff dual ξ: the
-value and the gradient with respect to ξ come from [`_profileLlGrad`](@ref)
-(analytic, no dual-number vectors through the forward model), and are
-composed with the partials of ξ, so `ForwardDiff.gradient` of any
-function of θ sees the exact chain rule.
+[`_ll`](@ref) at a ForwardDiff dual ξ. The value and gradient come analytically from
+[`_profileLlGrad`](@ref) and are composed with the partials of ξ (exact chain rule).
 """
 function _ll(
     wls::WLSData,
@@ -163,43 +156,19 @@ _θOfξ(ξ::SVector{4,<:Real}, p::ξ_priors, ::WLSData, ::ForwardCache, ::_C1Tab
 _θOfξ(ξ::SVector, seed::Seed) = _θOfξ(ξ, seed.pr, seed.wls, seed.fw, seed.c1tab)
 
 """
-By change of variables, a density trasnfromed from ξ-space into θ-space picks
-up the Jacobian of ξ(θ):
-
-    log π(θ) = log p(ξ(θ)) + log|det(∂ξ/∂θ)|
-
-Every coordinate is reparameterized (see [`Θ`](@ref)):
-
-    - ρₑ  = eᵃ
-    - δρ₁ = -10 + 12·σ(t₁)
-    - δρ₂ = -10 + 12·σ(t₂)
-    - δρ₃ = L₃ + W₃·σ(t₃)
-
-So ∂ξ/∂θ is diagonal, giving:
-
-    log|det(∂ξ/∂θ)| = a + Σₖ [ln Wₖ + ln σ(tₖ) + ln(1 - σ(tₖ))] ([`logjac`](@ref))
-
-with W₁ = W₂ = 12 and (L₃, W₃) the δρ₃ prior's location and scale.
-
-log p(ξ(θ)) is the sum of the log-prior and log-likelihood:
-
-    log p(ξ | data) = log p(ξ) + log p(data | ξ) = _lp(ξ, p) + _ll(wls, ξ, fw)
-
-giving:
-
-    log π(θ) = _lp(ξ(θ), p) + _ll(wls, ξ(θ), fw) + logjac(θ)
+Log-posterior in θ-space: `log π(θ) = _lp(ξ(θ), p) + _ll(wls, ξ(θ), fw) + logjac(θ)`, the
+last term being the change-of-variables Jacobian ([`logjac`](@ref)).
 
 # Arguments
 - `θ::SVector{N,<:Real}`: the current NUTS position, (a, t₁, t₂, t₃) for `N = 4`.
-- `p::ξ_priors`: the physical priors, forwarded to [`_lp`](@ref).
-- `wls::WLSData`: the precomputed data, forwarded to [`_ll`](@ref).
-- `fw::ForwardCache`: the structure's geometry-only cache, forwarded to [`_ll`](@ref).
+- `p::ξ_priors`, `wls::WLSData`, `fw::ForwardCache`: forwarded to [`_lp`](@ref) and
+    [`_ll`](@ref).
 
 # Keywords
 - `tab`, `c1Tol`: forwarded to [`_ll`](@ref).
 
 # Returns
-- `Real`: log π(θ), up to the additive constant NUTS doesn't need.
+- `Real`: log π(θ), up to an additive constant.
 """
 function _logπ(
     θ::SVector{N,<:Real},
@@ -353,19 +322,13 @@ function _kinkRow(b, k, log)
 end
 
 """
-The NUTS loop of one chain: AdvancedHMC's `sample`, step for step (the same calls in the
-same order on the same stream, so the draws are the ones `sample` returns), but without its
-logging and diagnostics, which is why it is here. `sample`'s keyword body specialises on
-this
-package's chain closures, and the specialisations were never kept by the precompilation:
-its `@info` branch calls `EBFMI` and the keyword machinery on abstractly typed values,
-and a compiled method that depends on such callees does not survive loading the package,
-so every first fit in a process compiled the sampler again (about 2 s, plus everything
-that calls it). This loop has only the calls the run needs, on concrete types.
+The NUTS loop of one chain: AdvancedHMC's `sample`, step for step (same calls, same order,
+same stream), without its logging. `sample`'s keyword body is not precompiled for this
+package's closures, so each first fit recompiled it (about 2 s); this loop uses only
+concrete types.
 
-`onIteration(pm, stat)` is called once per iteration after the adaptation step (as `sample`
-calls its `pm_next!`): with the progress meter and the full statistics if `showProgress`,
-with `nothing` and `(iterations = i,)` otherwise.
+`onIteration(pm, stat)` is called once per iteration after adaptation, with the progress
+meter and full statistics if `showProgress`, else with `nothing` and `(iterations = i,)`.
 
 # Returns
 -   `Tuple` `(θs, stats)`: the position of every iteration (warm-up included) and its
@@ -419,10 +382,8 @@ end
 
 """
 The pieces shared by every NUTS chain on the whitened target of `sp`: ℓπ (value),
-∂ℓπ∂w (value and gradient, one ForwardDiff pass) and `runChain(k, w₀)`, which runs chain
-`k` from the whitened start `w₀` with its own metric, Hamiltonian, adaptor and random
-stream (the stream belongs to the chain index, not to the thread that happens to run it)
-and shares only the read-only seed.
+∂ℓπ∂w (value and gradient, one ForwardDiff pass) and `runChain(k, w₀)`, which runs chain `k`
+from the whitened start `w₀` with its own metric, Hamiltonian, adaptor and random stream.
 
 # Returns
 - `(ℓπ, ∂ℓπ∂w, runChain)`; `runChain` returns a [`_ChainRun`](@ref).
@@ -430,7 +391,6 @@ and shares only the read-only seed.
 function _chainRunner(seed::Seed{<:Real,N}, sp, nSamples::Int64,
     nAdapt::Int64, δ::Real, base::UInt64, showProgress::Bool;
     kinked::Union{Nothing,Threads.Atomic{Bool}} = nothing) where {N}
-    # ℓπ: w ↦ log π(θ(w)), the value-only log-posterior in NUTS's coordinates w.
     ℓπ = @closure w -> _logπ(
         _θ_of_w(SVector{N,eltype(w)}(w...), sp),
         seed.pr,
@@ -449,9 +409,6 @@ function _chainRunner(seed::Seed{<:Real,N}, sp, nSamples::Int64,
 
     sbufK = statBuffer(seed.timing)
 
-    # One NUTS chain. Every chain has its own metric, Hamiltonian, adaptor
-    # and random stream (the stream belongs to the chain index, not to the
-    # thread that happens to run it), and shares only the read-only seed.
     runChain =
         (k, w₀) -> begin
             t0 = time_ns()
@@ -459,18 +416,10 @@ function _chainRunner(seed::Seed{<:Real,N}, sp, nSamples::Int64,
             # many had two basins, the draw count where it fired), for the statistics
             kinkLog = (; checks = Ref(0), looked = Ref(0), two = Ref(0), at = Ref(0))
             try
-                # The kink watch (profiled runs only: `kinked` is `nothing` otherwise).
-                # AdvancedHMC's `sample` had no per-draw callback, so the draws are
-                # taken where it does call out: `pm_next!` (once per iteration, after
-                # it) arms a recorder, and the next gradient call, which starts the
-                # next iteration at the draw just made, stores that point. Only
-                # draws after the warm-up count (its mass matrix is not yet adapted).
-                # The check runs when `C1_KINK_DRAWS` draws are in, then every
-                # `C1_KINK_EVERY` draws after that (each on at most `C1_KINK_DRAWS`
-                # draws spread over those so far, so it stays cheap), and once more on
-                # all of the chain's draws when it ends unless a check just covered
-                # them: a short run, down to one draw, is checked only then, so no
-                # minimum is assumed.
+                # The kink watch (profiled runs only). `pm_next!` arms a recorder once per
+                # iteration; the next gradient call stores the draw. Only post-warm-up
+                # draws count. A check runs once `C1_KINK_DRAWS` draws are in, then every
+                # `C1_KINK_EVERY`, and once more when the chain ends.
                 watch = kinked !== nothing
                 nPost = nSamples - nAdapt
                 recorded = SVector{N,Float64}[]
@@ -489,10 +438,8 @@ function _chainRunner(seed::Seed{<:Real,N}, sp, nSamples::Int64,
                             throw(KinkDetected())
                         end
                     end
-                # The tallies of the run statistics, one pass over what the gradient
-                # already returns: the count of non-finite results and the quotient
-                # ‖Δg‖/‖Δw‖ of each evaluation against the one before it (a few
-                # multiply-adds on N numbers, against a forward pass and its gradient).
+                # Run-statistics tallies: non-finite results, and the curvature quotient
+                # ‖Δg‖/‖Δw‖ against the previous evaluation.
                 nGrad = Ref(0)
                 nBad = Ref(0)
                 haveLast = Ref(false)
@@ -516,15 +463,8 @@ function _chainRunner(seed::Seed{<:Real,N}, sp, nSamples::Int64,
                         end
                         v, g = ∂ℓπ∂w(w)
                         nGrad[] += 1
-                        # The finite check looks at every component itself, in plain IEEE
-                        # arithmetic (no @fastmath: that flag lets the compiler assume no
-                        # NaN or Inf, and a sum of large finite components can overflow to
-                        # Inf, so neither a fast-math nor a summed test is safe). Only when
-                        # all of them are finite do the squared steps against the previous
-                        # evaluation give the curvature quotient, in one fused pass with no
-                        # allocation. Here too @simd stands without @fastmath on purpose: a
-                        # squared step can overflow to Inf, which fast-math would turn into
-                        # undefined behaviour, and the guard below has to see it.
+                        # Finiteness is checked componentwise, without @fastmath (which may
+                        # assume no NaN or Inf), so overflow is caught too.
                         ok = isfinite(v)
                         @inbounds @simd for i in 1:N
                             ok &= isfinite(g[i]) & isfinite(w[i])
@@ -562,29 +502,20 @@ function _chainRunner(seed::Seed{<:Real,N}, sp, nSamples::Int64,
                         showProgress && pm_next!(pm, stat)
                         return nothing
                     end
-                # DenseEuclideanMetric allows the adaptation to learn
-                # correlations between parameters. Since we are only fitting
-                # a handful of params and they are highly coupled, it is
-                # worth it here. After the whitening it starts (M⁻¹ = I) close to right.
+                # Dense metric: the parameters are strongly coupled, and after whitening
+                # M⁻¹ = I starts close to right.
                 metric = DenseEuclideanMetric(N)
 
-                # combines "potential energy" (ℓπ) and kinetic energy (from metric)
                 hamiltonian = Hamiltonian(metric, ℓπ, ∂watched)
 
-                # the chain's own stream: the step-size
-                # search and the sampler both draw from it
+                # the chain's own stream: step-size search and sampler
                 rng = stream(base, _RNG_NUTS, k)
 
-                # HMC numerically integrates the Hamiltonian,
-                # so we need to guess a good step size.
                 initStepSize = find_good_stepsize(rng, hamiltonian, copy(w₀))
 
-                # Leapfrog integration evaluates kinetic energy first, then
-                # "skips over" that evaluated position to the next one for potential energy.
                 integrator = Leapfrog(initStepSize)
 
-                # Initial step sizes are likely non-ideal, so sampler
-                # learns mass matrix/metric and step size as it goes along.
+                # mass matrix and step size are learnt during warm-up
                 adaptor = StanHMCAdaptor(
                     MassMatrixAdaptor(metric),
                     StepSizeAdaptor(δ, integrator),
@@ -630,9 +561,7 @@ end
 
 """
 Runs the `nChains` NUTS chains on the whitened target of `sp`, one task each, from their
-starts ([`_chainStart`](@ref)). `δ` is the target acceptance as a fraction. Every chain
-has its own metric, Hamiltonian, adaptor and random stream (the stream belongs to the
-chain index, not to the thread that happens to run it) and shares only the read-only seed.
+starts ([`_chainStart`](@ref)). `δ` is the target acceptance as a fraction.
 
 # Returns
 -   `NamedTuple` `(runs, starts, tNuts)`: the [`_ChainRun`](@ref)s in
@@ -642,16 +571,13 @@ function _runChains(seed::Seed{<:Real,N}, sp, nSamples::Int64,
     nAdapt::Int64, δ::Real,
     base::UInt64, nChains::Int; options::SamplerOptions = SamplerOptions()) where {N}
     tSetup = tick()
-    # (concurrent progress bars would overwrite each other)
-    # a profiled (four-parameter) run watches for a kinked c1 profile, the first chain
-    # that finds one stops them all (a sampled-c1 run has no profile to kink)
+    # A profiled (four-parameter) run watches for a kinked c1 profile; the first chain
+    # that finds one stops them all.
     kinked = (N == 4 && options.watchKink) ? Threads.Atomic{Bool}(false) : nothing
     ℓπ, ∂ℓπ∂w, runChain =
         _chainRunner(seed, sp, nSamples, nAdapt, δ, base, nChains == 1; kinked)
 
-    # The starts: mirrored jittered pairs, or the MAP for a single chain
-    # (deterministically, see `_chainStart`). Chosen serially and up front,
-    # so neither the starts nor which chain gets which depend on the threads.
+    # Starts are chosen serially and up front, so they do not depend on the threads.
     starts = [
         _chainStart(k, nChains, N, ℓπ, ∂ℓπ∂w, base, options.chainStartRadii)
         for k in 1:nChains

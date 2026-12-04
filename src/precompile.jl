@@ -142,14 +142,14 @@ using Base.CoreLogging: with_logger, NullLogger   # (the Logging stdlib is not a
             seed = load(path)
             # (no rerun for R̂: 40 iterations never reach 1.01 and the rerun is
             # 2000 warm-up and 2000 draws per chain)
-            result = runModel(seed, 40, 20; retry = false)
+            result = runModel(seed, 40, 20; retry = false, c1SaturationFatal = false)
         end
         # the chains run as tasks only when more than one worker is available, which the
         # one-thread precompilation process is not: run them once as tasks too, so that
         # first fits with several threads find the task machinery compiled
         part("tasks") do
             Runtime.withWorkers(4) do
-                runModel(seed, 40, 20; retry = false)
+                runModel(seed, 40, 20; retry = false, c1SaturationFatal = false)
             end
         end
         # (no retry or ladder part: their ~30 s of compilation save only ~3.5 s, once, in a

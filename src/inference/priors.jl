@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The priors of the sampled vector ξ = (ρₑ, δρ₁, δρ₂, δρ₃) and the map between its
-# bounded physical coordinates and the unconstrained θ the sampler works in: the bulk
-# electron density from the buffer's solutes (DensityOfSolvent), the hydration-shell
-# contrasts (DeltaRho), and the transform with its Jacobian (ParamTransform).
+# The priors of ξ = (ρₑ, δρ₁, δρ₂, δρ₃), and the map to the unconstrained θ.
 
 using Distributions
 using StaticArrays
@@ -26,12 +23,10 @@ paramKeys(p::ξ_priors, N::Integer) =
 # ---------------------------------------------------------------------------
 
 """
-Prior distribution for the bulk electron density ρₑ, as a LogNormal
-moment-matched to the mean and standard deviation returned by
-[`BulkElectronDensity.ρₑ`](@ref BAYSOL.BulkElectronDensity.ρₑ) (see it
-for the model, including how temperatures away from 25 °C are handled).
+Prior distribution for the bulk electron density ρₑ: a LogNormal moment-matched to the mean
+and standard deviation of [`BulkElectronDensity.ρₑ`](@ref BAYSOL.BulkElectronDensity.ρₑ).
 
-Given μ = ρₑ, σ = √σ², the LogNormal(μln, σln) parameters are:
+With μ = ρₑ and σ the standard deviation, the LogNormal parameters are:
 
     σ_ln = √(ln(1 + σ²/μ²))
     μ_ln = ln(μ) − σ_ln²/2
@@ -82,83 +77,14 @@ end
 Prior distributions for δρ₁ and δρ₂, the changes in bulk solvent electron density at the
 surface for convex and concave beads respectively.
 
-From the CRYSOL3 manual:
+CRYSOL3 limits the bead contrasts to [`BOUNDS_δρ₁₂`](@ref) (in units of 0.03) and defaults
+them to 1 (the mode). δρ₁ and δρ₂ are Beta priors stretched onto those bounds, with the
+Beta parameters from the mode `m = (MODE_δρ₁₂ − X)/W` and concentration κ:
 
-    "The default parameters of the contrasts for the three types of water beads
-    are 1, 1, 0 in relative units (where 1 corresponds to dro = 0.03 e/A3)"
+    u ~ Beta(α, β),  δρ = X + W·u,  α = 1 + m·κ,  β = 1 + (1 − m)·κ,  W = Y − X
 
-    "The limits during the fitting are -10 to 2, where negative value corresponds
-    to the space in fact inaccessible to water and therefore indirectly contributing
-    to the total excluded volume"
-
-CRYSOL limits all three bead contrasts to −10 ≤ c ≤ 2 in units of 0.03
-([`BOUNDS_δρ₁₂`](@ref)).
-
-At ρₑ = 0.334 that's ρ₁ ∈ [0.034, 0.394]: from nearly empty to 18% denser than bulk.
-δρ₁ and δρ₂ use these limits. δρ₃ uses the physical bounds of the cavity occupancy
+so the mode of δρ is [`MODE_δρ₁₂`](@ref) and κ sets the spread. δρ₃ uses the cavity bounds
 instead (see [`_δρ₃_prior`](@ref)).
-
-Let u ~ Beta(α, β), which gives u ∈ [0, 1]. To stretch it onto a new interval [X, Y],
-scale by the width (Y-X) and shift by X. If X = -10 and Y = 2:
-
-    δρ  = X + (Y − X)·u
-        = -10 + (2 - (-10))·u
-        = -10 + 12·u
-
-If we want the mode of δρ to equal 1 (CRYSOL3's defaults) we get:
-
-    1  = -10 + 12·u
-    11 = 12·u
-    u  = 11/12
-
-Which means the distribution must have a mode of 11/12.
-
-The mode of a beta distribution is:
-
-    m = (α - 1) / (α + β - 2)
-
-Let m be the mode. For a constant c = (α + β) > 2 we have:
-
-    α = m(c - 2) + 1
-    β = (1 - m)(c - 2) + 1
-
-Substituting m = 11/12:
-
-
-    α = 11c/12 - 5/6
-    β = c/12 + 5/6
-
-
-The concentration is parameterised directly by:
-
-    κ = c - 2
-
-so that:
-
-    α = 1 + 11κ/12
-    β = 1 + κ/12
-
-
-where κ > 0.
-
-The variance of the beta distribution is:
-
-    σ²[u] = αβ / (c²(c + 1))
-
-and therefore:
-
-    σ²[u] = (1 + 11κ/12)(1 + κ/12) / ((κ + 2)²(κ + 3))
-
-The corresponding variance of δρ is:
-
-    σ²[δρ] = 144σ²[u]
-
-Thus κ controls the concentration of the prior while preserving its mode at δρ = 1.
-
-The code computes the general form from the constants rather than the literals above,
-so the mode stays at [`MODE_δρ₁₂`](@ref) if [`BOUNDS_δρ₁₂`](@ref) ever changes:
-
-    m = (MODE_δρ₁₂ − X)/W,    α = 1 + m·κ,    β = 1 + (1 − m)·κ,    W = Y − X
 
 # Arguments
 - `κ::Real`: the concentration κ = α + β − 2 > 0 shared by both priors
@@ -203,101 +129,19 @@ end
 """
 Prior distribution for the change in solvent density in cavities, δρ₃.
 
-"Cavity" is a SASA classification. In sasa.jl, a shell point is CAVITY if it
-is an enclosed void the probe can't escape from. The other two classes are
-CONVEX and CONCAVE surface beads. Let φ be the density of the water sitting in
-enclosed cavities, as a fraction of bulk water:
+"Cavity" is a SASA class: a shell point is CAVITY if it is an enclosed void the probe cannot
+escape from. Let φ = ρ_cavity/ρₑ be the density of the water in cavities as a fraction of
+bulk (φ = 1 is bulk-density water, φ = 0 an empty void). The cavity contrast is the excess
+electron density over bulk, `UNIT_OF_δρ·δρ₃ = (φ − 1)·ρₑ`, in units of 0.03.
 
-    φ = ρ_cavity/ρₑ.
+With ρₑ fixed at ρ̄ₑ and φ ∈ [0, `φ_max`], the bounds are
+δρ₃ ∈ [−ρ̄ₑ/UNIT_OF_δρ, (φ_max − 1)·ρ̄ₑ/UNIT_OF_δρ]. δρ₃ is a Beta prior stretched onto
+these bounds, with its mode at δρ₃ = 0 (`u = φ_max⁻¹`):
 
-where:
+    u ~ Beta(α, β),  δρ₃ = X + W·u,  α = 1 + κ/φ_max,  β = 1 + (1 − φ_max⁻¹)·κ
 
-    - φ = 1 is bulk-density water.
-    - φ = 0 is an empty void.
-
-The forward model builds a contrast vector v = [1, −dns·`g_ex(c1)`, ρ₁, ρ₂, ρ₃] and computes
-
-    I = scale·vᵀG(q)v + bkg
-
-The cavity-bead contrast ρ₃ is the excess electron density relative to bulk:
-
-    UNIT_OF_δρ·δρ₃    = (φ − 1)·ρₑ
-                    = ρ_cavity − ρₑ.
-
-Thus φ is a reparameterisation of the cavity beads' excess electron density over the bulk,
-and δρ₃ is that excess in units of 0.03.
-
-Because ρₑ appears in it, δρ₃ is not independent of the solvent density.
-By fixing ρₑ to ρ̄ₑ, we get a fixed value for the bulk electron density.
-Since `ρ_cavity` ≥ 0, we require φ ≥ 0, which gives the lower bound:
-
-    δρ₃ ≥ −ρ̄ₑ/UNIT_OF_δρ.
-
-If we additionally impose an upper bound φ ≤ `φ_max`, then the corresponding upper bound is
-
-    δρ₃ ≤ (φ_max − 1)·ρ̄ₑ/UNIT_OF_δρ.
-
-Therefore:
-
-    δρ₃ ∈ [−ρ̄ₑ/UNIT_OF_δρ, (φ_max − 1)·ρ̄ₑ/UNIT_OF_δρ]
-
-Let u ~ Beta(α, β), which gives u ∈ [0, 1]. To stretch it onto a new
-interval [X, Y], scale by the width (Y-X) and shift by X. If X = −`ρ̄ₑ/UNIT_OF_δρ`
-and Y = (`φ_max` − 1)·`ρ̄ₑ/UNIT_OF_δρ`:
-
-    δρ₃ = X + (Y − X)·u
-        = −ρ̄ₑ/UNIT_OF_δρ + ((φ_max − 1)·ρ̄ₑ/UNIT_OF_δρ - −ρ̄ₑ/UNIT_OF_δρ)·u
-        = ρ̄ₑ(φ_max·u - 1) / UNIT_OF_δρ
-
-If we want the mode of δρ₃ to equal 0 (CRYSOL3's defaults) we get:
-
-    0 = ρ̄ₑ(φ_max·u - 1) / UNIT_OF_δρ
-    0 = φ_max·u - 1
-    u = φ_max⁻¹
-
-Which means the distribution must have a mode of `φ_max`⁻¹.
-
-The mode of a beta distribution is:
-
-    m = (α - 1) / (α + β - 2)
-
-Let m be the mode. For a constant c = (α + β) > 2 we have:
-
-    α = m(c - 2) + 1
-    β = (1 - m)(c - 2) + 1
-
-Substituting m = `φ_max`⁻¹:
-
-    α = (c - 2)/φ_max + 1
-    β = (2 - c)/φ_max + c - 1
-
-Rather than fixing the variance directly, parameterise the concentration as:
-
-    κ = c - 2
-
-where κ > 0. Then:
-
-    α = 1 + κ/φ_max
-    β = 1 + (1 - φ_max⁻¹)·κ
-
-The variance of the beta distribution is:
-
-    σ²[u] = αβ / (c²(c + 1))
-
-and therefore:
-
-    σ²[u] = (1 + κ/φ_max)(1 + (1 - φ_max⁻¹)·κ) / ((κ + 2)²(κ + 3))
-
-The corresponding variance of δρ₃ is:
-
-σ²[δρ₃] = (`φ_max`·`ρ̄ₑ/UNIT_OF_δρ`)²·σ²[u].
-
-Thus κ controls the concentration of the prior while preserving its mode at δρ₃ = 0.
-
-The sampler samples δρ₃ directly, with u = (δρ₃ − X)/(Y − X) ~ Beta(α, β) as above, on these
-fixed bounds. Because ρ̄ₑ is fixed rather than the sampled ρₑ, φ = 1 + `UNIT_OF_δρ`·δρ₃/ρₑ
-can leave [0, `φ_max`] by the relative uncertainty of ρₑ, at most ~0.06% for the buffers
-checked. φ is not a parameter; it is only the derivation of the bounds and the mode.
+The sampler samples δρ₃ directly on these fixed bounds. φ is not a parameter; it only
+derives the bounds and the mode.
 
 # Arguments
 - `κ::Real`: the concentration κ = α + β − 2 > 0 (default in the sampler:
@@ -334,9 +178,8 @@ end
 
 """
 Priors on the three hydration-shell contrasts (δρ₁, δρ₂, δρ₃), in units of
-[`UNIT_OF_δρ`](@ref). Each is a Beta stretched onto a bounded
-interval with its mode at CRYSOL3's default (1, 1, 0). See [`_δρ₁₂_priors`](@ref) and
-[`_δρ₃_prior`](@ref) for the derivations.
+[`UNIT_OF_δρ`](@ref), each a Beta stretched onto a bounded interval with its mode at
+CRYSOL3's default (1, 1, 0).
 
 # Arguments
 - `κ_δρ₁₂::Real`: concentration κ > 0 of the convex/concave (δρ₁/δρ₂) priors.
@@ -377,9 +220,8 @@ end
 """
     c1Prior(lo::Real = EXCL_VOL_CORR_BOUNDS[1], hi::Real = EXCL_VOL_CORR_BOUNDS[2])
 
-The prior of the excluded-volume correction c1, the one place that chooses its family
-(now `Uniform` on `(lo, hi)`). [`ξ_priors`](@ref) holds any bounded continuous
-distribution, so changing the prior means changing this function only.
+The prior of the excluded-volume correction c1: `Uniform` on `(lo, hi)`. Changing the prior
+family means changing this function only.
 
 # Returns
 -   `ContinuousUnivariateDistribution`: the c1 prior, bounded (its `extrema` are the
@@ -407,51 +249,17 @@ written with `loglogistic` so it stays finite for any t.
 _tLogjac(t::Real, W::Real) = log(W) + loglogistic(t) + loglogistic(-t)
 
 """
-    ξ ∈ (0,∞) × (-10,2) × (-10,2) × (L₃,L₃+W₃)
-    │
-    │ Θ: ξ ⤇ (θ, corr)
-    │
-    ▼
-    θ ∈ ℝ⁴
+    ξ ∈ (0,∞) × (-10,2) × (-10,2) × (L₃,L₃+W₃)  ⟶  θ ∈ ℝ⁴
 
-Let the following parameters be:
+Here (L, L + W) = `BOUNDS_δρ₁₂` and (L₃, L₃ + W₃) is the support of the δρ₃ prior. The
+sampler works in unconstrained coordinates, with σ(t) = 1/(1 + e⁻ᵗ):
 
-    - ρₑ ∈ (0,∞)        the bulk electron density of the solvent
-    - δρ₁ ∈ (L, L + W)  the contrast of convex water beads
-    - δρ₂ ∈ (L, L + W)  the contrast of concave water beads
-    - δρ₃ ∈ (L₃, L₃ + W₃)  the contrast of cavity water beads
+    ρₑ = eᵃ,  δρₖ = Lₖ + Wₖ·σ(tₖ)  (k = 1, 2, 3),  θ = ⟨a, t₁, t₂, t₃⟩ ∈ ℝ⁴
 
-with (L, L + W) = `BOUNDS_δρ₁₂` = (-10, 2), CRYSOL3's fitting limits, and (L₃, L₃ + W₃) the
-support of the δρ₃ prior (the `LocationScale`'s μ and σ; [`_δρ₃_prior`](@ref)).
+    ln p(θ) = ln p(ξ(θ)) + a + Σₖ [ln Wₖ + ln σ(tₖ) + ln(1 − σ(tₖ))]
 
-We therefore have the following parameter vector ξ:
-
-    ξ = ⟨ρₑ, δρ₁, δρ₂, δρ₃⟩
-
-NUTS/HMC work best when the parameters are unconstrained in euclidean space. Let:
-
-    σ(t) = 1/(1 + e⁻ᵗ)
-
-and define the following inverse bijection:
-
-    ρₑ  = eᵃ
-    δρ₁ = L + W·σ(t₁)
-    δρ₂ = L + W·σ(t₂)
-    δρ₃ = L₃ + W₃·σ(t₃),
-
-giving the θ-space parameter vector:
-
-    θ = ⟨a, t₁, t₂, t₃⟩ ∈ ℝ⁴
-
-Since the priors and likelihood are in ξ-space, we transform to θ-space:
-
-    ln(p(θ))    = ln(p(ξ(θ))) + ln(|det(∂ξ/∂θ)|)
-                = ln(p(ξ(θ))) + a + Σₖ [ln Wₖ + ln σ(tₖ) + ln(1 - σ(tₖ))]
-
-with W₁ = W₂ = W. δρ₁, δρ₂ and δρ₃ all have Beta priors stretched
-onto their intervals, so each one's prior-plus-Jacobian term in θ-space is
-α ln σ(tₖ) + β ln(1 - σ(tₖ)) − ln B(α, β). The ln Wₖ terms cancel, and the
-result is log-concave in tₖ.
+The Beta priors plus Jacobian give α ln σ(tₖ) + β ln(1 − σ(tₖ)) − ln B(α, β) in θ-space,
+with the ln Wₖ terms cancelled.
 
 # Arguments
 - `ξ::SVector{4,<:Real} = (ρₑ, δρ₁, δρ₂, δρ₃)`: the physical fit
@@ -487,13 +295,6 @@ function Θ(ξ::SVector{5,<:Real}, p::ξ_priors)
 end
 
 """
-    θ ∈ ℝ⁴
-    │
-    │ Ξ: θ ⤇ ξ
-    │
-    ▼
-    ξ ∈ (0,∞) × (-10,2) × (-10,2) × (L₃,L₃+W₃)
-
 Inverse of [`Θ`](@ref): θ-space (unconstrained ℝ⁴) back to ξ-space.
 
 # Arguments
@@ -548,13 +349,11 @@ logjac(θ::SVector{5,<:Real}, p::ξ_priors) =
 # ---------------------------------------------------------------------------
 
 """
-Generates physical prior distributions of ξ.
+Generates the physical prior distributions of ξ.
 
 # Arguments
-- `pH::Real`: pH of the solution; forwarded to
-    `BulkElectronDensity.ρₑ` (it drives the Protein/DNA/RNA solutes).
-- `σ_pH::Real`: standard uncertainty on pH, propagated through each Protein
-    solute's titration term.
+- `pH::Real`: pH of the solution, forwarded to `BulkElectronDensity.ρₑ`.
+- `σ_pH::Real`: standard uncertainty on pH.
 - `solutes::Vector{Solute}`: the species in solution.
 
 # Keywords
@@ -653,10 +452,7 @@ Per-coordinate prior mean and standard deviation in θ-space, used by
 [`_standardize`](@ref) and the [`_SamplingSpace`](@ref) map to rescale θ before
 handing it to AdvancedHMC.jl, and by [`priorZScores`](@ref).
 
-All four are exact. a = ln ρₑ is Normal(`μ_ln`, `σ_ln`) under its LogNormal
-prior. For the other three coordinates, tₖ = logit(uₖ) with uₖ ~ Beta(α, β)
-the prior's unit-interval variable (uₖ = (δρₖ + 10)/12 for δρ₁, δρ₂ and
-u = (δρ₃ − L₃)/W₃ for δρ₃):
+Exact: a = ln ρₑ is Normal(`μ_ln`, `σ_ln`). For tₖ = logit(uₖ) with uₖ ~ Beta(α, β):
 
     E[t] = ψ(α) - ψ(β),    Var[t] = ψ₁(α) + ψ₁(β)
 
@@ -688,14 +484,9 @@ end
 Affine map from θ-space to a prior-standardized z-space, z = (θ - μ) / σ, with (μ, σ)
 from [`θ_prior_moments`](@ref).
 
-θ's four coordinates have wildly different natural (prior) scales. In z-space each
-`zI` is standard-Normal-like under the prior, so the MAP search's L-BFGS starts
-(see [`_SamplingSpace`](@ref)) and its first Hessian probe step see O(1) scales in
-every coordinate. NUTS itself samples a further whitened coordinate w,
-z = ẑ + S·w; the inverse map back to θ is [`_θ_of_w`](@ref).
-
-The Jacobian of the map (|dθ/dz| = `Πσ_i`) is a z-independent constant, so it is
-omitted from the log-density in z (and w) space.
+In z-space each coordinate is standard-Normal-like under the prior, so the MAP search sees
+O(1) scales throughout. NUTS samples a further whitened coordinate w, z = ẑ + S·w (inverse:
+[`_θ_of_w`](@ref)). The Jacobian `Πσ_i` is constant and is omitted from the log density.
 
 # Arguments
 - `θ::SVector{N,<:Real}`: a θ-space point.

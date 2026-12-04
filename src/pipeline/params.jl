@@ -26,10 +26,8 @@ warm-up iterations.
 const N_DRAWS = 700
 
 """
-Significant figures of every number in the tables of [`results`](@ref): a workbook
-cell is rounded to this many. The default, 17, is every
-bit of a `Float64` (the number reads back exactly); lower it for shorter files or to drop
-the noise in the last digits (15 is the most a `Float64` is guaranteed to carry).
+Significant figures of every number in the tables of [`results`](@ref). The default, 17,
+reads back every bit of a `Float64`; 15 is the most a `Float64` is guaranteed to carry.
 """
 const TABLE_SIGFIGS = 17
 
@@ -53,29 +51,22 @@ each `.tex`, any of `:pdf`, `:png`, `:svg`.
 const FIGURES_FORMATS = (:pdf,)
 
 """
-Default `plotDir` of [`results`](@ref): the folder the `.tex` figures are also copied to,
-a path; `""` (the default) copies nothing. The terminal interface shows it as the "plot
-dir": when it is empty it moves and compiles plots into the `plots` folder of its own data
-folder, one folder for all projects, as `<plot dir>/<project>/<run>/<model>/`. A run made
-by `runProject` copies the figures of each model into that layout.
+Default `plotDir` of [`results`](@ref): the folder the `.tex`
+figures are also copied to; `""` (the default) copies nothing.
 """
 const FIGURES_DIR = ""
 
 """
 Default `tableDir` of `runProject`: the folder the workbooks and the comparison
-table of a run (`<model>.xlsx`, `compare.tsv`) are also copied to, a path; `""` (the
-default) copies nothing. The terminal interface shows it as the "data dir": when it is
-empty it moves data into the `data` folder of its own data folder, one folder for all
-projects. A file whose name is taken there gets `-2`, `-3`, ... and never replaces another.
+table of a run are also copied to; `""` (the default) copies nothing. A file
+whose name is taken there gets `-2`, `-3`, ... and never replaces another.
 """
 const TABLE_DIR = ""
 
 """
-Default `latexCompiler` of [`results`](@ref): the path of the LaTeX compiler that
-`compile = true` runs (`lualatex`, `xelatex` or `pdflatex`, named by its file name), a
-path; `""` (the default) looks for `lualatex`, then `xelatex`, on the `PATH`. The terminal
-interface's "compile plots" uses the same setting; a path that is set is never replaced by
-another compiler.
+Default `latexCompiler` of [`results`](@ref): the path of the
+LaTeX compiler that `compile = true` runs; `""` (the default)
+looks for `lualatex`, then `xelatex`, on the `PATH`.
 """
 const FIGURES_COMPILER = ""
 
@@ -120,19 +111,14 @@ const PLOT_LW_REFERENCE = 1.2
 
 """
 Whether `runProject` also makes the combined comparison figure of a run
-([`compareResults`](@ref): the measured curve, the fitted curve of every model and the
-reference curves of the project's `reference-fit/` folder, on one plot, and the `compare`
-workbook with the same curves). It is made after the last model, in the run's `compare/`
-folder, when at least one model was fitted.
+([`compareResults`](@ref)), after the last model, when at least one model was fitted.
 """
 const PLOT_COMPARE = true
 
 """
-The colours of the fitted curves of the comparison figure, in order: the first
-model has the first colour, the second the second, and so on, starting again from
-the first when there are more models than colours. Each is a colour name or a
-colour code (see `PLOT_COLOUR_MAP`); the default is the Okabe-Ito set, which stays
-distinguishable with the common forms of colour blindness. At least one colour.
+The colours of the fitted curves of the comparison figure, in order, cycling when there are
+more models. The default is the Okabe-Ito set, which stays distinguishable under the common
+forms of colour blindness. At least one colour.
 """
 const PLOT_COMPARE_COLOURS = (
     Symbol("#D55E00"), Symbol("#0072B2"), Symbol("#E69F00"), Symbol("#CC79A7"),
@@ -140,10 +126,9 @@ const PLOT_COMPARE_COLOURS = (
 )
 
 """
-The markers of the reference curves of the comparison figure, in order: the first
-reference has the first marker, and so on, starting again when there are more references
-than markers (all references share the colour [`PLOT_COLOUR_REFERENCE`](@ref), so the
-marker tells them apart). Each is one of [`PLOT_MARKER_NAMES`](@ref). At least one marker.
+The markers of the reference curves of the comparison figure, in order, cycling
+when there are more references. All references share one colour, so the marker
+tells them apart. Each is one of [`PLOT_MARKER_NAMES`](@ref). At least one marker.
 """
 const PLOT_COMPARE_MARKERS =
     (:o, :square, :triangle, :diamond, :x, Symbol("+"), :star, :pentagon)
@@ -185,10 +170,8 @@ const PLOT_WHISKERWIDTH = 1.5
 const PLOT_HIST_BINS = 40
 
 """
-`(width, height)` in cm of every figure: the I(q) plots, the residuals plot, the comparison
-plot and each posterior histogram all have exactly this size. 16 cm is the text width of
-an A4 page with 25 mm margins and of a US Letter page with 1 in margins (16.5 cm), so a
-figure fits either at full width; the height is 3:2.
+`(width, height)` in cm of every figure. 16 cm is the text width of an A4 page with 25 mm
+margins, so a figure fits at full width.
 """
 const PLOT_WIDTH_HEIGHT_CM = (16.0, 11.0)
 
@@ -205,16 +188,10 @@ const PLOT_YLIM_LIN_PAD_FRAC = 0.3
 const PLOT_PREVIEW_SIZE = (width = 70, height = 18)
 
 """
-The sizes of the terminal plots a `:tui` run writes besides `plots.txt` (which keeps
-[`PLOT_PREVIEW_SIZE`](@ref)): an ordered list of `(width, height)` pairs, the width in
-terminal columns of the WHOLE plot (the axis labels, ticks and legend included, so the
-widest line of the text is at most that wide) and the height in rows of the plot area
-(the title, the axis and the legend come on top, about 5 rows more; a histogram has that
-many bins). A text plot cannot be resized afterwards, so a viewer picks the largest one
-that fits its window. Each size is written for every model and for the comparison as
-`plots_<width>x<height>.txt` next to `plots.txt`. At least one size; each at least
-`(24, 3)` and at most `(400, 100)`, and each larger than the one before in both
-width and height.
+The sizes of the terminal plots a `:tui` run writes besides `plots.txt`: an ordered list of
+`(width, height)` pairs, the width in terminal columns of the whole plot and the height in
+rows of the plot area. Each size is written as `plots_<width>x<height>.txt`. Each at least
+`(24, 3)` and at most `(400, 100)`, and each larger than the one before in both dimensions.
 """
 const PLOT_TUI_SIZES = ((76, 5), (100, 9), (130, 13), (170, 18))
 

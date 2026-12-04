@@ -2,19 +2,11 @@
 
 # The run statistics: what the sampler and its phases did, recorded as they happen.
 #
-# Each phase of a run (the MAP search, the chains, the convergence gate, a retry, a ladder
-# rung, the restart with c1 sampled) appends the values it has just computed to a
-# `StatBuffer` and the buffer is flushed to a scratch file at every phase boundary and
-# whenever it passes its size cap, so it never grows past the cap and nothing is rewritten.
-# `BAYSOL.results` (or `_runLogged` after a failure) moves the scratch file into the run's
-# section of `statistics-<ID>.LOG` (`Pipeline.writeStatistics`). The buffer is one per run:
-# it lives in the run's `StageLog` (`info["statistics"]`), so a `runModel` call without a
-# `results` call just drops it. Every value is the sampler's own: nothing is replayed or
-# re-estimated here, and a value that is not available is written as such. Where
-# `bysl fits diagnose` replays the model, the log gives the same layout from the run's own
-# draws (proxies, documented in the README). The grammar (`-- name --` sections, scalar
-# rows, tab-separated tables, text) is listed in `STAT_SECTIONS` and read by `statParse`.
-# The divergent draws are kept apart (`statDivergences`) for the workbook's sheet.
+# Each phase appends its values to a `StatBuffer`, flushed to a scratch file at phase
+# boundaries and when it passes its size cap. `BAYSOL.results` (or `_runLogged` after a
+# failure) moves the scratch file into the run's section of `statistics-<ID>.LOG`
+# (`Pipeline.writeStatistics`). Every value is the sampler's own, nothing is re-estimated,
+# and an unavailable value is written as such. The grammar is listed in `STAT_SECTIONS`.
 
 using Statistics: mean, median, std, cor, cov
 using LinearAlgebra: Symmetric, eigvals, diag
@@ -33,14 +25,10 @@ const STATISTICS_BUFFER_MAX = 67_108_864
 """
     statisticsCap(headroom = MEMORY_HEADROOM; memory = Scattering._systemMemory) -> Int
 
-The size, in bytes, at which a [`StatBuffer`](@ref) flushes to its scratch file even
-between two phases: `STATISTICS_MEMORY_SHARE` (0.01 %) of the memory budget the forward
-cache works in (the free memory minus `headroom` percent of the total, the same
-`Platform.free_memory()` / `Sys.total_memory()` reading as the static build,
-`Scattering._systemMemory`), held between `STATISTICS_BUFFER_MIN` and
-`STATISTICS_BUFFER_MAX`. A run's statistics are a few kilobytes per attempt, so the cap is a
-guard against a run that records far more (many chains, many rungs), not a limit met in
-practice; a machine with no free memory still gets the minimum.
+The size, in bytes, at which a [`StatBuffer`](@ref) flushes to its scratch file between two
+phases: `STATISTICS_MEMORY_SHARE` of the memory budget, held between `STATISTICS_BUFFER_MIN`
+and `STATISTICS_BUFFER_MAX`. A run's statistics are a few kilobytes per attempt, so this
+is a guard, not a limit met in practice.
 
 # Arguments
 - `headroom`: percent of the total memory left free (the run's `memoryHeadroom`).
@@ -283,8 +271,7 @@ function _statPush!(b::StatBuffer, line::AbstractString)
     return nothing
 end
 
-# Writes the pending lines to the scratch file
-# (made on the first call), and counts the time.
+# Writes the pending lines to the scratch file (made on the first call).
 function _statFlush!(b::StatBuffer)
     isempty(b.lines) && return nothing
     t = time_ns()
@@ -550,14 +537,9 @@ function _statSettings!(
 end
 
 """
-Records what a MAP search found, in the lines of `bysl fits diagnose`. The first search of
-an attempt writes the `problem` section (the rule, the label, the size of the problem and
-the supports) and then the `map search` section: the line of the search (seconds, starts,
-modes, whether the sampler was whitened), `L-BFGS starts (z space):` with how each start
-stopped (iterations, the stopping rules, the objective evaluations and the final gradient,
-the optimizer's own record), the eigenvalues of the first-pass Hessian at the MAP and the
-optima with the eigenvalues of their Hessian and their Laplace masses. A re-whitening is a
-`map search again` section with `heading` as its first line and the same lines.
+Records what a MAP search found. The first search of an attempt writes the `problem` and
+`map search` sections; a re-whitening writes `map search again` with `heading` as its
+first line.
 
 # Arguments
 - `prob`: `(; pr, nQ, nAtoms, lMax)`, the priors and the
@@ -616,10 +598,8 @@ statProblem(seed::Seed) = (; pr = seed.pr, nQ = length(seed.fw.qvals),
     nAtoms = seed.fw.nAtoms, lMax = seed.fw.lMax)
 
 """
-Records what the chain watch of the kink check did in chain `k`: the checks it made, the
-draws the last one examined, how many of them had two basins and the draw count at which it
-fired (`0`: it did not fire). Written as the `kink check` section when the attempt's chains
-are recorded ([`statChains!`](@ref)) or the attempt stops ([`statStopped!`](@ref)).
+Records what the kink watch of chain `k` did: the checks made, the draws examined, how many
+had two basins, and the draw count at which it fired (`0`: it did not fire).
 
 # Returns
 - `nothing`.
@@ -695,11 +675,9 @@ end
 
 _skew(x) = (m = mean(x); s = std(x); mean(((x .- m) ./ s) .^ 3))
 
-# The draws-based shape of the posterior along the whitened axes: for axis `a`, the
-# draws whose w_a lies in a bin around `s` give the median of the excess of −log π over
-# the mode's, less the Gaussian share (½ w_b²) of the other axes, over ½ w_a² (1 =
-# Gaussian), and the second divided difference of the bins' medians (f''). `W` is N ×
-# n, `dℓ = ℓπ(mode) − ℓπ(draw)`. A bin with fewer than `STAT_BIN_MIN` draws is `NaN`.
+# Shape of the posterior along whitened axis `a` from the draws: the binned excess of −log π
+# over ½ w_a² (1 = Gaussian), and the second divided difference f''. A bin with fewer than
+# `STAT_BIN_MIN` draws is `NaN`.
 function _axisShape(W::AbstractMatrix, dℓ::AbstractVector, a::Integer)
     n = size(W, 2)
     wa = W[a, :]
@@ -754,34 +732,14 @@ function _runsTest(r::AbstractVector)
 end
 
 """
-Records the chains of one sampling pass in the layout of `bysl fits diagnose` and its
-`chain_report`, as sections of the attempt's block (names and columns in
-[`STAT_SECTIONS`](@ref)): `nuts` (the NUTS line, the mean leapfrog steps by warm-up
-window, the mean acceptance), `chains` (a table, a row per chain: start, mode, kept
-draws, divergent draws and their share in the sampling and in the warm-up, step size,
-leapfrog steps, acceptance, mean log π, the spread of the energy error, the share of
-trees at depth 10, BFMI, the share of draws with c1 at a bound, the gradient
-evaluations and the non-finite ones), `chain totals`, `posterior` (sd, covariance
-eigenvalues, skewness and ESS of the draws in the whitened coordinates, and log π at
-the mode, the best and the median draw), `bounds`, `axes` (the sampled sd in z and,
-along each whitened axis, the departure of the draws' log π from a Gaussian, the draws'
-second differences and the jumps of their c1), `correlation` (of ξ), `residuals`
-(Durbin-Watson and the runs test of the best draw's residuals), `convergence` (R̂, ESS,
-sd and Monte Carlo standard error per parameter), `gate`, `modes`, `health` (step
-sizes, leapfrog steps, the cost per effective sample, the non-finite evaluations, the
-curvature bound, c1 at the bounds), `c1 search`, `kink check` and `stage timings`.
+Records the chains of one sampling pass as sections of the attempt's block (names and
+columns in [`STAT_SECTIONS`](@ref)): `nuts`, `chains` (a row per chain), `chain totals`,
+`posterior`, `bounds`, `axes`, `correlation`, `residuals`, `convergence`, `gate`, `modes`,
+`health`, `c1 search`, `kink check` and `stage timings`.
 
-Everything is read from what the run holds: the per-draw statistics of the sampler (steps,
-depth, acceptance, energy, energy error, divergence, step size, log density), the draws and
-the counters of the chains, the c1 re-profile of the draws, the MAP search's records and
-the gate's R̂ and ESS. Nothing is replayed or re-evaluated for the log. Where
-`bysl fits diagnose` measures on a grid (axis scans, the local curvature, a second
-Hessian pass) the log keeps its lines and columns, from the draws: the differences are in
-`src/inference/README.md`. The curvature line is a lower bound of λ_max: the quotient
-‖Δ∇ℓπ‖/‖Δw‖ of successive gradient evaluations, never above it. Gradient error from the c1
-tolerance and the second Hessian pass are not measured. The averages are over the draws of
-the chains the pool keeps. Divergent draws are not listed here: [`statDivergences`](@ref)
-holds them.
+Everything is read from what the run holds; nothing is replayed. The curvature line is a
+lower bound of λ_max. The averages are over the draws of the pooled chains. Divergent draws
+are listed by [`statDivergences`](@ref), not here.
 
 # Arguments
 - `pr`, `sp`: the priors of the seed and the sampling space of the pass.

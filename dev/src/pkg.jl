@@ -147,11 +147,23 @@ in the report; any other failed fit fails the stage ([`trace_failures`](@ref)).
 const TRACE_MAY_FAIL = ["SASDX52", "SASDAP8", "SASDP74"]
 
 """
-    trace_failures(failed; tolerated = TRACE_MAY_FAIL) -> (fatal, warned)
+    trace_tolerated() -> Vector{String}
+
+The trace fits whose failure is only a warning on this system: [`TRACE_MAY_FAIL`](@ref)
+everywhere except macOS, where none is tolerated (owner, 2026-12-03: no seed may fail
+there; `common.jl` carries a seed per CPU, `ismacosarm64` and `ismacosx64`).
+"""
+trace_tolerated() = Platform.ismacos() ? String[] : TRACE_MAY_FAIL
+
+"""
+    trace_failures(failed; tolerated = trace_tolerated(), saturated = String[])
+        -> (fatal, warned)
 
 Splits the trace fits that failed (`failed`, ids) into those that fail the stage (`fatal`)
-and the allowed ones (`warned`, in `tolerated`). A fit of `WORKLOAD` is never allowed to
-fail: the image is compiled from its trace and run for real.
+and the allowed ones (`warned`, in `tolerated` or in `saturated`). `saturated` are the fits
+that ended with a saturated c1 (`C1SaturatedError`, see [`c1_saturated`](@ref)): the model
+is bad, not the build, so it is a warning on every system. A fit of `WORKLOAD` is never
+allowed to fail: the image is compiled from its trace and run for real.
 
 # Returns
 Two vectors of ids, in the order of `failed`.
@@ -159,9 +171,21 @@ Two vectors of ids, in the order of `failed`.
 # Exceptions
 None.
 """
-function trace_failures(failed; tolerated = TRACE_MAY_FAIL)
-    ok(id) = id in tolerated && !(id in WORKLOAD)
+function trace_failures(failed; tolerated = trace_tolerated(), saturated = String[])
+    ok(id) = (id in tolerated || id in saturated) && !(id in WORKLOAD)
     return (filter(!ok, collect(failed)), filter(ok, collect(failed)))
+end
+
+"""
+    c1_saturated(log) -> Union{Nothing,String}
+
+The c1 of a fit that ended with a `C1SaturatedError`, read from its step log `log` (the
+text after `c1 = `), or `nothing` for a log that is missing or holds another failure.
+"""
+function c1_saturated(log::AbstractString)
+    isfile(log) || return nothing
+    m = match(r"C1SaturatedError:.*?\(c1 = ([0-9.eE+-]+)", read(log, String))
+    return m === nothing ? nothing : String(m.captures[1])
 end
 
 "The entries compiled into `baysol` at build time (the `workload` rows of `TRACE_ENTRIES`)."
@@ -1075,25 +1099,44 @@ function semver()
 end
 
 """
-    archive_name(version, os, arch) -> String
-
-The name of the archive: `baysol-<semver>-<os>-<architecture>.<ext>`, `os`
-one of `linux`, `macos`, `windows` and `arch` one of `arm64`, `x64`. The
-extension is `run` on Linux (a self-extracting shell script), `exe` on Windows (a 7-Zip
-self-extracting archive) and `dmg` on macOS (an LZMA-compressed disk image).
+The variants of the archive of each system, in the order they are built (the
+first is the one the build log is named after): Linux `upx` (the executables
+UPX-packed, unpacked at every start) and `squashfs` (a SquashFS image mounted
+through FUSE for the length of a run); Windows `upx` and `compress` (the
+installer compresses the installed files with `compact.exe`, no unpacking at the
+start); macOS one archive (the disk image; the installer compresses with APFS).
 """
-archive_name(version, os, arch) =
-    "baysol-$version-$os-$arch." *
+const ARCHIVE_VARIANTS = Dict(
+    "linux" => ["upx", "squashfs"],
+    "windows" => ["upx", "compress"],
+    "macos" => [""],
+)
+
+"""
+    archive_name(version, os, arch; variant = "") -> String
+
+The name of the archive: `baysol-<semver>-<os>-<architecture>[-<variant>].<ext>`, `os`
+one of `linux`, `macos`, `windows` and `arch` one of `arm64`, `x64`. The
+extension is `run` on Linux (a self-extracting shell script), `exe` on Windows (an NSIS
+installer) and `dmg` on macOS (an LZMA-compressed disk image).
+"""
+archive_name(version, os, arch; variant::AbstractString = "") =
+    "baysol-$version-$os-$arch" * (isempty(variant) ? "" : "-" * variant) * "." *
     (os == "macos" ? "dmg" : os == "windows" ? "exe" : "run")
 
-"The archive name of this system for the version in `Project.toml`."
-function this_archive()
-    os, arch = system_names()
-    return archive_name(
-        semver(),
-        os == "darwin" ? "macos" : os == "win" ? "windows" : os,
-        arch,
-    )
+"The name of this system (`linux`, `macos` or `windows`) as the archives name it."
+function archive_os()
+    os, _ = system_names()
+    return os == "darwin" ? "macos" : os == "win" ? "windows" : os
+end
+
+"The variants of the archive of this system ([`ARCHIVE_VARIANTS`](@ref))."
+archive_variants() = ARCHIVE_VARIANTS[archive_os()]
+
+"The archive name of this system for the version in `Project.toml` (and the `variant`)."
+function this_archive(variant::AbstractString = "")
+    _, arch = system_names()
+    return archive_name(semver(), archive_os(), arch; variant)
 end
 
 """
@@ -1717,6 +1760,7 @@ function stage_trace(work)
         vcat(TRACE_FITS, Common.synthetic_ids()))
     note("  trace: $(length(pending)) fits to run")
     failed = String[]
+    saturated = Dict{String,String}()
     for id in pending
         ok = step("fit $id",
             () -> watched(; name = "fit $id", limit_min = fit_timeout_min(),
@@ -1730,7 +1774,13 @@ function stage_trace(work)
                 end
             end)
         # only a fit that passed is done: a resume runs a failed one again
-        ok ? write(joinpath(fits, id * ".done"), "") : push!(failed, id)
+        ok && write(joinpath(fits, id * ".done"), "")
+        if !ok
+            push!(failed, id)
+            # a saturated c1 is deterministic (the same seed saturates again): done
+            c1 = c1_saturated(step_log("fit $id"))
+            c1 === nothing || (saturated[id] = c1; write(joinpath(fits, id * ".done"), ""))
+        end
     end
     tests = joinpath(dir, "tests")
     mkpath(tests)
@@ -1751,10 +1801,17 @@ function stage_trace(work)
     statements = merge_statements(lines; allowed = app_modules())
     write(joinpath(work, "statements.jl"), join(statements, "\n") * "\n")
     note("  trace: $(length(statements)) merged statements")
-    fatal, warned = trace_failures(failed)
-    isempty(warned) || note(
+    fatal, warned = trace_failures(failed; saturated = collect(keys(saturated)))
+    for id in warned
+        haskey(saturated, id) && note(
+            "  trace: WARNING, $id ended with c1 saturated (C1SaturatedError, c1 = " *
+            "$(saturated[id])): the model is not to be trusted, the build goes on";
+            terminal = true)
+    end
+    tolerated = filter(id -> !haskey(saturated, id), warned)
+    isempty(tolerated) || note(
         "  trace: WARNING, tolerated failed fits (compile coverage only): " *
-        join(warned, ", "); terminal = true)
+        join(tolerated, ", "); terminal = true)
     if !isempty(fatal)
         # the partial work is kept: a resume reruns only the fits without a marker
         throw(
@@ -3000,6 +3057,12 @@ function stage_bundle(work)
             joinpath(out, exe("baysol-tui")),
             joinpath(out, "lib", "pytools", exe("baysol-pytools")),
         ])
+    # the bundle as it is before UPX: the `squashfs` and `compress` archives are made from
+    # it (they pack nothing at the start of the program); macOS packs nothing, so it has no
+    # second bundle
+    plain = joinpath(work, "bundle-plain")
+    rm(plain; recursive = true, force = true)
+    Platform.ismacos() || cp(out, joinpath(plain, "baysol"))
     # packs the executables listed in `upx_targets`, after
     # everything else that edits a binary and before the signing (pkg-size.jl)
     upx_pack!(upx_targets(out))
@@ -3019,33 +3082,32 @@ The zsh text of [`MACOS_INSTALLER_NAME`](@ref): copies the folder `baysol` of th
 to `~/Applications/baysol` (or `BAYSOL_INSTALL_DIR`) and stores the copy compressed by APFS
 (read in place; the signature and the bytes stay intact). It offers to install `applesauce`
 (GPL, not shipped: Homebrew installs it on the user's Mac) to do it, with the codec of
-`BAYSOL_CODEC` (default `ZLIB`, level 9); without it, or when the user says no, the plain
-`ditto --hfsCompression` does it. It checks that the three executables came out compressed,
-offers to remove `applesauce` again when it installed it (default yes), and runs the
-copy's `BAYSOL.command setup --installer` as a child (the setup wizard), waiting for it to
-exit. A folder that exists is never overwritten. It refuses to run on anything but macOS.
-Order: `--keep` and `--no-setup` are parsed first; the free room of the volume of the
-destination is compared with the folder size plus
-10 percent (too little: `ditto --hfsCompression` only, no question); Homebrew and
-`applesauce` are offered (default yes) when missing, Homebrew with its official installer
-(`applesauce` comes from Homebrew only, also on a Mac that has only MacPorts);
-each is offered for removal again only when this run installed it (applesauce: default
-yes; Homebrew: default no, and not when anything else lives in it). The starting state is
-recorded read-only; a Homebrew or applesauce that was there is never removed. iTerm2 is
-offered (default yes, never removed; a failure never fails the install, and a Homebrew
-that brought iTerm2 is not offered for removal) through the preferred package manager:
-`BAYSOL_PACKAGE_MANAGER` (`brew` or `port`, when installed; any other value is ignored
-with a note), else the first installed of `Platform.MANAGERS[:macos]`; when its command
-fails the other manager is tried. MacPorts runs with `sudo`: the exact command is shown
-before the question. The text `@MANAGERS@` is generated by
-[`Platform.zsh_macos_managers`](@ref) (the order, the commands and the Homebrew URL come
-from `platform.jl`). The image is ejected and
-its `.dmg` file deleted without asking, by a detached job that waits until the script has
-exited (the script runs from the image), only when the wizard exited with status 0 (setup
-accepted) or `--no-setup` skipped it. The statuses 23 (cancelled), 22 (uninstalled), 130,
-1, a crash or a signal keep the image and the file, as does `--keep`; the script exits
-with the wizard's status. A failed copy starts no wizard. Other arguments go on to
-`BAYSOL.command setup --installer`.
+`BAYSOL_CODEC` (default `zlib`, level 9; written in lowercase, as `applesauce` takes it; a
+failed run of `applesauce` falls back to the plain `ditto --hfsCompression`); without it, or
+when the user says no, the plain `ditto --hfsCompression` does it. It checks that the three
+executables came out compressed, offers to remove `applesauce` again when it installed it
+(default yes), and runs the copy's `BAYSOL.command setup --installer` as a child (the setup
+wizard), waiting for it to exit. A folder that exists is never overwritten. It refuses to
+run on anything but macOS. Order: `--keep` and `--no-setup` are parsed first; the free room
+of the volume of the destination is compared with the folder size plus 10 percent (too
+little: `ditto --hfsCompression` only, no question); Homebrew and `applesauce` are offered
+(default yes) when missing, Homebrew with its official installer (`applesauce` comes from
+Homebrew only, also on a Mac that has only MacPorts); each is offered for removal again only
+when this run installed it (applesauce: default yes; Homebrew: default no, and not when
+anything else lives in it). The starting state is recorded read-only; a Homebrew or
+applesauce that was there is never removed. iTerm2 is offered (default yes, never removed; a
+failure never fails the install, and a Homebrew that brought iTerm2 is not offered for
+removal) through the preferred package manager: `BAYSOL_PACKAGE_MANAGER` (`brew` or `port`,
+when installed; any other value is ignored with a note), else the first installed of
+`Platform.MANAGERS[:macos]`; when its command fails the other manager is tried. MacPorts
+runs with `sudo`: the exact command is shown before the question. The text `@MANAGERS@` is
+generated by [`Platform.zsh_macos_managers`](@ref) (the order, the commands and the Homebrew
+URL come from `platform.jl`). The image is ejected and its `.dmg` file deleted without
+asking, by a detached job that waits until the script has exited (the script runs from the
+image), only when the wizard exited with status 0 (setup accepted) or `--no-setup` skipped
+it. The statuses 23 (cancelled), 22 (uninstalled), 130, 1, a crash or a signal keep the
+image and the file, as does `--keep`; the script exits with the wizard's status. A failed
+copy starts no wizard. Other arguments go on to `BAYSOL.command setup --installer`.
 """
 const MACOS_INSTALLER_TEMPLATE = raw"""
 #!/bin/zsh
@@ -3075,7 +3137,8 @@ done
 set -- "${args[@]}"
 src="${0:A:h}/baysol"
 dest="${BAYSOL_INSTALL_DIR:-$HOME/Applications/baysol}"
-codec="${BAYSOL_CODEC:-ZLIB}"
+# applesauce takes the codec in lowercase only (lzfse, zlib, lzvn), whatever the user typed
+codec="${${BAYSOL_CODEC:-zlib}:l}"
 # ask NAME-OF-QUESTION DEFAULT(y|n): Enter takes the default
 ask() {
     local prompt="$1" def="$2" reply
@@ -3198,14 +3261,26 @@ if (( inplace )); then
     command -v applesauce >/dev/null 2>&1 && use_sauce=1
 fi
 echo "Installing BAYSOL into $dest (stored compressed on disk) ..."
+copy_status=1
 if (( use_sauce )); then
     levelflag=()
-    [[ $codec == ZLIB ]] && levelflag=(-l 9)
+    [[ $codec == zlib ]] && levelflag=(-l 9)
     ditto "$src" "$dest" && applesauce compress -c "$codec" $levelflag "$dest"
+    copy_status=$?
+    if (( copy_status != 0 )); then
+        # a refused option or a failed run of applesauce must not end the install: the
+        # plain copy by ditto compresses as well, only a little less
+        echo "applesauce failed (status $copy_status);" \
+            "storing the copy with ditto --hfsCompression."
+        rm -rf "$dest"
+        ditto --hfsCompression "$src" "$dest"
+        copy_status=$?
+    fi
 else
     ditto --hfsCompression "$src" "$dest"
+    copy_status=$?
 fi
-if (( $? != 0 )); then
+if (( copy_status != 0 )); then
     echo "Copying failed (is there enough room on the volume of $dest?); removing the copy."
     rm -rf "$dest"
     exit 1
@@ -3252,7 +3327,8 @@ install_iterm() {
 # iTerm2 shows BAYSOL's figures inside the terminal. It comes through the preferred
 # package manager (a command with sudo is shown before the question: the password prompt
 # is expected) and is never removed again. A failure or a no never fails this install.
-if [[ -d /Applications/iTerm.app || -d $HOME/Applications/iTerm.app ]]; then
+sysapps=${BAYSOL_SYSTEM_APPLICATIONS:-/Applications}
+if [[ -d $sysapps/iTerm.app || -d $HOME/Applications/iTerm.app ]]; then
     :
 elif (( inplace )) && pm_refresh && (( $#pm_list )); then
     for m in $pm_list; do pm_command $m iterm2 && break; done
@@ -3372,17 +3448,27 @@ dmg_detach_command(mountpoint; force::Bool = false) =
     force ? `hdiutil detach -force $mountpoint` : `hdiutil detach $mountpoint`
 
 """
-The `tar` command that writes the xz-compressed tar archive `archive` from `bundle` (`xz
--9e`, all cores): the payload of the Linux `.run` file. On Windows the GNU `tar` of Git for
-Windows reads `C:\\...` as a file on the host `C`, so `--force-local` goes first.
+The `tar` command that writes the xz-compressed tar archive `archive` from
+`bundle` (`xz -9e`, all cores): the payload of the Linux `.run` file.
+`--use-compress-program` is the long form of `-I`, which the `tar` of macOS
+(bsdtar) reads as a file. On Windows the GNU `tar` of Git for Windows reads
+`C:\\...` as a file on the host `C`, so `--force-local` goes first.
 """
-tar_create_command(archive, bundle; system::Symbol = Platform.os()) =
-    system == :windows ?
-    `tar --force-local -I $("xz -9e -T0") -cf $archive -C $bundle baysol` :
-    `tar -I $("xz -9e -T0") -cf $archive -C $bundle baysol`
+function tar_create_command(archive, bundle; system::Symbol = Platform.os())
+    xz = "--use-compress-program=" * "xz -9e -T0"       # GNU tar and the bsdtar of macOS
+    return system == :windows ?
+           `tar --force-local $xz -cf $archive -C $bundle baysol` :
+           `tar $xz -cf $archive -C $bundle baysol`
+end
 
 "The programs the `.run` header needs besides `sh` (ids of the table of `Platform`)."
 const RUN_TOOLS = ["tar", "xz", "tail"]
+
+"""
+The programs the header of the `squashfs` `.run`
+needs besides `sh` (the image is compressed).
+"""
+const SQUASH_RUN_TOOLS = ["tar", "tail"]
 
 """
 The text a Linux `.run` file starts with: a POSIX `sh` script, then the xz-compressed tar
@@ -3400,8 +3486,8 @@ never removes it. A failed unpack starts no wizard and keeps the file; so do the
 """
 const LINUX_RUN_HEADER = raw"""
 #!/bin/sh
-# BAYSOL self-extracting package: this script, then an xz-compressed tar archive.
-# Usage: sh FILE [--keep] [--no-setup] [DIR]     (needs sh, tail, tar and xz)
+# BAYSOL self-extracting package: this script, then @PAYLOAD@.
+# Usage: sh FILE [--keep] [--no-setup] [DIR]     (needs @NEEDS@)
 # Started without a terminal (a file manager) in a graphical session, it opens the
 # default terminal ($TERMINAL, xdg-terminal-exec, x-terminal-emulator, gio launch) and
 # runs itself there; BAYSOL_IN_TERMINAL stops a second relaunch.
@@ -3460,7 +3546,7 @@ unpack() {
                 echo "then runs the BAYSOL setup; the file removes itself when the setup"
                 echo "was accepted. --no-setup skips the setup and removes the file at"
                 echo "once; --keep never removes it."
-                echo "By hand: tail -c +$((skip+1)) $self | tar -xJ"
+                echo "By hand: tail -c +$((skip+1)) $self | tar @TARX@"
                 return 0 ;;
             --keep) keep=1 ;;
             --no-setup) nosetup=1 ;;
@@ -3470,7 +3556,7 @@ unpack() {
     done
 @MISSING_TOOLS@
     mkdir -p -- "$dir" || return 1
-    if ! tail -c +$((skip+1)) "$self" | tar -xJf - -C "$dir"; then
+    if ! tail -c +$((skip+1)) "$self" | tar @TARXF@ - -C "$dir"; then
         echo "unpacking failed; $self is kept" >&2
         return 1
     fi
@@ -3500,20 +3586,36 @@ exit $rc
 """
 
 """
-    linux_run_header(template = LINUX_RUN_HEADER) -> String
+    linux_run_header(template = LINUX_RUN_HEADER; variant = "upx") -> String
 
 `template` with `@SKIP@` replaced by the decimal byte length of the result (a fixed point:
-the number is part of the length; no zero padding, which `sh` would read as octal).
+the number is part of the length; no zero padding, which `sh` would read as octal). The
+`variant` picks the payload the header unpacks: `"upx"` an xz-compressed tar archive of
+the folder `baysol` (needs `tar` and `xz`), `"squashfs"` a plain tar archive (the SquashFS
+image is compressed already) of the folder `baysol` with the mount launcher (needs `tar`).
 
 # Exceptions
-`ToolError` when `template` has no `@SKIP@` or the length does not settle.
+`ToolError` when `template` has no `@SKIP@`, the variant is unknown or the length does not
+settle.
 """
-function linux_run_header(template::AbstractString = LINUX_RUN_HEADER)::String
+function linux_run_header(
+    template::AbstractString = LINUX_RUN_HEADER;
+    variant::AbstractString = "upx",
+)::String
     need(occursin("@SKIP@", template), "the .run header has no @SKIP@ placeholder")
+    need(variant in ("upx", "squashfs"), "unknown .run variant $variant")
+    squash = variant == "squashfs"
+    tools = squash ? SQUASH_RUN_TOOLS : RUN_TOOLS
     template = replace(
         template,
-        "@MISSING_TOOLS@" =>
-            Platform.sh_missing_tools(RUN_TOOLS; leave = "return 1"),
+        "@MISSING_TOOLS@" => Platform.sh_missing_tools(tools; leave = "return 1"),
+        "@PAYLOAD@" =>
+            squash ?
+            "a tar archive of the SquashFS image of the program and its launcher" :
+            "an xz-compressed tar archive",
+        "@NEEDS@" => squash ? "sh, tail and tar" : "sh, tail, tar and xz",
+        "@TARX@" => squash ? "-x" : "-xJ",
+        "@TARXF@" => squash ? "-xf" : "-xJf",
     )
     n = 0
     for _ in 1:10
@@ -3526,19 +3628,176 @@ function linux_run_header(template::AbstractString = LINUX_RUN_HEADER)::String
 end
 
 """
-    write_run(run_file, payload)
+    write_run(run_file, payload; variant = "upx")
 
-Writes the self-extracting `run_file`: [`linux_run_header`](@ref) followed by the bytes of
-the xz-compressed tar archive `payload`, mode 755.
+Writes the self-extracting `run_file`: [`linux_run_header`](@ref) of the `variant` followed
+by the bytes of the tar archive `payload`, mode 755.
 """
-function write_run(run_file::AbstractString, payload::AbstractString)
-    header = linux_run_header()
+function write_run(
+    run_file::AbstractString,
+    payload::AbstractString;
+    variant::AbstractString = "upx",
+)
+    header = linux_run_header(; variant)
     open(run_file, "w") do io
         write(io, header)
         open(p -> write(io, p), payload)
     end
     chmod(run_file, 0o755)
     return
+end
+
+"""
+The launcher of the `squashfs` `.run`, installed as `<dir>/baysol/baysol` next to
+`baysol.sqsh` (the SquashFS image of the program) and `squashfuse`. The program is not
+unpacked: for the length of a run the image is mounted through FUSE (`squashfuse`, no root)
+on a folder `m.<pid>` of the user's runtime folder and unmounted at exit (also after a
+signal). Before it mounts, it looks for stale mounts of runs that are gone (their process
+has ended, or the mount is broken and cannot be read) and unmounts them. The program writes
+nothing into its own folder. `BAYSOL_LAUNCHER_DIR` tells the setup wizard where the
+launcher lives, so that menu entries and links name it and not the temporary mount.
+"""
+const LINUX_SQUASH_LAUNCHER = raw"""
+#!/bin/sh
+# BAYSOL launcher: mounts the SquashFS image of the program for this run, unmounts at exit.
+here=$(cd "$(dirname "$0")" && pwd -P) || exit 1
+img=$here/baysol.sqsh
+fuse=$here/squashfuse
+root=${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/baysol-$(id -u)
+
+# unmounts $1: the plain way first, then a lazy detach (something still holds it)
+unmount() {
+    for flags in "-u" "-u -z"; do
+        for tool in fusermount3 fusermount; do
+            command -v "$tool" >/dev/null 2>&1 || continue
+            # shellcheck disable=SC2086
+            "$tool" $flags -- "$1" 2>/dev/null && return 0
+        done
+    done
+    return 1
+}
+
+# the mounts of runs that are gone (killed, crashed): the folder m.<pid> of a process that
+# ended, or whose mount is broken (it cannot be read: "Transport endpoint is not connected")
+clean_stale() {
+    [ -d "$root" ] || return 0
+    for d in "$root"/m.*; do
+        [ -d "$d" ] || continue
+        pid=${d##*/m.}
+        if kill -0 "$pid" 2>/dev/null && ls "$d" >/dev/null 2>&1; then
+            continue
+        fi
+        unmount "$d"
+        rmdir "$d" 2>/dev/null
+    done
+}
+
+[ -f "$img" ] && [ -x "$fuse" ] || { echo "baysol: $img or $fuse is missing" >&2; exit 1; }
+mkdir -p "$root" && chmod 700 "$root" || { echo "baysol: cannot make $root" >&2; exit 1; }
+clean_stale
+mnt=$root/m.$$
+mkdir "$mnt" || { echo "baysol: cannot make $mnt" >&2; exit 1; }
+
+cleanup() {
+    trap - EXIT
+    n=0
+    while [ "$n" -lt 20 ]; do
+        unmount "$mnt" && break
+        n=$((n + 1))
+        sleep 0.1
+    done
+    rmdir "$mnt" 2>/dev/null
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+if ! "$fuse" -o ro "$img" "$mnt"; then
+    echo "baysol: cannot mount $img (FUSE is needed: install fuse3, fusermount3)" >&2
+    exit 1
+fi
+BAYSOL_LAUNCHER_DIR=$here "$mnt/baysol" "$@"
+exit $?
+"""
+
+"""
+    squashfs_create_command(image, source) -> Cmd
+
+The `mksquashfs` command that writes the SquashFS `image` of the folder `source`: zstd
+level 19, 1 MiB blocks, owner root (the files keep their modes), no progress bar.
+"""
+function squashfs_create_command(image, source)
+    flags = ["-comp", "zstd", "-Xcompression-level", "19", "-b", "1M", "-noappend",
+        "-all-root", "-quiet", "-no-progress"]
+    return `mksquashfs $source $image $flags`
+end
+
+"""
+    find_squash_tools(; which = Sys.which, env = ENV) -> NamedTuple
+
+The two programs of the `squashfs` `.run`: `mksquashfs` (squashfs-tools) and `squashfuse`
+(`BAYSOL_SQUASHFUSE` first: it is shipped in the `.run`, so a static build runs on more
+systems), each a path or `nothing`.
+"""
+function find_squash_tools(; which = Sys.which, env = ENV)
+    named = strip(get(env, "BAYSOL_SQUASHFUSE", ""))
+    return (;
+        mksquashfs = which("mksquashfs"),
+        squashfuse = isempty(named) ? which("squashfuse") :
+                     (isfile(named) ? named : nothing),
+    )
+end
+
+"""
+    squash_checks(os = Platform.os(); find = find_squash_tools) -> Vector
+
+The preflight rows `(ok, name, detail)` of the programs of the `squashfs` `.run`
+([`find_squash_tools`](@ref)) on `:linux`, none on any other system.
+"""
+function squash_checks(os::Symbol = Platform.os(); find = find_squash_tools)
+    os === :linux || return Tuple{Bool,String,String}[]
+    t = find()
+    return [
+        (
+            t.mksquashfs !== nothing,
+            "program mksquashfs",
+            something(t.mksquashfs, "not found (squashfs-tools)"),
+        ),
+        (t.squashfuse !== nothing, "program squashfuse",
+            something(
+                t.squashfuse,
+                "not found (install squashfuse or set BAYSOL_SQUASHFUSE)",
+            )),
+    ]
+end
+
+"""
+    stage_squash_payload(bundle, dir; run = rc, tools = find_squash_tools()) -> String
+
+Builds the payload folder of the `squashfs` `.run` in `dir`: `dir/baysol/` with the
+launcher (`baysol`), `baysol.sqsh` (the image of the folder `bundle/baysol`) and
+`squashfuse`. Returns `dir` (what the tar archive is made from).
+"""
+function stage_squash_payload(bundle, dir; run = rc, tools = find_squash_tools())
+    need(tools.mksquashfs !== nothing, "no mksquashfs found (squashfs-tools)")
+    need(
+        tools.squashfuse !== nothing,
+        "no squashfuse found (install it, or set BAYSOL_SQUASHFUSE to a static build)",
+    )
+    out = mkpath(joinpath(dir, "baysol"))
+    image = joinpath(out, "baysol.sqsh")
+    need(
+        run(squashfs_create_command(image, joinpath(bundle, "baysol"))),
+        "mksquashfs did not write the image",
+    )
+    need(isfile(image), "mksquashfs wrote no image")
+    cp(tools.squashfuse, joinpath(out, "squashfuse"); force = true)
+    chmod(joinpath(out, "squashfuse"), 0o755)
+    launcher = joinpath(out, "baysol")
+    write(launcher, LINUX_SQUASH_LAUNCHER)
+    chmod(launcher, 0o755)
+    return dir
 end
 
 """
@@ -3652,7 +3911,7 @@ Section
     SetErrorLevel 2
     Abort
   ${EndIf}
-  ${IfNot} ${Silent}
+@COMPRESS@  ${IfNot} ${Silent}
   ${AndIf} $NoSetup = 0
     DetailPrint "Starting the BAYSOL setup"
     ExecWait '"$INSTDIR@BS@baysol@BS@baysol.exe" setup --installer' $5
@@ -3689,13 +3948,34 @@ function installer_checks(os::Symbol = Platform.os(); find = find_makensis)
 end
 
 """
-    nsis_script(source, out; version = "") -> String
+The NSIS lines of the `-compress` installer, after the files are installed: `compact.exe`
+(part of Windows) compresses the installed folder in place with the transparent NTFS
+compression of executables (LZX, the most compact; Windows decompresses what is read, once
+per read, with no unpack at the start of the program). A folder that is not on NTFS (or a
+`compact` that fails) only leaves the files uncompressed, readable either way: it never
+fails the install.
+"""
+const NSIS_COMPRESS = raw"""
+  DetailPrint "Compressing the installed files (NTFS, LZX)"
+  nsExec::ExecToLog '"$SYSDIR@BS@compact.exe" /C /EXE:LZX /S:"$INSTDIR@BS@baysol" /I /Q'
+  Pop $R0
+  DetailPrint "compact.exe finished ($R0); the files are readable either way"
+"""
+
+"""
+    nsis_script(source, out; version = "", compress = false) -> String
 
 The NSIS script ([`NSIS_TEMPLATE`](@ref)) that packs the folder `source` into the
-installer `out`.
+installer `out`; with `compress` the installer compresses the installed files
+([`NSIS_COMPRESS`](@ref)).
 """
-function nsis_script(source, out; version::AbstractString = "")::String
-    s = NSIS_TEMPLATE
+function nsis_script(
+    source,
+    out;
+    version::AbstractString = "",
+    compress::Bool = false,
+)::String
+    s = replace(NSIS_TEMPLATE, "@COMPRESS@" => compress ? NSIS_COMPRESS : "")
     s = replace(s, "@SOURCE@" => rstrip(String(source), ['/', '\\']))
     s = replace(s, "@OUT@" => String(out), "@VERSION@" => String(version))
     return replace(s, "@BS@" => "\\")
@@ -3806,17 +4086,22 @@ function nsis_smoke(
 end
 
 """
-    make_archive(work, archive; os = this_os(), run = rc, makensis = find_makensis,
-        smoke = nsis_smoke)
+    make_archive(work, archive; os = this_os(), variant = "", run = rc,
+        makensis = find_makensis, smoke = nsis_smoke, squash_tools = find_squash_tools)
 
-Packs `<work>/bundle/baysol` into `archive`, the folder `baysol` at its top. Linux: a
-self-extracting `.run` (an `sh` header, [`LINUX_RUN_HEADER`](@ref), then the
-xz-compressed tar archive of [`tar_create_command`](@ref)). Windows: an NSIS installer
-`.exe` ([`nsis_script`](@ref) compiled by the `makensis` that `makensis()` finds, see
-[`find_makensis`](@ref)): it deletes itself after a successful install, `--keep` leaves
-it; `smoke(archive, folder)` runs copies of it, see [`nsis_smoke`](@ref). macOS: an
-LZMA-compressed disk image written by `hdiutil` ([`dmg_create_command`](@ref)); the image
-shrinks the download only, the user copies the folder out and it is an ordinary folder.
+Packs `<work>/bundle/baysol` into `archive`, the folder `baysol` at its top. The
+`variant` ([`ARCHIVE_VARIANTS`](@ref)) `squashfs` and `compress` take
+`<work>/bundle-plain` (the bundle before UPX) instead. Linux `upx`: a self-extracting
+`.run` (an `sh` header, [`LINUX_RUN_HEADER`](@ref), then the xz-compressed tar archive
+of [`tar_create_command`](@ref)); Linux `squashfs`: the same header with a tar archive
+of a SquashFS image, `squashfuse` and the launcher ([`stage_squash_payload`](@ref),
+[`LINUX_SQUASH_LAUNCHER`](@ref)). Windows: an NSIS installer `.exe`
+([`nsis_script`](@ref); `compress` compresses the installed files with `compact.exe`)
+compiled by the `makensis` that `makensis()` finds, see [`find_makensis`](@ref)): it
+deletes itself after a successful install, `--keep` leaves it; `smoke(archive, folder)`
+runs copies of it, see [`nsis_smoke`](@ref). macOS: an LZMA-compressed disk image
+written by `hdiutil` ([`dmg_create_command`](@ref)); the image shrinks the download
+only, the user copies the folder out and it is an ordinary folder.
 
 # Returns
 `nothing`.
@@ -3829,11 +4114,17 @@ function make_archive(
     work,
     archive;
     os::Symbol = this_os(),
+    variant::AbstractString = "",
     run = rc,
     makensis = find_makensis,
     smoke = nsis_smoke,
+    squash_tools = find_squash_tools,
 )
-    bundle = joinpath(work, "bundle")
+    # the variants that pack nothing at the start of the program take the bundle as it was
+    # before UPX (`stage_bundle`)
+    bundle = joinpath(work, variant in ("squashfs", "compress") ? "bundle-plain" : "bundle")
+    variant in ("squashfs", "compress") &&
+        need(isdir(bundle), "no folder $bundle (run the stage bundle first)")
     if os === :macos
         ARCHIVER[] = "hdiutil (ULMO)"
         installer = joinpath(bundle, MACOS_INSTALLER_NAME)
@@ -3852,7 +4143,11 @@ function make_archive(
         version = something(match(r"^baysol-(.+)-windows-", basename(archive)), [""])[1]
         script = joinpath(work, "installer.nsi")
         rm(archive; force = true)
-        write(script, nsis_script(abspath(folder), abspath(archive); version))
+        write(
+            script,
+            nsis_script(abspath(folder), abspath(archive); version,
+                compress = variant == "compress"),
+        )
         need(
             run(nsis_create_command(compiler, script)),
             "makensis did not write the installer",
@@ -3860,13 +4155,27 @@ function make_archive(
         need(isfile(archive), "the installer was not written")
         ok, why = smoke(archive, folder)
         need(ok, "the installer fails its test: $why")
+    elseif variant == "squashfs"
+        ARCHIVER[] = "SquashFS (zstd) and squashfuse in a self-extracting .run"
+        payload = archive * ".payload"
+        stage = joinpath(work, "squash-payload")
+        rm(stage; recursive = true, force = true)
+        try
+            stage_squash_payload(bundle, stage; run, tools = squash_tools())
+            need(run(`tar -cf $payload -C $stage baysol`), "tar did not write the archive")
+            need(isfile(payload), "tar wrote no archive")
+            write_run(archive, payload; variant = "squashfs")
+        finally
+            rm(payload; force = true)
+            rm(stage; recursive = true, force = true)
+        end
     else
         ARCHIVER[] = "tar + xz -9e (self-extracting .run)"
         payload = archive * ".payload"
         try
             need(run(tar_create_command(payload, bundle)), "tar did not write the archive")
             need(isfile(payload), "tar wrote no archive")
-            write_run(archive, payload)
+            write_run(archive, payload; variant = "upx")
         finally
             rm(payload; force = true)
         end
@@ -3998,6 +4307,7 @@ function unpack_shipped(
     archive::AbstractString,
     work::AbstractString;
     os::Symbol = this_os(),
+    variant::AbstractString = "",
     run = rc,
 )::String
     dir = joinpath(work, "shipped")
@@ -4046,9 +4356,75 @@ function unpack_shipped(
         )
         need(isfile(kept), "the .run file did not stay with --keep")
         rm(scratch; recursive = true, force = true)
+        if variant == "squashfs"
+            # the program is the mounted image (read-only, as for a user: it must run
+            # without writing into its own folder); the launcher is smoked on its own
+            mount = joinpath(work, "shipped-mount")
+            rm(mount; recursive = true, force = true)
+            mkpath(mount)
+            fuse, image = joinpath(out, "squashfuse"), joinpath(out, "baysol.sqsh")
+            need(
+                run(`$fuse -o ro $image $mount`),
+                "mounting the SquashFS image failed (FUSE is needed)",
+            )
+            out = mount
+        end
     end
     need(isfile(joinpath(out, exe("baysol"))), "the archive has no baysol program")
     return out
+end
+
+"""
+    release_shipped(shipped; variant = "", run = rc)
+
+Unmounts the image `unpack_shipped` mounted for the `squashfs` variant (nothing for any
+other).
+"""
+function release_shipped(shipped::AbstractString; variant::AbstractString = "", run = rc)
+    variant == "squashfs" || return nothing
+    for tool in ("fusermount3", "fusermount"), flags in (["-u"], ["-u", "-z"])
+        Platform.which(tool) === nothing && continue
+        run(`$tool $flags -- $shipped`) && break
+    end
+    rm(shipped; recursive = true, force = true)
+    return nothing
+end
+
+"""
+    smoke_launcher(dir, work; run = smoke_run) -> Bool
+
+Tests the launcher of the `squashfs` `.run` as a user runs it: `dir/baysol/baysol version`
+prints the version and leaves no mount behind, a stale mount folder of a process that is
+gone is removed on the next start, and the folder of the program holds no new file after a
+run. `dir` is the folder the `.run` unpacked into (`<work>/shipped`).
+"""
+function smoke_launcher(dir::AbstractString, work::AbstractString; run = smoke_run)::Bool
+    launcher = joinpath(dir, "baysol", "baysol")
+    runtime = mkpath(joinpath(work, "launcher-runtime"))
+    root =
+        joinpath(runtime, "baysol-$(Sys.isunix() ? read(`id -u`, String) |> strip : "0")")
+    stale = joinpath(root, "m.99999999")
+    mkpath(stale)
+    before = sort(readdir(joinpath(dir, "baysol")))
+    cmd = addenv(`$launcher version`, "XDG_RUNTIME_DIR" => runtime)
+    ok, out, code = run(cmd; timeout = 120)
+    ok || (
+        note("  launcher: baysol version failed ($code): $out"; terminal = true);
+        return false
+    )
+    left = filter(startswith("m."), readdir(root))
+    isempty(left) || (
+        note("  launcher: mounts left behind: $(join(left, ", "))"; terminal = true);
+        return false
+    )
+    sort(readdir(joinpath(dir, "baysol"))) == before ||
+        (
+            note("  launcher: the program folder changed during the run"; terminal = true);
+            return false
+        )
+    note("  launcher: ok ($(strip(out)))")
+    rm(runtime; recursive = true, force = true)
+    return true
 end
 
 # --- smoke fits: real runs of the finished bundle
@@ -4397,9 +4773,11 @@ function preflight_programs(os::Symbol = Platform.os())
 end
 
 "The preflight lines `(ok, what, detail)` for the options."
-function preflight(archive)
+function preflight(archive; archives = [archive])
     cs = Tuple{Bool,String,String}[]
-    push!(cs, (!ispath(archive), "archive is new", archive))
+    for a in archives
+        push!(cs, (!ispath(a), "archive is new", a))
+    end
     if Platform.islinux()
         info = parse_meminfo(read("/proc/meminfo", String))
         mib = (get(info, "MemTotal", 0) + get(info, "SwapTotal", 0)) ÷ 1024
@@ -4438,6 +4816,7 @@ function preflight(archive)
     seven = find_7z()
     push!(cs, (seven !== nothing, "program 7-Zip", something(seven, "not found")))
     append!(cs, installer_checks())
+    append!(cs, squash_checks())
     if Platform.islinux()
         xz = Platform.which("xz")
         push!(cs, (xz !== nothing, "program xz", something(xz, "not on PATH")))
@@ -4661,13 +5040,16 @@ function run(argv::Vector{String})::Int
         ["--dry-run", "--keep-work", "--resume"], argv)
     isempty(a.specs) || fail(WHO, "unexpected argument $(first(a.specs))")
     opts = Dict(a.opts)
-    archive = joinpath(abspath(get(opts, "--out", pwd())), this_archive())
+    variants = archive_variants()
+    outdir = abspath(get(opts, "--out", pwd()))
+    archives = Dict(v => joinpath(outdir, this_archive(v)) for v in variants)
+    archive = archives[first(variants)]     # the one the report and the build log name
     work = abspath(
         get(opts, "--work", joinpath(Platform.cache_dir(), "baysol-pkg-work")),
     )
     only = get(opts, "--stage", nothing)
     only === nothing || only in STAGES || fail(WHO, "unknown stage $only")
-    cs = preflight(archive)
+    cs = preflight(archive; archives = [archives[v] for v in variants])
     for (ok, what, detail) in cs
         println(ok ? "ok  " : "FAIL", " ", rpad(what, 48), detail)
     end
@@ -4742,33 +5124,47 @@ function run(argv::Vector{String})::Int
             ) ||
             (failed = true)
     end
-    # a full run always ends with the archive, also when `--resume` found every stage done
+    # a full run always ends with the archives, also when `--resume` found every
+    # stage done; each variant is unpacked into new files like a user does it (on
+    # macOS the disk image is mounted and the folder copied out; the squashfs
+    # variant is mounted) and the program, the interface, the frozen tools and real
+    # fits run from that copy (a stripped, packed image must still run every path)
     if !failed && only === nothing
-        step("archive", () -> make_archive(work, archive); top = true) ||
-            (failed = true)
-    end
-    # the shipped archive, unpacked into new files like a user does it
-    # (on macOS the disk image is mounted and the folder copied out): the
-    # program, the interface, the frozen tools and real fits run from
-    # that copy (a stripped, packed image must still run every path)
-    if !failed && only === nothing
-        shipped = Ref("")
-        step("unpack (shipped archive)",
-            () -> (shipped[] = unpack_shipped(archive, work); true); top = true) ||
-            (failed = true)
-        failed ||
-            step("smoke (baysol version)",
-                () -> begin
-                    check_bundle_icons(shipped[]) && smoke_test(shipped[]) &&
-                        smoke_tui(shipped[])
-                end; top = true) ||
-            (failed = true)
-        failed ||
-            step("smoke fits", () -> smoke_fits(shipped[], work); top = true) ||
-            (failed = true)
-        failed ||
-            step("smoke (frozen tools)", () -> smoke_pytools(shipped[]); top = true) ||
-            (failed = true)
+        for v in variants
+            archive_v = archives[v]
+            sfx = length(variants) > 1 ? " [$v]" : ""
+            failed ||
+                step("archive$sfx", () -> make_archive(work, archive_v; variant = v);
+                    top = true) || (failed = true)
+            shipped = Ref("")
+            failed ||
+                step("unpack (shipped archive)$sfx",
+                    () -> (shipped[] = unpack_shipped(archive_v, work; variant = v); true);
+                    top = true) ||
+                (failed = true)
+            try
+                failed ||
+                    step("smoke (baysol version)$sfx",
+                        () -> begin
+                            (v == "squashfs" || check_bundle_icons(shipped[])) &&
+                                smoke_test(shipped[]) && smoke_tui(shipped[])
+                        end; top = true) ||
+                    (failed = true)
+                failed ||
+                    step("smoke fits$sfx", () -> smoke_fits(shipped[], work); top = true) ||
+                    (failed = true)
+                failed ||
+                    step("smoke (frozen tools)$sfx", () -> smoke_pytools(shipped[]);
+                        top = true) ||
+                    (failed = true)
+            finally
+                release_shipped(shipped[]; variant = v)
+            end
+            failed || v != "squashfs" ||
+                step("smoke (launcher)$sfx",
+                    () -> smoke_launcher(joinpath(work, "shipped"), work); top = true) ||
+                (failed = true)
+        end
     end
     close_build_monitor()
     note("total      $(round((time() - t_all) / 60; digits = 1)) min"; terminal = true)
@@ -4781,7 +5177,7 @@ function run(argv::Vector{String})::Int
             Common.root(),
             BUILD_LOG_DIR...,
             build_log_folder(),
-            replace(basename(archive), r"\.(run|exe|dmg)$" => ".LOG"),
+            replace(basename(archive), r"(-upx)?\.(run|exe|dmg)$" => ".LOG"),
         )
         try
             write_build_log(build_log, archive)
@@ -4796,7 +5192,7 @@ function run(argv::Vector{String})::Int
         catch e
             println("cleanup incomplete (remove $work yourself): ", sprint(showerror, e))
         end
-        println("archive: ", archive)
+        foreach(v -> println("archive: ", archives[v]), variants)
     end
     return 0
 end

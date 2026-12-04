@@ -38,35 +38,25 @@ Absolute tolerance on c1 of [`Inference.profiledCorrs`](@ref
 `BAYSOL.Inference.profiledCorrs`)'s `Brent()` polish, used everywhere c1 is profiled
 (the MAP search, its Hessian, and every NUTS log-density and gradient call).
 
-The tolerance has to be judged on the *gradient*, not the value. χ² is quadratic in the c1
-error δ at the optimum, so the profiled log-likelihood is accurate to O(δ²). But the
-gradient comes from the envelope theorem, which makes ∂ₓf exact only at the exact optimum:
-at c1* + δ it is off by (∂²f/∂c1∂ξ)·δ, first order in δ. That second derivative grows with
-χ² and with how narrow the posterior is, so the error is negligible for a good fit and as
-large as the true gradient for a poor one. Measured in NUTS's whitened coordinates
-(posterior ≈ N(0, I), true gradient norm 1.7–2.1) on the fits that ran at the tree-depth
-limit, the median gradient error is 1.0–1.5 at 1e-5 (SASDBS6 model 3, SASDLP4 model 3,
-SASDEP6 model 2), 0.02–0.18 at 1e-6, and at most 0.007 at 1e-8, falling linearly with the
-tolerance; a well-behaved fit (SASDMJ9) is 0.03 at 1e-5. A gradient that disagrees with
-the value inflates the leapfrog energy error, so step-size adaptation shrinks ε from about
-0.6 to 0.001–0.03 and the trees grow to 100–1000 steps, with a cost that depends on the
-RNG seed (SASDMZ9 model 3 at 1e-5: 13 to 820 steps per iteration over four seeds; at 1e-6:
-6.0 to 6.2). The price of the tight tolerance is a 15–40 % slower profiled evaluation.
+The tolerance must be judged on the *gradient*, not the value. The profiled log-likelihood
+is accurate to O(δ²), but its envelope gradient is off by (∂²f/∂c1∂ξ)·δ, first order in
+the c1 error δ. Measured in whitened coordinates on the fits that ran at the tree-depth
+limit, the median gradient error is 1.0–1.5 at 1e-5, 0.02–0.18 at 1e-6 and at most 0.007
+at 1e-8. A wrong gradient shrinks the step size ε from about 0.6 to 0.001–0.03 and grows
+the trees to 100–1000 steps. The tight tolerance costs 15–40 % per profiled evaluation.
 """
 const EXCL_VOL_CORR_TOL = 1e-8
 
 """
-The rank-normalized split R̂ strictly below which the pooled
-chains are reported as converged (Stan's recommendation; owner, 2026-11-16: every gate is
-strict, a value equal to the limit fails).
+The rank-normalized split R̂ strictly below which the pooled chains are converged
+(Stan's recommendation). Every gate is strict: a value equal to the limit fails.
 """
 const RHAT_OK = 1.01
 
 """
-The bulk and tail effective sample size must be strictly above this to
-count as converged: 400 (Vehtari et al. 2021, the companion of the R̂
-limit). At or below it, or when an ESS cannot be computed, the run is
-retried and, if it is still below, [`NotConvergedError`](@ref) is thrown.
+The bulk and tail effective sample size must be strictly above this to count as
+converged (Vehtari et al. 2021). Otherwise the run is retried, and if still below,
+[`NotConvergedError`](@ref) is thrown.
 """
 const ESS_MIN = 400.0
 
@@ -84,12 +74,11 @@ L-BFGS start of the MAP search counts as converged.
 const MAP_G_TOL = 1e-6
 
 """
-Absolute decrease of −log π (nats) below which an L-BFGS start of the MAP search
-counts as stalled, once it has stayed below it for `MAP_F_SUCCESSIVE` successive
-iterations. The problem is conditioned ~1e6 in z-space, so the gradient test alone
-([`MAP_G_TOL`](@ref)) keeps iterating long after f has stopped changing in the
-fourth digit; the f test ends such a start. 1e-5 stopped some starts too early
-(SASDMZ9 model 2 missed its best mode); 1e-6 lost none on 51 of the fitting tests.
+Absolute decrease of −log π (nats) below which an L-BFGS start of the MAP search counts as
+stalled, once it has stayed below it for `MAP_F_SUCCESSIVE` iterations. The z-space
+problem is conditioned ~1e6, so the gradient test alone ([`MAP_G_TOL`](@ref)) iterates
+long after f has stopped changing. 1e-5 stopped some starts too early (SASDMZ9 model 2
+missed its best mode).
 """
 const MAP_F_ABSTOL = 1e-6
 
@@ -158,11 +147,10 @@ of its post-warm-up transitions diverged.
 const CHAIN_MAX_DIVERGENT = 0.5
 
 """
-A run is failed when this fraction or more of its pooled post-warm-up transitions
-diverged (owner, 2026-11-16: the rate must stay strictly below 0.1 %), whatever its R̂
-and ESS: a step that cannot follow the curvature may leave regions of the posterior
-unsampled. It is checked by [`runModel`](@ref BAYSOL.Pipeline.runModel) together with
-the convergence gate, and a run at or above it throws [`NotConvergedError`](@ref).
+A run fails when this fraction or more of its pooled post-warm-up transitions diverged,
+whatever its R̂ and ESS: a step that cannot follow the curvature may leave regions of the
+posterior unsampled. Checked by [`runModel`](@ref BAYSOL.Pipeline.runModel) with the
+convergence gate; a run at or above it throws [`NotConvergedError`](@ref).
 """
 const MAX_DIVERGENT_RATE = 0.001
 
@@ -258,13 +246,10 @@ end
 """
     _C1Counts
 
-The tallies of the c1 search, kept for the run statistics: `solves` (c1 profile solves,
-one per `_c1Search`), `brentIters` (the iterations of their `Brent()` polishes), `scanEdge`
-(solves whose scan optimum lay at the first or last scan point, so the bracket was the
-padded window edge) and `wlsErrors` (the `WLSError`s the MAP search caught). Atomic
-increments, once per solve (a solve costs a scan over the whole c1 table and a Brent
-polish, so the counters are a negligible share of it); the statistics read the difference
-over an attempt.
+Tallies of the c1 search for the run statistics: `solves` (one per `_c1Search`),
+`brentIters` (iterations of the `Brent()` polishes), `scanEdge` (solves whose scan optimum
+lay at the first or last scan point) and `wlsErrors` (the `WLSError`s the MAP search
+caught). Atomic, incremented once per solve; statistics read the difference over an attempt.
 """
 struct _C1Counts
     solves::Threads.Atomic{Int}
@@ -345,9 +330,9 @@ const _RNG_INITIAL_POINT = 6
 
 """
 Largest gap, in nats of log-likelihood, between the two highest prominent maxima of a c1
-scan for the profile to count as kinked at that draw: the lower branch then holds at least
-about 5 % of the conditional mass (`exp(-3)` against 1). A farther branch is a low-mass
-mode the sampler does not pick up. Fixed before the 2026-11-18 rerun of the suite.
+scan for the profile to count as kinked: the lower branch then holds about 5 % of the
+conditional mass (`exp(-3)` against 1). A farther branch is a low-mass mode the sampler
+does not pick up.
 """
 const C1_KINK_GAP = 3.0
 
@@ -434,13 +419,11 @@ end
 """
     SamplerOptions(; retryNAdapt, retryNDraws, chainStartRadii, ...)
 
-The tunable settings of [`infer`](@ref) that are not its own arguments, gathered in one
-immutable value that is passed down to where they are read, so every field has the type
-of its setting and the sampler's code stays type-stable. Every keyword is named after its
-constant and defaults to it, so `SamplerOptions()` is the sampler as it has always run.
-[`runModel`](@ref BAYSOL.Pipeline.runModel) builds one from its keywords of the same
-names, after the checks of `loadSettings`; the
-constructor itself checks nothing.
+The tunable settings of [`infer`](@ref) that are not its own arguments, in one immutable
+value with each field typed as its setting (type-stable). Each keyword defaults to its
+constant, so `SamplerOptions()` is the default sampler. [`runModel`](@ref
+BAYSOL.Pipeline.runModel) builds one after the checks of `loadSettings`; the constructor
+checks nothing.
 
 # Fields
 - `retryNAdapt::Int`, `retryNDraws::Int`: warm-up and post-warm-up iterations per chain
@@ -524,11 +507,8 @@ function SamplerOptions(;
     )
 end
 
-# Include order (no cycles). Everything a file needs when it is included, that is the
-# types in method signatures and struct fields, constants used at load time and the
-# supertypes, is defined above in this file or in a file included before it; function
-# bodies and default arguments are resolved at call time, so a call to a function of a
-# later file is fine and the files are ordered by their load-time needs only.
+# Include order: a file needs only the types, constants and supertypes it uses at load
+# time; function bodies resolve at call time.
 #   priors.jl            the priors and the θ/ξ transform (needs the types above)
 #   profiled-corrs.jl    the profiled likelihood and the c1 search (priors)
 #   posterior.jl         log π and its gradient, `seedSampler`, the NUTS chain runner
@@ -551,7 +531,8 @@ include("diagnostics-format.jl")
 include("statistics.jl")
 
 export Seed, Inferred, SamplerOptions,
-    seedSampler, infer, ChainDiagnostics, OptimumReport, NotConvergedError, KinkDetected,
+    seedSampler, infer, ChainDiagnostics, OptimumReport, NotConvergedError,
+    C1SaturatedError, KinkDetected,
     sampleC1,
     StatBuffer, statBuffer, statReset!, statLabel!, statAttempt!, statKeep!, statLines,
     statRow!, statText!, statProblem, statTable!, statPhase!, statStopped!, statNext!,
@@ -560,7 +541,7 @@ export Seed, Inferred, SamplerOptions,
     STATISTICS_MEMORY_SHARE, STATISTICS_BUFFER_MIN, STATISTICS_BUFFER_MAX,
     N_CHAINS,
     ρₑ_prior, δρ_prior, priorZScores,
-    ξ_priors, θ_prior_moments, profiledCorrs, exclVolSaturation,
+    ξ_priors, θ_prior_moments, profiledCorrs, exclVolSaturation, exclVolPiling,
     WLSData, wlsFit
 
 end # module

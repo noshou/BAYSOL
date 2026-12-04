@@ -19,8 +19,10 @@ P.REAL_OUT[] = devnull
         :macos; ram_mib = 16_000, free_disk_mib = 60_000)
     @test ok && occursin("free disk", what) && occursin("16000 MiB RAM", detail)
     @test !P.memory_preflight(:windows; ram_mib = 8000, free_disk_mib = 10_000)[1]
-    # the floor stays free: 16000 + (10000 - 4096) < 24000
-    @test !P.memory_preflight(:macos; ram_mib = 16_000, free_disk_mib = 10_000)[1]
+    # the floor stays free: 16000 + (8000 - 4096) < 20480
+    @test !P.memory_preflight(:macos; ram_mib = 16_000, free_disk_mib = 8_000)[1]
+    # 8 GiB of free disk on a 16 GiB Mac is enough: 16000 + (12288 - 4096) >= 20480
+    @test P.memory_preflight(:macos; ram_mib = 16_000, free_disk_mib = 12_288)[1]
     unk = P.memory_preflight(:macos; ram_mib = 16_000, free_disk_mib = nothing)
     @test unk[1] && occursin("unknown", unk[3])
 
