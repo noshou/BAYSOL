@@ -5,9 +5,9 @@
 export Lazy, force, KeyedCache
 
 """
-A cache of a value of type T, built unforced as `Lazy{T}(f)` from a zero-arg
-thunk f; f runs once, on the first [`force`](@ref). `done` is atomic, so the
-common already-built case reads the value without taking the lock.
+A value of type T, built unforced as `Lazy{T}(f)` from a zero-arg thunk `f`. `f` runs
+once, on the first [`force`](@ref). `done` is atomic, so a built value is read without
+the lock.
 """
 mutable struct Lazy{T}
     const f::Any
@@ -38,9 +38,8 @@ end
 """
     KeyedCache{K,V}()
 
-A thread-safe keyed memoization cache: a Dict{K,V} guarded by one
-ReentrantLock. K/V stay concrete type parameters (never Any)
-so Base.get! specializes like a bare Dict lookup would.
+A thread-safe keyed memoization cache: a Dict{K,V} guarded by one ReentrantLock. K and V
+stay concrete type parameters, never Any, so `Base.get!` specializes like a bare Dict.
 """
 struct KeyedCache{K,V}
     store::Dict{K,V}
@@ -49,10 +48,9 @@ struct KeyedCache{K,V}
 end
 
 """
-Return the cached value for key, computing it via the zero-arg thunk f
-and storing it on the first miss. The lookup, compute-on-miss, and store are
-all done under c's lock, so concurrent callers racing on the same missing
-key never double-store or observe a torn Dict.
+Return the cached value for key. On a miss, compute it with the zero-arg thunk f and
+store it. The lookup, compute and store all run under c's lock, so callers racing on
+one missing key never double-store or see a torn Dict.
 
 # Arguments
 - `f`: zero-arg thunk, run only on a cache miss for key.

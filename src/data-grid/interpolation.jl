@@ -21,11 +21,11 @@ end
 """
     _splineSystem(x) -> _SplineSystem
 
-Eliminate the tridiagonal system of the not-a-knot cubic spline through `x`. The
-end conditions (third derivative continuous at the second and the last-but-one node)
-fix the end moments from the interior ones and fold into the first and last rows, which
-keeps the system tridiagonal. Below four nodes there is nothing to eliminate: two nodes
-give the line and three the parabola, as a lower-degree FITPACK spline did.
+Eliminate the tridiagonal system of the not-a-knot cubic spline through `x`. The end
+conditions (third derivative continuous at the second and the last-but-one node) fix the
+end moments from the interior ones. They fold into the first and last rows, keeping the
+system tridiagonal. Below four nodes there is nothing to eliminate: two nodes give a line,
+three a parabola, as a lower-degree FITPACK spline did.
 
 # Arguments
 - `x::AbstractVector{<:Real}`: the nodes, strictly increasing.
@@ -121,9 +121,8 @@ end
 """
     _segments(x, xq) -> Vector{Int}
 
-The interval of the nodes `x` that carries each query point: `i` with
-`x[i] ≤ xq ≤ x[i+1]`, and the first or last interval outside the nodes (the spline's
-end polynomial is extended there).
+The interval of the nodes `x` that holds each query point: `i` with `x[i] ≤ xq ≤ x[i+1]`.
+Points outside the nodes take the first or last interval, whose end polynomial is extended.
 
 # Arguments
 - `x::AbstractVector{Float64}`: the nodes, increasing.
@@ -184,15 +183,14 @@ function _evaluate!(
 end
 
 """
-A model curve given on the fitted (binned) grid, interpolated onto the measured grid
-by an interpolating cubic spline in q (not-a-knot ends, non-uniform knots, the end
-polynomial continued beyond the end bins; a parabola for three fitted points and a
-line for two). Cubics are reproduced exactly. On crambin's
-forward model the worst error is 0.001 σ for 1 % data at the default `rebin`
-(0.06 σ at `rebin = 4`), where linear interpolation reaches 0.25 σ (1.8 σ); a natural
-spline (zero curvature at the ends) was tried and is 200× worse there. The spline is
-solved here (one tridiagonal system) and agrees with the FITPACK spline it replaced
-to rounding.
+A model curve on the fitted (binned) grid, interpolated onto the measured grid by an
+interpolating cubic spline in q (not-a-knot ends, non-uniform knots, the end polynomial
+continued beyond the end bins; a parabola for three fitted points, a line for two).
+Cubics are reproduced exactly. On crambin's forward model the worst error is 0.001 σ for
+1 % data at the default `rebin` (0.06 σ at `rebin = 4`). Linear interpolation reaches
+0.25 σ (1.8 σ). A natural spline (zero curvature at the ends) was tried and is 200× worse
+there. The spline is solved here (one tridiagonal system) and agrees with the FITPACK
+spline it replaced to rounding.
 
 # Arguments
 - `info::ShannonInfo`.
@@ -227,11 +225,11 @@ end
 """
     rawInterpolation(info) -> Matrix{Float64}
 
-The matrix `M` with `M * y == modelOnRaw(info, y)` for every model `y` on the fitted
-grid: an interpolating spline is linear in the values it interpolates, so the map from
-the fitted grid to the measured one is one matrix, built here from the unit vectors (the
-system is eliminated and the intervals found once). The product of `M` with a matrix of
-curves evaluates them all at once, where `modelOnRaw` solves a spline per curve.
+The matrix `M` with `M * y == modelOnRaw(info, y)` for every model `y` on the fitted grid.
+An interpolating spline is linear in the values it interpolates, so the map is one matrix.
+It is built from the unit vectors (the system is eliminated and the intervals found once).
+`M` times a matrix of curves evaluates them all at once, where `modelOnRaw` solves a
+spline per curve.
 
 # Arguments
 - `info::ShannonInfo`.

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The checks to run before a commit and the two big suites: `bysl precommit` (everything),
+# The checks run before a commit, and the two big suites: `bysl precommit` (all of them),
 # `bysl unit` (the Julia unit suite) and `bysl docs` (the documentation build).
 module Checks
 
@@ -108,8 +108,7 @@ function strip_lines(path, only)::Int
     return n
 end
 
-# The report of what was stripped (at most 12 files) and of the problems (at most 12), as
-# printed lines.
+# Lines reporting what was stripped and the problems, at most 12 of each.
 function summary_lines(stripped, problems)
     out = String[]
     if !isempty(stripped)
@@ -130,8 +129,7 @@ end
     whitespace() -> Bool
 
 Strips trailing whitespace from the lines you changed (`git diff --check HEAD` names them
-in the tracked files; an untracked, unignored text file is stripped whole) and says what
-it did.
+in tracked files; an untracked, unignored text file is stripped whole) and reports it.
 """
 function whitespace()::Bool
     checked =
@@ -192,7 +190,7 @@ function steps(julia)
         ("whitespace", true, :whitespace),
         ("default-settings", false, ["bysl", "harvest", "defaults"]),
         ("ts-format", true, ["bysl", "fmt", "--check", "--ts"]),
-        # Knip (config: knip.jsonc): unused dependencies, files, exports and types of tui/
+        # Knip (config: knip.jsonc) finds unused dependencies, files, exports, types in tui/
         ("ts-unused", true, [node_bin("knip"), "--no-progress"]),
         ("julia-format", false, ["bysl", "fmt", "--check", "--julia"]),
         ("line-length", true, ["bysl", "fmt", "--lines"]),
@@ -202,7 +200,7 @@ function steps(julia)
     ]
 end
 
-# Runs one step; `(state, seconds)` with state "ok" or "FAILED".
+# Runs one step. Returns `(state, seconds)`, state "ok" or "FAILED".
 function run_one(action)
     t0 = time()
     ok = action === :whitespace ? whitespace() : run_step(false, action)
@@ -212,8 +210,8 @@ end
 """
     require_test_tools(absent) -> Nothing
 
-Fails, naming each tool of `absent` (see `Deps.missing_test_tools`), when the tests would
-need a program this machine lacks.
+Fails, naming each tool in `absent` (see `Deps.missing_test_tools`), when the tests need a
+program this machine lacks.
 """
 function require_test_tools(absent)
     isempty(absent) && return nothing

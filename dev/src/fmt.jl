@@ -431,7 +431,7 @@ end
 # --- file and folder names (kebab-case)
 
 # Trees whose entries are named by an identifier (fitting-test and synthetic entry IDs,
-# deposited-data folders), by an external convention or are not source, so they are skipped.
+# deposited-data folders), by an outside convention, or not source. They are skipped.
 const NAME_SKIP_DIRS = (
     "test/fitting_tests", "test/synthetic_tests", "test/fixtures", "test/baselines",
     "test/.CondaPkg", "docs/build",
@@ -523,11 +523,11 @@ end
 
 # --- prose re-wrapping
 #
-# The comment blocks and docstring paragraphs of Julia, TypeScript and SCSS files
-# that contain a line over the limit are filled again, balanced (all lines about
-# equally long, no stray last word). Code, lists, tables, code blocks and indented
-# text are left alone, and a block that fits is kept as it is, so a second pass
-# changes nothing. The formatters do not wrap prose; `bysl fmt` runs this after them.
+# Comment blocks and docstring paragraphs of Julia, TypeScript and SCSS files are filled
+# again when a line is over the limit. The lines come out balanced, about equally long,
+# with no stray last word. Code, lists, tables, code blocks and indented text stay as they
+# are. A block that fits is kept, so a second pass changes nothing. The formatters do not
+# wrap prose; `bysl fmt` runs this after them.
 
 const LIMIT = LINE_LIMIT
 
@@ -831,8 +831,8 @@ end
 
 # --- the line-length rule
 #
-# Every line of the code at most 92 characters, no tab character, and in TypeScript, Julia
-# and SCSS every indentation a multiple of 4 spaces (`bysl fmt --lines`).
+# Code lines are at most 92 characters, with no tab character. In TypeScript, Julia and
+# SCSS each indent is a multiple of 4 spaces (`bysl fmt --lines`).
 
 const LINES_WHO = "bysl fmt --lines"
 

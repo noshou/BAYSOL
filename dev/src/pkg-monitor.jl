@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The memory monitor of `bysl pkg`: one sampler on its own thread, opened ONCE at the
-# start of a build and closed at its end, for the figures that no OS keeps a
-# high-water mark of (the sum of the resident sizes of the stage's processes at one
-# moment) and for finding the descendants of the stage's processes. The figures that
-# the OS does keep (cgroup peaks, job and handle peaks, the footprint peak at exit)
-# are read at the end of the stage by [`finish_stage`](@ref). Included from `pkg.jl`.
+# The memory monitor of `bysl pkg`: one sampler on its own thread, opened ONCE at the start
+# of a build and closed at its end. It samples the figures that no OS keeps a high-water
+# mark of (the sum of the stage's processes' resident sizes at one moment), and finds the
+# descendants of the stage's processes. The OS does keep the other figures (cgroup peaks,
+# job and handle peaks, the footprint peak at exit). They are read at the end of the stage
+# by [`finish_stage`](@ref). Included from `pkg.jl`.
 
 "Seconds between two samples: every tick, the finest practical interval."
 const MONITOR_PERIOD = 0.010

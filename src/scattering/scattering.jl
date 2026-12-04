@@ -32,7 +32,7 @@
 
         I(q) = ⟨|A(q)|²⟩_orientations
 
-    which is computationally intractible to calculate exactly for large molecules.
+    which is computationally intractable to calculate exactly for large molecules.
 \\
 2.  We can instead expand the plane wave in spherical harmonics, since
     exp(i q·r) has an exact expansion (the Rayleigh expansion) in terms
@@ -60,8 +60,8 @@
     Averaging over orientation means averaging over the direction `q_hat`.
     `Y_lm` is orthonormal on the sphere, so ∫`dΩ_q_hat` `Y_lm(q_hat)`*conj(`Y_l'm'(q_hat)`)
     is 1 when (l,m)=(l',m') and 0 otherwise, collapsing the double sum to a single sum.
-    The surviving l=l' diagonal's  phase factor becomes i^l*(-i)^l = (i*(-i))^l = 1^l = 1,
-    cancelling. What survives both is:
+    On the surviving l=l' diagonal the phase factor is i^l*(-i)^l = (i*(-i))^l = 1^l = 1.
+    What survives is:
 
         I(q) = 4π * `Σ_l` `Σ_{m=-l}`^{l} |`B_lm(q)`|²
 

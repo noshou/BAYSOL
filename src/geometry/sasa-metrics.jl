@@ -16,11 +16,11 @@ are decidable by comparing scalars, with no point sampling at all:
 - d + ρⱼ ≤ ρᵢ:   j's ball sits strictly inside i's surface, so it also
                     cuts nothing (i encloses j).
 
-If no neighbour cuts a cap the sphere is fully exposed. Everything else is a
-union-of-caps question that this predicate deliberately does not answer.
+If no neighbour cuts a cap, the sphere is fully exposed. Anything else is a union-of-caps
+question, which this predicate does not answer.
 
-Sampling can only prove a sphere is not fully covered, it can never prove
-burial, since nothing is stopping the next point from being covered.
+Sampling can prove that a sphere is not fully covered, but never that it is buried, since
+the next point could still be uncovered.
 
 The scalar tests above are followed by the caps themselves, for the sampler. For each
 neighbour j that cuts a cap, with cⱼ its centre relative to i's, the point ρᵢ·u of
@@ -129,10 +129,8 @@ behind p, and compare the perpendicular offset against r + probe. A
 sphere whose own point p was sampled on always projects backwards (t ≤ 0),
 so it never self-blocks and needs no explicit self exclusion.
 
-Dispatches on d::Vec3 (vs. candidates::Vector{Int} in the point-only
-method above) to share the blocked name with the point test above: both
-answer "does this query intersect any nearby expanded sphere", just for a
-point vs. a ray.
+Dispatches on `d::Vec3`, unlike the point method above. Both ask whether a query meets a
+nearby expanded sphere: a point in one case, a ray in the other.
 """
 function blocked(
     p::Vec3, d::Vec3, candidates::Vector{Int},

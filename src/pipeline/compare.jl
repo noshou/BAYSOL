@@ -1,31 +1,32 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# compareResults: ONE figure for a whole run, the measured curve with its error bars, the
-# fitted (MAP) curve of every model and the reference curves, and the workbook of the same
-# curves. As for `results`, the data of the figure is prepared once without any plotting
+# compareResults: ONE figure for a whole run. It shows the measured curve with its error
+# bars, the fitted (MAP) curve of every model and the reference curves, plus a table of the
+# same curves. As in `results`, the figure's data is prepared once without a plotting
 # library (`_compareData`) and drawn three ways: a terminal plot (UnicodePlots), a pgfplots
-# `.tex` (compiled only on request) and the `compare` workbook. The reader of the reference
-# curves a project keeps in its `reference-fit/` folder is here too.
+# `.tex` (compiled only on request), and the `_compare.tsv` table. The reader for the
+# reference curves a project keeps in its `reference-fit/` folder is here too.
 
 # ---------------------------------------------------------------------------
 #                    reading the reference curves of a project
 # ---------------------------------------------------------------------------
 
 """
-The extensions a file of a project's `reference-fit/` folder may have (any case): a
+The extensions a file in a project's `reference-fit/` folder may have (any case). A
 reference curve is a text file of two or three numeric columns.
 """
 const REFERENCE_EXTENSIONS = (".tsv", ".dat", ".txt")
 
 """
-The reference curve in the text file `path`: two or three numeric columns (q, I and an
-optional σ, which is read and not used), separated by white space, tabs, commas or
-semicolons. Blank lines and everything from a `#` to the end of a line are skipped, and so
-are text lines before the first row of numbers (a header). The curve is named by the file's
-stem. `qScale` multiplies q (0.1 turns nm⁻¹ into Å⁻¹).
+The reference curve in the text file `path`: two or three numeric columns (q, I, and an
+optional σ, read but not used), separated by white space, tabs, commas or semicolons.
+Blank lines and everything from a `#` to the end of a line are skipped, as are text lines
+before the first row of numbers (a header). The curve is named by the file's stem.
+`qScale` multiplies q (0.1 turns nm⁻¹ into Å⁻¹).
 
 # Returns
-- The [`Reference`](@ref); points that cannot be drawn on log axes are dropped as it does.
+- The [`Reference`](@ref). Points that cannot be drawn on log axes are dropped, as
+    `Reference` does.
 
 # Exceptions
 - `ArgumentError` naming the file (and the line) for a line that is not text of two or
@@ -64,12 +65,12 @@ function _readReference(path::AbstractString; qScale::Real = 1.0)
 end
 
 """
-The reference curves of the folder `folder` (a project's `reference-fit/`, or a run folder
+The reference curves in the folder `folder` (a project's `reference-fit/`, or a run folder
 with `prefix = "reference-fit-"`, which is then left off the names): every file whose name
 starts with `prefix` and has one of the [`REFERENCE_EXTENSIONS`](@ref), in name order,
-read by `_readReference`. A stem that is taken (`a.tsv` and `a.dat`) gets `-2`, `-3`, …
-so that every curve has its own name. A file that cannot be read is skipped and described in
-the returned problems; it never stops the others.
+read by `_readReference`. A taken stem (`a.tsv` and `a.dat`) gets `-2`, `-3`, … so every
+curve has its own name. A file that cannot be read is skipped and described in the returned
+problems. It never stops the others.
 
 # Returns
 - `(references, problems)`: the curves, and one line of text for each file that was
@@ -118,9 +119,9 @@ end
 # ---------------------------------------------------------------------------
 
 """
-The UnicodePlots marker that stands for each marker name of `PLOT_MARKER_NAMES` in the
-terminal plot (the closest mark UnicodePlots has; the `.tex` uses the pgfplots mark of the
-same name).
+The UnicodePlots marker standing in for each marker name of `PLOT_MARKER_NAMES` in the
+terminal plot: the closest mark UnicodePlots has. The `.tex` uses the pgfplots mark of the
+same name.
 """
 const _TERMINAL_MARKERS = Dict{Symbol,Symbol}(
     :o => :circle, Symbol("*") => :circle, :square => :rect, Symbol("square*") => :rect,
@@ -131,22 +132,22 @@ const _TERMINAL_MARKERS = Dict{Symbol,Symbol}(
 )
 
 """
-About how many marks a reference curve carries in the `.tex` figure (`mark repeat` thins
-the marks of a dense curve to this many) and, thinned the same way, in the terminal plot.
-Not a setting: it keeps the marks of a curve of hundreds of points from fusing into a band.
+About how many marks a reference curve carries in the `.tex` figure (`mark repeat` thins a
+dense curve to about this many), and the terminal plot thins it the same way. Not a
+setting: it keeps a curve of hundreds of points from fusing into a band.
 """
 const _COMPARE_MARKS = 14
 
 "The size (pt) of the marks of the reference curves of the `.tex` figure."
 const _COMPARE_MARK_SIZE_PT = 1.6
 
-"The entry `k` of `list`, counting from 1 and starting again at the first after the last."
+"The entry `k` of `list`, counting from 1 and wrapping around after the last."
 _assigned(list, k::Integer) = list[mod1(k, length(list))]
 
 """
-The values `y` at `x` interpolated linearly onto the points `q`; `missing` for a `q`
-outside the range of `x` and when fewer than two finite points are given. Used to put
-the curves of the models and references onto the measured q of the `compare` sheet.
+The values `y` at `x`, interpolated linearly onto the points `q`. `missing` for a `q`
+outside the range of `x`, and when fewer than two finite points are given. Puts the curves
+of the models and references onto the measured q of the comparison table.
 """
 function _interpOnto(q::AbstractVector, x::AbstractVector, y::AbstractVector)
     out = Vector{Union{Missing,Float64}}(missing, length(q))
@@ -167,14 +168,14 @@ end
 """
 The data of the comparison figure, prepared once for all three outputs. `fits` are the
 results of [`runModel`](@ref) (each with a MAP curve), `names` their names, `data` the
-measured curve `(q, I, σ)` and `refs` the [`Reference`](@ref)s.
+measured curve `(q, I, σ)`, and `refs` the [`Reference`](@ref)s.
 
 The measured points are as `_curveData` makes them (positive intensities, log-symmetric
-error bars, the y-range centred on them). Each model has its name, its colour (the `k`-th
-of `style.colorsCompare`, cycling), the TeX name of that colour, its MAP curve on its own
-q grid (`map`, non-positive values NaN for the log axes; `mapRaw` as it is, for the
-workbook), its reduced χ² and, with a single model only, its bounds band (several bands
-over each other are not readable). Each reference has its marker (the `k`-th of
+error bars, the y-range centred on them). Each model gets its name, its colour (the `k`-th
+of `style.colorsCompare`, cycling), the TeX name of that colour, its MAP curve on its own q
+grid (`map`, with non-positive values NaN for the log axes; `mapRaw` as it is, for the
+table), its reduced χ², and, for a single model only, its bounds band (several bands over
+each other are not readable). Each reference gets its marker (the `k`-th of
 `style.markersCompare`, cycling).
 """
 function _compareData(fits, names, data, refs, style::PlotStyle)
@@ -240,8 +241,8 @@ end
 
 """
 The pgfplots axis of the comparison figure: the bounds band (one model only), the measured
-points with their error bars, each reference as a dashed line in the reference colour
-carrying its marker, and the MAP curve of each model in its own colour, on top.
+points with their error bars, each reference as a dashed line in the reference colour with
+its marker, and the MAP curve of each model in its own colour, on top.
 """
 function _compareAxis(c, style::PlotStyle)
     plots = Any[]
@@ -284,7 +285,7 @@ end
 
 """
 The standalone document of the comparison figure: the figure's document
-([`_texDocument`](@ref)) with the colour of each model defined in its preamble.
+([`_texDocument`](@ref)), with each model's colour defined in the preamble.
 """
 function _compareDocument(c, style::PlotStyle)
     td = _texDocument(_compareAxis(c, style), style)
@@ -300,10 +301,10 @@ end
 # ---------------------------------------------------------------------------
 
 """
-The comparison plot in the terminal: the data, each reference (a thin line of its marker)
-and each model's MAP curve in its colour, as log₁₀ q against log₁₀ I(q). The bounds band
-is in the `.tex` only. References share one colour, so the terminal tells them apart by
-their marker.
+The comparison plot in the terminal: the data, each reference (a thin line with its
+marker), and each model's MAP curve in its colour, as log₁₀ q against log₁₀ I(q). The
+bounds band is in the `.tex` only. References share one colour, so the terminal tells them
+apart by marker.
 """
 function _previewCompare(c, style::PlotStyle)
     lg = log10
@@ -334,11 +335,10 @@ end
 
 """
 The table of `<name>_compare.tsv`, as `(header, columns)`: `q (A^-1)` (`q (nm^-1)` for
-`qUnit` `nm⁻¹`),
-`I_measured (a.u.)` and `sigma (a.u.)` of the measured curve as given, then a column
-`fit_<model> (a.u.)` for each model (its MAP curve) and `ref_<name> (a.u.)` for each
-reference, each interpolated linearly onto the measured q (empty outside the curve's own
-range; a curve on the measured q is exactly as it is).
+`qUnit` `nm⁻¹`), `I_measured (a.u.)` and `sigma (a.u.)` of the measured curve as given,
+then a column `fit_<model> (a.u.)` for each model (its MAP curve) and `ref_<name> (a.u.)`
+for each reference. The curves are interpolated linearly onto the measured q: empty
+outside the curve's own range, and exact where the curve is on the measured q.
 """
 function _compareTable(c)
     q, I, σ = c.raw
@@ -357,10 +357,10 @@ function _compareTable(c)
 end
 
 """
-Writes the comparison table `(header, cols)` as a tab-separated text file (a header line,
-then a row for each point of the measured curve; an empty cell where a curve does not reach;
-numbers rounded to `sigfigs` significant figures as the workbooks are). The file is written
-next to its final name and then renamed.
+Writes the comparison table `(header, cols)` as a tab-separated text file: a header line,
+then a row per point of the measured curve. An empty cell where a curve does not reach.
+Numbers are rounded to `sigfigs` significant figures, as in the workbooks. The file is
+written beside its final name, then renamed.
 
 # Returns
 - `path`.
@@ -391,43 +391,43 @@ end
     compareResults(fits, data; names, references, dir, name, style, font, preview, io,
         tex, compile, formats, tableSigfigs, plotTuiSizes, tuiDir) -> Vector{String}
 
-The combined comparison of a run, ONE figure for the results of several models of the
-same measured curve: the measured points with their error bars, the fitted (MAP) curve of
-every model, in the colours of `style.colorsCompare` (the first model takes the first
-colour, and so on, cycling), and every [`Reference`](@ref) (the depositor's fit, CRYSOL,
-FoXS, … ) as a dashed line in the reference colour carrying the marker of
-`style.markersCompare` that its place in `references` gives it (cycling). With a single
-model the posterior bounds band of the single-model figure is drawn too; with several the
-bands would hide each other and are left out. Log axes, as the other I(q) figures.
-`runProject` calls it after the last model of a run when the setting
-`PLOT_COMPARE` is on, into the run's `compare/` folder.
+The combined comparison of a run: ONE figure for the results of several models of the
+same measured curve. It shows the measured points with their error bars, the fitted (MAP)
+curve of every model in the colours of `style.colorsCompare` (the first model takes the
+first colour, and so on, cycling), and every [`Reference`](@ref) (the depositor's fit,
+CRYSOL, FoXS, …) as a dashed line in the reference colour, with the marker of
+`style.markersCompare` given by its place in `references` (cycling). With a single model
+the posterior bounds band of the single-model figure is drawn too. With several, the bands
+would hide each other, so they are left out. Log axes, as in the other I(q) figures.
+`runProject` calls it after the last model of a run when the setting `PLOT_COMPARE` is on,
+into the run's `compare/` folder.
 
-Three outputs come out of it, as from [`results`](@ref): the figure in the terminal
-(printed to `io`, `preview = true`), the pgfplots `<name>_compare.tex` in `dir/plots/`
-(`tex = true`; LaTeX is run only with `compile = true`, to the `formats`, and a failed run
-is a warning), and the table `dir/<name>_compare.tsv` of the same curves, always written,
+Three outputs, as from [`results`](@ref): the figure in the terminal (printed to `io`,
+`preview = true`), the pgfplots `<name>_compare.tex` in `dir/plots/` (`tex = true`; LaTeX
+runs only with `compile = true`, to the `formats`, and a failed run is a warning), and the
+table `dir/<name>_compare.tsv` of the same curves. The table is always written,
 tab-separated (it compresses, unlike a workbook): `q`, the measured `I` and `sigma`, then a
-column for the fit of each model and one for each reference, each interpolated onto the
-measured q: empty where a curve does not reach, exact where it is on that grid. The
-figure's colours, markers and line styles are the settings' (`PLOT_COMPARE_*`).
+column for each model's fit and one for each reference, each interpolated onto the measured
+q. A cell is empty where a curve does not reach, and exact where the curve is on that grid.
+The figure's colours, markers and line styles come from the settings (`PLOT_COMPARE_*`).
 
 # Arguments
-- `fits`: the results of [`runModel`](@ref), one per model, of the SAME measured curve. A
-    result without a MAP curve (every draw diverged) has nothing to draw: it is skipped
+- `fits`: the results of [`runModel`](@ref), one per model, all of the SAME measured curve.
+    A result without a MAP curve (every draw diverged) has nothing to draw: it is skipped
     with a warning.
 - `data`: the measured curve `(q, I, σ)` (q in Å⁻¹) that every fit was made from; the
     figure shows these points, not each model's own binned curve.
-- `names`: the model names, `model1`, `model2`, … by default; they label the legend and
+- `names`: the model names (`model1`, `model2`, … by default). They label the legend and
     the columns, and must differ.
 - `references`: [`Reference`](@ref)s, a vector or a single one.
 - `dir`, `name`: the output folder (created if missing) and the first part of the file
     names (`<name>_compare`).
 - `style`, `font`: a [`PlotStyle`](@ref) and the font, as for [`results`](@ref).
 - `preview`, `io`, `tex`, `compile`, `formats`: as for [`results`](@ref).
-- `tableSigfigs`: significant figures of every number of the workbook (17 writes every
-    bit of a `Float64`; at least 1).
-- `plotTuiSizes`, `tuiDir`: as for [`results`](@ref): with a `tuiDir` the terminal
-    plot is also drawn at each size of `plotTuiSizes` and written there as
+- `tableSigfigs`: significant figures of each number in the table (17 keeps every bit of
+    a `Float64`; at least 1).
+- `plotTuiSizes`, `tuiDir`: as for [`results`](@ref). With a `tuiDir`, the terminal plot
+    is also drawn at each size of `plotTuiSizes` and written there as
     `plots_<width>x<height>.txt`.
 
 # Returns
@@ -474,7 +474,7 @@ function compareResults(
     _need(length(names) == length(fits), "names must have one name for each fit")
     _need(allunique(names), "the model names must differ")
     refs = references isa Reference ? [references] : collect(references)
-    _fontNames(font)                               # a bad font is an error before any work
+    _fontNames(font)                               # a bad font fails before any work
     style = font == style.font ? style : _withFont(style, font)
     hasMap = [r[3] !== nothing for r in fits]
     for k in findall(!, hasMap)

@@ -65,7 +65,7 @@ for all degrees `0 ≤ l ≤ lMax` and orders `0 ≤ m ≤ l` (orthonormal,
 Condon–Shortley phase; the orders `m < 0` follow from `Yₗ₋ₘ = (−1)ᵐ conj(Yₗᵐ)`
 and are not stored), into a preallocated matrix, with no allocation per call.
 
-`P̄ₗᵐ` comes from the standard recurrences. the diagonal
+`P̄ₗᵐ` comes from the standard recurrences. The diagonal
 
     `P̄ₗˡ = −√((2l+1)/2l) sin θ P̄ₗ₋₁ˡ⁻¹`
 
@@ -263,7 +263,7 @@ The returned value is on the same normalization as the supplied anchor values
 """
 Prepare the spherical-Bessel recurrence for one radius over an entire q grid.
 
-This routine performs the first pass of a two-pass evaluation. For each
+This is the first of two passes. For each
 `x = q * r`, it computes the anchors `j₀(x)` and `j₁(x)`, determines where the
 upward recurrence is stable, and constructs the ratios
 

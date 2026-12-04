@@ -16,7 +16,7 @@ Geometry of clouds of spheres, in one module (`BAYSOL.Geometry`): the low-discre
 
 `sasa` and `excludedVolume` work on any subtype of `SphereCloud` implementing `coordsCartesian` ((3, n) centres), `radii`, `rMax` and `neighbourTree` (a `KDTree` of the centres). `MolecularStructure.Molecule` extends these generics, so `sasa(mol)` works and `MolecularStructure` re-exports the accessors.
 
-**Neighbour search.** Two spheres of radii `a, b` overlap iff the centre distance `d < a + b`. For atom `i` with `ρ_i = r_i + probe` (surface) or `r_i` (volume), every neighbour has `r_j ≤ rMax`, so a k-d tree range query of radius `ρ_i + rMax + probe` (`r_i + rMax` for volumes) returns a superset of the atoms that can matter. In a protein (~0.1 atom/Å³) that is ~100 candidates whatever the size of the molecule, so the neighbour work is linear in the number of atoms, not quadratic.
+**Neighbour search.** Two spheres of radii `a, b` overlap iff the centre distance `d < a + b`. For atom `i` with `ρ_i = r_i + probe` (surface) or `r_i` (volume), every neighbour has `r_j ≤ rMax`, so a k-d tree range query of radius `ρ_i + rMax + probe` (`r_i + rMax` for volumes) returns a superset of the atoms that can matter. A protein has ~0.1 atom/Å³, so there are ~100 candidates whatever the molecule's size. The neighbour work is linear in the number of atoms, not quadratic.
 
 ## Plastic sequence
 

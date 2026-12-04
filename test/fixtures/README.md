@@ -28,7 +28,7 @@ Used by `test-formfactor.jl`.
 
 ## Shared test helpers
 
-The unit tests `include` three shared helpers. `geometry.jl` and `floatcompare.jl` are code, not data, so they live in `test/unit-tests/`; `sequences.jl` is a data corpus and lives in `molecules/`.
+The unit tests `include` three shared helpers. `geometry.jl` and `floatcompare.jl` are code, not data, so they live in `test/unit-tests/`. `sequences.jl` is a data corpus, so it lives in `molecules/`.
 
 
 | file                     | contents                                                                                                                                                                                                                                                                            |
@@ -54,7 +54,7 @@ The unit tests `include` three shared helpers. `geometry.jl` and `floatcompare.j
 
 # Structure fixtures
 
-PDB entries fetched from RCSB, used by `test-structuresource.jl` to exercise `StructureSource`'s `LocalPathSource` branch (both the `.pdb` passthrough and `.cif`/mmCIF conversion) against real data across a genuine size range, and as the local half of cross-consistency checks against live `PDBIDSource` fetches.
+PDB entries fetched from RCSB. `test-structuresource.jl` uses them to test `StructureSource`'s `LocalPathSource` branch, both the `.pdb` passthrough and the `.cif`/mmCIF conversion, on real files of several sizes. They are also the local half of the cross-checks against live `PDBIDSource` fetches.
 
 
 | id     | file                             | tier   | chains                                                  | notes                                                                                                                                                             | citation (DOI)                                                                                                                                                                     |
@@ -83,7 +83,7 @@ Filenames carry a `-TEST` suffix (distinct from the bare RCSB ID, e.g. `1CRN-TES
 
 ## Component dictionary fixtures
 
-Three files of the wwPDB Chemical Component Dictionary, one mmCIF per component, downloaded unmodified from `https://files.rcsb.org/ligands/download/<ID>.cif`. The bundled table `src/molecular-structure/components.tsv` already holds all three ids, so `test-componentcache.jl` and `test-nucleotide-seed.jl` rewrite the residue id inside the file to one that is not in the table and serve it through the injectable download hook (`MolecularStructure._COMPONENT_DOWNLOAD`) or put it in the cache, then check what `component` returns against the table row.
+Three files of the wwPDB Chemical Component Dictionary, one mmCIF per component, downloaded unmodified from `https://files.rcsb.org/ligands/download/<ID>.cif`. The bundled table `src/molecular-structure/components.tsv` already holds all three ids. So `test-componentcache.jl` and `test-nucleotide-seed.jl` rewrite the residue id in each file to one the table does not have. They then serve the file through the injectable download hook (`MolecularStructure._COMPONENT_DOWNLOAD`) or put it in the cache, and check what `component` returns against the table row.
 
 
 | file      | component                                                                       | role in the tests                                           |
@@ -92,7 +92,7 @@ Three files of the wwPDB Chemical Component Dictionary, one mmCIF per component,
 | `5MC.cif` | 5MC, 5-methylcytidine-5'-monophosphate (`RNA LINKING`, parent C)                | the same, as the fake download served by the hook           |
 | `ATP.cif` | ATP, adenosine-5'-triphosphate (`NON-POLYMER`)                                  | a ligand that is not a nucleotide                           |
 
-No other new data files serve the nucleic-acid tests: their inputs are the fixtures of `molecules/` (1BNA, 1RNA, 1SDR, 246D, 1EHZ, 3HDD) the SASDT55 model in `experiments/` and `SASDG24-legacy-rna.pdb` in `molecules/`, cut or rewritten at run time.
+No other new data files serve the nucleic-acid tests. Their inputs are the `molecules/` fixtures (1BNA, 1RNA, 1SDR, 246D, 1EHZ, 3HDD), the SASDT55 model in `experiments/`, and `SASDG24-legacy-rna.pdb` in `molecules/`. The tests cut or rewrite them at run time.
 
 ## SASBDB experiment fixtures
 
@@ -101,8 +101,10 @@ case): the experimental scattering curve (`experimental_data/`), the
 deposited P(r) (`pddf/`), the depositors' own regularized fit(s)
 (`<CASE>_fit*.fit`/`.fir`/`.dat`), the fitted/source model coordinates
 (`<CASE>_fit*_model*.pdb`/`.cif`), and a small `README.txt` naming the
-source paper and its DOI. The publishers' PDFs are not kept in the repository (they were 85 MB, and
-redistribution terms vary); fetch a paper from its DOI, which is also in the table below. The 30 nucleic-acid entries are fitted (see the fitting-test README); the depositor fit file keeps the number of the SASBDB fit it belongs to (`fit1`, `fit2` or `fit3`), whatever the script is called.
+source paper and its DOI. The publishers' PDFs are not kept in the repository. They were 85 MB,
+and redistribution terms vary. Fetch a paper from its DOI, which is also in the table below. The
+30 nucleic-acid entries are fitted (see the fitting-test README). The depositor fit file keeps the
+number of the SASBDB fit it belongs to (`fit1`, `fit2` or `fit3`), whatever the script is called.
 
 
 | SASBDB id | source paper                                                                                                                                                                                                                                                                                                                                                          | fitting test                                   |

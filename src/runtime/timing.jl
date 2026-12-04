@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
 # Named stage of a run, for the timing table of the run log (`BAYSOL.writeLog`).
-# A [`StageLog`](@ref) is created when a run starts and is handed down
-# to whatever should be timed; everything is a no-op when the log is `nothing`.
+# A [`StageLog`](@ref) is made when a run starts and handed to whatever should be timed.
+# Everything is a no-op when the log is `nothing`.
 
 using ..PhysicalConstants: NS_PER_S
 
@@ -24,13 +24,13 @@ struct Stage
     note::String
 end
 
-# the time `Runtime` was loaded, the start of a process on a system without /proc
+# When `Runtime` was loaded. Without /proc, this stands in for the process start.
 const _LOADED_NS = Ref{UInt64}(0)
 __init__() = (_LOADED_NS[] = time_ns())
 
 """
-Seconds since this process started (Linux: from `/proc`, so it counts Julia's own startup,
-`using BAYSOL` and everything compiled before the run); on another system the seconds
+Seconds since this process started. Linux reads `/proc`, so this counts Julia's own
+startup, `using BAYSOL`, and everything compiled before the run. Elsewhere it is the seconds
 since BAYSOL was loaded, which leaves Julia's own startup out.
 
 # Returns
@@ -51,10 +51,10 @@ function processAgeS()::Float64
 end
 
 """
-Stages in execution order (a parent precedes its children), the start time of the
-run (`t0`, `time_ns()`; `compile0` and `gc0`, the compile and GC counters then, which
-count from the start of the process) and the `startup` (seconds from the start of the
-process to `t0`), and free-form run facts (`info`, e.g. lMax, `nSamples`).
+Stages in execution order (a parent precedes its children). Also the run's start time
+(`t0`, `time_ns()`), `compile0` and `gc0` (the compile and GC counters then, counted from
+process start), `startup` (seconds from process start to `t0`), and free-form run facts
+(`info`, e.g. lMax, `nSamples`).
 """
 mutable struct StageLog
     const t0::UInt64
@@ -86,10 +86,9 @@ end
 tick() = (time_ns(), Base.cumulative_compile_time_ns()[1], Base.gc_time_ns())
 
 """
-Append the stage that began at `t = `[`tick`](@ref)`()` and ends
-now, and return its `(seconds, compile, gc)`. A parent stage is
-pushed *before* its children by [`timed!`](@ref); with `tick`/`tock!`
-push order is finish order.
+Append the stage that began at `t = `[`tick`](@ref)`()` and ends now, and return its
+`(seconds, compile, gc)`. [`timed!`](@ref) pushes a parent *before* its children. With
+`tick`/`tock!`, push order is finish order.
 """
 function tock!(
     log::StageLog,
@@ -115,8 +114,8 @@ _deltas(t) = (
 )
 
 """
-Run `f()`, recording it as a stage, and return its value. The stage is reserved
-before `f` runs, so stages `f` itself records sit after it (as its children).
+Run `f()`, record it as a stage, and return its value. The stage is reserved before `f`
+runs, so stages `f` records itself sit after it, as its children.
 """
 function timed!(
     f,

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The harvesters: each keeps one generated file of the terminal interface or one constant
-# of the Julia package in step with the sources it is derived from.
+# The harvesters. Each keeps one generated file of the terminal interface, or one constant
+# of the Julia package, in step with its sources.
 module Harvest
 
 using ..Common
@@ -21,8 +21,8 @@ Writes the settings defaults to JSON.
                 from the params.jl files (dev/scripts/harvest-defaults.jl)
     --check     change nothing; exit 1 if one of the two is out of date
 """
-# Runs the script that harvests the defaults into the file `out` (and the rules beside it);
-# true on success.
+# Runs the script that harvests the defaults into `out` (and the rules beside it). True on
+# success.
 harvest!(out)::Bool = sh(false, find_julia(), "--startup-file=no", "--project=" * root(),
     in_root("dev", "scripts", "harvest-defaults.jl"), out)
 
@@ -81,8 +81,8 @@ Writes the index of typeable solute names to JSON.
 
 const BDE = ("src", "bulk-electron-density")
 
-# What the molarity of a polymer means where it is not the moles of chains
-# (src/bulk-electron-density/README.md, section Polymers): the first pattern that matches
+# What the molarity of a polymer means when it is not the moles of chains
+# (src/bulk-electron-density/README.md, section Polymers). The first pattern that matches
 # the grade or one of its aliases decides.
 const BASIS_RULES = [r"dextran|amphipol|\bpvp\b|\bpva\b" => "per monomer unit",
     r"ficoll" => "per 1000 Da"]
@@ -242,9 +242,9 @@ Writes the residue table of the terminal interface to JSON.
 
 const TABLE_PATH = ("src", "molecular-structure", "components.tsv")
 
-# The Julia file that defines `LEGACY_NUCLEOTIDE_NAMES`, the old residue names (`ADE`,
-# `GUA`, `CYT`, `URI`, `THY`) the structure side still reads; the table of the terminal
-# interface has them too, so a structure file with such names gives the same sequence.
+# The Julia file that defines `LEGACY_NUCLEOTIDE_NAMES`: the old residue names (`ADE`,
+# `GUA`, `CYT`, `URI`, `THY`) that the structure side still reads. The terminal interface's
+# table has them too, so a structure file with such names gives the same sequence.
 const LEGACY_PATH = ("src", "molecular-structure", "molecular-structure.jl")
 
 # The twenty standard amino acids and the two rare ones, three letters to one.
@@ -253,7 +253,7 @@ const STANDARD = Dict("ALA" => "A", "ARG" => "R", "ASN" => "N", "ASP" => "D",
     "LEU" => "L", "LYS" => "K", "MET" => "M", "PHE" => "F", "PRO" => "P", "SER" => "S",
     "THR" => "T", "TRP" => "W", "TYR" => "Y", "VAL" => "V", "SEC" => "U", "PYL" => "O")
 
-# The letter of a base that is none of A C G T U (inosine, a base that is not named).
+# The letter of a base other than A C G T U (inosine, or an unnamed base).
 const UNKNOWN_BASE = "N"
 
 # The letter of an amino acid without a standard parent.

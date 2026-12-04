@@ -1,7 +1,7 @@
 # How the code fits together
 
-BAYSOL is one Julia process. A fit moves through the modules below in this order; each module's
-own guide says what it does in detail.
+BAYSOL is one Julia process. A fit passes through the modules below in order. Each module's guide
+gives the details.
 
 | Step | Module | What it does |
 |---|---|---|

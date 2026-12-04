@@ -17,8 +17,8 @@
 - *Your data*: a 3D model of your molecule (a `.cif` or `.pdb` file), your curve as a text file or
   a spreadsheet (`.xlsx`) with the columns q, I(q) and its error, and your buffer recipe (what is
   in the buffer, in mM, and its pH). You also need the X-ray energy in eV and the buffer
-  temperature in °C (kept in the buffer). Your measured molecule is **never** listed in the buffer; only what is in
-  the blank is.
+  temperature in °C (kept in the buffer). Your measured molecule is **never** listed in the buffer;
+  list only what is in the blank.
 
 ## Install and start (once, then every time)
 
@@ -32,15 +32,14 @@ cd tui
 npm start                                                   # every time: starts the interface
 ```
 
-`npm install` is run **once, at the BAYSOL folder** (not in `tui/`): the repository has one
-`node_modules`, shared by the `tui` folder. The `julia` line downloads and compiles BAYSOL and
-takes several minutes; it is only so that your first fit is not the one that waits. The first
-fit still downloads the helper programs PROPKA and pdb2pqr (they add hydrogen atoms) and needs
-internet.
+Run `npm install` **once, in the BAYSOL folder** (not in `tui/`). The repository has one
+`node_modules`, shared by `tui/`. The `julia` line downloads and compiles BAYSOL. It takes several
+minutes, so that your first fit does not have to wait. The first fit still downloads the helper
+programs PROPKA and pdb2pqr (they add hydrogen atoms), so it needs internet.
 
-The interface needs a real terminal: started with its output redirected it prints
-`BAYSOL: this program needs a terminal` and stops. If the terminal is smaller than 80 x 24 it shows a message;
-make the window bigger and the screen comes back as it was.
+The interface needs a real terminal. Started with its output redirected, it prints
+`BAYSOL: this program needs a terminal` and stops. If the terminal is smaller than 80 x 24, it
+shows a message. Make the window bigger and the screen comes back as it was.
 
 **Where BAYSOL keeps your work** (the *data folder*, made on first start):
 
@@ -127,7 +126,8 @@ releases page. The unpacked folder is larger than the download.
 ### Installing the packaged app on macOS (Apple Silicon)
 
 The app is signed ad hoc, not with a paid Apple Developer ID, so macOS blocks a copy that was
-downloaded with a browser or came by AirDrop, e-mail or a chat program. There are two ways.
+downloaded with a browser or came by AirDrop, e-mail or a chat program. The sections below show
+how to get past this.
 
 The package is a disk image, `baysol-<version>-macos-<arch>.dmg` (LZMA-compressed, macOS 10.15 or
 later). Open it and double-click **Install BAYSOL.command**: it copies the folder `baysol` to
@@ -150,7 +150,7 @@ installed the setup wizard offers iTerm2 later. Nothing is removed except what t
 installed and you agree to remove.
 
 **Disk space.** The image is compressed for the download; the installer's copy is stored with APFS
-compression, which saves less than the image (the ratio is not yet measured: `bysl pkg probe` on a Mac
+compression. That saves less than the image (the ratio is not yet measured: `bysl pkg probe` on a Mac
 gives it). BAYSOL never writes inside this folder. Making it smaller still is an open item, see
 [Known bugs](known-bugs.md), macOS.
 

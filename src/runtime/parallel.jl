@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Helpers for the threaded stages: deterministic per-task random
-# streams, a task-per-item ordered map, and a scope that keeps
-# OpenBLAS single-threaded while Julia threads do the parallel work.
+# Helpers for the threaded stages: deterministic per-task random streams, a task-per-item
+# ordered map, and a scope that keeps OpenBLAS single-threaded while Julia threads work.
 #
-# Results never depend on the number of Julia threads: a stream belongs to the *work item*
-# it was derived for (MAP start `i`, chain `k`), not to the thread that happens to run it.
+# Results never depend on the number of Julia threads. A stream belongs to the *work item*
+# it was derived for (MAP start `i`, chain `k`), not to the thread that runs it.
 
 using LinearAlgebra: BLAS
 using Random: Xoshiro
@@ -14,8 +13,8 @@ export workerCount,
     stream, drawBase, tmapItems, tmapBlocks, withBlasSingle, withWorkers, withChaos
 
 """
-SplitMix64's output function: a bijective scramble of one `UInt64`. Defined here (not
-through `hash`) so a published seed gives the same streams on every Julia version.
+SplitMix64's output function: a bijective scramble of one `UInt64`. Defined here, not
+through `hash`, so a published seed gives the same streams on every Julia version.
 """
 @inline function _splitmix(z::UInt64)::UInt64
     z = (z ⊻ (z >> 30)) * 0xbf58476d1ce4e5b9
@@ -36,10 +35,10 @@ thread pool; an interactive thread, `-t N,1`, is left free).
 workerCount()::Int = (o = _WORKERS_OVERRIDE[]) > 0 ? o : Threads.nthreads(:default)
 
 """
-Test hook: runs `f()` with [`workerCount`](@ref) reporting `n` (1 forces every
-threaded stage onto its serial path; larger values make the stages split their work
-for `n` workers, on however many Julia threads exist), then restores it. For comparing
-worker counts inside one process. Not for concurrent use by several callers at once.
+Test hook: runs `f()` with [`workerCount`](@ref) reporting `n`, then restores it. 1 forces
+every threaded stage onto its serial path. Larger values make the stages split their work
+for `n` workers, on however many Julia threads exist. For comparing worker counts inside
+one process. Not for concurrent use by several callers at once.
 
 # Returns
 - Whatever `f()` returns.
@@ -59,10 +58,9 @@ function withWorkers(f, n::Integer)
 end
 
 """
-Test hook: runs `f()` with every task of [`tmapItems`](@ref) first
-sleeping a random time of up to `maxDelay` seconds, so tasks start and
-finish in a different order on every run. Results of correct parallel
-code must not change. Not for concurrent use by several callers at once.
+Test hook: runs `f()` with every task of [`tmapItems`](@ref) first sleeping a random time
+of up to `maxDelay` seconds, so tasks start and finish in a different order on every run.
+Results of correct parallel code must not change. Not for concurrent use.
 
 # Returns
 - Whatever `f()` returns.
@@ -81,10 +79,10 @@ function withChaos(f, maxDelay::Real)
 end
 
 """
-One fresh base value, drawn from the default RNG, so that `Random.seed!` before the call
-fixes it. A run uses it only when `rngSeed = nothing`; by default its base is
-`RNG_SEED`. It has 53 bits (below 2^53), so that
-it is written exactly as a number in the workbook (a spreadsheet number is a `Float64`).
+One fresh base value, drawn from the default RNG, so `Random.seed!` before the call fixes
+it. A run uses it only when `rngSeed = nothing`; by default its base is `RNG_SEED`. It has
+53 bits (below 2^53), so it is written exactly to the workbook (a spreadsheet number is a
+`Float64`).
 
 # Returns
 - `UInt64`, below 2^53.
@@ -97,9 +95,9 @@ drawBase()::UInt64 = rand(UInt64) >> 11
 """
 The random stream of one work item, derived from the run's `base` value.
 
-`purpose` names what the stream is for (a fixed integer per use, e.g. MAP starts), `index`
-is the item's position in that use. Distinct `(purpose, index)` pairs give streams that
-are independent for all practical purposes; the same triple always gives the same stream.
+`purpose` names the use (a fixed integer per use, e.g. MAP starts). `index` is the item's
+position in that use. Distinct `(purpose, index)` pairs give streams that are independent
+for all practical purposes. The same triple always gives the same stream.
 
 # Arguments
 - `base::UInt64`: the run's base value ([`drawBase`](@ref), or the user's `rngSeed`).
@@ -119,12 +117,12 @@ function stream(base::UInt64, purpose::Integer, index::Integer)::Xoshiro
 end
 
 """
-`f` applied to every element of `xs`, one task per element (no
-chunking: each item is heavy), returned in the order of `xs`. Serial
-when only one thread is available or there is at most one item.
+`f` applied to every element of `xs`, one task per element (no chunking: each item is
+heavy), returned in the order of `xs`. Serial when only one thread is available or there
+is at most one item.
 
-An exception raised by `f` is rethrown as itself (not wrapped in a
-`TaskFailedException`), so callers see the same error type at any thread count.
+An exception raised by `f` is rethrown as itself, not wrapped in a `TaskFailedException`,
+so callers see the same error type at any thread count.
 
 # Returns
 - `Vector` of the results, `result[i] == f(xs[i])`.
@@ -134,16 +132,16 @@ An exception raised by `f` is rethrown as itself (not wrapped in a
 """
 function tmapItems(f::F, xs) where {F}
     (workerCount() == 1 || length(xs) ≤ 1) && return map(f, xs)
-    # A captured variable that is reassigned after the closure is made lives in a box that
-    # the tasks would share: a data race waiting to happen, refused here.
+    # A captured variable that is reassigned after the closure is made lives in a box shared
+    # by the tasks: a data race waiting to happen, so it is refused here.
     any(==(Core.Box), fieldtypes(F)) && throw(
         ArgumentError(
             "tmapItems: the function captures a variable that is reassigned " *
             "(a boxed capture); bind it once, or pass it as an argument",
         ),
     )
-    # The results go into a pre-typed vector (not the task map's own result,
-    # whose type inference cannot see), so callers stay type-stable.
+    # The results go into a pre-typed vector, not the task map's own result (whose type
+    # inference cannot see), so callers stay type-stable.
     R = Base.promote_op(f, eltype(xs))
     out = Vector{R}(undef, length(xs))
     _runItems!(out, f, xs)
@@ -151,9 +149,9 @@ function tmapItems(f::F, xs) where {F}
 end
 
 """
-One work item of [`tmapItems`](@ref): `f`, the items and the output vector are fields
-of type `Any` on purpose, so the task code below compiles once per result type and not
-once per closure (the work in each item is heavy; one dynamic call is nothing).
+One work item of [`tmapItems`](@ref). `f`, the items and the output vector are `Any`-typed
+fields on purpose: the task code compiles once per result type, not once per closure. The
+work in each item is heavy, so one dynamic call costs nothing.
 """
 struct _ItemJob{R}
     out::Vector{R}
@@ -169,17 +167,17 @@ function _runItem(job::_ItemJob{R}, i::Int) where {R}
 end
 
 """
-Runs `f(xs[i])` into `out[i]` for every `i`, one task per item on the default thread
-pool, and waits for them; the first failing item's exception (by position) is rethrown as
-itself, not wrapped in `TaskFailedException`. Not specialized on `f` or `xs`.
+Runs `f(xs[i])` into `out[i]` for every `i`, one task per item on the default thread pool,
+and waits. The first failing item's exception (by position) is rethrown as itself, not
+wrapped in `TaskFailedException`. Not specialized on `f` or `xs`.
 """
 function _runItems!(out::Vector{R}, @nospecialize(f), @nospecialize(xs)) where {R}
     job = _ItemJob{R}(out, f, xs, _CHAOS[])
     tasks = Task[Threads.@spawn(_runItem(job, i)) for i in eachindex(out)]
-    # This thread, which may be the one that paused the garbage collector, polls for the
-    # end of the tasks and runs the collector's checkpoint meanwhile (workers cannot, see
-    # gcCheckpoint). A short job ends within a few yields (this thread runs queued
-    # tasks while it yields); a long one is waited for in 1 ms sleeps.
+    # This thread, which may be the one that paused the garbage collector, polls for the end
+    # of the tasks and runs the collector's checkpoint meanwhile (workers cannot, see
+    # gcCheckpoint). A short job ends within a few yields, since this thread runs queued
+    # tasks while it yields. A long one is waited for in 1 ms sleeps.
     spins = 0
     while !all(istaskdone, tasks)
         gcCheckpoint()
@@ -198,11 +196,11 @@ function _runItems!(out::Vector{R}, @nospecialize(f), @nospecialize(xs)) where {
 end
 
 """
-`f` applied to the consecutive blocks of `block` items of `1:n` (`f(lo:hi)`), in block
-order: on the Julia threads ([`tmapItems`](@ref)) when `threaded`, else in a plain
+`f` applied to the consecutive blocks `lo:hi` of `1:n`, `block` items each (`f(lo:hi)`),
+in block order. On the Julia threads ([`tmapItems`](@ref)) when `threaded`, else in a
 serial loop. For loops whose iterations are independent and write only their own outputs,
-so the blocks can run in any order. `threaded` is for the caller's size rule: below some
-input size the tasks cost more than they save, and the result does not depend on it.
+so the blocks can run in any order. `threaded` is the caller's size rule: below some input
+size the tasks cost more than they save. The result does not depend on it.
 
 # Returns
 - `Vector` of the blocks' results, in block order.
@@ -216,10 +214,10 @@ function tmapBlocks(f, n::Integer, block::Integer; threaded::Bool = true)
 end
 
 """
-Runs `f()` with OpenBLAS limited to one thread when Julia has several
-(concurrent tasks each calling a threaded BLAS oversubscribe the cores), and
-restores the previous BLAS thread count when the outermost scope ends. Scopes
-nest. With one Julia thread nothing is changed, so BLAS keeps its own threads.
+Runs `f()` with OpenBLAS limited to one thread when Julia has several: concurrent tasks
+that each call a threaded BLAS oversubscribe the cores. Restores the previous BLAS thread
+count when the outermost scope ends. Scopes nest. With one Julia thread nothing changes,
+so BLAS keeps its own threads.
 
 # Returns
 - Whatever `f()` returns.

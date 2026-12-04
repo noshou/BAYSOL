@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
 # Precompile workload: small end-to-end fits (a 16-atom helix, 60 q points, 40-iteration
-# NUTS chains) through the whole pipeline, so the methods every fit compiles on its first
-# call are in the package's compiled cache instead of being compiled in the first fit of
-# every process. That compile time was most of the wall clock of a first fit; it is paid
-# once, at precompilation. What it fires: structure loading (protein, DNA, RNA, and a
-# protein with DNA), SASA, the Gram matrix, the MAP search, NUTS with ForwardDiff (the
-# chains as tasks too, the sampled-c1 five-parameter run of a kinked fit), the extra
-# chains of the optima, the statistics recorder, the
-# figures and the workbook, the run log and the model comparison. It needs no network, no
-# PROPKA/pdb2pqr (`addHydrogens = false`) and writes nothing outside a temporary directory.
-# Every part runs on its own, so a failing part costs only its own speed, never the
-# package.
+# NUTS chains) through the whole pipeline. The methods every fit compiles on its first
+# call then sit in the package's compiled cache, not in the first fit of each process.
+# That compile time was most of a first fit's wall clock; it is paid once, here.
+# The workload covers: structure loading (protein, DNA, RNA, protein with DNA), SASA,
+# the Gram matrix, the MAP search, NUTS with ForwardDiff (chains as tasks too, the
+# sampled-c1 five-parameter run of a kinked fit), the extra chains of the optima, the
+# statistics recorder, the figures and the workbook, the run log and the model
+# comparison. It needs no network and no PROPKA/pdb2pqr (`addHydrogens = false`), and
+# writes nothing outside a temporary directory. Each part runs on its own: a failing
+# part costs only its own speed, never the package.
 
 using PrecompileTools: @setup_workload, @compile_workload
 using Base.CoreLogging: with_logger, NullLogger   # (the Logging stdlib is not a dependency)
@@ -75,8 +74,8 @@ using Base.CoreLogging: with_logger, NullLogger   # (the Logging stdlib is not a
         return atoms
     end
 
-    # a helix of radius 1.6 Å (a rise of 0.55 Å per atom), as the first atoms of a chain,
-    # and a wider one (radius 9 Å, shifted by 30 Å along the axis) for the nucleic acid
+    # A helix of radius 1.6 Å (rise 0.55 Å per atom) for the first atoms of a chain. A
+    # wider strand (radius 9 Å, starting 30 Å along the axis) for the nucleic acid.
     helix(i) = (1.6 * cos(0.85 * i), 1.6 * sin(0.85 * i), 0.55 * i)
     strand(i) = (9.0 * cos(0.31 * i), 9.0 * sin(0.31 * i), 30.0 + 0.28 * i)
     mixed(i) = i < 16 ? helix(i) : strand(i - 16)
@@ -90,9 +89,9 @@ using Base.CoreLogging: with_logger, NullLogger   # (the Logging stdlib is not a
         joinpath(pdb, "precompile_mixed.pdb"),
         vcat(alanines(4), nucleotides(("DA", "DT"), "B")), mixed)
 
-    # 4,400 atoms on a lattice (a compact block of 1,100 "residues"): above the
-    # atom count from which the static build runs on several threads
-    # (`ATOM_PARALLEL_MIN`, `B_LM_PARALLEL_MIN`), so those paths are compiled too
+    # 4,400 atoms on a lattice (1,100 "residues"), above the count
+    # where the static build goes multi-threaded (`ATOM_PARALLEL_MIN`,
+    # `B_LM_PARALLEL_MIN`), so those paths compile too
     big = writePdb(
         joinpath(pdb, "precompile_big.pdb"), alanines(1100),
         function (i)
@@ -115,9 +114,8 @@ using Base.CoreLogging: with_logger, NullLogger   # (the Logging stdlib is not a
         MolecularStructure.LocalPathSource(file), 9000.0, q, I, σ, 7.0, 0.1, solutes;
         addHydrogens = false, kw...)
 
-    # One part of the workload, quiet (the sampler prints its statistics to stdout; nothing
-    # of the workload should reach the installer's terminal) and on its own: a failing part
-    # must cost only speed, never the package, so it warns and the next part carries on
+    # One part, quiet (the sampler prints to stdout; none of it should reach the installer's
+    # terminal). A failing part warns and the next one carries on.
     function part(work, label)
         try
             redirect_stdout(devnull) do
@@ -144,25 +142,25 @@ using Base.CoreLogging: with_logger, NullLogger   # (the Logging stdlib is not a
             # 2000 warm-up and 2000 draws per chain)
             result = runModel(seed, 40, 20; retry = false, c1SaturationFatal = false)
         end
-        # the chains run as tasks only when more than one worker is available, which the
-        # one-thread precompilation process is not: run them once as tasks too, so that
-        # first fits with several threads find the task machinery compiled
+        # Chains run as tasks only with more than one worker. The one-thread precompilation
+        # process has none, so run them once as tasks here, and first fits with several
+        # threads find the task machinery compiled.
         part("tasks") do
             Runtime.withWorkers(4) do
                 runModel(seed, 40, 20; retry = false, c1SaturationFatal = false)
             end
         end
         # (no retry or ladder part: their ~30 s of compilation save only ~3.5 s, once, in a
-        # process that retries; the fit above already covers the sampled-c1 run)
-        # the chains the optima of the draws get, as the run starts them
+        # process that retries; the fit above covers the sampled-c1 run)
+        # The chains the draws' optima get, as the run starts them.
         part("extra chains") do
             sp = Inference._samplingSpace(seed)
             w = [zero(Inference.SVector{4,Float64}), zero(Inference.SVector{4,Float64})]
             Inference._runExtraChains(seed, sp, 40, 20, 0.8, UInt64(7), w, 4)
         end
-        # the figures (terminal, .tex) and the workbook with all its sheets, the run log
-        # and the comparison of two fits, with their timings; no LaTeX is run, as in a
-        # fit's script
+        # The figures (terminal, .tex), the workbook with all its
+        # sheets, the run log and the comparison of two fits, with
+        # their timings. No LaTeX runs, as in a fit's script.
         part("results") do
             reference = Reference("reference", q, I)
             results(result, seed; dir = pdb, name = "precompile", io = IOBuffer(),

@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The tables of a run, as the sheets of a workbook (`<name>.xlsx`): the
-# `_sheet` structure the summary and the figures build their tables with, the writers, the
-# `draws` sheet. What goes into each table
-# is decided where it is made (summary.jl for the run's results, results.jl for the figures'
-# curves and histograms).
+# The tables of a run, as the sheets of a workbook (`<name>.xlsx`): the `_sheet` structure
+# that the summary and the figures build their tables with, the writers, and the `draws`
+# sheet. Each table's content is decided where it is made: summary.jl for the run's
+# results, results.jl for the figures' curves and histograms.
 
 using XLSX: XLSX
 using Printf: Printf
 
 """
-A table of the numbers behind the figures: `name` (a sheet of the workbook),
-the column names `header` and the columns `cols` (vectors of numbers,
-strings or `missing`; a shorter one is padded with empty cells). With `frozen = true` the
-header row stays in view when the sheet is scrolled.
+A table of the numbers behind the figures: `name` (a sheet name), the column names
+`header`, and the columns `cols` (vectors of numbers, strings or `missing`; a shorter
+column is padded with empty cells). With `frozen = true` the header row stays in view
+when scrolling.
 """
 _sheet(name, header, cols...; frozen::Bool = false) =
     (; name = String(name), header = String.(header), cols = collect(Any, cols), frozen)
 
 """
-`names` as sheet names of a workbook: at most 31 characters (Excel's limit), none repeated
-(a repeat gets `_2`, `_3`, …, within the limit).
+`names` as sheet names: at most 31 characters (Excel's limit), none repeated. A repeat
+gets `_2`, `_3`, … within the limit.
 """
 function _sheetNames(names)
     out = String[]
@@ -38,12 +37,12 @@ function _sheetNames(names)
 end
 
 """
-A cell of the workbook: a finite number rounded to `sigfigs` significant
-figures (`TABLE_SIGFIGS` by default; nothing is rounded at 17 or more, which
-a `Float64` cannot carry); a number that is not finite (a statistic that
-could not be computed, `NaN`) is an empty cell, since a spreadsheet has no
-`NaN` and would hold it as text. Anything else is as it is, but an integer a
-`Float64` cannot hold exactly (2^53 or more: a seed a user gave) is text.
+A workbook cell. A finite number is rounded to `sigfigs` significant figures
+(`TABLE_SIGFIGS` by default; 17 or more rounds nothing, which a `Float64` cannot carry).
+A number that is not finite (a statistic that could not be computed, `NaN`) is an empty
+cell, since a spreadsheet would hold `NaN` as text. Anything else is kept, except an
+integer a `Float64` cannot hold exactly (2^53 or more, e.g. a seed the user gave), which
+is written as text.
 """
 function _cell end
 _cell(x::AbstractFloat, sigfigs::Integer = TABLE_SIGFIGS) =
@@ -52,8 +51,8 @@ _cell(x::UInt64, ::Integer = TABLE_SIGFIGS) = x > UInt64(2)^53 ? string(x) : x
 _cell(x, ::Integer = TABLE_SIGFIGS) = x
 
 """
-Writes the table `sh` (made by `_sheet`) into the workbook sheet `sheet`, the header row
-first; a column shorter than the longest is padded with empty cells.
+Writes the table `sh` (made by `_sheet`) into `sheet`: the header row first, then the
+columns. A column shorter than the longest is padded with empty cells.
 """
 function _fillSheet!(sheet, sh, sigfigs::Integer = TABLE_SIGFIGS)
     n = maximum(length, sh.cols)
@@ -64,14 +63,14 @@ function _fillSheet!(sheet, sh, sigfigs::Integer = TABLE_SIGFIGS)
 end
 
 """
-The widest a column is made (characters); a column with longer text wraps it.
+The widest a column is made, in characters. A column with longer text wraps it.
 """
 const _MAX_COLUMN_WIDTH = 80
 
 """
-Sets the width of each column of `sheet` to fit its header and its longest cell (up to
-`_MAX_COLUMN_WIDTH`; a column with longer text wraps it, aligned to the top of its row) and
-makes the header row bold. `cols` are the cells of each column, in the header's order.
+Sets each column's width to fit its header and longest cell, up to `_MAX_COLUMN_WIDTH`.
+A wider column wraps its text, aligned to the top of its row. Makes the header row bold.
+`cols` holds the cells of each column, in header order.
 """
 function _fitColumns!(sheet, header, cols)
     n = maximum(length, cols; init = 0)
@@ -90,9 +89,9 @@ function _fitColumns!(sheet, header, cols)
 end
 
 """
-The sheets of the workbook written to `path`, in order: the first becomes the workbook's
-first sheet. The file is written next to its final name and then renamed, so a crash
-cannot leave half a workbook.
+The sheets of the workbook written to `path`, in order: the first becomes the first sheet.
+The file is written beside its final name, then renamed, so a crash cannot leave half a
+workbook.
 
 # Returns
 - `path`.
@@ -132,16 +131,15 @@ function _writeTables(dir, name, sheets, log; sigfigs::Integer = TABLE_SIGFIGS)
 end
 
 """
-The `draws` sheet: one tidy table, a row for each posterior draw of `fit`, in the
-order the chains are stored, with a frozen header row. The columns, with units in the
-header text: `chain` and `draw` (1-based, within the chain); the sampled parameters
-`rhoE` (e⁻/Å³) and `deltaRho1..3` (units of `UNIT_OF_δρ` e⁻/Å³); the quantities
-derived from each draw that the result already holds, `scale`, `bkgrndCorr`,
-`exclVolCorr` (c1: profiled, or the sampled fifth coordinate when its profile had a
-kink) and `chi2FitGrid` (the reduced χ² on the fitted grid); and the sampler's flags
-of the draw: `logDensity`, `divergent` (1 for a divergent transition), `treeDepth`,
-`nSteps`, `stepSize` and `acceptanceRate`. A flag the sampler's statistics do not
-carry has no column. Nothing is recomputed: every column is read off `fit`.
+The `draws` sheet: one tidy table with a row for each posterior draw of `fit`, in chain
+storage order, with a frozen header row. Columns, with units in the header text: `chain`
+and `draw` (1-based, within the chain); the sampled parameters `rhoE` (e⁻/Å³) and
+`deltaRho1..3` (units of `UNIT_OF_δρ` e⁻/Å³); the per-draw quantities the result already
+holds, `scale`, `bkgrndCorr`, `exclVolCorr` (c1: profiled, or the sampled fifth coordinate
+when its profile had a kink) and `chi2FitGrid` (the reduced χ² on the fitted grid); and
+the sampler's flags for the draw: `logDensity`, `divergent` (1 for a divergent
+transition), `treeDepth`, `nSteps`, `stepSize` and `acceptanceRate`. A flag the statistics
+do not carry gets no column. Nothing is recomputed: every column is read off `fit`.
 """
 function _drawsSheet(fit)
     n = length(fit.samples)
@@ -180,17 +178,17 @@ function _drawsSheet(fit)
 end
 
 """
-The `divergences` sheet: one row for each divergent transition of the run, of every attempt
+The `divergences` sheet: one row per divergent transition of the run, across all attempts
 (the base run, a retry, a ladder rung, the sampled-c1 restart), in the order the attempts
-recorded them, with a frozen header row. The columns: `attempt` (as in the statistics log's
-`attempts` table), `chain`, `draw` (the iteration within the chain, 1-based) and `phase`
+recorded them, with a frozen header row. Columns: `attempt` (as in the `attempts` table of
+the statistics log), `chain`, `draw` (the iteration within the chain, 1-based) and `phase`
 (`warm-up` or `sampling`); the first four sampled parameters `rhoE (e-/A^3)` and
 `deltaRho1..3` (units of `UNIT_OF_δρ` e⁻/Å³) at the divergent draw; `logDensity` and
 `logDensityFromChainMedian` (log π less the median log π of the chain's sampling draws);
-and the sampler's `nSteps` (leapfrog steps) and `treeDepth` of the transition. The sheet is
-written even when no transition diverged (the header row alone): its absence would not say
-that nothing diverged. Nothing is capped. The rows are the sampler's own per-draw records
-(`Inference.statDivergences`); the statistics log does not list them.
+and the sampler's `nSteps` (leapfrog steps) and `treeDepth` for the transition. The sheet
+is written even when nothing diverged (the header row alone), since its absence would not
+say that nothing diverged. Nothing is capped. The rows are the sampler's own per-draw
+records (`Inference.statDivergences`); the statistics log does not list them.
 
 # Arguments
 - `rows`: the `NamedTuple`s of `Inference.statDivergences`.
@@ -216,12 +214,12 @@ function _divergencesSheet(rows)
 end
 
 """
-The workbook of a run that failed after some of its transitions diverged: the sheets that
-are honest after a failure, the `run` sheet (`status`, `errorType` and `error` rows, the
-columns of the run sheet of a successful run, the values text) and the `divergences` sheet
-([`_divergencesSheet`](@ref)). Nothing else exists to write (no draws were pooled). A run
-that failed without a divergent transition writes no workbook: nothing would be in it that
-the run log does not say.
+The workbook of a run that failed after some transitions diverged. It holds the sheets
+that stay honest after a failure: the `run` sheet (`status`, `errorType` and `error` rows,
+the columns of a successful run's run sheet, values as text) and the `divergences` sheet
+([`_divergencesSheet`](@ref)). Nothing else is written, since no draws were pooled. A run
+that failed without a divergent transition writes no workbook: it would hold nothing the
+run log does not say.
 
 # Arguments
 - `path`: the workbook (`<folder>/res_<run>.xlsx`, `res.xlsx` for the folder's own run).
@@ -231,8 +229,8 @@ the run log does not say.
 - The path of the workbook, or `nothing` if there is nothing to write.
 
 # Exceptions
-- Whatever the workbook write throws (the caller records it as `workbookError` and goes on
-    with the original error).
+- Whatever the workbook write throws. The caller records it as `workbookError` and keeps
+  the original error.
 """
 function _writeFailedWorkbook(path::AbstractString, err, log::Union{Nothing,StageLog})
     log === nothing && return nothing

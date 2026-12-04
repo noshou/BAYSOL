@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# `bysl pkg log`: reads the build logs `bysl pkg` leaves in `dev/build-logs/` and prints
-# each as a short block (what was built, on what, how long each stage took and how much
-# memory it peaked at), plus one comparison row per build when there are several. Only the
-# LOG is read, never the work folder, and its format is written by `write_build_log`.
-# Included into `PkgTool`.
+# `bysl pkg log`: reads the build logs in `dev/build-logs/` and prints each as a short block
+# (what was built, on what, the time of each stage and its peak memory). With several
+# builds it adds one comparison row per build. It reads only the LOG, never the work
+# folder. The format is written by `write_build_log`. Included into `PkgTool`.
 
 """
 One row of the `--- stages ---` table of a build log: a stage or a step of one.

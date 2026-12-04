@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
 """
-Spherical-harmonic band limit the forward model needs for
-a particle of diameter `D` at momentum transfers up to
-`qMax`: `ceil(qMax·D)`, the usual `q·D_max` multipole
-resolution rule of thumb.
+Spherical-harmonic band limit for a particle of diameter `D` at momentum transfers up to
+`qMax`: `ceil(qMax·D)`, the usual `q·D_max` multipole rule of thumb.
 
 # Returns
 - `Int`: the band limit, at least 1.

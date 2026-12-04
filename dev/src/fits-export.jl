@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# `bysl fits export`: turns finished fitting tests (test/fitting_tests/<ID>/) into what
-# the terminal interface works with, so nothing has to be typed in by hand: a PROJECT
+# `bysl fits export`: turns finished fitting tests (test/fitting_tests/<ID>/) into what the
+# terminal interface reads, so nothing is typed by hand. The output is a PROJECT
 # (`projects/<ID>/`: `data.tsv`, `data.json`, `buffer.json`, `settings.json`, `models/`,
-# `reference-fit/`) and ONE finished RUN of it (`runs/<stamp>.7z`: `run.json`,
-# `run.LOG`, and per model its workbook, LOG and figures). The inputs are read back from
-# what the fit left: the measured curve from the workbook's `data` sheet, the solution
-# conditions from the folder LOG, the buffer solutes from the script's `SOLUTES` block,
-# the structures from the fixtures. What a fitting test never made (the terminal plots,
-# which only exist on a screen) is absent from the run, so its viewer has no plot tabs.
-# An existing project or run is never touched: it is skipped and reported.
+# `reference-fit/`) and ONE finished RUN (`runs/<stamp>.7z`: `run.json`, `run.LOG`, and per
+# model its workbook, LOG and figures). The inputs are read back from what the fit left:
+# the measured curve from the workbook's `data` sheet, the solution conditions from the
+# folder LOG, the buffer solutes from the script's `SOLUTES` block, and the structures from
+# the fixtures. Plots exist only on a screen, so a fitting test never makes them. The run
+# has none, and its viewer has no plot tabs. An existing project or run is never touched:
+# it is skipped and reported.
 module Export
 
 using ..Common
@@ -402,11 +402,10 @@ function _export_entry(id, projects, dry, fixtures; base = root())
     )
     any(isnothing, values(conditions)) &&
         error("the LOG lacks pH, σ, temperature or energy")
-    # the measured curve: the workbook's `dataRaw` sheet (q in 1/Å, I, σ; the curve as
-    # measured, which the run's χ² is computed on). A workbook from before that sheet
-    # has only `data`, the Shannon-binned curve: rerunning the project on it fits the
-    # binned points as if they were raw, and its χ² is a binned one (about 3 times the
-    # raw χ² on SASDMJ9), so the export says so.
+    # The measured curve is the workbook's `dataRaw` sheet (q in 1/Å, I, σ), the curve as
+    # measured, which the run's χ² uses. A workbook from before that sheet has only `data`,
+    # the Shannon-binned curve. A rerun fits the binned points as if raw, and its χ² is a
+    # binned one (about 3 times the raw χ² on SASDMJ9). The export says so.
     book = first(models).book
     sheet = "dataRaw" in sheet_names(book) ? "dataRaw" : "data"
     sheet == "data" && @warn "no `dataRaw` sheet in $(book): exporting the binned curve; \

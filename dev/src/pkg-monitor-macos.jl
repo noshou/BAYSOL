@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The macOS reader of the memory monitor (`pkg-monitor.jl`): the resident bytes of the
-# processes of a stage each tick (`proc_pidinfo` PROC_PIDTASKINFO), their children
-# (`proc_listchildpids`), and each process's lifetime peak footprint (`proc_pid_rusage`
+# The macOS reader of the memory monitor (`pkg-monitor.jl`). Each tick it reads the
+# resident bytes of a stage's processes (`proc_pidinfo` PROC_PIDTASKINFO), their children
+# (`proc_listchildpids`) and each process's lifetime peak footprint (`proc_pid_rusage`
 # RUSAGE_INFO_V4, `ri_lifetime_max_phys_footprint`). The footprint is RAM plus compressed
 # memory, so it is never reported as physical memory. Included into `PkgTool` after
 # `pkg-monitor.jl`.
 #
-# NEVER RUN ON A MAC: the struct sizes and field offsets below come from the XNU
-# headers. They are checked when the monitor opens ([`macos_self_check`](@ref)), and a
-# mismatch fails the open with the exact reason. The libproc calls are injected (keywords),
-# so the tests run on any system with fake readers.
+# NEVER RUN ON A MAC: the struct sizes and field offsets come from the XNU headers. The
+# monitor checks them when it opens ([`macos_self_check`](@ref)) and fails with the reason
+# on a mismatch. The libproc calls are keywords, so tests run with fake readers.
 
 "`sizeof(struct proc_taskinfo)`: the size `proc_pidinfo(PROC_PIDTASKINFO)` must return."
 const MAC_TASKINFO_SIZE = 96
@@ -28,9 +27,9 @@ const MAC_RUSAGE_V4 = 4
     MacResidentReader(; taskinfo, rusage, children)
 
 The macOS reader, a callable object. Called with `(pids, n)`, it returns the resident bytes
-of the first `n` processes (the concurrent figure of the monitor) and keeps, in `peaks`, the
-highest `ri_lifetime_max_phys_footprint` read for each process: a lifetime maximum of the
-kernel, so the last read while a process lives is its peak. `taskinfo(pid, buf)`,
+of the first `n` processes (the concurrent figure) and keeps, in `peaks`, the highest
+`ri_lifetime_max_phys_footprint` read for each process. The kernel keeps that as a lifetime
+maximum, so the last read while a process lives is its peak. `taskinfo(pid, buf)`,
 `rusage(pid, buf)` and `children(pid, buf)` are the libproc calls (the defaults call
 `libSystem`), injected by the tests.
 """
@@ -118,8 +117,8 @@ function (r::MacResidentReader)(pids::Vector{Int}, n::Int)::Int
         if r.taskinfo(pid, r.info) == MAC_TASKINFO_SIZE
             total += Int(unsafe_load(Ptr{UInt64}(pointer(r.info)), 2))
         end
-        # the footprint is read whether or not the process still shows a task: a zombie
-        # keeps its lifetime figure until it is reaped, so the last read is the peak
+        # Read the footprint even when the process has no task. A zombie keeps its lifetime
+        # figure until it is reaped, so the last read is the peak.
         if r.rusage(pid, r.usage) == 0
             foot = Int(unsafe_load(Ptr{UInt64}(pointer(r.usage)), 31))
             foot > get(r.peaks, pid, 0) && (r.peaks[pid] = foot)
@@ -163,9 +162,9 @@ reader_peaks(r::MacResidentReader) = r.peaks
     finish_with_monitor(acc::MacAccount) -> (fig, mfig or nothing)
 
 The macOS stage figures: the machine's swap-outs ([`finish_stage`](@ref)) and, when the
-monitor runs, the footprint peak summed over every process it followed (RAM plus compressed,
-labelled as such) and the concurrent resident size it sampled. Replaces the generic merge,
-which would call the sum physical memory.
+monitor runs, the footprint peak summed over every process it followed (RAM plus
+compressed, labelled as such) and the sampled concurrent resident size. This replaces the
+generic merge, which would call the sum physical memory.
 """
 function finish_with_monitor(acc::MacAccount)
     fig = finish_stage(acc)

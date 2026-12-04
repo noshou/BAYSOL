@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The `Seed` of a fitting test, built without fitting it. Included
-# by the developer tools in this directory (`diagnose.jl`,
-# `child.jl`); not part of the package and not needed to use BAYSOL.
+# The `Seed` of a fitting test, built without fitting it. Included by the developer tools
+# in this directory (`diagnose.jl`, `child.jl`). It is not part of the package and not
+# needed to use BAYSOL.
 #
-# Every script in test/fitting_tests/<ID>/ has a `seed<Id>(...)` function that
-# builds the `Seed` its `run<Id>(...)` then samples. That split exists only for
-# these tools; a user reading a script as an example can skip `seed<Id>`. The
-# scripts also run their fit at top level, so `load_fit_seed` reads a script only
-# up to its first top-level run statement and evaluates that part in a fresh
-# module, which defines the functions and constants without running anything.
+# Every script in test/fitting_tests/<ID>/ has a `seed<Id>(...)` function that builds the
+# `Seed` which its `run<Id>(...)` then samples. That split exists only for these tools; a
+# reader can skip `seed<Id>`. The scripts also run their fit at top level, so
+# `load_fit_seed` reads a script only up to its first top-level run statement. It evaluates
+# that part in a fresh module, which defines the functions and constants and runs nothing.
 
 # the fixtures, unpacked from their archives on demand (the same code `bysl fixtures` uses)
 isdefined(@__MODULE__, :FixtureStore) || include(joinpath(@__DIR__, "fixture-store.jl"))

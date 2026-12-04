@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The heavy atoms of a structure before and after pdb2pqr: the ones it drops are put back
-# (verbatim coordinates), the ones it adds are counted and warned about.
+# Heavy atoms before and after pdb2pqr. The atoms it drops are put back, verbatim. The
+# atoms it adds are counted and warned about.
 
 "The index in `new` of the atom nearest to `a` within 3 A, `nothing` if none."
 function argminOrNothing(new, a)
@@ -66,10 +66,10 @@ function _knownElementOf(a)::Bool
 end
 
 """
-Put the input residues `gone` (keys of `before`, [`_heavyAtomsByResidue`](@ref)) that are
-ligands the model keeps (every non-water, non-polymer residue; atoms of an unknown
-element stay out) back into the file `outPath`, as the input's own records, after its
-last atom record.
+Put back into `outPath`, after its last atom record, the input residues `gone` (keys of
+`before`, [`_heavyAtomsByResidue`](@ref)) that the model keeps as ligands. A ligand is a
+non-water, non-polymer residue. Atoms of an unknown element stay out. The records are the
+input's own.
 
 # Returns
 The number of atoms put back (0 leaves the file untouched).
@@ -116,23 +116,25 @@ end
 """
     restoreDroppedAtoms!(inPath, outPath) -> NamedTuple
 
-Compare the heavy atoms of the pdb2pqr input `inPath` with its output `outPath`,
-residue by residue (matched on chain, number and insertion code; a blank input chain id
-matches the one output residue with that number, or none if there are several). A
-heavy atom of the input that the output lacks (no output atom of the residue with
-its name or within 0.01 A of it, and no new output atom within 3 A to pair it with:
-pdb2pqr renames some atoms (`OC1` and `OC2` become `O` and `OXT`) and its flips move
-others, which are not losses) is re-attached to its residue in the output, with the
-input's coordinates, occupancy, B-factor and element and the residue's own name,
-chain and number (the case: pdb2pqr's `5TERM` patch deletes `P`, `OP1` and `OP2` of a
-chain's first nucleotide). When the `P` of a residue is restored,
-the `H5T` pdb2pqr put on its `O5'` is removed, since the oxygen is bonded to the
-phosphorus again.
+Compare the heavy atoms of the pdb2pqr input `inPath` with its output `outPath`, residue
+by residue. Residues are matched on chain, number and insertion code. A blank input chain
+id matches the one output residue with that number, or none if there are several.
+
+A heavy atom of the input is lost if the output has no atom of its residue with the same
+name or within 0.01 A of it, and no new output atom within 3 A to pair with. pdb2pqr
+renames some atoms (`OC1` and `OC2` become `O` and `OXT`), and its flips move others. Those
+are not losses. A lost atom is re-attached to its residue in the output, with the input's
+coordinates, occupancy, B-factor, element, residue name, chain and number. (The case: the
+`5TERM` patch of pdb2pqr deletes `P`, `OP1` and `OP2` of a chain's first nucleotide.) When
+the `P` of a residue is restored, the `H5T` that pdb2pqr put on its `O5'` is removed,
+since the oxygen is bonded to the phosphorus again.
+
 Heavy atoms the output has and the input does not (pdb2pqr adds some, `OXT` for instance)
-are not touched, only counted and warned about. A residue the output lacks altogether is
-left alone when it is a water or a polymer residue, and otherwise put back, verbatim, with
-its atoms of a known element: it is a ligand the model keeps (pdb2pqr may drop a group it
-has no definition for and keeps heme without hydrogens). It carries no hydrogens.
+are not touched. They are only counted and warned about. A residue the output lacks
+altogether is left alone if it is a water or a polymer residue. Otherwise it is put back
+verbatim, with its atoms of a known element. It is a ligand the model keeps: pdb2pqr may
+drop a group it has no definition for, and keeps heme without hydrogens. It carries no
+hydrogens.
 
 The file `outPath` is rewritten when something is restored.
 
@@ -173,8 +175,8 @@ function restoreDroppedAtoms!(inPath::AbstractString, outPath::AbstractString)
             o for o in outAtoms
             if !any(a -> a.name == o.name || _sameSpot(a.xyz, o.xyz), atoms)
         ]
-        # a lost atom and a new one close by are one atom renamed and moved (the carboxylate
-        # `OC1`/`OC2` become `O`/`OXT`): pair them off, the rest is lost or added
+        # A lost atom and a new one close by are one atom renamed and moved (the carboxylate
+        # `OC1`/`OC2` become `O`/`OXT`). Pair them off; the rest is lost or added.
         for a in lost
             j = argminOrNothing(new, a)
             if j !== nothing
@@ -243,8 +245,8 @@ end
 
 """
 The number of heavy atoms of the .pdb at `path` ([`_heavyAtomsByResidue`](@ref)), counted
-after [`sanitizedCopy`](@ref) with `waters = true` (so two chains that reuse an id count
-twice, and waters, which the hydrogenation step removes, not at all).
+after [`sanitizedCopy`](@ref) with `waters = true`. So two chains that reuse an id count
+twice, and waters (which the hydrogenation step removes) not at all.
 """
 function heavyAtomCount(path::AbstractString)
     tmp = mktempdir()

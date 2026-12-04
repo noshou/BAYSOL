@@ -310,8 +310,8 @@ Compares fitting-test results between git revisions and the working tree.
 
 # --- the result sets
 #
-# A result set is a sorted map of path -> parsed run (see Report). Sorted, so that sums run
-# over the fits in the same order whatever the source.
+# A result set is a sorted map of path -> parsed run (see Report). Sorted, so sums run over
+# the fits in the same order whatever the source.
 
 const ResultSet = OrderedDict{String,Run}
 
@@ -330,8 +330,8 @@ end
 # The runs of the log at `path` with the text `text`, as `(key, run)` pairs.
 log_runs(path, text) = [(run_key(path, title), r) for (title, r) in parse_log(text)]
 
-# The parsed runs of every fitting test at `rev`: the runs of its logs (`<ID>.LOG`), or,
-# in a revision from before the logs, its `res*.txt` text reports.
+# The parsed runs of every fitting test at `rev`: the runs of its logs (`<ID>.LOG`). A
+# revision from before the logs has `res*.txt` text reports instead.
 function git_reports(rev)::ResultSet
     paths = split_lines(git("ls-tree", "-r", "--name-only", rev, FIT_DIR))
     logs = filter(

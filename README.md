@@ -1,13 +1,13 @@
 # BAYSOL: Bayesian CRYSOL
 
-BAYSOL fits SAXS and SANS curves of proteins and DNA/RNA the way CRYSOL does, but Bayesian: it
+BAYSOL fits SAXS and SANS curves of proteins and DNA/RNA the way CRYSOL does, but Bayesian. It
 samples the posterior of the nuisance parameters (solvent density, excluded-volume correction,
-hydration-shell contrasts) with NUTS instead of point-fitting them. Give it a measured curve, a
-3D structure (PDB or mmCIF) and the buffer recipe, and it returns the fit parameters with their
-uncertainties, not one best guess.
+hydration-shell contrasts) with NUTS instead of fitting them to a single point. Give it a measured
+curve, a 3D structure (PDB or mmCIF) and the buffer recipe. It returns the fit parameters with
+their uncertainties, not one best guess.
 
-**Current release: 0.5.2 (`yãoonda`)**, a pre-release. Built and checked on Linux (ARM); the
-macOS and Windows packages are of 0.5.1. See [Known bugs](guides/known-bugs.md).
+**Current release: 0.5.2 (`yãoonda`)**, a pre-release. Built and checked on Linux (ARM). The
+macOS and Windows packages are still 0.5.1. See [Known bugs](guides/known-bugs.md).
 
 ## Where to start
 
@@ -22,8 +22,8 @@ macOS and Windows packages are of 0.5.1. See [Known bugs](guides/known-bugs.md).
 | Browse worked examples | [fitting tests](test/fitting_tests/README.md): 300 SASBDB entries (protein, DNA, RNA), each a copyable script |
 | Work on the code | [How the code fits together](guides/code-overview.md), For developers (below), the [dev tools](dev/README.md) |
 
-The module guides (one `README.md` per folder of `src/`) are pages of the
-[documentation site](https://noshou.github.io/BAYSOL/) too: data grid, runtime, geometry, bulk
+The module guides (one `README.md` per folder of `src/`) are also pages of the
+[documentation site](https://noshou.github.io/BAYSOL/): data grid, runtime, geometry, bulk
 electron density, molecular structure, hydrogenator, scattering, inference and pipeline.
 
 ## For Julia users
@@ -40,7 +40,9 @@ BAYSOL.printSummary(res)                        # χ², the parameters, the chec
 
 ## For developers: the tools and the tests
 
-BAYSOL is Julia, and so are the tools around it (tests, result comparison, formatting, benchmarks, figures, the docs build). They are the package `Dev` in [`dev/`](dev/README.md), started with one script, `dev/bysl.jl`, on Linux, macOS and Windows.
+BAYSOL and its tools are all Julia. The tools (tests, result comparison, formatting, benchmarks,
+figures, the docs build) are the package `Dev` in [`dev/`](dev/README.md). One script, `dev/bysl.jl`,
+starts them on Linux, macOS and Windows.
 
 ### What to install
 
@@ -96,4 +98,4 @@ bysl <tool> --help           # the usage of one tool
 
 ## What the numbers mean
 
-The reported parameters and uncertainties are conditional on the Gaussian scattering model, the measurement errors and the priors. The errors are not inflated and no correlated discrepancy is modelled, so a systematic misfit of the model shows up as a large χ², not as wider intervals.
+The reported parameters and uncertainties are conditional on the Gaussian scattering model, the measurement errors and the priors. The errors are not inflated, and no correlated discrepancy is modelled. So a systematic misfit shows up as a large χ², not as wider intervals.

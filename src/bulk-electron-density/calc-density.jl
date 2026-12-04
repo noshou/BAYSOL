@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The electron density of water at the sample
-# temperature, and the bulk electron density of the buffer with its
-# propagated uncertainty (`ρₑ`, the module's one public function).
+# The electron density of water at the sample temperature, and the bulk electron density
+# of the buffer with its propagated uncertainty (`ρₑ`, the module's one public function).
 
 # ---------------------------------------------------------------------------
 #   Water
@@ -22,8 +21,8 @@ _kellDensity(t::Real)::Float64 =
 """
 Electron density of pure water at temperature t (°C) and 1 atm, in e·Å⁻³.
 
-Uses the Kell equation (1975) for mass density, valid 0–150 °C at 1 atm,
-returns (ρₑ, uncertainty)
+Mass density from the Kell equation (1975), valid 0–150 °C at 1 atm.
+Returns (ρₑ, uncertainty).
 """
 function _ρₑ_w(t::Real)::Tuple{Float64,Float64}
 
@@ -32,7 +31,7 @@ function _ρₑ_w(t::Real)::Tuple{Float64,Float64}
         throw(DomainError(t, "temperature must be between 0 and 150 °C"))
     end
 
-    # look up in cache if memoized
+    # memoized per t rounded to 10⁻³ °C
     key = round(Int64, t * 1000)
     return @closure get!(_ρₑ_w_cache, key) do
         # density of water at 1 atm (Kell equation), kg·m⁻³
@@ -45,8 +44,8 @@ function _ρₑ_w(t::Real)::Tuple{Float64,Float64}
         # calculate electron density, e·Å⁻³
         ρ_e = (AVOGADRO * WATER_ELECTRONS) / (ANGSTROM3_PER_LITER * v)
 
-        # relative uncertainty = WATER_DENSITY_UNCERTAINTY / ρ(t)   ≈ 2×10⁻⁵ (≈20 ppm)
-        # absolute uncertainty on ρₑ_w(t) = ρₑ_w(t) × (WATER_DENSITY_UNCERTAINTY / ρ(t))
+        # relative uncertainty WATER_DENSITY_UNCERTAINTY / ρ(t) ≈ 2×10⁻⁵ (≈ 20 ppm); the
+        # absolute one is that fraction of ρₑ_w(t)
         (ρ_e, ρ_e * WATER_DENSITY_UNCERTAINTY / ρ)
     end
 end
@@ -223,10 +222,10 @@ The model is linear in solute concentration:
 
     ρₑ = ρ_w(T) + Σ_j C_j · (N_A·Z_j/1e27 − ρ_w(T)·ϕ°_j/1e3)
 
-with `ϕ°_j` the partial molar volume of solute j at infinite dilution in
-cm³·mol⁻¹. Water's density `ρ_w(T)` is evaluated at t exactly. The `ϕ°_j` tables
-are 25 °C values (`PMV_REFERENCE_TEMPERATURE_C`); away from 25 °C their
-temperature drift is not modelled but folded into the uncertainty as
+with `ϕ°_j` the partial molar volume of solute j at infinite dilution in cm³·mol⁻¹. Water's
+density `ρ_w(T)` is evaluated at t exactly. The `ϕ°_j` tables are 25 °C values
+(`PMV_REFERENCE_TEMPERATURE_C`). Away from 25 °C their temperature drift is not modelled.
+It is folded into the uncertainty instead:
 
     σ_ϕ°_j,T = PMV_FRACTIONAL_EXPANSIBILITY · ϕ°_j · |t − 25|
 

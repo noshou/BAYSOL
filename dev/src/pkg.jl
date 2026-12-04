@@ -2,8 +2,8 @@
 
 # `bysl pkg`: builds the packaged app, one bundle of three executables, for THIS system
 # (juliac and Nuitka do not cross-compile). The scratch folder (`--work`) lives in the
-# cache home of the system, the archive is written to the folder the tool is run from
-# (`--out`), and the scratch folder is removed afterwards unless `--keep-work` is given:
+# system cache home. The archive goes to the folder the tool runs from (`--out`). The
+# scratch folder is removed afterwards unless `--keep-work` is given:
 #
 #   baysol          the Julia program (`tui/julia/app/baysol.jl`, built by juliac with the
 #                   fits of the workload folder run at build time, so the code of a real
@@ -11,9 +11,9 @@
 #   baysol-tui      the terminal interface: an esbuild bundle in a Node single executable
 #   lib/pytools/baysol-pytools   propka3 and pdb2pqr frozen by Nuitka (one program)
 #
-# plus `julia/` (the runtime libraries), the icon of the system and the launcher script, at
-# the root. The data tables, the revision are inside `baysol` and the assets and the version
-# inside `baysol-tui`.
+# plus `julia/` (the runtime libraries), the system's icon and the launcher script, at the
+# root. The data tables and the revision are inside `baysol`. The assets and the version
+# are inside `baysol-tui`.
 module PkgTool
 
 using ..Common
@@ -195,13 +195,12 @@ const WORKLOAD = [e.id for e in TRACE_ENTRIES if e.workload]
 const TRACE_FITS = [e.id for e in TRACE_ENTRIES]
 
 # The program `trace_output_variants` runs with `--trace-compile` (arguments: project
-# folder, temperature, whether to render): fits one project folder (two
-# models, so that the combined comparison is drawn) five times through `runProject`,
-# each time with other settings, so that the figure, table and retry code is compiled into
-# the app as well: terminal plots at all sizes with `.tex`; rendered figures in every
-# format; the LaTeX default font; and, with samples too few to pass the gates, the two
-# rungs no LOG reaches, `structural` (sample c1) and `generic` (the next seed), which every
-# failure class is mapped to.
+# folder, temperature, whether to render). It fits one project folder (two models, so the
+# combined comparison is drawn) five times through `runProject`, each time with other
+# settings. This compiles the figure, table and retry code into the app too: terminal plots
+# at all sizes with `.tex`, rendered figures in every format, the LaTeX default font, and,
+# with too few samples to pass the gates, the two rungs no LOG reaches. Those are
+# `structural` (sample c1) and `generic` (the next seed), which every failure class maps to.
 const OUTPUT_DRIVER = raw"""
 using BAYSOLRun, BAYSOL
 project, temperature, compile = ARGS[1], parse(Float64, ARGS[2]), ARGS[3] == "true"
@@ -684,8 +683,8 @@ in the repository; the step logs themselves go with the scratch folder.
 function write_build_log(path::AbstractString, archive::AbstractString)
     m = machine_memory()
     os, arch = system_names()
-    # before the file is opened: this log is tracked, and the rewrite of it would make the
-    # revision read `-dirty` on a build that started from a clean tree
+    # Before the file is opened. This log is tracked, and rewriting it would make the
+    # revision read `-dirty` on a build that started from a clean tree.
     revision = build_revision()
     mkpath(dirname(path))
     open(path, "w") do io
@@ -713,8 +712,8 @@ function write_build_log(path::AbstractString, archive::AbstractString)
             println(io, "--- last run ---")
         end
         foreach(l -> println(io, l), REPORT)
-        # a step of an earlier run keeps its log in the work folder; a step run again has
-        # the log of its last run only
+        # A step of an earlier run keeps its log in the work folder. A step run again keeps
+        # only the log of its last run.
         again = Set(first.(STEP_LOGS))
         for (name, log) in vcat(filter(p -> !(first(p) in again), PRIOR_STEPS), STEP_LOGS)
             isfile(log) || continue
@@ -1473,9 +1472,9 @@ function stage_tui(work)
         need(rc(`$node --experimental-sea-config sea.json`), "SEA blob")
         out = exe("baysol-tui")
         cp(node, out; force = true)
-        # before the blob goes in, never after; not on Windows: the official node.exe is
-        # built with MSVC (its symbols are in a PDB, so there is nothing to strip) and
-        # carries an Authenticode signature that a strip tool may refuse
+        # Strip before the blob goes in, never after. Not on Windows: the official
+        # node.exe is built with MSVC (its symbols are in a PDB, so there is nothing
+        # to strip) and has an Authenticode signature that a strip tool may refuse.
         Platform.iswindows() || strip_binary(out)
         # postject must not leave a stale signature behind the injected segment
         Platform.ismacos() && need(rc(`codesign --remove-signature $out`),
@@ -1525,9 +1524,9 @@ function app_modules()::Set{String}
     return Set(vcat(["Base", "Core"], names))
 end
 
-# `Char(0x67000000)` is how a trace file prints a `Char`; the constructor refuses it
-# (`CodePointError`), `reinterpret(Char, ...)` is the same value. The Printf formats
-# of every fit are written that way, so they are rewritten rather than lost.
+# `Char(0x67000000)` is how a trace file prints a `Char`. The constructor refuses it
+# (`CodePointError`), but `reinterpret(Char, ...)` gives the same value. Every fit's Printf
+# formats are written that way, so they are rewritten, not lost.
 const _CHAR_LITERAL = r"\bChar\((0x[0-9a-fA-F]+)\)"
 
 # The module a statement names: an identifier that starts with a capital letter and is
@@ -1751,11 +1750,11 @@ function stage_trace(work)
     need(isfile(env["BAYSOL_PYTOOLS"]), "the trace stage needs the pytools stage first")
     dir = mkpath(joinpath(work, "trace"))
     fits = mkpath(joinpath(dir, "fits"))
-    # the workbooks, run logs and plots of the fits land here, not in the repository; the
-    # folder goes with the scratch folder (kept by `--keep-work`)
+    # Workbooks, run logs and plots of the fits go here, not in the repository. The folder
+    # goes with the scratch folder (kept by `--keep-work`).
     results = mkpath(joinpath(dir, "results"))
-    # one fit at a time; `<ID>.done` marks a fit that ended (well or not), so an interrupted
-    # build resumes at the fit it was in, whose partial trace is then overwritten
+    # One fit at a time. `<ID>.done` marks a fit that ended, well or not, so an interrupted
+    # build resumes at the fit it was in, and its partial trace is overwritten.
     pending = filter(id -> fit_pending(fits, results, id),
         vcat(TRACE_FITS, Common.synthetic_ids()))
     note("  trace: $(length(pending)) fits to run")
@@ -1773,11 +1772,11 @@ function stage_trace(work)
                     )
                 end
             end)
-        # only a fit that passed is done: a resume runs a failed one again
+        # Only a fit that passed is done. A resume runs a failed one again.
         ok && write(joinpath(fits, id * ".done"), "")
         if !ok
             push!(failed, id)
-            # a saturated c1 is deterministic (the same seed saturates again): done
+            # A saturated c1 is deterministic (the same seed saturates again): done.
             c1 = c1_saturated(step_log("fit $id"))
             c1 === nothing || (saturated[id] = c1; write(joinpath(fits, id * ".done"), ""))
         end
@@ -2021,14 +2020,14 @@ function stage_julia(work, workload)
     dir = mkpath(joinpath(work, "julia"))
     juliac = joinpath(Sys.BINDIR, "..", "share", "julia", "juliac", "juliac.jl")
     need(isfile(juliac), "juliac.jl not found: $juliac")
-    # more than one thread only where it is safe (`juliac_threads`):
-    # under Rosetta 2 the stock `juliac.jl` runs, as before
+    # More than one thread only where it is safe (`juliac_threads`). Under Rosetta 2 the
+    # stock `juliac.jl` runs, as before.
     threads = juliac_threads()
     strip = juliac_strip()
     (threads > 1 || strip != "none") && (juliac = patched_juliac(work; strip))
     entry = joinpath(Common.root(), "tui", "julia", "app", "baysol.jl")
     project = joinpath(Common.root(), "tui", "julia")
-    # juliac and gcc write about 6 GB to the temp folder: a tmpfs /tmp is too small
+    # juliac and gcc write about 6 GB to the temp folder. A tmpfs /tmp is too small.
     pytools = joinpath(work, "pytools", "baysol-pytools.dist", exe("baysol-pytools"))
     need(isfile(pytools), "the workload fits need the pytools stage first")
     # the workload fits read their reference fits as a user's run does (`reference-fit/`)
@@ -2039,9 +2038,9 @@ function stage_julia(work, workload)
     # the JLL libraries of depot artifacts are opened by bare name (see `jll_libraries`)
     libs = jll_libraries(project)
     write(joinpath(dir, "jll-libraries.tsv"), join([join(l, '\t') for l in libs], '\n'))
-    # the thread count of the build process: `juliac.jl` fixes it
-    # at 1 and overrides this environment, so `patched_juliac`
-    # reads `BAYSOL_JULIAC_THREADS` instead (see `juliac_threads`)
+    # The thread count of the build process. `juliac.jl` fixes it at 1 and overrides this
+    # environment, so `patched_juliac` reads `BAYSOL_JULIAC_THREADS` instead (see
+    # `juliac_threads`).
     env = Dict{String,Union{String,Nothing}}(
         "JULIA_CPU_TARGET" => CPU_TARGET, "BAYSOL_WORKLOAD" => workload,
         "BAYSOL_PYTOOLS" => pytools,
@@ -2076,7 +2075,7 @@ function stage_julia(work, workload)
         end
     end
     need(ok, "juliac failed (see $log)")
-    # the image comes before the strip and the signing, so a rebuilt signature is valid
+    # The image comes before the strip and the signing, so the signature stays valid.
     path_scrub_step([joinpath(dir, exe("baysol"))]; work)
     isfile(log) && occursin("reference fit was skipped", read(log, String)) &&
         throw(ToolError("$WHO: a workload fit skipped its reference fit (see $log)", 1))
@@ -2384,8 +2383,8 @@ Windows has no RUNPATH ([`runtime_layout`](@ref)).
 function set_runtime_rpath(work, exe_path)
     if Platform.ismacos()
         rpath = "@loader_path/julia/julia"
-        # juliac's rpath to the folder of the exe itself holds no library of the bundle;
-        # the header has no room for both it and the longer names of `relink_macos`
+        # juliac's rpath to the exe's own folder holds no library of the bundle. The header
+        # has no room for it and the longer names of `relink_macos` both.
         need(
             rc(
                 `install_name_tool -delete_rpath @loader_path/ -add_rpath $rpath
@@ -2799,8 +2798,8 @@ function strip_checked(
 )
     check = os === :linux
     backup(f) = f * ".pre-strip"
-    # the copies of JLL artifacts keep the read-only attribute of the artifact, and
-    # the strip tool answers "permission denied" on them (Windows)
+    # The copies of JLL artifacts keep the artifact's read-only attribute, and the strip
+    # tool answers "permission denied" on them (Windows).
     for f in files
         isfile(f) && !islink(f) && chmod(f, filemode(f) | 0o200)
     end
@@ -2814,8 +2813,8 @@ function strip_checked(
             isfile(backup(f)) || continue
             if !elf_load_ok(f)
                 mv(backup(f), f; force = true)
-                # llvm-strip before 19 moves the last PT_LOAD segment off its page;
-                # the GNU strip keeps it, so it gets the file once more
+                # llvm-strip before 19 moves the last PT_LOAD segment off its page. The GNU
+                # strip keeps it, so it gets the file once more.
                 if fallback !== nothing
                     cp(f, backup(f); force = true)
                     if runner([fallback, "--strip-all", f]) && elf_load_ok(f)
@@ -2939,7 +2938,7 @@ function strip_bundle(out::AbstractString, exes; os::Symbol = this_os(), tool = 
         )
         return false
     end
-    # the GNU strip, where there is one, takes the libraries llvm-strip broke (Linux)
+    # The GNU strip, where there is one, takes the libraries llvm-strip broke (Linux).
     fallback = os === :linux ? Platform.find_tool("strip") : nothing
     (; failed, restored) = strip_checked(lines, vcat(libs, bins); os, fallback)
     isempty(restored) || note(
@@ -2950,7 +2949,7 @@ function strip_bundle(out::AbstractString, exes; os::Symbol = this_os(), tool = 
         terminal = true,
     )
     if os === :windows
-        # a DLL llvm-strip refuses can still lose its trailing DWARF sections
+        # A DLL that llvm-strip refuses can still lose its trailing DWARF sections.
         trimmed = [f for f in failed if endswith(lowercase(f), ".dll") && pe_drop_debug(f)]
         failed = setdiff(failed, trimmed)
         isempty(trimmed) || note(
@@ -3040,11 +3039,11 @@ function stage_bundle(work)
     Platform.ismacos() && relink_macos(
         filter(f -> basename(f) != exe("baysol-tui"), julia_files(out)),
     )
-    # the frozen tools hold a build path of their own (the Python of the build); the image
-    # was scrubbed after juliac (always)
+    # The frozen tools hold a build path of their own (the build's Python). The image was
+    # scrubbed after juliac, always.
     path_scrub_step([joinpath(out, "lib", "pytools", exe("baysol-pytools"))]; work)
-    # last: every file is in place and patchelf is done; only the bundle's copies are
-    # touched, never the Julia installation they came from
+    # Last: every file is in place and patchelf is done. Only the bundle's copies are
+    # touched, never the Julia installation they came from.
     strip_bundle(out,
         [
             joinpath(out, exe("baysol")),
@@ -3057,14 +3056,13 @@ function stage_bundle(work)
             joinpath(out, exe("baysol-tui")),
             joinpath(out, "lib", "pytools", exe("baysol-pytools")),
         ])
-    # the bundle as it is before UPX: the `squashfs` and `compress` archives are made from
-    # it (they pack nothing at the start of the program); macOS packs nothing, so it has no
-    # second bundle
+    # The bundle before UPX. The `squashfs` and `compress` archives are made from it, since
+    # they pack nothing at the start. macOS packs nothing, so it has no second bundle.
     plain = joinpath(work, "bundle-plain")
     rm(plain; recursive = true, force = true)
     Platform.ismacos() || cp(out, joinpath(plain, "baysol"))
-    # packs the executables listed in `upx_targets`, after
-    # everything else that edits a binary and before the signing (pkg-size.jl)
+    # Packs the executables in `upx_targets`: after every other binary edit, before signing
+    # (pkg-size.jl).
     upx_pack!(upx_targets(out))
     # after everything that changes a binary
     Platform.ismacos() && sign_macos(macho_files(out))

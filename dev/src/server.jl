@@ -112,8 +112,8 @@ function serve(state::AbstractString, socket::AbstractString; idle::Real = 8 * 3
         isopen(server) && close(server)
         Platform.iswindows() || rm(socket; force = true)
         rm(joinpath(state, "started"); force = true)
-        # what the programs it ran created in the cache goes with it, but for the
-        # structures and components (see `clear_cache!`)
+        # Removes the cache files the programs it ran made, except structures and
+        # components (see `clear_cache!`).
         n = clear_cache!()
         println(stderr, "bysl daemon: cleared ", n, " cache files")
     end

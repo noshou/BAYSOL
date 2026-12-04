@@ -14,9 +14,8 @@ Base.showerror(io::IO, e::PropkaError) = print(io, "PropkaError: ", e.msg)
 
 
 """
-Parse a propka3 .pka output file into one record per standard titratable
-group. Non-standard rows (ligand groups, carrying a trailing ligand
-atom-type column) are skipped.
+Parse a propka3 .pka output file into one record per standard titratable group.
+Non-standard rows (ligand groups, with a trailing ligand atom-type column) are skipped.
 
 # Arguments
 - `path`: path to a .pka file produced by propka3.
@@ -25,8 +24,8 @@ function _parsePka(path::AbstractString)
     lines = readlines(path)
     i = findfirst(@closure(l -> occursin("SUMMARY OF THIS PREDICTION", l)), lines)
     i === nothing && throw(PropkaError("no 'SUMMARY OF THIS PREDICTION' section in $path"))
-    # line i+1 is the column header ("Group  pKa  model-pKa  ligand atom-type");
-    # rows follow until a blank line or EOF.
+    # Line i+1 is the column header ("Group  pKa  model-pKa  ligand atom-type").
+    # Rows follow until a blank line or EOF.
     out = NamedTuple{(:resname, :resnum, :chain, :pKa),Tuple{String,Int,String,Float64}}[]
     for line in @view lines[(i+2):end]
         stripped = strip(line)
@@ -146,11 +145,10 @@ i.e. 1 - [`_fractionProtonated`](@ref)(pH, pKa).
 _fractionDeprotonated(pH::Real, pKa::Real)::Real = 1 / (1 + 10^(pKa - pH))
 
 """
-Whether an ionizable group of type ("acid" or "base") carries its
-titratable hydrogen at solution pH. For a base, protonated ⟺ charged; for an
-acid, protonated ⟺ neutral. Both reduce to the same rule on the group's
-charged fraction: charged ⟺ fraction > 0.5. A group sitting exactly at its
-own pKa (fraction == 0.5) rounds to its uncharged state for both types.
+Whether an ionizable group of type ("acid" or "base") is charged at solution pH.
+For a base, protonated ⟺ charged. For an acid, protonated ⟺ neutral. Both reduce to
+one rule on the charged fraction: charged ⟺ fraction > 0.5. A group exactly at its
+pKa (fraction == 0.5) is uncharged for both types.
 """
 function _groupProtonated(type::AbstractString, pH::Real, pKa::Real)::Bool
     if type == "base"
@@ -167,25 +165,20 @@ function _groupProtonated(type::AbstractString, pH::Real, pKa::Real)::Bool
 end
 
 """
-Partition `chains` by the pdb2pqr --neutraln/--neutralc flag combination
-each one individually needs, using [`_groupProtonated`](@ref) per chain's
-own N+/C- record rather than demanding one global decision across the whole
-structure. A chain with no free-terminus record of its own (no N+/C- entry
--- not every chain has a genuinely free terminus) needs no override and
+Partition `chains` by the pdb2pqr --neutraln/--neutralc flags each one needs. Each chain
+is decided from its own N+/C- record ([`_groupProtonated`](@ref)), not from one global
+decision. A chain with no N+/C- record has no free terminus. It needs no override and
 lands in the empty-flags group.
 
-Almost always returns a single-entry Dict (every chain needs the same
-flags); a multi-entry result means different chains round to different
-protonation states at this pH, which [`resolveHydrogens`](@ref) resolves
-by running pdb2pqr once per group.
+Almost always returns a single entry, since every chain needs the same flags. Several
+entries mean that chains round to different protonation states at this pH.
+[`resolveHydrogens`](@ref) then runs pdb2pqr once per group.
 
 # Arguments
-- `pKaRecords`: records as returned by [`propkaPkas`](@ref); only
-    resname == "N+"/"C-" records are consulted.
-- `pH`: solution pH, matching the pH [`propkaPkas`](@ref)'s caller intends
-    to use with pdb2pqr.
-- `chains`: every chain ID in the structure (from the text of the file),
-    so a chain with no N+/C- record still appears in exactly one group.
+- `pKaRecords`: records from [`propkaPkas`](@ref); only the N+/C- records are used.
+- `pH`: solution pH, the pH given to pdb2pqr.
+- `chains`: every chain ID in the structure (from the text of the file), so a chain
+    with no N+/C- record still appears in one group.
 """
 function _terminusGroups(
     pKaRecords, pH::Real, chains::AbstractVector{<:AbstractString},
@@ -212,13 +205,11 @@ function _terminusGroups(
 end
 
 """
-Every chain with at least one N+/C- record in `pKaRecords` -- derived from
-`pKaRecords` alone, no structure file I/O. A chain absent from this list has
-no free terminus to override and is therefore guaranteed to need no
---neutraln/--neutralc flags regardless of what [`_terminusGroups`](@ref)
-decides for the chains that do, which is what lets [`resolveHydrogens`](@ref)
-check for a termini conflict up front without needing to parse `pdbPath` at
-all in the (overwhelmingly common) no-conflict case.
+Every chain with at least one N+/C- record in `pKaRecords`, derived from `pKaRecords`
+alone, with no file I/O. A chain absent from this list has no free terminus to override.
+It needs no --neutraln/--neutralc flags, whatever [`_terminusGroups`](@ref) decides for
+the others. So [`resolveHydrogens`](@ref) can check for a termini conflict up front,
+without parsing `pdbPath`, in the usual no-conflict case.
 """
 _terminiChains(pKaRecords)::Vector{String} =
     unique(String(r.chain) for r in pKaRecords if r.resname == "N+" || r.resname == "C-")

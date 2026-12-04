@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
 # The setup wizard of BAYSOL (`baysol setup`): a welcome page, the folders of the user's
-# data and caches, the options that depend on a path (desktop entry, PATH link), and the
-# uninstall (the app only, or the data as well). It is independent of the terminal
-# interface and of the fitting code: standard library only (`REPL.TerminalMenus` for the
-# menus), so it starts at once. Install-time facts live in `install.json`, apart from
-# `settings.json` (settings are runtime things). A change is read by the interface when
-# it is started again.
+# data and caches, the path-dependent options (desktop entry, PATH link), and the uninstall
+# (the app only, or the data too). It does not depend on the terminal interface or the
+# fitting code. It uses only the standard library (`REPL.TerminalMenus` for the menus), so
+# it starts at once. Install-time facts live in `install.json`, apart from `settings.json`,
+# which holds runtime settings. The interface reads a change when it starts again.
 
 module SetupWizard
 
@@ -1202,7 +1201,7 @@ function applyInstall(i::Install, bundle::AbstractString; env = ENV, home = home
     end
     t = targets(; env, home)
     icon = ICON_FALLBACK
-    # the Desktop icon of macOS is a link to the app bundle, so it needs that
+    # The macOS Desktop icon is a link to the app bundle, so it needs that.
     entries = i.desktop || i.taskbarPin || (Platform.ismacos() && i.desktopIcon)
     if entries || i.desktopIcon  # one entry of each kind: drop a stale one first
         keep = [t.desktop, t.icon, t.app, t.macIcon, t.lnk]
@@ -1481,7 +1480,7 @@ function uninstall(bundle::AbstractString; data::Bool = false,
     i = something(i, readInstall(cfg), defaultInstall(; env, home))
     t = targets(; env, home)
     mf = manifestFile(; env, home)
-    # the icons and entries: exactly what the manifest names, and nothing else
+    # Icons and entries: exactly what the manifest names, nothing else.
     own = launcherDir(bundle, env)    # the install folder (the bundle, or the squashfs one)
     lines, kept = _removeManifest(readManifest(mf), own, t.app)
     append!(log, lines)
@@ -1500,7 +1499,7 @@ function uninstall(bundle::AbstractString; data::Bool = false,
         push!(log, "kept $c (not marked as BAYSOL's)")
         cacheKept = true
     end
-    # the rest of BAYSOL's own cache folder (`_cache`, downloads): only that known folder
+    # The rest of BAYSOL's cache folder (`_cache`, downloads). Only that known folder.
     if !cacheKept
         line = _removeCacheRoot(; env, home, protect = [i.home, bundle])
         line === nothing || push!(log, line)
@@ -1605,7 +1604,7 @@ function _removeBundle(bundle::AbstractString, protect::Vector{String} = String[
 end
 
 # ---- the folders: open one, clear a cache
-# -------------------------------------------------
+# ------------------------------------------------------------
 
 """
     clearCache(dir) -> String
@@ -1774,7 +1773,7 @@ function drawIcon(io::IO = stdout; color::Bool = useColor(io),
     end
     fg = truecolor ? c -> "38;2;" * join(ICON_RGB[c], ';') : c -> "38;5;$(ICON_256[c])"
     bg = truecolor ? c -> "48;2;" * join(ICON_RGB[c], ';') : c -> "48;5;$(ICON_256[c])"
-    # two pixel rows per text row: the upper half block, upper colour as foreground
+    # Two pixel rows per text row: the upper half block, upper colour as foreground.
     for r in 1:2:length(ICON_CELLS)
         print(io, "  ")
         for (top, bottom) in zip(ICON_CELLS[r], ICON_CELLS[r+1])

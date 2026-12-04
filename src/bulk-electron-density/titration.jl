@@ -6,24 +6,19 @@
 # residues an ambiguity code stands for (`_wildcardVar`). Internal.
 
 """
-Resolves the pH-dependent partial molar volume of an ionizable residue via
-the sigmoidal titration formula V(pH) = V0 ∓ dV/(1+10^(±(pKa-pH))).
+The pH-dependent partial molar volume of an ionizable residue, from the sigmoid
+V(pH) = V0 ∓ dV/(1+10^(±(pKa-pH))).
 
-Generic over which value table is titrated: `_ionization` and `_dict` are
-passed in rather than closed over, so the same function serves Protein's
-`_ionization`/`_PROTEIN` pair and any nucleotide ionization/residue-table
-pair with the same shapes, without duplicating the titration math per
-molecule kind.
+The value tables are passed in as `_ionization` and `_dict`. So one function serves
+Protein's `_ionization`/`_PROTEIN` pair and any nucleotide pair of the same shapes, with no
+copy of the titration per molecule kind.
 
-`σ_pH`, the standard uncertainty on the measured pH, is propagated into
-variance by the delta method: on either branch ∂pmv/∂pH = ∓dV·ln(10)·frac·(1-frac),
-which has the same magnitude both ways, so its contribution is
-(dV·ln(10)·frac·(1-frac)·`σ_pH`)², added in quadrature to the existing
-parameter-uncertainty term. This is a local linear approximation: it
-degrades away from the steepest part of the sigmoid only in the sense of
-the higher-order terms it drops, but blows up fastest right at
-pH == pKa, where the sigmoid is steepest and `σ_pH` is least negligible
-relative to the curvature.
+`σ_pH`, the standard uncertainty on the measured pH, enters by the delta method. On either
+branch ∂pmv/∂pH = ∓dV·ln(10)·frac·(1-frac), with the same magnitude both ways. Its
+contribution is (dV·ln(10)·frac·(1-frac)·`σ_pH`)², added in quadrature to the parameter
+term. This is a local linear approximation. It drops higher-order terms, which matter most
+at pH == pKa, where the sigmoid is steepest and `σ_pH` is least negligible relative to the
+curvature.
 
 # Arguments
 - `res`: residue code to look up in `_ionization` (e.g. a protein one-letter
@@ -46,31 +41,26 @@ function _titrated(
     σ_pH::Real = 0.0,
 )::Tuple{Int64,Float64,Float64}
 
-    # get pKa and key of ionized residue; plain indexing throws Julia's own
-    # KeyError(res) automatically if res is missing - no manual check needed
+    # Plain indexing throws KeyError(res) if res is missing, so no manual check is needed.
     (pKa, ionizedKey), neutralKey = _ionization[res]
 
-    # get values for neutral and ionized key
     e0, v0, u0 = _dict[neutralKey]
     de, dv, du = _dict[ionizedKey]
 
-    # determine if its basic or acidic (true if acidic)
     acidic = endswith(ionizedKey, "acidic")
 
-    # do titration formula
     frac = acidic ? 1 / (1 + 10.0^(pKa - pH)) : 1 / (1 + 10.0^(pH - pKa))
     pmv = acidic ? v0 - dv * frac : v0 + dv * frac
     dpmvDph = dv * LN10 * frac * (1 - frac)
 
-    # propogate uncertainty
+    # propagate uncertainty
     var = u0^2 + (frac * du)^2 + (dpmvDph * σ_pH)^2
     return e0 + de, pmv, var
 end
 
 """
-N-way average of a wildcard's component residues/bases: mean pmv and
-electron count, variance = sum of variances / N² (generalizes protein's
-inline 2-way wildcard averaging, which is just this formula's N=2 case).
+N-way average of a wildcard's component residues or bases: mean pmv and electron count,
+variance = sum of variances / N². The protein's inline 2-way average is the N = 2 case.
 
 # Arguments
 - `bases`: the residue/base codes to average over (e.g. ["A", "G"] for R).

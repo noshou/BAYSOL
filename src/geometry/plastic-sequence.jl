@@ -5,12 +5,10 @@
 # of Quasirandom Sequences.). dim selects the *output* space:
 #
 # - `dim = 2`: the raw 2-D R₂ generator, unlifted, in the plane.
-# - `dim = 3`: the same 2-D R₂ generator lifted onto a sphere, either its
-# **surface** (shape = :surface, the default: a 2-D manifold, since a
-# sphere's surface only takes 2 coordinates to parametrize) or its
-# **volume** (shape = :volume: a genuinely 3-D region, built from the
-# 3-D R₃ generator instead, since filling a ball needs a 3rd, radial,
-# coordinate).
+# - `dim = 3`: the 2-D R₂ generator lifted onto a sphere: its **surface**
+#   (shape = :surface, the default; a sphere's surface needs only 2 coordinates), or its
+#   **volume** (shape = :volume). A ball needs a third, radial, coordinate, so the volume
+#   uses the 3-D R₃ generator.
 
 export Vec2, Vec3, plasticPoints
 
@@ -22,9 +20,9 @@ _frac(x) = x - floor(x)
 Shared by the plane and surface layouts below so a dim = 3 (:surface)
 cloud and its dim = 2 pre-image agree term for term.
 
-Division by ρ/ρ² (rather than multiplication by reciprocals) keeps the
-fractional part accurate; it degrades only once i nears the mantissa limit
-(~1e15), far above any realistic point count.
+Division by ρ and ρ² (not multiplication by reciprocals) keeps the fractional part
+accurate. It degrades only once i nears the mantissa limit (~1e15), far above any
+realistic point count.
 """
 @inline function _plasticTerm(i::Int)::Tuple{Float64,Float64}
     return (_frac(i / PLASTIC_RATIO_2), _frac(i / PLASTIC_RATIO_2_SQR))
@@ -52,10 +50,9 @@ Raw 2-D term i, in [0, 1)².
 end
 
 """
-Unit sphere **surface** point for 1-based plastic-sequence term i. The 2-D
-term is read as (azimuth, height) and lifted to the sphere through the
-equal-area cylindrical projection, so the points are uniform in area
-rather than clustered at the poles. |p| == 1 for every point.
+Unit sphere **surface** point for 1-based plastic-sequence term i. The 2-D term is read as
+(azimuth, height) and lifted to the sphere by the equal-area cylindrical projection. The
+points are uniform in area, not clustered at the poles. |p| == 1 for every point.
 """
 @inline function _plasticPointSurface(i::Int)::Vec3
     u, v = _plasticTerm(i)
@@ -67,13 +64,11 @@ rather than clustered at the poles. |p| == 1 for every point.
 end
 
 """
-Unit-sphere **volume** point for 1-based plastic-sequence term i, built from
-the 3-D R₃ generator ([`_plasticTerm3`](@ref)). The first two terms are
-read exactly as in [`_plasticPointSurface`](@ref) (azimuth φ, cosθ);
-the 3rd is a radius r = cbrt(w), the inverse-CDF correction for the
-sphere's r²dr volume element (r = w directly would over-cluster mass at
-the centre). 0 ≤ |p| < 1 for every point, uniform in volume rather than
-clustered at the centre.
+Unit-sphere **volume** point for 1-based plastic-sequence term i, from the 3-D R₃ generator
+([`_plasticTerm3`](@ref)). The first two terms are read as in
+[`_plasticPointSurface`](@ref) (azimuth φ, cosθ). The third is a radius r = cbrt(w), the
+inverse-CDF correction for the sphere's r²dr volume element (r = w would over-cluster mass
+at the centre). 0 ≤ |p| < 1, uniform in volume.
 """
 @inline function _plasticPointVolume(i::Int)::Vec3
     u, v, w = _plasticTerm3(i)
@@ -132,8 +127,7 @@ function plasticPoints(n::Int, ::Val{3}, ::Val{s}) where {s}
     throw(DomainError(s, "shape must be :surface or :volume"))
 end
 
-# Un-suffixed Val(3) keeps its pre-existing meaning (surface), so every
-# pre-hoist call site (and dim=3 with no shape) is unaffected.
+# Un-suffixed Val(3) means the surface, so existing call sites are unaffected.
 plasticPoints(n::Int, ::Val{3}) = plasticPoints(n, Val(3), Val(:surface))
 
 function plasticPoints(n::Int, ::Val{d}) where {d}

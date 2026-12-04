@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The machine side of `bysl pkg`, kept apart from the stages: the memory guard of the
-# systems whose swap is not a fixed size (macOS, Windows), the process probes of Windows,
-# the scan for build paths in the bundle, the choice of the archiver, the timeouts and hang
-# detector of the steps, and the opt-in parallel jobs. Every decision is a pure function of
-# its inputs (so canned input tests it on any system); the few functions that ask the
-# machine (`/proc`, `ps`, `powershell`, `diskstat`) are small and named for it. Only Linux
-# (and macOS arm64 on a real Mac for the owner) has run this code; the macOS and Windows
-# probes are written from the documented output of the tools and are untested on a real
+# The machine side of `bysl pkg`, kept apart from the stages. It holds the memory guard for
+# systems whose swap is not a fixed size (macOS, Windows), the Windows process probes, the
+# scan for build paths in the bundle, the choice of archiver, the step timeouts and hang
+# detector, and the opt-in parallel jobs. Each decision is a pure function of its inputs,
+# so canned input tests it on any system. The few functions that ask the machine (`/proc`,
+# `ps`, `powershell`, `diskstat`) are small and named for it. Only Linux (and macOS arm64
+# on a real Mac for the owner) has run this code. The macOS and Windows probes are written
+# from the documented output of the tools and are untested on a real
 # machine. Included into `PkgTool`.
 
 # --- the disk-backed memory guard (macOS and Windows)

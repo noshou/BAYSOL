@@ -4,17 +4,17 @@
 #   infer: the driver of a run (MAP search, chains, optima, modes, pooling, retry)
 # ---------------------------------------------------------------------------
 #
-# The result of a run, what one chain returns, and `infer` with its retry. The pieces
-# it calls are in map.jl (MAP search, chain starts, optima), modes.jl (modes, bridge
-# sampling, gates) and posterior.jl (seed, NUTS chain runner, re-profile).
+# The result of a run, what one chain returns, and `infer` with its retry. The helpers it
+# calls are in map.jl (MAP search, chain starts, optima), modes.jl (modes, bridge sampling,
+# gates) and posterior.jl (seed, NUTS chain runner, re-profile).
 
 """
     Inferred{S,N}
 
-The result of [`infer`](@ref) (and, minus the warm-up draws, of
-`BAYSOL.runModel`): the posterior draws of the physical parameters ξ =
-(ρₑ, δρ₁, δρ₂, δρ₃), one (scale, `bkgrndCorr`, c1) triple and predicted
-curve per draw, and AdvancedHMC.jl's own per-iteration diagnostics.
+The result of [`infer`](@ref), or of `BAYSOL.runModel` without its warm-up draws. It holds
+the posterior draws of the physical parameters ξ = (ρₑ, δρ₁, δρ₂, δρ₃), one
+(scale, `bkgrndCorr`, c1) triple and predicted curve per draw, and AdvancedHMC.jl's
+per-iteration diagnostics.
 
 # Fields
 - `samples`: posterior draws of ξ, stored chain after chain (pooled chains only).
@@ -23,8 +23,8 @@ curve per draw, and AdvancedHMC.jl's own per-iteration diagnostics.
 - `c1::Vector{Float64}`: the profiled excluded-volume correction at `samples[i]`.
 - `curves::Matrix{Float64}, (Q, nSamples)`: the predicted curve `I_calc(q)` =
     scale·`yModel(q)` + `bkgrndCorr` for each draw.
-- `chain`, `iteration`: the chain of each draw and its iteration (the first `nAdapt`
-    are warm-up).
+- `chain`, `iteration`: the chain and iteration of each draw. The first `nAdapt`
+    iterations are warm-up.
 - `diagnostics::ChainDiagnostics`: which chains were pooled and why not, and the R̂ and ESS.
 - `timing::Union{Nothing,StageLog}`: the run's stage log (from the `Seed`), if timing is on.
 """
@@ -43,11 +43,11 @@ struct Inferred{S,N}
 end
 
 """
-What one NUTS chain tallied while it ran, for the run statistics: `ws` its draws in
-whitened coordinates, `nGrad` the gradient evaluations, `nNonFinite` those with a
-non-finite value or gradient, `curvature` the quotient ‖Δ∇ℓπ‖/‖Δw‖ of successive gradient
-evaluations (each a lower bound of the largest eigenvalue of −∇²ℓπ), and `fromPost` the
-index of the first sampling draw.
+What one NUTS chain tallied for the run statistics. `ws` holds its draws in whitened
+coordinates, `nGrad` the gradient evaluations, and `nNonFinite` those with a non-finite
+value or gradient. `curvature` is the quotient ‖Δ∇ℓπ‖/‖Δw‖ of successive gradient
+evaluations, each a lower bound on the largest eigenvalue of −∇²ℓπ. `fromPost` is the index
+of the first sampling draw.
 """
 struct _ChainTally
     ws::Vector{Vector{Float64}}
@@ -59,8 +59,8 @@ end
 
 """
 What one NUTS chain returned: its draws, its diagnostics, the step size the adaptation
-started from (`ε0`), what it tallied (`tally`), or the error that stopped it (then `stats`
-is `nothing`, `ε0` NaN and `tally` `nothing`).
+started from (`ε0`), and its tally. If an error stopped the chain, `stats` is `nothing`,
+`ε0` is NaN and `tally` is `nothing`.
 """
 struct _ChainRun{N,S}
     k::Int
@@ -72,70 +72,63 @@ struct _ChainRun{N,S}
     tally::Union{Nothing,_ChainTally}
 end
 
-# Without its step size or tally (a chain that stopped on an error): `unavailable` in the
-# statistics, never a zero.
+# Without its step size or tally (a chain that stopped on an error), the statistics show
+# `unavailable`, never zero.
 _ChainRun(k, ξ::Vector{SVector{N,Float64}}, stats, error, seconds) where {N} =
     _ChainRun(k, ξ, stats, error, seconds, NaN, nothing)
 _ChainRun(k, ξ::Vector{SVector{N,Float64}}, stats, error, seconds, ε0) where {N} =
     _ChainRun(k, ξ, stats, error, seconds, ε0, nothing)
 
 """
-Run NUTS on [`_logπ`](@ref) from the seed, returning posterior draws of ξ and
-AdvancedHMC.jl's per-iteration diagnostics. The sampler is Hamiltonian Monte Carlo with
-the No-U-Turn criterion: leapfrog integration of `H(θ, r) = −log π(θ) + ½ rᵀM⁻¹r`,
-growing the trajectory until it doubles back, then sampling from the valid part of the
-tree.
+Run NUTS on [`_logπ`](@ref) from the seed. Returns posterior draws of ξ and AdvancedHMC.jl's
+per-iteration diagnostics. The sampler is Hamiltonian Monte Carlo with the No-U-Turn
+criterion: leapfrog integration of `H(θ, r) = −log π(θ) + ½ rᵀM⁻¹r`, growing the trajectory
+until it doubles back, then sampling from the valid part of the tree.
 
 # MAP search and whitening
 
 Before NUTS, [`_samplingSpace`](@ref) finds the mode by multi-start L-BFGS and takes a
-Hessian there; NUTS then samples w with θ = μ + σ·(ẑ + S·w), where the posterior is
+Hessian there. NUTS then samples w with θ = μ + σ·(ẑ + S·w), where the posterior is
 ≈ N(0, I). The map is affine, so the target is unchanged.
 
 # Step-size adaptation
 
 δ is the target acceptance rate. During the first `nAdapt` iterations, StepSizeAdaptor
-tunes the leapfrog step size ε by dual averaging. A gradient inconsistent with the value
-(a loosely profiled c1, see [`EXCL_VOL_CORR_TOL`](@ref)) shows up as a step size far
-below what the curvature allows. MassMatrixAdaptor learns the full covariance as the mass
-matrix M.
+tunes the leapfrog step size ε by dual averaging. A gradient that disagrees with the value
+(a loosely profiled c1, see [`EXCL_VOL_CORR_TOL`](@ref)) shows up as a step size far below
+what the curvature allows. MassMatrixAdaptor learns the full covariance as mass matrix M.
 
 # Arguments
 - `seed::Seed`: priors, initial point, forward cache, and data.
 - `nSamples::Int64`: total number of NUTS iterations.
-- `nAdapt::Int64`: number of warm-up iterations spent adapting the step
-                        size and mass matrix before sampling proper.
+- `nAdapt::Int64`: number of warm-up iterations that adapt the step size and mass matrix
+    before sampling.
 
 # Keywords
-- `δ::Real=TARGET_ACCEPT`: target acceptance rate as a percentage,
-                                (0, 100) exclusive; the default,
-                                [`TARGET_ACCEPT`](@ref), is 95%.
-- `nChains::Int=N_CHAINS`: number of NUTS chains (the threads only decide how many run
-                                at once). Chain 1 starts at the MAP, the others at
-                                deterministic distances from it ([`chainRadius`](@ref)).
-                                Chains that did not fail are pooled, the modes weighted by
-                                their mass (see [`bridgeLogmass`](@ref)). With `nChains = 1`
-                                it is a single chain.
+- `δ::Real=TARGET_ACCEPT`: target acceptance rate as a percentage, in (0, 100) exclusive.
+    The default, [`TARGET_ACCEPT`](@ref), is 95%.
+- `nChains::Int=N_CHAINS`: number of NUTS chains. The threads only decide how many run at
+    once. Chain 1 starts at the MAP; the others start at deterministic distances from it
+    ([`chainRadius`](@ref)). Chains that did not fail are pooled, and the modes are weighted
+    by their mass (see [`bridgeLogmass`](@ref)). With `nChains = 1` it is a single chain.
 - `retry::Bool=RETRY`: when the run does not count as converged, sample once more with
-                                [`RETRY_N_ADAPT`](@ref) warm-up and [`RETRY_N_DRAWS`](@ref)
-                                post-warm-up iterations, from `rngSeed` offset
-                                deterministically ([`RETRY_SEED_OFFSET`](@ref)), and keep
-                                the run with the smaller worst R̂. `diagnostics.firstRhat`
-                                and `retryKept` record what happened.
-- `rngSeed::Union{Nothing,Integer}=RNG_SEED`: the run's random seed. Every random draw
-                                comes from a stream derived from it by the draw's index, so
-                                the same seed reproduces the run at any thread count.
-                                `nothing` draws a fresh seed from the default RNG.
+    [`RETRY_N_ADAPT`](@ref) warm-up and [`RETRY_N_DRAWS`](@ref) post-warm-up iterations.
+    The rerun's seed is `rngSeed` offset deterministically ([`RETRY_SEED_OFFSET`](@ref)).
+    The run with the smaller worst R̂ is kept. `diagnostics.firstRhat` and `retryKept`
+    record what happened.
+- `rngSeed::Union{Nothing,Integer}=RNG_SEED`: the run's random seed. Each random draw comes
+    from a stream derived from the seed and the draw's index, so the same seed reproduces
+    the run at any thread count. `nothing` draws a fresh seed from the default RNG.
 - `options::SamplerOptions = SamplerOptions()`: the tunable settings (see
-                                [`SamplerOptions`](@ref)).
+    [`SamplerOptions`](@ref)).
 
 # Returns
-An [`Inferred`](@ref) of the pooled chains, chain after chain. Includes the
-`nAdapt` warm-up draws of each chain; a caller that wants a warm-up-free
-posterior drops the draws with `iteration ≤ nAdapt` out of every field itself.
+An [`Inferred`](@ref) of the pooled chains, chain after chain. It includes the `nAdapt`
+warm-up draws of each chain. A caller that wants a warm-up-free posterior must drop the
+draws with `iteration ≤ nAdapt` from every field itself.
 
 # Exceptions
-- `DomainError` for `nChains < 1`, `δ` outside (0, 100) or `nAdapt ≥ nSamples`.
+- `DomainError` for `nChains < 1`, `δ` outside (0, 100), or `nAdapt ≥ nSamples`.
 - The first chain's error if no chain could be run.
 """
 function infer(
@@ -150,8 +143,8 @@ function infer(
 )::Inferred
     nChains ≥ 1 || throw(DomainError(nChains, "nChains must be ≥ 1"))
     base = rngSeed === nothing ? drawBase() : (rngSeed % UInt64)
-    # each run of the sampler leaves a record (the LOG rows `attempt<k>...`): what it was
-    # given (by `_infer`) and how it ended (here)
+    # each sampler run leaves a record (the LOG rows `attempt<k>...`): its inputs (set by
+    # `_infer`) and how it ended (set here)
     go =
         (ns, na, b) -> begin
             sb = statBuffer(seed.timing)
@@ -180,7 +173,7 @@ function infer(
         return r1
     end
 
-    # R̂ above the limit: once more, longer, from seeds derived from this run's
+    # R̂ above the limit: rerun once, longer, from seeds derived from this run's
     info = seed.timing === nothing ? nothing : copy(seed.timing.info)
     sbuf = statBuffer(seed.timing)
     statNext!(
@@ -210,8 +203,8 @@ function infer(
         "the retry was worse in R̂ ($(round(_worstRhat(r2.diagnostics); digits = 4))" *
         " against $(round(worst; digits = 4)))")
     if seed.timing !== nothing
-        # what the report says about the run is that of the kept attempt, with the
-        # caller's seed (the rerun's is derived from it)
+        # the report describes the kept attempt, with the caller's seed (the rerun's
+        # seed is derived from it)
         kept || merge!(seed.timing.info, info)
         seed.timing.info["rngSeed"] = base
         seed.timing.info["nAdapt"] = best.diagnostics.nAdapt
@@ -228,26 +221,26 @@ function infer(
 end
 
 """
-The `base` of the rerun [`infer`](@ref) does when the run is not converged,
-derived from the run's own by [`RETRY_SEED_OFFSET`](@ref).
+The `base` of the rerun that [`infer`](@ref) makes when the run is not converged. It is
+derived from the run's own `base` by [`RETRY_SEED_OFFSET`](@ref).
 """
 _retrySeed(base::UInt64) = (base + RETRY_SEED_OFFSET) * 0x9e3779b97f4a7c15
 
 """
-Whether [`infer`](@ref) reruns: `retry` is on and the run does not count as converged
-(R̂ above [`RHAT_OK`](@ref) or not computable, or an ESS below [`ESS_MIN`](@ref) or
-not computable) or the divergent share reaches [`MAX_DIVERGENT_RATE`](@ref). The
-rerun always adapts again, whatever the length of the run.
+Whether [`infer`](@ref) reruns. It does if `retry` is on and the run does not count as
+converged: R̂ above [`RHAT_OK`](@ref) or not computable, or ESS below [`ESS_MIN`](@ref) or
+not computable. It also does if the divergent share reaches
+[`MAX_DIVERGENT_RATE`](@ref). The rerun always adapts again, whatever the run's length.
 """
 function _retryNeeded(d::ChainDiagnostics, retry::Bool, divergent::Real = 0.0)
     return retry && (!isempty(_convergenceProblems(d)) || divergent ≥ MAX_DIVERGENT_RATE)
 end
 
 """
-The share of the post-warm-up transitions of `r` flagged as divergent (numerical errors),
-the same population as the divergence gate of the statistics: the warm-up transitions
-(`r.iteration ≤ r.diagnostics.nAdapt`) do not count, since the step size is still being
-found there and a few non-finite evaluations are routine.
+The share of the post-warm-up transitions of `r` flagged as divergent (numerical errors).
+This is the same population as the divergence gate of the statistics. Warm-up transitions
+(`r.iteration ≤ r.diagnostics.nAdapt`) do not count: the step size is still being found
+there, and a few non-finite evaluations are routine.
 
 # Returns
 - The share in [0, 1], 0 if there is no post-warm-up transition.
@@ -308,7 +301,7 @@ function _infer(
     end
 
     # If a chain's best draw beats the MAP by `basinRestartNats`, the MAP search missed a
-    # better basin: re-whiten there and run the chains once more
+    # better basin. Re-whiten there and run the chains once more.
     post = (nAdapt+1):nSamples
     chains = _runChains(
         seed, sp, nSamples, nAdapt, δ, base, nChains; options = options,
@@ -338,7 +331,7 @@ function _infer(
     end
     tNuts = chains.tNuts
 
-    # optima the chains visited that the search missed, and chains for those with too few
+    # optima the chains visited but the search missed, and chains for optima with too few
     tH = tick()
     ext = _withOptimaChains(
         seed, sp, chains.runs, chains.starts, post, nSamples, nAdapt, δ, base,
@@ -354,7 +347,7 @@ function _infer(
     end
     nLf = sum(r -> r.stats === nothing ? 0 : sum(getproperty.(r.stats, :n_steps)), runs)
 
-    # which chains are pooled (every chain that ran and did not mostly diverge)
+    # which chains are pooled: every chain that ran and did not mostly diverge
     ran = [r.error === nothing for r in runs]
     # no chain ran: the error is the caller's to see
     any(ran) || throw(first(r.error for r in runs))
@@ -370,8 +363,8 @@ function _infer(
         [r.error === nothing ? nothing : sprint(showerror, r.error) for r in runs],
     )
     if !any(pooled)
-        # every chain that ran was rejected (e.g. all diverged): pool them all so
-        # the caller's own all-diverged handling applies, as with a single chain
+        # every chain that ran was rejected (e.g. all diverged). Pool them all, so the
+        # caller's all-diverged handling applies, as it does with a single chain.
         for k in findall(ran)
             pooled[k] = true
             reason[k] = reason[k] * " (no chain passed: pooled anyway)"
@@ -395,7 +388,7 @@ function _infer(
             tNuts)
     end
 
-    # draws × chains × (ξ₁…ξ_N, log π) of the pooled chains, after the warm-up
+    # draws × chains × (ξ₁…ξ_N, log π) of the pooled chains, after warm-up
     cube = Array{Float64,3}(undef, length(post), length(pk), N + 1)
     for (c, k) in enumerate(pk)
         for i in 1:N
@@ -422,9 +415,9 @@ function _infer(
     end
     chainsIn = [count(==(m), modeOf) for m in 1:M]
     uncertain = M > 1 && weightsUncertain(logZ, err)
-    # an error too large to determine the shares: the chains of the modes that
-    # can matter are pooled as they came, the modes that are negligible even
-    # at their most optimistic estimate are dropped (and the report says so)
+    # If the error is too large to fix the shares, the chains of the modes that can matter
+    # are pooled as they came. Modes that are negligible even at their most optimistic
+    # estimate are dropped, and the report says so.
     weights =
         M == 1 ? [1.0] :
         uncertain ? uncertainWeights(logZ, err, chainsIn) : modeWeights(logZ)
@@ -441,15 +434,15 @@ function _infer(
             tModes)
     end
 
-    # the rows each pooled chain contributes: its warm-up
-    # rows, and the post-warm-up rows its mode keeps
+    # the rows each pooled chain contributes: its warm-up rows, and the post-warm-up rows
+    # its mode keeps
     rows = [
         vcat(1:nAdapt, nAdapt .+ evenIndices(length(post), keep[modeOf[c]])) for
         c in eachindex(pk)
     ]
 
     tReprofile = tick()
-    # Re-profile c1 at each posterior draw so the reported curve and χ² match the sampling.
+    # Re-profile c1 at each posterior draw, so the reported curve and χ² match the sampling.
     reprof = tmapItems(c -> _reprofile(seed, runs[pk[c]].ξ[rows[c]]), eachindex(pk))
     tock!(
         seed.timing,
@@ -459,13 +452,14 @@ function _infer(
         tReprofile,
     )
 
-    # convergence within each live mode (between modes the chains differ by construction)
+    # convergence within each live mode (chains in different modes differ by construction)
     live = [m for m in 1:M if weights[m] ≥ MODE_NEGLIGIBLE]
     cvs = [
         convergence(cube[:, findall(==(m), modeOf), :]) for
         m in (isempty(live) ? (1:M) : live)
     ]
-    # (NaN entries, from modes too short to judge, are left out; NaN if nothing is left)
+    # NaN entries (from modes too short to judge) are left out. The result is NaN if none
+    # remain.
     worst(f, init) = [
         (
             v = filter(!isnan, getindex.(getproperty.(cvs, init), q));

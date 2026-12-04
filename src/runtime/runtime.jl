@@ -11,7 +11,7 @@ using SQLite: SQLite
 using DBInterface: DBInterface
 using ..Platform: Platform
 
-# the SQLite library (path of the jll), for `sqlite3_deserialize`, which SQLite.jl lacks
+# The SQLite library from the jll. `sqlite3_deserialize` is not in SQLite.jl.
 const _LIBSQLITE = SQLite.C.SQLite_jll.libsqlite
 
 """
@@ -61,8 +61,8 @@ const _LOCK = ReentrantLock()
 # The counters are atomic because gcCheckpoint reads them without
 # the lock, from any thread; every write happens under _LOCK.
 const _DEPTH = Threads.Atomic{Int}(0)  # nesting depth of withGcPaused
-# the thread that began the outermost pause: only
-# it can switch the collector (see gcCheckpoint)
+# The thread that began the outermost pause. Only it
+# can switch the collector (see gcCheckpoint).
 const _OWNER = Threads.Atomic{Int}(0)
 # the collector's state when the outermost pause began (under _LOCK only)
 const _WAS_ENABLED = Ref(true)

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# results: the figures of a fit. The data of every figure is prepared once, without any
-# plotting library (`_curveData`, `_residualData`, `_histogramData`, `_comparisonData`),
-# and three outputs are drawn from it: a terminal preview (UnicodePlots), a pgfplots `.tex`
-# file per figure (PGFPlotsX; a LaTeX run turns it into a PDF/PNG/SVG, only on request) and
-# the figures' tables, which tables.jl writes (a workbook).
+# results: the figures of a fit. The data of every figure is prepared once, without a
+# plotting library (`_curveData`, `_residualData`, `_histogramData`, `_comparisonData`).
+# Three outputs are drawn from it: a terminal preview (UnicodePlots), a pgfplots `.tex`
+# file per figure (PGFPlotsX; a LaTeX run turns it into a PDF, PNG or SVG, only on
+# request), and the figures' tables, which tables.jl writes (a workbook).
 
 using PGFPlotsX: PGFPlotsX, @pgf
 using UnicodePlots: UnicodePlots
@@ -13,18 +13,18 @@ using Colors: Colors
 const PGF = PGFPlotsX
 
 """
-A colour: a name of Colors.jl or a code (`:crimson`, `"crimson"`,
-`"#dc143c"`, `"rgb(220, 20, 60)"`; see `colourRgb`), or a
-`(colour, opacity)` tuple such as `(:darkorange, 0.15)`.
+A colour: a Colors.jl name or a code (`:crimson`, `"crimson"`, `"#dc143c"`,
+`"rgb(220, 20, 60)"`; see `colourRgb`), or a `(colour, opacity)` tuple such as
+`(:darkorange, 0.15)`.
 """
 const ColorSpec = Union{AbstractString,Symbol,Tuple{Union{AbstractString,Symbol},Real}}
 
 """
     PlotStyle(; colorMap, colorPosterior, …)
 
-The look of the figures of [`results`](@ref). Every field is a keyword argument, and
-each defaults to the `PLOT_`-prefixed constant of [`Pipeline`](@ref BAYSOL.Pipeline) of the
-same name (`PlotStyle().colorMap` is `PLOT_COLOUR_MAP`).
+The look of the figures of [`results`](@ref). Every field is a keyword argument. Each
+defaults to the `PLOT_`-prefixed constant of [`Pipeline`](@ref BAYSOL.Pipeline) of the same
+name (`PlotStyle().colorMap` is `PLOT_COLOUR_MAP`).
 
 # Fields
 - `colorMap`, `colorPosterior`, `colorData`, `colorErrorbar`,
@@ -149,10 +149,10 @@ end
 """
     Reference(name, q, I; qMax = Inf)
 
-A curve to compare the fit with (the depositor's CRYSOL, FoXS, … fit), drawn with the
-measured points and the MAP curve on a figure of its own. `name` labels it in the legend
+A curve to compare the fit with (the depositor's CRYSOL, FoXS, … fit). It is drawn with the
+measured points and the MAP curve, on a figure of its own. `name` labels it in the legend
 and in the file name. Points with a non-finite or non-positive `q` or `I` (not drawable on
-log axes) or with `q > qMax` are dropped.
+log axes), or with `q > qMax`, are dropped.
 
 # Returns
 - The `Reference`.
@@ -182,14 +182,13 @@ end
 # ---------------------------------------------------------------------------
 
 """
-The MAP's reduced χ² on the measured points (the
-report's `χ²` line), or `nothing` without a MAP.
+The MAP's reduced χ² on the measured points (the report's `χ²` line), or `nothing` without
+a MAP.
 """
 _chi2(result) = result[3] === nothing ? nothing : get(result[3][1], "chisqRed", nothing)
 
 """
-A plot title with the reduced χ² after it:
-`fit   χ² = 1.234` (nothing is added without one).
+A plot title with the reduced χ² after it: `fit   χ² = 1.234`. Nothing is added without one.
 """
 _titled(title::AbstractString, chi2) =
     chi2 === nothing ? String(title) : string(title, "   χ² = ", @sprintf("%.4g", chi2))
@@ -199,12 +198,12 @@ _okDraws(fit) = .!getproperty.(fit.stats, :numerical_error)
 
 """
 The I(q) figure's data: the measured points with positive intensity (the log axes cannot
-show the others; the fit itself used every point), their error bars' ends (`errLo`,
-`errHi`; a plain additive I ± σ interval is not symmetric on a log axis, so σ is propagated
-into log space by the delta method and the interval is log-symmetric and always positive),
-the quantile and bounds curves floored at half the smallest intensity (a model can graze 0
-at the noise floor, which a log axis cannot show), the MAP curve (non-positive values as
-NaN), and the y-range centred on the data.
+show the others; the fit itself used every point), and their error-bar ends (`errLo`,
+`errHi`). A plain additive I ± σ interval is not symmetric on a log axis, so σ is
+propagated into log space by the delta method. The interval is then log-symmetric and
+always positive. The quantile and bounds curves are floored at half the smallest intensity,
+since a model can graze 0 at the noise floor, which a log axis cannot show. The MAP curve
+has its non-positive values as NaN. The y-range is centred on the data.
 
 `band`, `quant` and `map` are `nothing` when the run has no MAP/quantiles (all draws
 diverged).
@@ -218,8 +217,8 @@ function _curveData(result, data, style::PlotStyle)
     isempty(I) && throw(ArgumentError("no positive intensity to plot"))
     floor_ = minimum(I) / 2
     logI = log10.(I)
-    # capped: a σ far above I overflows exp10 to Inf, which PGFPlotsX rejects; a bar
-    # that long runs off any axis anyway
+    # Capped: a σ far above I overflows exp10 to Inf, which PGFPlotsX rejects. Such a bar
+    # runs off any axis anyway.
     log_σ = min.(σ ./ (I .* LN10), 20.0)
     band = quant = mapc = nothing
     if quantileResult !== nothing
@@ -244,7 +243,7 @@ function _curveData(result, data, style::PlotStyle)
 end
 
 """
-The residuals figure's data: data minus the MAP curve with its σ, and the bounds and
+The residuals figure's data: data minus the MAP curve, with its σ, and the bounds and
 quantile curves minus the MAP curve. `nothing` when the run has no MAP curve.
 """
 function _residualData(result, data, style::PlotStyle)
@@ -368,7 +367,7 @@ _withFont(style::PlotStyle, font) = PlotStyle(;
     (k => getfield(style, k) for k in fieldnames(PlotStyle) if k !== :font)..., font)
 
 """
-The `(text font, math font)` of a [`PlotStyle`](@ref)'s `font` (the math font `nothing`
+The `(text font, math font)` of a [`PlotStyle`](@ref)'s `font` (the math font is `nothing`
 when only a text font is given), or `nothing` for the LaTeX default.
 
 # Exceptions
@@ -390,9 +389,9 @@ end
     fontAvailable(name) -> Bool
 
 Whether LuaLaTeX can use the font `name`, a `fontspec` name such as `"TeX Gyre Pagella"`
-(upper and lower case and spaces do not matter). It asks `luaotfload-tool`, which comes
-with TeX Live, without rebuilding the font database: a font installed since the database
-was last built needs `luaotfload-tool --update` first.
+(case and spaces do not matter). It asks `luaotfload-tool`, which comes with TeX Live,
+without rebuilding the font database. A font installed since the database was last built
+needs `luaotfload-tool --update` first.
 
 # Returns
 - `true` if the font is found, `false` if not.
@@ -419,10 +418,11 @@ function fontAvailable(name::AbstractString)::Bool
 end
 
 """
-A standalone LaTeX document holding `axis`, with a border of `style.borderPt` round
-it: the `fillbetween` library, the style's colours as `\\definecolor`s (the opacity of
-a colour is applied where it is used, `_opacity`), and, if the style has a `font`, that
-text and math font (`unicode-math`, so the document needs `lualatex` or `xelatex`).
+A standalone LaTeX document holding `axis`, with a border of `style.borderPt`
+round it. It loads the `fillbetween` library, defines the style's colours as
+`\\definecolor`s (the opacity of a colour is applied where it is used,
+`_opacity`), and, if the style has a `font`, sets that text and math font
+(`unicode-math`, so the document needs `lualatex` or `xelatex`).
 """
 function _texDocument(axis, style::PlotStyle)
     td = PGF.TikzDocument(PGF.TikzPicture(axis))
@@ -465,7 +465,7 @@ _texX(style::PlotStyle) =
 
 """
 Round tick values (1, 2, 3, 5 × 10ᵏ; every integer multiple if that gives fewer than six)
-in `[lo, hi]`, for a log axis whose range is less than a decade or two, where pgfplots'
+in `[lo, hi]`, for a log axis whose range is less than a decade or two. There, pgfplots'
 own powers of ten would be one or two odd exponents.
 """
 function _logTicks(lo::Real, hi::Real)
@@ -498,8 +498,8 @@ end
 """
 About `n` round tick values (steps of 1, 2 or 5 × 10ᵏ) between `lo` and `hi`, and their
 labels. The labels are as long as the step needs: `0.3405` for a step of 0.0005, `12` for a
-step of 2, and `6×10⁻⁶` (as TeX) for values whose size is far from 1, so a parameter near
-zero or in a narrow range is never printed as a column of identical numbers.
+step of 2, and `6×10⁻⁶` (as TeX) for values far from 1. So a parameter near zero, or in a
+narrow range, is never printed as a column of identical numbers.
 
 # Returns
 - `(ticks, labels)`; both empty if the range is a single value.
@@ -514,10 +514,10 @@ function _linearTicks(lo::Real, hi::Real, n::Integer)
 end
 
 """
-The TeX labels of `ticks`, whose spacing is `step` (see `_linearTicks`): all with the same
-number of decimals, and, when the values are far from 1 (below 10⁻³ or above 10⁵), all with
-the exponent of the largest, as `0.6×10⁻⁵, 0.8×10⁻⁵, 1.0×10⁻⁵`, so that the labels of one
-axis are comparable at a glance.
+The TeX labels of `ticks`, whose spacing is `step` (see `_linearTicks`). All have the same
+number of decimals. When the values are far from 1 (below 10⁻³ or above 10⁵), all share the
+exponent of the largest, as in `0.6×10⁻⁵, 0.8×10⁻⁵, 1.0×10⁻⁵`, so the labels of one axis
+compare at a glance.
 """
 function _tickLabels(ticks, step::Real)
     isempty(ticks) && return String[]
@@ -542,12 +542,11 @@ function _tickLabels(ticks, step::Real)
 end
 
 """
-The look of the axis lines and ticks of an axis, in its options `opts`: a bold
-box in `style.colorAxis` and ticks in `style.colorTick` (`style.lwTick` wide, the minor
-ones `style.lwMinorTick`) on all four sides, pointing
-inward, major and minor (`style.minorTicks` between two major ones of a linear
-axis; a log axis keeps its own) and the y tick labels `style.tickLabelPadPt`
-away from the axis. The x tick labels are drawn by `_xtickLeaders!`.
+The look of the axis lines and ticks, in its options `opts`: a box in `style.colorAxis`,
+and ticks in `style.colorTick` (`style.lwTick` wide, the minor ones `style.lwMinorTick`) on
+all four sides, pointing inward. Major and minor ticks: `style.minorTicks` minor ticks
+between two major ones on a linear axis; a log axis keeps its own. The y tick labels sit
+`style.tickLabelPadPt` away from the axis. The x tick labels are drawn by `_xtickLeaders!`.
 """
 function _styleTicks!(opts, style::PlotStyle; log::Bool = false)
     opts["axis line style"] = "{$(_TEX_COLOURS.axis), line width=$(style.lwAxis)pt}"
@@ -578,7 +577,7 @@ not print.
 _printedLength(l) = count(c -> !(c in "\$\\{}^"), replace(l, "\\times" => "×"))
 
 """
-The labels of the ticks of a log axis (`0.02`, `0.5`, `1`): rounded, so that `3 * 0.1` does
+The labels of the ticks of a log axis (`0.02`, `0.5`, `1`), rounded so that `3 * 0.1` does
 not print as `0.30000000000000004`.
 """
 function _logLabels(ticks)
@@ -590,11 +589,11 @@ end
 
 """
 The x tick labels of an axis whose options are `opts`, drawn as TikZ so that each can hang
-on a bent tick: the tick leaves the axis straight (`style.tickStubPt`), bends for
-`style.tickElbowPt` in the direction of the slanted label (`style.xtickAngle`) and ends
-in the label, which reads up to the right. pgfplots' own labels are switched off, and the
-axis title is moved down below the longest label. With an angle of 0 the tick stays
-straight and the label sits level below it.
+on a bent tick. The tick leaves the axis straight (`style.tickStubPt`), bends for
+`style.tickElbowPt` towards the slanted label (`style.xtickAngle`), and ends in the label,
+which reads up to the right. pgfplots' own labels are switched off, and the axis title moves
+down below the longest label. With an angle of 0 the tick stays straight, and the label
+sits level below it.
 
 # Returns
 - The TikZ commands to put in the axis, as strings; none if the axis has no x ticks or no
@@ -729,9 +728,9 @@ _whisker(style::PlotStyle) = "rotate=90, mark size=$(style.whiskerwidth)pt"
 
 """
 The options of the plot that carries the error bars. The plot itself is invisible
-(`draw = none, mark = none`, and not `only marks`, which leaves a pale default-sized marker
-on every point that fuses into a band when there are hundreds of them); the bars are drawn
-by their own style, thin and translucent.
+(`draw = none, mark = none`, not `only marks`, which would leave a pale default-sized marker
+on every point: hundreds of them fuse into a band). The bars are drawn by their own style,
+thin and translucent.
 """
 function _errorbarOptions(style::PlotStyle)
     return @pgf {
@@ -848,14 +847,14 @@ function _histSkew(h)
 end
 
 """
-One posterior histogram, a figure of its own, with
-its MAP value and its mode μ marked and in a legend.
+One posterior histogram, as a figure of its own, with its MAP value and its mode μ marked
+and in a legend.
 """
 function _histogramAxis(h, style::PlotStyle)
     pw, ph = style.sizeCm
     ymax = 1.08 * maximum(h.counts)
-    # the legend (MAP and μ) goes in the top corner over the long tail, where the bars are
-    # low: the right for a right tail (or none), the left for a left tail
+    # The legend (MAP and μ) goes in the top corner over the long tail, where the bars are
+    # low: right for a right tail (or none), left for a left tail.
     corner = _histSkew(h) ≥ 0 ? "north east" : "north west"
     opts = @pgf {
         xlabel = h.tex, ylabel = "count", ymin = 0, ymax = ymax,
@@ -878,13 +877,13 @@ function _histogramAxis(h, style::PlotStyle)
     ),
     ]
     mode = _histMode(h)
-    # digits enough to tell a bin from its neighbour: a narrow posterior (ρₑ) needs more
-    # than 4 significant figures to show MAP and μ apart
+    # Digits enough to tell a bin from its neighbour. A narrow posterior (ρₑ) needs more
+    # than 4 significant figures to tell MAP and μ apart.
     bw = h.edges[2] - h.edges[1]
     top = max(abs(mode), abs(something(h.mapValue, 0.0)))
     sig = max(4, ceil(Int, log10(top / bw)) + 1)
-    # the legend: the MAP value (the solid line) and μ, the most sampled part of the
-    # histogram (the middle of its tallest bin; the dotted line), each with its value
+    # The legend: the MAP value (solid line) and μ, the most sampled part of the histogram
+    # (the middle of its tallest bin; dotted line), each with its value.
     if h.mapValue !== nothing
         push!(plots,
             @pgf(
@@ -945,24 +944,24 @@ function _comparisonAxis(c, style::PlotStyle)
 end
 
 """
-Write `td`, the LaTeX document of a figure, as `<stem>.tex`. Needs no LaTeX engine: only
-compiling does (and a failed compile is a warning).
+Write `td`, the LaTeX document of a figure, as `<stem>.tex`. It needs no LaTeX engine: only
+compiling does, and a failed compile is a warning.
 
 # Returns
 - The path.
 """
 function _writeTex(td, stem::AbstractString)
     mkpath(dirname(stem))
-    # `latex_engine` is given although a `.tex` file needs no LaTeX: its default,
+    # `latex_engine` is given although a `.tex` file needs no LaTeX. Its default,
     # `PGFPlotsX.latexengine()`, is evaluated on every call and throws when no LaTeX is
-    # installed, which would make writing the source of a figure fail without TeX
+    # installed, which would make writing a figure's source fail without TeX.
     PGF.save(stem * ".tex", td; latex_engine = PGF.PDFLATEX)
     return stem * ".tex"
 end
 
 """
-The `PGFPlotsX` engine of each LaTeX compiler a `latexCompiler` path may name (by its file
-name without the extension).
+The `PGFPlotsX` engine of each LaTeX compiler that a `latexCompiler` path may name (by its
+file name without the extension).
 """
 const _LATEX_ENGINES = (
     lualatex = PGF.LUALATEX, xelatex = PGF.XELATEX, pdflatex = PGF.PDFLATEX,
@@ -970,10 +969,10 @@ const _LATEX_ENGINES = (
 
 """
 The `PGFPlotsX.save` keywords that pick the LaTeX engine. With a `compiler` (the path of
-`lualatex`, `xelatex` or `pdflatex`) that one, and nothing else (a path that is set is
-never replaced by another compiler); without one, as for a font: with a font, `lualatex`
-or else `xelatex` (the fonts are `fontspec` fonts, which `pdflatex` cannot load); without
-a font, nothing, and PGFPlotsX uses the first engine it finds.
+`lualatex`, `xelatex` or `pdflatex`), that one and nothing else: a path that is set is never
+replaced by another compiler. Without one, as for a font: with a font, `lualatex` or else
+`xelatex` (the fonts are `fontspec` fonts, which `pdflatex` cannot load). Without a font,
+nothing, and PGFPlotsX uses the first engine it finds.
 
 # Exceptions
 - `ErrorException` if `compiler` is not a file or not named for one of the three engines,
@@ -1014,10 +1013,10 @@ function _engineKwargs(font, compiler::AbstractString = "")
 end
 
 """
-Run LaTeX on `td` for each of `formats` (`:pdf`, `:png`, `:svg`), writing `<stem>.<format>`
-(with `font` and `compiler`, as the engine of [`_engineKwargs`](@ref) that can load it).
-A failed run (no engine installed, a LaTeX error) is a warning, not an error: the other
-outputs stay and the run goes on.
+Run LaTeX on `td` for each of `formats` (`:pdf`, `:png`, `:svg`), writing
+`<stem>.<format>`, with `font` and `compiler` picking the engine
+([`_engineKwargs`](@ref)) that can load it. A failed run (no engine installed, a
+LaTeX error) is a warning, not an error: the other outputs stay and the run goes on.
 
 # Returns
 - The paths written.
@@ -1055,11 +1054,11 @@ _termKw(style::PlotStyle) = (
 
 """
 The I(q) plot in the terminal: the MAP curve alone. The data points would fill a plot of a
-few dozen terminal cells with dots over the curve and make it unreadable, so the data are
-in the residuals plot, the `.tex` and the workbook; a fit without a MAP curve shows the
-data instead. Both axes are log10 of the values and are labelled that way (the terminal
-axes print plain numbers, where a log axis would print exponents such as `10³⸱⁸⁷⁹¹³`).
-The bounds band and the reference curves are in the `.tex`, not here.
+few dozen terminal cells with dots over the curve and make it unreadable. So the data are in
+the residuals plot, the `.tex` and the workbook. A fit without a MAP curve shows the data
+instead. Both axes are log10 of the values and are labelled that way: the terminal axes
+print plain numbers, where a log axis would print exponents such as `10³⸱⁸⁷⁹¹³`. The bounds
+band and the reference curves are in the `.tex`, not here.
 """
 function _previewFit(c, style::PlotStyle)
     lg = log10
@@ -1076,8 +1075,7 @@ end
 
 """
 The residuals plot in the terminal. The y-range is that of the 2 %–98 % quantiles of the
-residuals, padded, so that a few wild points (the lowest q of a curve) do not flatten the
-rest.
+residuals, padded, so a few wild points (the lowest q of a curve) do not flatten the rest.
 """
 function _previewResiduals(r, style::PlotStyle)
     lo, hi = quantile(r.resid, (0.02, 0.98))
@@ -1110,8 +1108,8 @@ end
 # ---------------------------------------------------------------------------
 
 """
-`style` for a terminal plot with the plot area `w` wide and `h` rows tall, and `bins`
-bins when it is a histogram (which has no height of its own: its height is its bin count).
+`style` for a terminal plot with the plot area `w` wide and `h` rows tall, and `bins` bins
+when it is a histogram. A histogram has no height of its own: its height is its bin count.
 
 # Returns
 - A [`PlotStyle`](@ref) like `style` with the preview size and the bin count changed.
@@ -1131,8 +1129,8 @@ end
 _textWidth(text::AbstractString) = maximum(textwidth, split(text, '\n'); init = 0)
 
 # The rows a terminal plot has above and below its plot area (the title, the two borders,
-# the tick labels and the label of the x axis); a size's plots are at most this and its
-# `height` tall.
+# the tick labels and the label of the x axis). A size's plots are at most `height` plus
+# this many rows tall.
 const _TERMINAL_EXTRA_ROWS = 5
 
 "A string with the terminal's colour codes removed (the plain text of `plots.txt`)."
@@ -1143,11 +1141,11 @@ The text of a terminal plot that is `width` columns wide as a whole (labels, tic
 legend included) and has a plot area of `height` rows. `render(w, h, bins)` draws the plot
 with the area `w` wide, `h` rows tall and, for a histogram, `bins` bins. The labels and the
 legend add a width of their own, so the area's width is corrected until the widest line is
-`width` (a title or a legend wider than that cannot be cut: then the narrowest drawing
-found is the result, which a caller can read off the text). A histogram's bin count is only
-a suggestion (the edges are rounded to nice numbers, so a bimodal sample gets more bins), so
-it is lowered until the plot is at most `height` plus the rows round the area. The colour
-codes are taken out.
+`width`. A title or legend wider than that cannot be cut: then the narrowest drawing found
+is the result, which a caller can read off the text. A histogram's bin count is only a
+suggestion. The edges are rounded to nice numbers, so a bimodal sample gets more bins, and
+the count is lowered until the plot is at most `height` plus the rows round the area. The
+colour codes are taken out.
 
 # Returns
 - The plain text of the plot, lines joined by a newline.
@@ -1221,13 +1219,13 @@ and one **comparison** figure per entry of `references` (data, reference curve, 
 `<name>_comparison`, or `<name>_comparison_<reference name>` when there are several). The
 models of one run, with all the references, on ONE figure are [`compareResults`](@ref).
 
-The files are laid out under `dir`: the `.tex` figures (and what is compiled from
-them) in `dir/plots/`, and the numbers as one workbook `dir/<name>.xlsx`; the
+The files are laid out under `dir`. The `.tex` figures, and what is compiled from
+them, go in `dir/plots/`. The numbers go in one workbook, `dir/<name>.xlsx`. The
 run's log (timings and what is worth tracking), which [`writeLog`](@ref) writes
-last, is the section of `name` in `dir/<folder name>.LOG`, and the sampler's own
-statistics, attempt by attempt ([`writeStatistics`](@ref)), the section in
+last, is the section of `name` in `dir/<folder name>.LOG`. The sampler's own
+statistics, attempt by attempt ([`writeStatistics`](@ref)), are the section in
 `dir/statistics-<folder name>.LOG`. `name` is the first part of every file name,
-so several runs can share a folder. Three kinds of output come out of each figure:
+so several runs can share a folder. Each figure gives three kinds of output:
 
 - a **terminal preview** printed to `io` (`preview = true`), made with UnicodePlots, which
     needs nothing installed;
@@ -1263,12 +1261,12 @@ so several runs can share a folder. Three kinds of output come out of each figur
         statistics carry it) and one `ref_<name>` (`q | I`) for each reference curve.
         The README of `src/pipeline/` explains every row of `run`.
 
-The time of each figure (its data, preview, `.tex` and LaTeX run), of the summary tables
-and of writing the workbook is recorded in the run's timing log as stages of the `plot`
-group, so the log's timings list them (the statistics' own computation and write too, as
-`statistics`); it then always calls [`writeStatistics`](@ref) and [`writeLog`](@ref), last.
-A failure of the statistics never fails the call: it is the `statisticsError` row of the
-file.
+The time of each figure (its data, preview, `.tex` and LaTeX run), of the summary
+tables and of writing the workbook is recorded in the run's timing log, as stages
+of the `plot` group. So the log's timings list them. The statistics' own
+computation and write are listed too, as `statistics`. The call always ends with
+[`writeStatistics`](@ref) and [`writeLog`](@ref), in that order. A failure of the
+statistics never fails the call: it is the `statisticsError` row of the file.
 
 # Arguments
 - `result`: what `runModel` returned.
@@ -1281,8 +1279,8 @@ file.
 - `font`: the font of the LaTeX figures, `style.font` unless given: the name of any font
     LuaLaTeX can find (the text font), a `(text font, math font)` pair, or `nothing` for the
     LaTeX default (which `pdflatex` also compiles). The default is TeX Gyre PagellaX with
-    TeX Gyre Pagella Math, and [`fontAvailable`](@ref) checks a name. A font needs
-    `lualatex` or `xelatex` to compile; the terminal plots and the data do not depend on it.
+    TeX Gyre Pagella Math. [`fontAvailable`](@ref) checks a name. A font needs `lualatex` or
+    `xelatex` to compile; the terminal plots and the data do not depend on it.
 - `preview`, `io`: whether to print the terminal plots, and where.
 - `tex`, `compile`, `formats`: as above.
 - `refChi2`: the reference χ², the depositor's with its method (`"CRYSOL 1.37"`), which
@@ -1291,8 +1289,8 @@ file.
 - `formFactorLog`, `nAtoms`: the seed's `seed.fw.formFactorLog` and `seed.fw.nAtoms`
     for the `formFactorLog` and `run` sheets; given by themselves when `data` is a
     `Seed`.
-- `tableSigfigs::Integer = TABLE_SIGFIGS`: significant figures of every number of the
-    workbook (17 writes every bit of a `Float64`; at least 1).
+- `tableSigfigs::Integer = TABLE_SIGFIGS`: significant figures of each number in the
+    workbook (17 keeps every bit of a `Float64`; at least 1).
 - `plotTuiSizes = PLOT_TUI_SIZES`, `tuiDir = nothing`: with a `tuiDir` the terminal
     plots are also drawn at each of the sizes `plotTuiSizes` (the setting
     `PLOT_TUI_SIZES`: `(width, height)` pairs, the width of the whole plot in columns and
@@ -1357,7 +1355,7 @@ function results(
     length(q) == length(I) == length(σ) ||
         throw(ArgumentError("data: q, I and σ must have the same length"))
     refs = references isa Reference ? [references] : collect(references)
-    _fontNames(font)                               # a bad font is an error before any work
+    _fontNames(font)                               # a bad font fails before any work
     style = font == style.font ? style : _withFont(style, font)
     mkpath(dir)
     texBase = joinpath(dir, PLOT_SUBDIR, name)     # .tex and what is compiled from it
@@ -1435,8 +1433,8 @@ function results(
             out = [_sheet(
                     "data", [_qHeader(style), "I", "sigma"], _qFactor(style) .* q, I, σ,
                 )]
-            # the curve as measured, which the χ² of the run is computed on (`data` is the
-            # fitted, Shannon-binned curve); an export of the run needs it to rerun the fit
+            # The curve as measured, which the run's χ² is computed on (`data` is the
+            # fitted, Shannon-binned curve). An export of the run needs it to rerun the fit.
             raw = get(log.info, "rawCurve", nothing)
             raw === nothing || push!(
                 out,
@@ -1486,8 +1484,7 @@ function results(
         )
     end
 
-    # the bin counts of every histogram and all the draws, 
-    # then one figure per histogram
+    # The bin counts of every histogram, and all the draws. Then one figure per histogram.
     hists = timed!(log, :plot, 1, "histogram data") do
         hs = _histogramData(result, style)
         for h in hs
@@ -1503,7 +1500,7 @@ function results(
             )
         end
         push!(sheets, _drawsSheet(result[1]))
-        # every divergent transition of the run, empty if none (header only)
+        # Every divergent transition of the run. Empty if none: header only.
         push!(
             sheets,
             _divergencesSheet(

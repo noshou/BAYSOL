@@ -195,9 +195,9 @@ function sasa(
 end
 
 """
-Per-atom loop behind [`sasa`](@ref), split out as a function barrier:
-`neighbourTree(mol)`'s KDTree has no concrete type at the call site (it's a
-Molecule-cached, non-concretely-typed field), so the barrier lets Julia specialize.
+Per-atom loop behind [`sasa`](@ref), split out as a function barrier. The KDTree from
+`neighbourTree(mol)` has no concrete type at the call site (it is a non-concretely-typed
+field of the cached Molecule), so the barrier lets Julia specialize.
 
 Per atom i, with ρ = rads[i] + probe:
 

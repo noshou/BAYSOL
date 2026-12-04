@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# What the package compiles ahead of time (PrecompileTools): the code paths every tool run
-# goes through, on small made-up inputs, so that a fresh process and the first command of
-# a new daemon do not pay to compile them.
+# Code compiled ahead of time (PrecompileTools) on small made-up inputs: the paths every
+# tool run takes. A fresh process or a new daemon's first command then skips the compile.
 using PrecompileTools: @compile_workload, @setup_workload
 
 @setup_workload begin

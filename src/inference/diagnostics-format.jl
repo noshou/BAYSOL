@@ -4,8 +4,8 @@ using Printf: Printf
 using Statistics: mean
 
 """
-A number as `fmt` (a `printf` format of one
-conversion) says, or `unavailable` if not finite.
+A number formatted by `fmt` (a `printf` format with one
+conversion), or `unavailable` if it is not finite.
 """
 _pf(fmt::AbstractString, x::Real) =
     isfinite(x) ? Printf.format(Printf.Format(fmt), x) : "unavailable"
@@ -18,8 +18,8 @@ fmtVec(v) = "[" * join((_pf("%.4g", x) for x in v), ", ") * "]"
 const DIAG_RULE = "="^100
 
 """
-The opening lines of a diagnosis: the rule and the line with the label, the size of the
-problem and the c1 tolerance.
+The opening lines of a diagnosis: the rule, then the label, the problem size and the c1
+tolerance.
 
 # Returns
 - `Vector{String}`.
@@ -31,7 +31,7 @@ fmtDiagHeader(label, nQ, nAtoms, lMax, c1Tol) =
     [DIAG_RULE, "$label   nQ=$nQ  nAtoms=$nAtoms " * " lMax=$lMax  c1 tol=$c1Tol"]
 
 """
-The line with the supports of the contrasts (`lo3`, `hi3` of δρ₃, `lo12`, `hi12` of δρ₁,₂).
+The line with the supports of the contrasts: `lo3`, `hi3` for δρ₃, `lo12`, `hi12` for δρ₁,₂.
 
 # Returns
 - `String`.
@@ -49,7 +49,7 @@ fmtDiagMap(seconds, nOk, nStarts, nModes, whitened) =
     "whitened=$whitened"
 
 """
-The NUTS line: seconds, the initial and final step size, mean leapfrog steps and tree depth
+The NUTS line: seconds, initial and final step size, mean leapfrog steps and tree depth
 after warm-up, the share at depth 10 or more, and the divergent transitions.
 
 # Returns
@@ -64,9 +64,9 @@ fmtDiagNuts(seconds, ε0, ε, steps, depth, fracDeep, nDiv) =
     _pf("%.2f", depth) * "  frac(depth≥10)=" * _pf("%.3f", fracDeep) * "  diverged=$nDiv"
 
 """
-Stan's warm-up windows (initial buffer, the doubling windows, the final buffer) and the
-sampling, clipped to the run (a window that does not fit a short warm-up is left out): the
-`(first, last)` iteration pairs.
+Stan's warm-up windows (initial buffer, doubling windows, final buffer) and the sampling,
+clipped to the run. A window that does not fit a short warm-up is left out. Each is a
+`(first, last)` iteration pair.
 
 # Returns
 - `Vector{Tuple{Int,Int}}`.
@@ -82,8 +82,8 @@ diagWindows(nSamples::Integer, nAdapt::Integer) = [
 ]
 
 """
-The line of the mean leapfrog steps by warm-up window; `ns` holds the
-mean number of steps of every iteration (its length is `nSamples`).
+The line of the mean leapfrog steps by warm-up window. `ns` holds the mean number of steps
+of every iteration; its length is `nSamples`.
 
 # Returns
 - `String`.
@@ -98,13 +98,13 @@ fmtDiagWindows(ns, nSamples, nAdapt) =
             (a, b) in diagWindows(nSamples, nAdapt)
         ), "  ")
 
-"The line of the mean acceptance rate and the mean |ΔH| of the draws after the warm-up."
+"The line of the mean acceptance rate and mean |ΔH| of the post-warm-up draws."
 fmtDiagAccept(accept, absdH) =
     "mean accept = " * _pf("%.3f", accept) * "   mean |ΔH| = " * _pf("%.3f", absdH)
 
 """
 The line of one L-BFGS start of the MAP search: its number, objective, iterations, stopping
-rules, evaluations and final gradient (an infeasible start says so).
+rules, evaluations and final gradient. An infeasible start says so.
 
 # Returns
 - `String`.
@@ -118,7 +118,7 @@ fmtDiagStart(k, feasible, f, iters, gConverged, iterLimit, evals, gNorm) =
     " g_conv=$gConverged iter_limit=$iterLimit evals=$evals |∇f|∞=" * _pf("%.2e", gNorm) :
     "  start $k: infeasible (no finite optimum)"
 
-"The line of the MAP Hessian's eigenvalues (first pass, floored at `floor`)."
+"The line of the MAP Hessian eigenvalues (first pass, floored at `floor`)."
 fmtDiagHessian(floor, λ) =
     "MAP Hessian eigenvalues (floor $floor): pass 1 = " * fmtVec(λ)
 
@@ -131,7 +131,7 @@ fmtDiagCov(eig, skew, ess) =
     "  cov(w) eigenvalues = " * fmtVec(eig) * "   skew = " * fmtVec(skew) * "   ESS = " *
     fmtVec(ess)
 
-"The line of log π at the MAP, at the best draw and at the median draw (`d` the dimension)."
+"The line of log π at the MAP, the best draw and the median draw. `d` is the dimension."
 fmtDiagEll(ℓ0, best, med, d, shift) =
     "ℓπ at L-BFGS mode = " * _pf("%.4f", ℓ0) * "   best draw = " * _pf("%.4f", best) *
     "   median draw = " * _pf("%.4f", med) *
@@ -140,7 +140,7 @@ fmtDiagEll(ℓ0, best, med, d, shift) =
 "The line of the sampled sd in z over the Laplace σ_z."
 fmtDiagSdZ(r) = "sampled sd in z / Laplace σ_z = " * fmtVec(r)
 
-"The scales `s` of the axis ratios of `bysl fits diagnose`."
+"The scales `s` of the axis ratios in `bysl fits diagnose`."
 const DIAG_AXIS_S = (-10, -5, -3, -2, -1, -0.5, 0.5, 1, 2, 3, 5, 10)
 
 "The heading of the axis ratios."
@@ -159,14 +159,14 @@ fmtDiagScan(a, noise, f2med, f2max, f2at, c1lo, c1hi, jumps) =
     _pf("%.2f", f2at) * "  c1 range=[" * _pf("%.4f", c1lo) * "," * _pf("%.4f", c1hi) *
     "] jumps=" * (jumps < 0 ? "unavailable" : string(jumps))
 
-"The line of the curvature bound: λ values are lower bounds of λ_max (see the log's note)."
+"The curvature bound line. The λ values are lower bounds on λ_max (see the log's note)."
 fmtDiagCurvature(λ, εstable, ε) =
     "local λ_max(−∇²ℓπ) min/median/max = " * fmtVec(λ) * "  → stable ε < " *
     fmtVec(εstable) * " (worst, median);  adapted ε = " * _pf("%.4g", ε)
 
 """
-The optima: the count, then a line each. `modes` holds `(f, ξ, λ, logMass)` best first
-(`λ` the eigenvalues of the Hessian of −log π there).
+The optima: the count, then one line each. `modes` holds `(f, ξ, λ, logMass)`, best first.
+`λ` are the eigenvalues of the Hessian of −log π at each optimum.
 
 # Returns
 - `Vector{String}`.
@@ -187,9 +187,9 @@ function fmtDiagModes(modes)
 end
 
 """
-The columns of the table of the chains (as in `bysl fits diagnose`), with the warm-up's
-divergent draws, the energy-error spread, the share of deep trees, BFMI, the share of draws
-with c1 at a bound, and the gradient evaluations and non-finite ones.
+The columns of the chain table in `bysl fits diagnose`: the warm-up's divergent draws, the
+energy-error spread, the share of deep trees, BFMI, the share of draws with c1 at a bound,
+and the gradient evaluations and non-finite ones.
 """
 const CHAIN_COLUMNS = [
     "chain", "start σ", "mode", "pooled", "kept", "div", "div%", "warm-up div",
@@ -201,9 +201,9 @@ _ci(x::Integer) = string(x)
 _ci(::Missing) = "unavailable"
 
 """
-The cells of one chain; `r` is `(; k, start, mode, pooled, nPost, div, warmDiv, warmN, ε,
+The cells of one chain. `r` is `(; k, start, mode, pooled, nPost, div, warmDiv, warmN, ε,
 steps, accept, logπ, eSd, deep, bfmi, pin, grads, bad, note)`. A quantity the chain did not
-produce is written as `unavailable`, never as a zero.
+produce is written as `unavailable`, never as zero.
 
 # Returns
 - `Vector{String}`, one per column of [`CHAIN_COLUMNS`](@ref).

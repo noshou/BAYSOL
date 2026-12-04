@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Parsing fitting-test runs into maps of numbers: `parse_log` reads a run log (`<ID>.LOG`,
-# see `BAYSOL.writeLog`), the one file every tool looks at; `parse_report` reads a text
-# report (`res*.txt`), which the revisions before the logs keep their results in, so
-# `compare` can read them.
+# Parses fitting-test runs into maps of numbers. `parse_log` reads a run log (`<ID>.LOG`,
+# see `BAYSOL.writeLog`), the file every tool reads. `parse_report` reads a text report
+# (`res*.txt`), where the revisions before the logs kept their results, so `compare` can
+# read them.
 module Report
 
 using OrderedCollections: OrderedDict

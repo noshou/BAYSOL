@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The dev tools of BAYSOL. Every tool is a module with a `run(args)::Int` entry point; the
-# registry below maps the tool's name (`bysl fmt`) to it, and a tool with subcommands
-# (`bysl harvest solutes`) dispatches to nested modules.
+# The dev tools. Each tool is a module with a `run(args)::Int` entry point. The registry
+# maps a tool's name (`bysl fmt`) to it. A tool with subcommands (`bysl harvest solutes`)
+# dispatches to nested modules.
 module Dev
 
-# The one module that detects the operating system (platform.jl, by relative path).
+# The only module that detects the operating system (platform.jl, by relative path).
 include(joinpath(@__DIR__, "..", "..", "platform.jl"))
 
 include("common.jl")

@@ -6,12 +6,12 @@ hydration-shell contrasts) with the excluded-volume correction profiled out.
 """
 module BAYSOL
 
-# The one module that detects the operating system (shared by every project of the
-# repository by relative path, see platform.jl).
+# The one module that detects the operating system. Every project in the repository
+# includes it by relative path (see platform.jl).
 include("../platform.jl")
 
-# The physical constants (one root file, like platform.jl and precompile.jl) and the
-# DataGrid module are bound here, before the modules that import them by name are included.
+# Physical constants (a root file, like platform.jl and precompile.jl) and DataGrid are
+# bound here, before the modules that import them by name.
 include("physical-constants.jl")
 include("data-grid/data-grid.jl")
 
@@ -22,8 +22,8 @@ using .DataGrid: DataGrid
 include("runtime/runtime.jl")
 using .Runtime: Runtime
 
-# Geometry (point sets, excluded volumes, SASA) needs
-# only Runtime; MolecularStructure builds on it.
+# Geometry (point sets, excluded volumes, SASA) needs only Runtime.
+# MolecularStructure builds on Geometry.
 include("geometry/geometry.jl")
 include("bulk-electron-density/bulk-electron-density.jl")
 include("molecular-structure/molecular-structure.jl")
@@ -43,9 +43,8 @@ using .Pipeline:
     PlotStyle, Reference, fontAvailable, InvalidSettingsError, seedKeywords,
     runKeywords, runArguments, resultsKeywords
 
-# The pipeline entry points, reached qualified
-# (`BAYSOL.seedModel`), not exported. Their
-# result types live in Pipeline (`BAYSOL.Pipeline.MAPParams`, …).
+# The pipeline entry points are reached qualified (`BAYSOL.seedModel`), not exported.
+# Their result types live in Pipeline (`BAYSOL.Pipeline.MAPParams`, …).
 public seedModel,
     runModel, writeLog, printSummary, results, compareResults, PlotStyle, Reference,
     fontAvailable, InvalidSettingsError, seedKeywords, runKeywords, runArguments,

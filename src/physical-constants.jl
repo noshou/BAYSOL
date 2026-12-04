@@ -90,11 +90,10 @@ const KELL_DENSITY_DEN = 16.879850e-3
 const WATER_ELECTRONS = 10
 
 """
-Peptide backbone unit (-CH2CONH-, neutral, C2H3NO) electron count:
-2×C(6) + 3×H(1) + N(7) + O(8) = 30 e. Added once per residue on the
-same basis as [`BACKBONE_PMV`](@ref BAYSOL.BulkElectronDensity.BACKBONE_PMV);
-Protein.json's `electron_count` field is a side-chain-only increment
-relative to glycine.
+Electrons in the peptide backbone unit (-CH2CONH-, neutral, C2H3NO):
+2×C(6) + 3×H(1) + N(7) + O(8) = 30 e. Added once per residue, on the same basis as
+[`BACKBONE_PMV`](@ref BAYSOL.BulkElectronDensity.BACKBONE_PMV). Protein.json's
+`electron_count` is a side-chain-only increment relative to glycine.
 """
 const BACKBONE_ELECTRONS = 30
 
@@ -108,9 +107,8 @@ const CM3_PER_LITER = 1e3
 const PM_PER_ANGSTROM = 100.0
 
 """
-nm⁻¹ per Å⁻¹ (1 Å⁻¹ = 10 nm⁻¹). A curve deposited in nm⁻¹ is
-converted with `q ./ NM_INV_PER_ANGSTROM_INV`.
-(An integer, so the division is bit-identical to `q ./ 10`.)
+nm⁻¹ per Å⁻¹ (1 Å⁻¹ = 10 nm⁻¹). Convert a curve in nm⁻¹ with `q ./ NM_INV_PER_ANGSTROM_INV`.
+It is an integer, so the division is bit-identical to `q ./ 10`.
 """
 const NM_INV_PER_ANGSTROM_INV = 10
 
@@ -118,17 +116,15 @@ const NM_INV_PER_ANGSTROM_INV = 10
 `ρ_k` = `UNIT_OF_δρ` * `δρ_k`."
 const UNIT_OF_δρ = 0.03
 
-"Nanoseconds per second: converts `time_ns()`
-and Base's `*_time_ns()` counters to seconds."
+"Nanoseconds per second: converts `time_ns()` and Base's `*_time_ns()` counters to seconds."
 const NS_PER_S = 1e9
 
 "Milliseconds per second."
 const MS_PER_S = 1e3
 
 """
-Standard reference temperature, °C: 298.15 K,
-the temperature standard-state data (e.g. the
-bundled partial-molar-volume tables) are at.
+Standard reference temperature, °C (298.15 K). The standard-state data, such as the
+bundled partial-molar-volume tables, are at this temperature.
 """
 const STANDARD_TEMPERATURE_C = 25.0
 
@@ -139,14 +135,13 @@ const KELVIN_OFFSET = 273.15
 const LN10 = log(10)
 
 """
-Coefficient of the excluded-volume exponent, (4π/3)^(2/3) / 4π, used by
+Coefficient (4π/3)^(2/3) / 4π of the excluded-volume exponent, used by
 [`excludedVolumeFactor`](@ref BAYSOL.Scattering.excludedVolumeFactor) and by the
 `c1` profiling.
 
-Converts CRYSOL's *radius* parameterisation into the *volume* parameterisation
-[`_gaussianDummy`](@ref BAYSOL.Scattering._gaussianDummy) is written in,
-via V = (4π/3) r³ (which is exactly `Geometry.sphereVolume`,
-so `rM` and the dummy volumes stay consistent).
+It converts CRYSOL's *radius* parameterisation to the *volume* one used by
+[`_gaussianDummy`](@ref BAYSOL.Scattering._gaussianDummy), via V = (4π/3) r³. That is
+exactly `Geometry.sphereVolume`, so `rM` and the dummy volumes stay consistent.
 """
 const EV_EXP_COEFF = (4π / 3)^(2 / 3) / (4π)
 

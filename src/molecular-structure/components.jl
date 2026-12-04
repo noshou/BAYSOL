@@ -3,26 +3,27 @@
 # Residue components: what a residue name is (nucleotide, amino acid, water, ligand, ...),
 # from the bundled wwPDB table, then the local cache, then the RCSB, in that order.
 
-# What a residue name stands for, from the wwPDB Chemical Component Dictionary, so that
-# modified nucleotides (HETATM records such as PSU, 5MC, 1MA) can be told from waters, ions
-# and ligands, which are not nucleotides.
+# What a residue name stands for, from the wwPDB Chemical Component Dictionary. So modified
+# nucleotides (HETATM records such as PSU, 5MC, 1MA) can be told from waters, ions and
+# ligands, which are not nucleotides.
 #
 # The lookup order of `component` is:
-#   1. the bundled table `components.tsv` (every component of the dictionary at the time it
-#      was generated, read once and lazily; source :builtin);
-#   2. the cache directory joinpath(_storeDir(), COMPONENT_CACHE_DIR): a file <ID>.cif
-#      there is used and nothing is downloaded (source :cache);
+#   1. the bundled table `components.tsv`: every component of the dictionary at the time it
+#      was generated. Read once, lazily (source :builtin).
+#   2. the cache file joinpath(_storeDir(), COMPONENT_CACHE_DIR, <ID>.cif), if it exists
+#      (source :cache).
 #   3. the RCSB (COMPONENT_URL), saved into that cache directory (source :download).
 #
-# The download goes through an injectable hook, `_COMPONENT_DOWNLOAD`, a Ref to a function
+# The download goes through the hook `_COMPONENT_DOWNLOAD`, a Ref to a function
 # hook(url::String, dest::String) that must write the file at `dest` or throw. The default
-# is Downloads.download with a COMPONENT_TIMEOUT_S timeout; a test assigns its own function
-# to simulate an offline or online network. A hook throws `_ComponentNotFound(url)` to say
-# that the dictionary has no such component (the default does so for an HTTP 404): the
-# residue is then taken as unknown (class :other, never a nucleotide) rather than an error,
-# so a custom ligand name or an Amber-style residue name does not stop a run (nor does a
-# name that cannot be a wwPDB id, such as `K+`: it is unknown with no lookup at all); any
-# other failure (offline, timeout, bad content) is a ComponentError.
+# uses Downloads.download with a COMPONENT_TIMEOUT_S timeout. A test assigns its own
+# function to simulate an offline or online network. The hook throws
+# `_ComponentNotFound(url)` when the dictionary has no such component (the default does so
+# on HTTP 404). The residue
+# is then unknown (class :other, never a nucleotide), not an error. So a custom ligand or an
+# Amber-style residue name does not stop a run. Nor does a name that cannot be a wwPDB id,
+# such as `K+`: it is unknown with no lookup at all. Any other failure (offline, timeout,
+# bad content) is a ComponentError.
 
 using BioStructures:
     MMCIFDict, ishetero, resname, atomname, chainid, resnumber, inscode,
@@ -56,9 +57,9 @@ end
 
 """
 Thrown by the download hook ([`_COMPONENT_DOWNLOAD`](@ref)) when the dictionary has no
-component of that name (the server answers "not found"): a definitive answer, unlike a
-network failure. [`component`](@ref) then reports the residue as unknown, not as a
-nucleotide.
+component of that name (the server answers "not found"). This is a definitive answer,
+unlike a network failure. [`component`](@ref) then reports the residue as unknown, not as
+a nucleotide.
 """
 struct _ComponentNotFound <: Exception
     url::String
@@ -67,27 +68,26 @@ end
 """
 The record of a component: `id` (upper case), `class` (`:dna`, `:rna` or `:other`),
 `type` (the dictionary's `_chem_comp.type`, lower case), `parent` (the standard residue a
-modified one derives from, see below), `formula` (as in the dictionary, e.g.
-`"C9 H13 N2 O9 P"`), `n_hydrogens` (hydrogens, deuterium included, of the free component's
-formula), `source` (`:builtin`, `:cache` or `:download`: where this lookup found it), `base`
-(the natural base `A C G U T` a DNA/RNA component stands for, `nothing` when none or not
-known) and `base_source` (where `base` comes from: `:parent`, `:self` for a standard
-residue, `:letter` the dictionary's one-letter code, `:ring` the ring chemistry, `:name` the
+modified one derives from), `formula` (as in the dictionary, e.g. `"C9 H13 N2 O9 P"`),
+`n_hydrogens` (hydrogens, deuterium included, of the free component's formula), `source`
+(`:builtin`, `:cache` or `:download`: where this lookup found it), `base` (the natural base
+`A C G U T` a DNA/RNA component stands for, `nothing` when none or not known) and
+`base_source` (where `base` comes from: `:parent`, `:self` for a standard residue, `:letter`
+for the dictionary's one-letter code, `:ring` for the ring chemistry, `:name` for the
 component's name; `:none` when `base` is `nothing`).
 
-`parent` is what the dictionary **declares**, `base` the base the component stands for,
-declared or **inferred**, `base_source` says which. The inference is offline, in
-`bysl extract components` (`dev/src/extract.jl`), validated there against the declared
-parents, and only the bundled table has it: a component read from a cached or downloaded
-file has the base of its declared parent, else `nothing`. Nothing in loading, the
-force-field choice or the classification depends on `parent` or `base`.
+`parent` is what the dictionary **declares**. `base` is the base the component stands for,
+declared or **inferred**, and `base_source` says which. The inference is offline, in
+`bysl extract components` (`dev/src/extract.jl`), and is validated there against the
+declared parents. Only the bundled table has it. A component read from a cached or
+downloaded file has the base of its declared parent, else `nothing`. Nothing in loading,
+the force-field choice or the classification depends on `parent` or `base`.
 
-`parent === nothing` means "no declared (or resolvable) parent" and is never an error: the
-dictionary's list is split and deduplicated (`DT, DT` is `DT`), a non-standard parent
-(`TTD`) is followed up to a standard id, and what cannot be resolved is `nothing`. Of the
-843 DNA/RNA components of the bundled table 565 declare a parent and 278 do not (14 of
-those are the standard ids, the rest terminal variants and unnatural nucleotides). Nothing
-in loading, the force-field choice or the classification depends on the parent.
+`parent === nothing` means "no declared (or resolvable) parent". It is never an error. The
+dictionary's list is split and deduplicated (`DT, DT` is `DT`). A non-standard parent
+(`TTD`) is followed up to a standard id. What cannot be resolved is `nothing`. Of the 843
+DNA/RNA components of the bundled table, 565 declare a parent and 278 do not. Of those 278,
+14 are standard ids, and the rest are terminal variants and unnatural nucleotides.
 """
 const ComponentInfo = @NamedTuple{
     id::String,
@@ -218,8 +218,8 @@ function _readAminoParents()::Dict{String,String}
     return out
 end
 
-# Components not in the table, resolved once per process (the source of the first lookup is
-# kept as `:cache` afterwards: the file is in the cache by then).
+# Components not in the table, resolved once per process. The source of a later lookup is
+# `:cache`, since the file is in the cache by then.
 const _COMPONENT_MEMO = Dict{String,ComponentInfo}()
 const _COMPONENT_MEMO_LOCK = ReentrantLock()
 const _COMPONENT_LOCKS = KeyedCache{String,ReentrantLock}()
@@ -335,8 +335,8 @@ function _lookupExternal(id::String)::ComponentInfo
         _fetchComponent(id, path)
     catch e
         e isa _ComponentNotFound || rethrow()
-        # not a component of the dictionary (a custom ligand, an Amber residue name):
-        # nothing to cache on disk, remembered for this process only
+        # Not a component of the dictionary (a custom ligand, an Amber residue name).
+        # Nothing to cache on disk, so it is remembered for this process only.
         ComponentInfo((id, :other, "unknown", nothing, "", 0, :download, nothing, :none))
     end
     @lock _COMPONENT_MEMO_LOCK _COMPONENT_MEMO[id] = (; info..., source = :cache)
@@ -378,12 +378,11 @@ end
 """
     component(id::AbstractString) -> ComponentInfo
 
-The record of the residue `id` (matched case-insensitively): [`AMBER_NUCLEIC_NAMES`](@ref)
-first, then the bundled table, then
-the local cache, then a download into the cache (see the lookup order of this file's
-module documentation). `ComponentInfo` is the named tuple
-`(id, class, type, parent, formula, n_hydrogens, source)`; `source` is `:builtin`,
-`:cache` or `:download`; `parent` as in [`ComponentInfo`](@ref).
+The record of the residue `id` (matched case-insensitively). [`AMBER_NUCLEIC_NAMES`](@ref)
+come first, then the bundled table, then the local cache, then a download into the cache
+(see the lookup order in the header of this file). `ComponentInfo` is the named tuple
+`(id, class, type, parent, formula, n_hydrogens, source)`. `source` is `:builtin`,
+`:cache` or `:download`. `parent` is as in [`ComponentInfo`](@ref).
 
 # Returns
 The [`ComponentInfo`](@ref) of `id` (upper case in the result).
@@ -565,8 +564,8 @@ end
 
 """
 [`polymerSelector`](@ref) for a HETATM atom whose residue name cannot be looked up
-(offline, not in the table or the cache): such a residue is no polymer residue we can
-prove, so it is kept as a ligand when its element is known.
+(offline, not in the table or the cache). Such a residue is not a polymer residue that can
+be proven, so it is kept as a ligand when its element is known.
 """
 function _isPolymerAtom(at)::Bool
     try
@@ -581,14 +580,13 @@ end
     ligandSelector(at) -> Bool
 
 [`polymerSelector`](@ref) plus every other HETATM atom except waters
-([`WATER_NAMES`](@ref)): the selector of the loader and the canonical writer while
+([`WATER_NAMES`](@ref)). This is the selector of the loader and the canonical writer while
 [`KEEP_LIGANDS`](@ref) is set (owner, 2026-11-13: nothing is dropped). Heme, metals,
 glycans, cofactors, detergent heads, placeholders (`UNK`, `UNL`, `DUM`) and residues the
-dictionary does not know are kept, atom by atom, when the element of the atom is one the
-radius table knows ([`_hasKnownElement`](@ref)); an atom of an unknown element (`X` of a
-dummy residue) is dropped, and the loader warns once with the residue name and the count.
-A residue name that cannot be looked up offline does not raise: its atoms are ligand
-atoms.
+dictionary does not know are kept, atom by atom, when the atom's element is one the radius
+table knows ([`_hasKnownElement`](@ref)). An atom of an unknown element (`X` of a dummy
+residue) is dropped, and the loader warns once with the residue name and the count. A
+residue name that cannot be looked up offline does not raise. Its atoms are ligand atoms.
 
 # Returns
 `true` for an atom to keep.
@@ -631,10 +629,10 @@ an iterable of `(chain, number, residue name, atom name)` text tuples (chain and
 with the insertion code, stripped; atom names with `*` read as `'`).
 
 A residue qualifies when it has a `P` atom, or at least [`BACKBONE_MIN`](@ref) of the
-[`BACKBONE_ATOMS`](@ref) and its chain has at least two residues that have a `P` or that
-many backbone atoms (so a free adenine or uridine ligand, and a lone residue, are not
-nucleotides). `THY` is DNA, `URI` RNA, and `ADE GUA CYT` RNA when the residue has an `O2'`
-atom, else DNA.
+[`BACKBONE_ATOMS`](@ref) and its chain has at least two residues with a `P` or that many
+backbone atoms. So a free adenine or uridine ligand, and a lone residue, are not
+nucleotides. `THY` is DNA and `URI` is RNA. `ADE GUA CYT` are RNA when the residue has an
+`O2'` atom, else DNA.
 
 # Returns
 `Dict{Tuple{String,String},NamedTuple}`: `(chain, number) => (; name, class, base)`.

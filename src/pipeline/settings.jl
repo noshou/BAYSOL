@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The settings as the entry points take them: the checks of one value (`_checkedValue` and
-# its helpers: the type, the limits of `SETTING_LIMITS`, the choices of `SETTING_CHOICES`, a
-# colour that exists) and of the rules of `SETTING_RELATIONS` that tie settings together,
-# the table `SETTING_KEYWORDS` of the keyword each setting is, and the functions that turn
-# a settings `Dict` into those keywords. One invalid value stops the run with an
-# `InvalidSettingsError` (and the same lines whether it came from a keyword or from a
-# settings file). The Pipeline module reads no settings file: the file side
-# (`settings.json`, `model-settings.json`, `loadSettings`) is in
-# `tui/julia/src/settings-file.jl`, and hands this side the `Dict` of values.
+# The settings as the entry points take them. The checks of one value (`_checkedValue` and
+# its helpers: the type, the limits of `SETTING_LIMITS`, the choices of `SETTING_CHOICES`,
+# a colour that exists) and of the rules of `SETTING_RELATIONS` that tie settings together.
+# Also the table `SETTING_KEYWORDS` of the keyword each setting is, and the functions that
+# turn a settings `Dict` into those keywords. One invalid value stops the run with an
+# `InvalidSettingsError`, with the same lines whether it came from a keyword or a settings
+# file. The Pipeline module reads no settings file. The file side (`settings.json`,
+# `model-settings.json`, `loadSettings`) is in `tui/julia/src/settings-file.jl`, and hands
+# this side the `Dict` of values.
 
 # The modules whose params.jl define settings.
 const _SETTING_MODULES = (Inference, Geometry, Scattering, @__MODULE__)
@@ -21,12 +21,11 @@ const _MAX_FONT_NAME = 100
 const _MAX_PATH_LENGTH = 4096
 
 """
-The error `loadSettings` throws when `settings.json` cannot be read or holds an
-invalid value, and that [`seedModel`](@ref), [`runModel`](@ref), [`results`](@ref) and
-`runProject` throw for a keyword that stands for a setting (`mapNStarts`,
-`shellSample`, ...) and is out of its limits: the same checks, the same lines.
-`problems` has a line for each, naming the setting; `hint` is the sentence that ends the
-message (what to do about it).
+The error `loadSettings` throws when `settings.json` cannot be read or holds an invalid
+value. [`seedModel`](@ref), [`runModel`](@ref), [`results`](@ref) and `runProject` throw it
+too, for a keyword that stands for a setting (`mapNStarts`, `shellSample`, ...) and is out
+of its limits: the same checks, the same lines. `problems` has a line for each, naming the
+setting. `hint` is the sentence that ends the message: what to do about it.
 
 # Exceptions
 This type is the exception; the fit that asked for the settings must not go on.
@@ -36,7 +35,7 @@ struct InvalidSettingsError <: Exception
     hint::String
 end
 
-# the hint for a settings file; a keyword of an entry point says so itself
+# The hint for a settings file. A keyword of an entry point has its own hint.
 const _SETTINGS_FILE_HINT =
     "Open the settings in the BAYSOL terminal interface: it resets an invalid " *
     "setting to its default."
@@ -87,12 +86,11 @@ end
 _settingDefault(name::Symbol) = getfield(_settingOwner(name), name)
 
 """
-The kind of the setting `name` whose default is `v`: `:bool`, `:int`, `:float`,
-`:colour`, `:font`, `:choice` (one of the choices of `SETTING_CHOICES`), `:set` (some of
-the choices of `SETTING_CHOICES`),
+The kind of the setting `name` whose default is `v`: `:bool`, `:int`, `:float`, `:colour`,
+`:font`, `:choice` (one of the `SETTING_CHOICES`), `:set` (some of the `SETTING_CHOICES`),
 `:tuple`, or one of the kinds of `SETTING_KINDS` that a default cannot tell
-(`:optionalFloat`, `:optionalInt`, `:ranges`, `:strings`, `:colours`, `:markers`,
-`:sizes`, `:path`, `:ladder`).
+(`:optionalFloat`, `:optionalInt`, `:ranges`, `:strings`, `:colours`, `:markers`, `:sizes`,
+`:path`, `:ladder`).
 """
 function settingKind(name::Symbol, v)
     haskey(_mergedTable(:SETTING_KINDS), name) &&
@@ -188,12 +186,12 @@ end
 
 """
 The ladder `v` of a `:ladder` setting (see `LADDER`): a map from failure class
-(`LADDER_CLASSES`) to a list of rungs, each an object `{name?, overrides}` whose
-`overrides` map setting names (`LADDER_OVERRIDABLE`, with the ladder-only `RNG_SEED_STEP`
-and `SAMPLE_C1`) to values checked as the setting itself is. A class that `v` does not
-name keeps its rungs in `base` (the default `LADDER`); a class given as `[]` is off.
-`v` may also be a text: a JSON map, or the path of a file holding one (the command-line
-form), or `"off"`. `false` and `"off"` switch every class off, `true` is `base`.
+(`LADDER_CLASSES`) to a list of rungs. Each rung is an object `{name?, overrides}`, whose
+`overrides` map setting names (`LADDER_OVERRIDABLE`, plus the ladder-only `RNG_SEED_STEP`
+and `SAMPLE_C1`) to values checked as the setting itself is. A class that `v` does not name
+keeps its rungs from `base` (the default `LADDER`). A class given as `[]` is off. `v` may
+also be text: a JSON map, the path of a file holding one (the command-line form), or
+`"off"`. `false` and `"off"` switch every class off; `true` is `base`.
 
 # Returns
 - A `NamedTuple` with a key for every class, each a `Tuple` of
@@ -460,29 +458,28 @@ _mergedRelations() =
 # ---------------------------------------------------------------------------
 
 # A row of `SETTING_KEYWORDS`: the setting, the keyword that carries it, the entry point
-# that takes the keyword and whether the keyword is checked by `_checkedKeywords` (the
-# checks of `loadSettings`). The older keywords (`thickness`, `probe`, `κ_δρ₁₂`, ...)
-# keep the checks and the error types they always had, so they are not `check`ed here.
+# that takes the keyword, and whether `_checkedKeywords` checks it (with the checks of
+# `loadSettings`). The older keywords (`thickness`, `probe`, `κ_δρ₁₂`, ...) keep the checks
+# and error types they always had, so they are not `check`ed here.
 _kw(setting, keyword, entry; check = false) = (; setting, keyword, entry, check)
 
-# Entries: `:seedModel`, `:runModel` and `:results` take the keyword; `:runModelArgs`
-# are the two positional arguments of `runModel` (`nSamples = N_ADAPT + N_DRAWS`,
-# `nAdapt`); `:runProject` is a keyword of `runProject` alone (a switch of the run, such
-# as `plotCompare`); `:PlotStyle` is a field of `PlotStyle` (what `results` takes as
-# `style`).
+# Entries: `:seedModel`, `:runModel` and `:results` take the keyword. `:runModelArgs` are
+# the two positional arguments of `runModel` (`nSamples = N_ADAPT + N_DRAWS`, `nAdapt`).
+# `:runProject` is a keyword of `runProject` alone (a switch of the run, such as
+# `plotCompare`). `:PlotStyle` is a field of `PlotStyle`, what `results` takes as `style`.
 """
-`SETTING_KEYWORDS`: for each of the settings of `settings.json` the keyword (and entry
-point) that carries it when a run is made from code, as `(setting, keyword, entry, check)`
-rows. Every setting is here: `seedModel` takes the geometry, hydration-shell, prior and
-c1 settings, the data (q range, error scale, excluded ranges) and the structure (chains,
-model, hydrogens, `lMax`), `runModel` the sampler, MAP-search and output-interval
-settings, `results` the table and figure settings (the plot look as a `style` built from
-the `PlotStyle` fields named here). [`seedKeywords`](@ref), [`runKeywords`](@ref) and
+`SETTING_KEYWORDS`: for each setting of `settings.json`, the keyword (and entry point) that
+carries it when a run is made from code, as `(setting, keyword, entry, check)` rows. Every
+setting is here. `seedModel` takes the geometry, hydration-shell, prior and c1 settings, the
+data (q range, error scale, excluded ranges) and the structure (chains, model, hydrogens,
+`lMax`). `runModel` takes the sampler, MAP-search and output-interval settings. `results`
+takes the table and figure settings; the plot look is a `style` built from the `PlotStyle`
+fields named here. [`seedKeywords`](@ref), [`runKeywords`](@ref) and
 [`resultsKeywords`](@ref) read it, and so does `runProject`. `entry` is `:seedModel`,
-`:runModel`, `:results`, `:runModelArgs` (the positional `nSamples`/`nAdapt` of
-`runModel`), `:runProject` (a keyword of `runProject` alone: `plotCompare`) or
-`:PlotStyle`; `check` says that the keyword is validated with the checks
-of `loadSettings` (the keywords that are new since the settings had no keyword).
+`:runModel`, `:results`, `:runModelArgs` (the positional `nSamples`/`nAdapt` of `runModel`),
+`:runProject` (a keyword of `runProject` alone: `plotCompare`) or `:PlotStyle`. `check` says
+that the keyword is validated with the checks of `loadSettings` (the keywords that are new
+since the settings had no keyword).
 """
 const SETTING_KEYWORDS = (
     # seedModel
@@ -602,12 +599,11 @@ _settingInput(v::Union{Tuple,AbstractVector}) =
     Any[x isa Symbol ? String(x) : x for x in v]
 
 """
-The keywords of `entry` (`:seedModel`, `:runModel` or `:results`) in `kw`, a
-`NamedTuple` of the values a caller passed for the checked keywords of that entry
-point, each checked as `loadSettings` checks the setting of the same name: its type,
-limits and, for the settings that depend on each other (`MODE_δρ₁₂` inside
-`BOUNDS_δρ₁₂`, `SASA_N_OCC` at most `SHELL_SAMPLE`, ...), the rules of
-`SETTING_RELATIONS`.
+The keywords of `entry` (`:seedModel`, `:runModel` or `:results`) in `kw`, a `NamedTuple`
+of the values a caller passed for the checked keywords of that entry point. Each is checked
+as `loadSettings` checks the setting of the same name: its type and limits and, for
+settings that depend on each other (`MODE_δρ₁₂` inside `BOUNDS_δρ₁₂`, `SASA_N_OCC` at most
+`SHELL_SAMPLE`, ...), the rules of `SETTING_RELATIONS`.
 
 # Returns
 - `kw` with every value in the type of the setting's default (an `Int`, a `Float64`, a
@@ -644,12 +640,11 @@ The keywords of [`seedModel`](@ref) that a setting stands for, from `settings` (
 `mode_δρ₁₂`, `φ_max`, `exclVolCorrBounds` (`EXCL_VOL_CORR_BOUNDS`), `exclVolCorrEps`,
 `shellAreaPerPoint`, `shellMinPoints`, `shellSample`, `sasaNOcc`, `beadRayRange`,
 `beadRayDirs`, `memoryHeadroom` (`MEMORY_HEADROOM`), `qMin`, `qMax`, `sigmaScale`,
-`excludeQ`, `lMax` (`LMAX`), `chains`,
-`model` and `addHydrogens` (the lower-case name of the setting where none is given). Pass
-it on with `seedModel(...; seedKeywords(settings)...)`. The sampler settings are
-[`runKeywords`](@ref), the output and plot settings [`resultsKeywords`](@ref); every
-setting is a keyword of one of the three, and `settings.json` is one way, not the only one,
-to supply them.
+`excludeQ`, `lMax` (`LMAX`), `chains`, `model` and `addHydrogens`. Where no setting name is
+given, the keyword is the lower-case name of the setting. Pass it on with
+`seedModel(...; seedKeywords(settings)...)`. The sampler settings are [`runKeywords`](@ref),
+the output and plot settings [`resultsKeywords`](@ref). Every setting is a keyword of one of
+the three. `settings.json` is one way to supply them, not the only one.
 
 # Returns
 - A `NamedTuple` of the 25 keywords.
@@ -664,14 +659,12 @@ seedKeywords(settings::AbstractDict) = _keywords(settings, :seedModel)
     runKeywords(settings) -> NamedTuple
 
 The keywords of [`runModel`](@ref) that a setting stands for, from `settings`: `sigma`
-(`VAL_SIGMA`), `δ` (`TARGET_ACCEPT`), `rngSeed`, `nChains`, `retryNAdapt`,
-`retryNDraws`, `chainStartRadii`, `ladder` (`LADDER`), `optimumChainCap`,
-`optimumMinChains`,
-`optimumChainRadius`, `optimumChainFraction`, `mapMaxIter`, `mapNStarts`,
-`mapFSuccessive`, `mapOptimaKept`, `mapJitterRadii`, `mapJitterDirections`,
-`mapJitterMaxOptima`, `mapJitterWithinNats`, `basinRestartNats`, `harvestCover`
-and `harvestDivergent`. Pass it on with `runModel(seed, runArguments(settings)...;
-runKeywords(settings)...)`.
+(`VAL_SIGMA`), `δ` (`TARGET_ACCEPT`), `rngSeed`, `nChains`, `retryNAdapt`, `retryNDraws`,
+`chainStartRadii`, `ladder` (`LADDER`), `optimumChainCap`, `optimumMinChains`,
+`optimumChainRadius`, `optimumChainFraction`, `mapMaxIter`, `mapNStarts`, `mapFSuccessive`,
+`mapOptimaKept`, `mapJitterRadii`, `mapJitterDirections`, `mapJitterMaxOptima`,
+`mapJitterWithinNats`, `basinRestartNats`, `harvestCover` and `harvestDivergent`. Pass it on
+with `runModel(seed, runArguments(settings)...; runKeywords(settings)...)`.
 
 # Returns
 - A `NamedTuple` of the 23 keywords.
@@ -701,12 +694,11 @@ runArguments(settings::AbstractDict) =
     resultsKeywords(settings) -> NamedTuple
 
 The keywords of [`results`](@ref) that settings stand for: `tableSigfigs`
-(`TABLE_SIGFIGS`), `tex` (`FIGURES_TEX`), `compile` (`FIGURES_COMPILE`),
-`formats` (`FIGURES_FORMATS`), `plotDir` (`FIGURES_DIR`), `latexCompiler`
-(`FIGURES_COMPILER`), `plotTuiSizes` (`PLOT_TUI_SIZES`) and
-`style`, the [`PlotStyle`](@ref) the `PLOT_*` settings describe (each is
-the field of the same meaning; the font is the pair `PLOT_TEXT_FONT`,
-`PLOT_MATH_FONT`). With the default settings `style` is `PlotStyle()`.
+(`TABLE_SIGFIGS`), `tex` (`FIGURES_TEX`), `compile` (`FIGURES_COMPILE`), `formats`
+(`FIGURES_FORMATS`), `plotDir` (`FIGURES_DIR`), `latexCompiler` (`FIGURES_COMPILER`),
+`plotTuiSizes` (`PLOT_TUI_SIZES`), and `style`, the [`PlotStyle`](@ref) that the `PLOT_*`
+settings describe. Each setting is the field of the same meaning; the font is the pair
+`PLOT_TEXT_FONT`, `PLOT_MATH_FONT`. With the default settings `style` is `PlotStyle()`.
 
 # Returns
 - A `NamedTuple` of the eight keywords.
@@ -728,10 +720,10 @@ function _keywords(settings::AbstractDict, entry::Symbol)
 end
 
 """
-The [`PlotStyle`](@ref) the plot settings in `settings` (what `loadSettings`
-returns) describe: each `PLOT_*` setting is the field of the same meaning (the rows of
-`SETTING_KEYWORDS` of the entry `:PlotStyle`), and the font is the pair `PLOT_TEXT_FONT`,
-`PLOT_MATH_FONT`. With the default settings it is `PlotStyle()`.
+The [`PlotStyle`](@ref) that the plot settings in `settings` (what `loadSettings` returns)
+describe. Each `PLOT_*` setting is the field of the same meaning (the `:PlotStyle` rows of
+`SETTING_KEYWORDS`), and the font is the pair `PLOT_TEXT_FONT`, `PLOT_MATH_FONT`. With the
+default settings it is `PlotStyle()`.
 """
 function _plotStyle(settings::AbstractDict)
     fields = Dict{Symbol,Any}(
@@ -747,15 +739,14 @@ _isNullable(name::Symbol) =
     settingKind(name, _settingDefault(name)) in (:optionalFloat, :optionalInt)
 
 """
-Overrides, in `settings` (a `Dict` from `loadSettings`), the settings that the
-keywords in `given` carry: `given` is a `NamedTuple` of keyword => value from
-`runProject`, where `nothing` means "take the setting" and so does `:settings`. A setting
-that may be `nothing` (`Q_MIN`, `Q_MAX`, `LMAX`: no limit, automatic) is cleared with a
-`nothing` given for it, and only `:settings` takes the saved one. The function works on any
-`NamedTuple` of keywords, so overrides of one model can be applied the same way to a copy of
-`settings`. Every given value is checked as
-`loadSettings` checks its setting, and the rules between settings are checked on the
-result; `settings` is changed only if all pass.
+Overrides, in `settings` (a `Dict` from `loadSettings`), the settings that the keywords
+in `given` carry. `given` is a `NamedTuple` of keyword => value from `runProject`.
+`nothing` means "take the setting", and so does `:settings`. A setting that may be
+`nothing` (`Q_MIN`, `Q_MAX`, `LMAX`: no limit, automatic) is cleared by giving `nothing`
+for it; only `:settings` takes the saved value. The function works on any `NamedTuple` of
+keywords, so the overrides of one model can be applied the same way to a copy of
+`settings`. Every given value is checked as `loadSettings` checks its setting, and the
+rules between settings are checked on the result. `settings` is changed only if all pass.
 
 # Exceptions
 - [`InvalidSettingsError`](@ref) with a line for each problem.

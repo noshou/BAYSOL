@@ -18,10 +18,10 @@ using ..Geometry: SphereCloud, excludedVolume
 
 """
 The local store (downloaded structures, component files, hydrogenated copies): the
-structure cache, `Platform.structure_cache()`. That is the folder the environment variable
-`BAYSOL_CACHE` names when it is an absolute path (the launcher and the terminal interface
-set it), otherwise `_structures` in the caches folder of the system (`Platform.cache_dir`),
-the same folder the setup wizard proposes. Created on first use.
+structure cache, `Platform.structure_cache()`. It is the folder that the environment
+variable `BAYSOL_CACHE` names, when that is an absolute path (the launcher and the terminal
+interface set it). Otherwise it is `_structures` in the system's caches folder
+(`Platform.cache_dir`), the folder the setup wizard proposes. Created on first use.
 """
 function _storeDir()::String
     dir = Platform.structure_cache()
@@ -58,8 +58,8 @@ A structure in which more than this fraction of the atoms have a B-factor of exa
 const DUMMY_ZERO_FRACTION = 0.05
 
 """
-Above this fraction the zero-B, zero-occupancy rule does not fire: a file whose atoms all
-have occupancy 0 and B 0 (SASDR99) carries no information about which atoms are dummies.
+Above this fraction the zero-B, zero-occupancy rule does not fire. A file whose atoms all
+have occupancy 0 and B 0 (SASDR99) says nothing about which atoms are dummies.
 """
 const DUMMY_ZERO_MAX_FRACTION = 0.95
 
@@ -131,18 +131,18 @@ const NUCLEOBASE_ATOMS = ("N1", "N3", "N7", "N9", "C2", "C4", "C5", "C6", "C8")
 
 """
 Whether the model keeps the ligands of a structure (owner, 2026-11-11 and 2026-11-13:
-"nothing should be dropped"): every HETATM group that is not a water
+"nothing should be dropped"). A ligand is every HETATM group that is not a water
 ([`WATER_NAMES`](@ref)): heme, metals, glycans, nucleotide triphosphates and other
-cofactors, detergent heads, placeholders (`UNK`, `UNL`, `DUM`) and residues the component
-dictionary does not know, scatters as heavy atoms, as in CRYSOL, which keeps every
+cofactors, detergent heads, placeholders (`UNK`, `UNL`, `DUM`), and residues the component
+dictionary does not know. It scatters as heavy atoms, as in CRYSOL, which keeps every
 non-water record ([`ligandSelector`](@ref)). An atom is kept when its element (the element
-column, else the atom name) is one the radius table knows; a residue without component
-data is kept and warned about once, and an atom of an unknown element is dropped and
-warned about once, with the residue name and the count. Ligands carry no hydrogens except
-those the file gives (pdb2pqr leaves them as they are): a deficit of a fraction of a
-percent of the electrons; they take part in the excluded volume and the accessible surface
-like any atom. Waters stay out: the hydration shell stands for them. The default of the
-`ligands` keyword of [`loadMolecule`](@ref); not a setting."""
+column, else the atom name) is one the radius table knows. A residue without component
+data is kept and warned about once. An atom of an unknown element is dropped and warned
+about once, with the residue name and the count. Ligands carry no hydrogens except those
+the file gives. pdb2pqr leaves them as they are. The deficit is a fraction of a percent of
+the electrons. They take part in the excluded volume and the accessible surface like any
+atom. Waters stay out, since the hydration shell stands for them. This is the default of
+the `ligands` keyword of [`loadMolecule`](@ref), not a setting."""
 const KEEP_LIGANDS = true
 
 """

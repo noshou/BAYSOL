@@ -46,7 +46,7 @@ _methodTag(::NoTitration) = "notitration"
 """
 The terminus flag groups ([`_terminusGroups`](@ref)) of the chains that have a free
 terminus to override, from the pKa `records` alone. A single group (or none) means every
-chain agrees. [`NoTitration`](@ref) overrides nothing: no groups.
+chain agrees. [`NoTitration`](@ref) overrides nothing, so it has no groups.
 """
 _cheapTerminusGroups(::Propka, records, pH::Real) =
     _terminusGroups(records, pH, _terminiChains(records))
@@ -55,10 +55,10 @@ _cheapTerminusGroups(::NoTitration, _, ::Real) = Dict{Vector{String},Vector{Stri
 """
 Python snippet that starts pdb2pqr with its repair limit lifted. pdb2pqr rebuilds the heavy
 atoms a residue lacks only while at most 10 % (`REPAIR_LIMIT`) of the structure's heavy
-atoms are missing; above that it logs an error and goes on without repairing, and then
-stops on the hydrogens it put on the incomplete residues (`Found gap in biomolecule
-structure`; models with truncated side chains, SASDN75). The limit is a constant of
-`pdb2pqr.main` with no command-line option, so the module attribute is set before `main()`.
+atoms are missing. Above that it logs an error, goes on without repairing, and stops on
+the hydrogens it put on the incomplete residues (`Found gap in biomolecule structure`;
+models with truncated side chains, SASDN75). The limit is a constant of `pdb2pqr.main`
+with no command-line option, so the module attribute is set before `main()`.
 """
 const PDB2PQR_NO_REPAIR_LIMIT = join(
     [
@@ -118,16 +118,15 @@ function dropBlankLines(inPath::AbstractString, outPath::AbstractString)::Bool
 end
 
 """
-Run pdb2pqr on `inPath` with the force field `ff` (a [`FORCE_FIELDS`](@ref) entry),
-the titration arguments `titrationArgs` and the global --neutraln/--neutralc `flags`,
-writing hydrogenated output to `outPath`. Modified nucleotides are run as the standard
-residue of their base and get their own names back ([`relabelModified`](@ref)); the
-non-nucleotide ends of a nucleic chain run under chain ids of their own
-([`isolateChainEnds`](@ref)).
-Throws [`Pdb2pqrError`](@ref) if pdb2pqr isn't
-found, exits non-zero, doesn't produce `outPath`, or leaves a nucleotide residue of the
-input out of it (see [`_checkNucleotidesKept`](@ref)). Heavy atoms pdb2pqr dropped are put
-back ([`restoreDroppedAtoms!`](@ref)).
+Run pdb2pqr on `inPath` with the force field `ff` (a [`FORCE_FIELDS`](@ref) entry), the
+titration arguments `titrationArgs` and the global --neutraln/--neutralc `flags`. The
+hydrogenated output goes to `outPath`. Modified nucleotides run as the standard residue of
+their base and get their own names back ([`relabelModified`](@ref)). The non-nucleotide
+ends of a nucleic chain run under chain ids of their own ([`isolateChainEnds`](@ref)).
+Throws [`Pdb2pqrError`](@ref) if pdb2pqr is not found, exits non-zero, does not produce
+`outPath`, or leaves a nucleotide residue of the input out of it (see
+[`_checkNucleotidesKept`](@ref)). Heavy atoms pdb2pqr dropped are put back
+([`restoreDroppedAtoms!`](@ref)).
 
 # Returns
 The counts `(; restored, added, h5tDropped, ligands)` of that step.
@@ -141,16 +140,15 @@ function _runPdb2pqr(
     tools = force(_CONDA[])
     pdb2pqr = tools.pdb2pqr
     pdb2pqr === nothing && throw(Pdb2pqrError("pdb2pqr not found in CondaPkg environment"))
-    # modified nucleotides: hydrogenated through the standard residue of their base
-    # chains that reuse an id and residue numbers get their own ids, true duplicate atoms
-    # are dropped (kept in the output: chain ids never reach the scattering model); waters
-    # never scatter and pdb2pqr's water optimisation fails on an oxygen not named O/OW
-    # (`O1` in old crystal files), so they are removed from the copy it gets
+    # Chains that reuse an id and residue numbers get their own ids. The output keeps
+    # them, since chain ids never reach the scattering model. True duplicate atoms are
+    # dropped. Waters never scatter, and pdb2pqr's water optimisation fails on an oxygen
+    # not named O/OW (`O1` in old crystal files), so they are removed from the copy.
     sanitized = outPath * ".sanitized.pdb"
     inPath =
         sanitizedCopy(inPath, sanitized; waters = true) === nothing ? inPath : sanitized
-    # residues without a backbone (C-alpha-only stretches, a split-off phosphate) cannot
-    # be built on: they stay out of the run and are put back as deposited
+    # Residues without a backbone (C-alpha-only stretches, a split-off phosphate) cannot
+    # be built on. They stay out of the run and are put back as deposited.
     heldPath = outPath * ".held.pdb"
     held = holdBackIncomplete(inPath, heldPath)
     base = held.held == 0 ? inPath : heldPath
@@ -239,15 +237,15 @@ function resolveHydrogens(
     _ffArgument(ff)  # reject an unknown force field before anything is looked up
     outPath = _hydrogensPath(abspath(pdbPath), pH, ff, titration)
     _cached(outPath) && return outPath
-    # one pdb2pqr run per (structure, pH, ff, method); concurrent
-    # callers wait, then find the cached file
+    # One pdb2pqr run per (structure, pH, ff, method). Concurrent callers wait, then
+    # find the cached file.
     return @lock _pathLock(outPath) _resolveHydrogens(pdbPath, pH, ff, titration)
 end
 
 """
 Whether `outPath` is a usable cache hit: the file and its `.balance` side file. A file
-without the side file, or with the three-field one of the versions that put no ligand back,
-is recomputed (it lacks the ligands pdb2pqr dropped).
+without the side file, or with the three-field one that older versions wrote (no ligands
+put back), is recomputed. It lacks the ligands pdb2pqr dropped.
 """
 _cached(outPath::AbstractString)::Bool =
     isfile(outPath) && hydrogenationBalance(outPath) !== nothing
@@ -332,45 +330,37 @@ function _resolveHydrogens(
     if !_cached(outPath)
         records = _pKaRecords(titration, abspdb)
         targs = _titrationArguments(titration, pH)
-        # Cheap pre-check, straight from the pKa records, no file I/O: does a
-        # termini conflict genuinely exist? Deciding this doesn't need the
-        # full chain list (a chain with no free terminus can't disagree with
-        # anything), which matters because some legacy/tool-generated .pdb
-        # fixtures (e.g. non-standard MODEL-record spacing from a DCD->PDB
-        # trajectory converter) fail BioStructures' strict fixed-column
-        # parser even though pdb2pqr itself handles them fine -- the common
-        # (no-conflict) case below must never require that strict parse, or
-        # every such file would regress even though nothing here actually
-        # needed to read it.
+        # Cheap pre-check from the pKa records alone, no file I/O: is there a real termini
+        # conflict? A chain with no free terminus cannot disagree, so the chain list is not
+        # needed. This matters because some legacy .pdb fixtures (for example non-standard
+        # MODEL-record spacing from a DCD-to-PDB converter) fail BioStructures' strict
+        # parser, though pdb2pqr reads them. The no-conflict case must never need that.
         cheapGroups = _cheapTerminusGroups(titration, records, pH)
 
-        # inside the store, so the final move is a rename within
-        # one directory (a reader sees the whole file or none)
+        # Inside the store, so the final move is a rename within one directory
+        # (a reader sees the whole file or none).
         tmpdir = mktempdir(storedir)
         try
             if length(cheapGroups) ≤ 1
-                # Common case: every chain (if any even has a free terminus)
-                # rounds to the same termini decision -- one pdb2pqr run on
-                # the whole structure, no BioStructures parse needed at all.
+                # Common case: every chain (if any has a free terminus) rounds to the
+                # same termini decision. One pdb2pqr run on the whole structure, with
+                # no BioStructures parse.
                 flags = isempty(cheapGroups) ? String[] : only(keys(cheapGroups))
                 tmpOut = joinpath(tmpdir, "hydrogenated.pdb")
                 balance = _runPdb2pqr(abspdb, ff, targs, flags, tmpOut)
-                # Callers for this key are serialized by `resolveHydrogens`'s
-                # lock, and the key fully determines the output, so replacing
-                # an existing file is harmless.
+                # The caller holds this key's lock, and the key fixes the output,
+                # so replacing an existing file is harmless.
                 mv(tmpOut, outPath; force = true)
                 _writeBalance(outPath, balance)
             else
-                # Genuine conflict: NOW the full chain list is needed (so a
-                # chain with no free terminus of its own still ends up kept
-                # in exactly one group below, not silently dropped). It is read
-                # by text, from the chain-id column: BioStructures' strict parser
-                # refuses files pdb2pqr handles fine (hybrid-36 atom serials).
-                # The chain ids as pdb2pqr sees them: after `sanitizedCopy`, which
-                # gives a reused id (SASDBZ2: ten blank-chain linkers) its own.
-                # The run outputs carry those ids and `_mergeChainsByText` keeps
-                # only the listed chains, so the ids of the original file alone
-                # dropped the relabelled chains from the merge.
+                # Genuine conflict: the full chain list is needed, so a chain with no
+                # free terminus is still kept in exactly one group. It is read by text,
+                # from the chain-id column, since BioStructures' strict parser refuses
+                # files pdb2pqr handles (hybrid-36 atom serials). These are the ids
+                # pdb2pqr sees, after `sanitizedCopy`, which gives a reused id (SASDBZ2:
+                # ten blank-chain linkers) its own. The run outputs carry those ids.
+                # `_mergeChainsByText` keeps only the listed chains, so the ids of the
+                # original file alone would drop the relabelled chains from the merge.
                 chainsPdb = joinpath(tmpdir, "chains.pdb")
                 chainsSrc =
                     if sanitizedCopy(abspdb, chainsPdb; waters = true) === nothing
@@ -379,20 +369,14 @@ function _resolveHydrogens(
                         chainsPdb
                     end
                 groups = _terminusGroups(records, pH, _textChainIds(chainsSrc))
-                # Different chains need different --neutraln/--neutralc
-                # settings, which pdb2pqr can't apply per-chain in one run.
-                # Run pdb2pqr once per needed flag combination -- always on
-                # the FULL original structure, never a chain subset, so
-                # PROPKA/pdb2pqr's own titration-state and hydrogen-
-                # placement geometry always sees the intact multi-chain
-                # complex (interface termini are exactly the ones likely to
-                # be sensitive to neighbouring chains, so isolating a chain
-                # before this step would change the electrostatic/steric
-                # context PROPKA reasons over, not just which flag applies)
-                # -- then keep, from each run's output, only the chains
-                # that actually needed that run's flags, and merge those
-                # per-chain slices into one hydrogenated structure (by text,
-                # the lines verbatim).
+                # Chains need different --neutraln/--neutralc settings, which pdb2pqr
+                # cannot apply per chain in one run. So run pdb2pqr once per flag
+                # combination, always on the FULL original structure, never a chain
+                # subset. PROPKA and pdb2pqr then see the intact complex. Interface
+                # termini are the most sensitive to neighbouring chains, so isolating
+                # a chain would change the context, not just the flag. From each run,
+                # keep only the chains that needed its flags, and merge those slices
+                # into one structure by text, lines verbatim.
                 runs = Tuple{String,Vector{String}}[]
                 total = (; restored = 0, added = 0, h5tDropped = 0, ligands = 0)
                 for (i, (flags, groupChains)) in enumerate(groups)

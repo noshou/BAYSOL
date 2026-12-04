@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Per-atom "displaced solvent volume" (Å³), for the excluded-volume dummy
-# species, **not** a physical atomic size. Bonded atoms overlap heavily, so
-# an isolated van der Waals sphere (AtomicRadii/sphereVolume) overcounts
-# the volume a bonded atom actually displaces from the bulk solvent; computed
-# geometrically per atom (radical-plane/power-diagram sampling, see
-# excludedVolume below) rather than looked up from a per-element table.
+# Per-atom displaced-solvent volume (Å³) for the excluded-volume dummy species. It is
+# **not** a physical atomic size. Bonded atoms overlap heavily, so an isolated van der Waals
+# sphere (AtomicRadii/sphereVolume) overcounts the volume a bonded atom displaces from the
+# bulk solvent. It is computed per atom, geometrically (radical-plane/power-diagram
+# sampling, see excludedVolume below), not looked up from a per-element table.
 
 "Volume of a sphere of radius rad."
 sphereVolume(rad::Float64)::Float64 = (4.0 / 3.0) * π * rad^3
@@ -23,9 +22,8 @@ i's excluded volume is the intersection
 
 where `power_k(x)` = |x - `p_k`|² - `r_k²`, and x is a point within i's vdW radius.
 
-Rather than computing `S_i` exactly (the volume of a ball clipped by the
-half-spaces, which has no simple closed  form once more than one neighbour
-cuts the same region), `S_i` is estimated by sampling: `N_VOL_SHELL` points
+No simple closed form exists for the volume of a ball clipped by several half-spaces, so
+`S_i` is estimated by sampling: `N_VOL_SHELL` points
 from [`_PTS`](@ref) are scaled/translated onto i's sphere,
 each is tested against every overlapping neighbour's radical plane
 (dot(x - `pI`, n) ≤ `planeDist`, computed as dot(x, n) ≤ `planeDist` +
@@ -98,10 +96,8 @@ function _excludedVolumeBlock!(
 
         pI = (x, y, z)
 
-        # candidate list of all possible overlapping radii.
-        # Radii can overlap when: d_ij < r_i + r_j, and since
-        # r_j ≤ rMax; d_ij < r_i + r_j ≤ r_i + rMax
-        # inrange requires an AbstractVector query point, not a Tuple/Vec3
+        # Candidates: neighbours that may overlap. Overlap needs d_ij < r_i + r_j, and
+        # r_j ≤ rMax, so d_ij < r_i + rMax. `inrange` needs an AbstractVector query point.
         candidates = inrange(tree, SVector(pI), rads[i] + rmax)
 
         if length(candidates) == 1
@@ -121,10 +117,8 @@ function _excludedVolumeBlock!(
                 # only actual overlaps matter
                 dst ≥ rads[i] + rads[c] && continue
 
-                # radical plane between i and j. Store the threshold
-                # planeDist + dot(pI, n) rather than planeDist,
-                # so the per-sample-point test below is dot(x, n) > thresh
-                # instead of dot(x .- pI, n) > planeDist.
+                # Radical plane between i and j. Store the threshold planeDist + dot(pI, n),
+                # not planeDist, so the per-point test below is dot(x, n) > thresh.
                 dst2 = dst^2
                 planeDist = (dst2 + rads[i]^2 - rads[c]^2) / (2 * dst)
                 n = (pJ .- pI) ./ dst
@@ -132,17 +126,14 @@ function _excludedVolumeBlock!(
                 push!(planes, (n, planeDist + dot(pI, n)))
             end
 
-            # Scale/translate each of _pts onto atom i's sphere and count
-            # victims: points that fall beyond at least one neighbour's
-            # radical plane, i.e. are claimed by that neighbour instead of i.
-            # break on first violation, since a point is a victim at most
-            # once regardless of how many planes it fails.
+            # Scale and translate each of _PTS onto atom i's sphere, and count victims:
+            # points beyond at least one neighbour's radical plane, i.e. claimed by that
+            # neighbour. A point is a victim at most once, however many planes it fails.
             # survivors = N_VOL_SHELL - victims.
             #
-            # Vectorized over points rather than breaking early per point: map every
-            # point onto the sphere once, then test each plane against all of them,
-            # OR-ing the result. The comparison is exactly dot(x, n) > thresh as before
-            # (same terms, same order), so the count is unchanged.
+            # Vectorized over points: map every point onto the sphere once, then test each
+            # plane against all of them, OR-ing the result. The comparison is exactly
+            # dot(x, n) > thresh (same terms, same order), so the count is unchanged.
             victims = 0
             if !isempty(planes)
                 r = rads[i]
@@ -161,7 +152,7 @@ function _excludedVolumeBlock!(
                 victims = count(hit)
             end
 
-            # scale vdW volume by num of survivors
+            # Scale the vdW volume by the surviving fraction.
             vols[i] = sphereVolume(rads[i]) * (N_VOL_SHELL - victims) / N_VOL_SHELL
 
         end

@@ -1,6 +1,6 @@
 # BAYSOL setup wizard
 
-`SetupWizard` is the small program behind `baysol setup`. It decides where BAYSOL keeps its data, what the launcher starts and which shortcuts exist, and it repairs, inspects and removes an installation. It is independent of the terminal interface and of the fitting code: it uses only the Julia standard library (`REPL.TerminalMenus`), so it starts at once.
+`SetupWizard` is the small program behind `baysol setup`. It decides where BAYSOL keeps its data, what the launcher starts and which shortcuts exist. It also repairs, inspects and removes an installation. It does not depend on the terminal interface or the fitting code. It uses only the Julia standard library (`REPL.TerminalMenus`), so it starts at once.
 
 ## When it runs
 
@@ -66,7 +66,7 @@ Apply keeps an undo journal. An error or Ctrl+C undoes everything it did.
 
 ### Check dependencies
 
-The packaged app carries its own Julia, Node, 7-Zip and Python tools, so the check never looks for them. It only looks at what is outside the bundle, and everything on the list is optional. It runs when you pick **Check dependencies** in Advanced (not at the first setup). It first scans and prints a report (present, missing, optional, not applicable on this system), then offers to install each missing item with a prompt of its own, always Yes or No. Nothing is installed without a Yes. Where no answer could install the item (the command needs administrator rights, `sudo`, there is no package manager, or it is a manual step) there is no question: the command or the instruction is shown as a note for you to follow, never run by the wizard.
+The packaged app carries its own Julia, Node, 7-Zip and Python tools, so the check never looks for them. It only looks at what is outside the bundle, and everything on the list is optional. It runs when you pick **Check dependencies** in Advanced (not at the first setup). It first scans and prints a report (present, missing, optional, not applicable on this system), then offers to install each missing item with a prompt of its own, always Yes or No. Nothing is installed without a Yes. Where the wizard cannot install the item (the command needs administrator rights, `sudo`, there is no package manager, or it is a manual step), there is no question. The command or the instruction is shown as a note for you to follow. The wizard never runs it.
 
 | Item                  | Kind     | Detection                                                         | Install route                                                                                                                              |
 | --------------------- | -------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -111,7 +111,7 @@ The wizard proposes these folders for the projects and the cache (an existing `i
 | macOS   | `~/Library/Application Support/baysol`                | `~/Library/Caches/baysol/_structures`                            |
 | Windows | `%LOCALAPPDATA%\baysol`                               | `%LOCALAPPDATA%\baysol-cache\_structures` (a sibling: Windows has one folder for both, and a cache inside the projects folder would be swept up with the work) |
 
-Uninstall deletes the bundle folder only if it is an absolute folder holding `baysol`/`baysol.exe` that does not contain the home, projects, cache or configuration folder; otherwise it is kept and the log says why. On Windows a bundle that is in use is removed by a detached PowerShell after BAYSOL exits (the path is passed in an environment variable, never in the script text).
+Uninstall deletes the bundle folder only if it is an absolute folder holding `baysol`/`baysol.exe`, and it does not contain the home, projects, cache or configuration folder. Otherwise the folder is kept, and the log says why. On Windows a bundle that is in use is removed by a detached PowerShell after BAYSOL exits (the path is passed in an environment variable, never in the script text).
 
 It records `home`, `structureCache` (the cache folder), `desktop`, `desktopIcon`, `taskbarPin`,  `pathLink`, `threads`, `opens`, `packageManager` (the preferred package manager, absent when none was chosen) and the answers about the optional dependencies (`dep.<name>`). The launcher turns it into `BAYSOL_HOME`, `BAYSOL_CACHE` and `BAYSOL_THREADS`, unless those are already set (a variable you set wins). A change takes effect the next time BAYSOL starts. The wizard also puts the shortcuts in place from the files of the bundle: the icon of this system (`baysol.icns`, or `baysol.ico` on Windows) and the launcher script (`baysol.sh`, `BAYSOL.command` or `baysol.cmd`).
 

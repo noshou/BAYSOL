@@ -1,7 +1,7 @@
 # Tests
 
-Everything under `test/` is a test, test data, an example fit that doubles as a test, or something that runs or
-supports them.
+Everything under `test/` is a test, test data, an example fit that doubles as a test, or a helper
+for them.
 
 | directory | contents |
 |---|---|
@@ -12,8 +12,9 @@ supports them.
 | [`fitting_tests/`](fitting_tests/README.md) | 112 end-to-end SASBDB entries (56 with a single-structure reference fit, 56 replacement entries; protein, DNA and RNA), each a script that doubles as a worked example, with the workbook of numbers, the timing table and the figures (`.tex`) it wrote |
 | [`visualize/`](visualize/README.md) | optional visual checks for the geometry code (plotting; not part of the suite) |
 
-Four Julia environments are involved: `test/` (the unit suite), `test/fitting_tests/` (no plotting package: the figures come from `BAYSOL.results`),
-`test/visualize/` (GLMakie for the visual checks), and the root package.
+Four Julia environments are used: `test/` (the unit suite), `test/fitting_tests/` (no plotting
+package: the figures come from `BAYSOL.results`), `test/visualize/` (GLMakie for the visual
+checks), and the root package.
 
 ```bash
 julia --project=test dev/scripts/unittests.jl                 # the whole unit suite

@@ -3,15 +3,14 @@
 The terminal interface (TUI) is the first way to use BAYSOL: a full-screen program that runs in
 a terminal window, with menus, forms and tables, and no code to write. You make a *project*, put
 a 3D model, your curve and your buffer into it, press one key to fit, and read the results in the
-same window. It runs on **Linux, macOS and Windows**. The second way, for scripting and for
-batches, is the [script guide](script-guide.md). Installing comes first: [Install BAYSOL](install.md). The full
+same window. It runs on **Linux, macOS and Windows**. The second way, for scripts and batches, is
+the [script guide](script-guide.md). Install first: [Install BAYSOL](install.md). The full
 reference of every screen, key and file is the [terminal interface guide](../tui/README.md).
 
-> **Status, said plainly.** The developers have run the interface on **Linux (ARM)** and on
-> **Windows 11**. **macOS has not been tested**: its parts (opening a folder or a file chooser
-> from the interface, stopping a run) are written from the documentation of that system.
-> Everything you do inside the interface (menus, forms, tables, viewers) works the same on every
-> system.
+> **Status.** The developers have run the interface on **Linux (ARM)** and on **Windows 11**.
+> **macOS has not been tested.** Its parts (opening a folder or a file chooser from the interface,
+> stopping a run) are written from the system's documentation. Everything inside the interface
+> (menus, forms, tables, viewers) works the same on every system.
 
 ## The main menu
 
@@ -21,13 +20,13 @@ until you leave it), **settings** (the global ones), **help** (a page about the 
 wizard and uninstalling) and **quit**.
 
 - Move with the arrow keys and press **Enter**, or press the option's letter: `n`, `l`, `o`, `s`,
-  `h`, `q`. The box at the bottom lists the keys that work from where the cursor is, and nothing else.
+  `h`, `q`. The box at the bottom lists only the keys that work where the cursor is.
 - **`q`** in the main menu quits. **^c** and **^d** quit from anywhere (they also stop a
   run that is going). **Esc never quits**: it only closes what is open (a prompt, a list, a
   viewer). **^x** goes back one screen.
 - **^t** opens the theme list, on any screen: 20 themes (10 light, 10 dark), each with an
-  emoji and its colours. Arrows move, Enter picks, Esc leaves. The theme you leave in is the one the
-  next start uses.
+  emoji and its colours. Arrows move, Enter picks, Esc leaves. The theme you leave in is used at
+  the next start.
 
 ## Make a project
 
@@ -51,7 +50,7 @@ original is never touched. You can add several models: each is fitted in turn, i
 `^r` on the model list deletes a model from the project (after a question). `^o` on the list opens the
 **settings of that model**: the project's sheets, showing which settings the model overrides (`overridden`)
 and which it takes from the project (`inherited`, muted); `^r` there gives a group the project's values
-again. They are saved in `model-settings.json` of the project, only what differs. Settings of the whole run
+again. Only the differences are saved, in `model-settings.json` of the project. Settings of the whole run
 (the figures' look, `TABLE_SIGFIGS`, `FIGURES_*`) are not offered for a model.
 
 If you only have a sequence, make a 3D model with another program first: BAYSOL fits a
@@ -59,9 +58,10 @@ structure, not a sequence.
 
 ## 2. Import the curve
 
-Open **data** (`d`) and choose **load a file**. Give the full path of your curve: any delimited
-text file (`.dat`, `.fit`, `.csv`, `.tsv`, `.txt`, anything; the path suggestions and the file picker list those and the usual curve names; tabs, commas, semicolons, `|` or aligned
-columns) or an `.xlsx` workbook (its first sheet). The **import screen** opens: on the left the
+Open **data** (`d`) and choose **load a file**. Give the full path of your curve. It is any delimited
+text file (`.dat`, `.fit`, `.csv`, `.tsv`, `.txt`, or anything else, with tabs, commas, semicolons,
+`|` or aligned columns), or an `.xlsx` workbook (its first sheet). The path suggestions and the
+file picker list these files and the usual curve names. The **import screen** opens: on the left the
 options, on the right a live preview of how the file is read, with the file's own line numbers.
 
 ```
@@ -117,7 +117,9 @@ changed. Back on the data screen, two more things are required:
 
 - **`q units`**: Enter or `^k` turns `nm⁻¹` and `Å⁻¹` and saves it at once (`^k` is the unit key of q, energy and concentrations). A new
   curve starts as `Å⁻¹`, so **set it right**: a curve in nm⁻¹ read as Å⁻¹ gives absurd fits.
-- **`energy`**: the X-ray energy as a wavelength in nm by default (above 0; `^k` relabels the unit nm, Å, eV or keV: the number is kept, Julia converts at run time). There is no default.
+- **`energy`**: the X-ray energy, read as a wavelength in nm by default. It must be above 0. `^k`
+  relabels the unit as nm, Å, eV or keV. The number is kept, and Julia converts it at run time.
+  There is no default.
 - **`change the columns`** reopens the import with the choices you made, so you can correct them.
 - **`reference fit`** lists the **reference curves** of the project (the depositor's CRYSOL or FoXS fit, for
   the comparison figure of a run). `shift+a` adds one from any table, through the same import screen with
@@ -133,8 +135,10 @@ Open **buffer** (`b`). It has the rows `buffer (N solutes)`, `custom solutes (N)
 solutes. A **recipe** is a named buffer saved for every project (with its pH and σ): save the current buffer as
 one, or load one into this project's table (the list narrows as you type; nothing changes on disk until `^w`; a buffer that has solutes asks
 `replace N solutes with recipe "NAME"?`). `^e` in the global settings menu opens the recipes and the custom
-solutes. The recipes table saves every edit by itself; `^r` marks a recipe and `^w` (shown only then) deletes the marked ones. The project, the buffer and each recipe can carry titled **notes** (`shift+n` in the project menu and on the
-buffer table and the recipes table; a small built-in editor, no length limit; `^w` saves; leaving with an unsaved edit asks `discard 1 change?` (Enter drops it); the buffer's notes are written at once, only solutes and pH wait for `^w`); the project's notes travel in
+solutes. The recipes table saves every edit by itself; `^r` marks a recipe and `^w` (shown only then) deletes the marked ones. The project, the buffer and each recipe can carry titled **notes**. Press `shift+n` in the project
+menu, on the buffer table or on the recipes table. The notes use a small built-in editor with no
+length limit. `^w` saves. Leaving with an unsaved edit asks `discard 1 change?` (Enter drops it).
+Buffer notes are written at once, while solutes and pH wait for `^w`. The project's notes travel in
 every run's archive.
 
 **Buffer templates (`shift+b` on the table):** pick a standard buffer (Tris, HEPES, MES, phosphate, citrate, PBS, ...), type the concentration and the pH, and the rows of the buffer and of the counter-ion that titrating it to that pH adds are filled in, with uncertainties, from sourced constants (pK at the temperature of the pH, Davies activity, self-consistent ionic strength; assumptions: pH set at the buffer's temperature unless you choose 22 °C or another, HCl for amine bases, NaOH otherwise). The rows follow the pH row (and the temperature, when set at the buffer's) until you edit one by hand; pick the template again to change it. Two rows of the same solute (`cl-`, `chloride`) are refused.
@@ -180,8 +184,8 @@ every run's archive.
 
 `settings` in the project menu opens four sheets: `output`, `model`, `sampler` and `plots`
 (hotkeys `u`, `m`, `a`, `p`). Each is a list of settings in groups (left and right arrows switch
-group), with a description of the highlighted one under it. The defaults are sound: 300 warm-up
-and 700 kept draws on each of 8 chains is the sampler default.
+group), with a description of the highlighted one under it. The defaults are sound. The sampler
+default is 300 warm-up and 700 kept draws on each of 8 chains.
 
 - **Enter** edits: yes/no turns over, a colour is picked from a list (or typed as `#rrggbb`),
   a font from the fonts installed on this machine (the math font only from fonts with a `MATH` table),
@@ -221,14 +225,15 @@ chains nearly agree, `R̂` just above 1.01), the retry ladder runs longer warm-u
 chains, and each rung costs more than the one before; the ladder does not guarantee that the
 fit ends in convergence. The number of attempts also depends on the seed and on the computer:
 the same fit can take 3 attempts on one machine and 10 on another. If a fit is much slower than
-usual, stop it with **^c** and try another **RNG seed** (Settings, sampler, sampling) or a
-shorter **retry ladder** (Settings, sampler, retry ladder) before allowing more; a different seed
-costs one normal attempt, but do not shop for a seed that passes: report the one you used. A failed run still writes its log, with the class of the failure.
+usual, stop it with **^c**. Then try another **RNG seed** (Settings, sampler, sampling) or a
+shorter **retry ladder** (Settings, sampler, retry ladder), rather than letting it run more
+attempts. A different seed costs one normal attempt. Do not shop for a seed that passes: report
+the one you used. A failed run still writes its log, with the class of the failure.
 
 **^c (or ^d) stops the run and quits the program**: Julia is asked to finish its log, then
 stopped. Only one run per project can be live at once: another start says
-`a run is in progress (pid N)`. While it runs you can edit nothing that it uses: it works on a copy of your project
-files made at the start.
+`a run is in progress (pid N)`. While it runs, you cannot edit anything it uses. It works on a
+copy of your project files, made at the start.
 
 ## 6. Read the results
 
@@ -276,9 +281,10 @@ manager. Once a run exists it offers `open project folder` and **`open runs`**.
   (set the path in the output settings; a path you set is never replaced by another compiler).
 - **`^r`** deletes the whole run, after a question (never one that is still running).
 
-When a run ends, the program **packs** it (the run screen says `packing`): EVERYTHING of the run (`run.json`, the
-workbooks, the logs, the inputs, the plots) goes into ONE 7z archive, `runs/<stamp>.7z`, which is tested before the
-run folder is removed; if packing fails the folder stays as it was and the note says why. Runs, logs and plots read
+When a run ends, the program **packs** it (the run screen says `packing`). All of the run (`run.json`,
+the workbooks, the logs, the inputs, the plots) goes into ONE 7z archive, `runs/<stamp>.7z`. The
+archive is tested before the run folder is removed. If packing fails, the folder stays as it was
+and the note says why. Runs, logs and plots read
 the archive, or the plain folder of a run that is still going, alike.
 
 ## Logs: read and restore what a run used
