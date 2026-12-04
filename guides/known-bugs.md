@@ -188,8 +188,10 @@ were not rebuilt there.
 - *`bysl audit` lists `libz` and `libpython` as missing* in the macOS bundle, where both are
   shipped and found.
 
-**macOS**
-
+- *In the interface there was no way to remove a model once one was selected* (reported
+  2026-12-03). Fixed in `tui/src/screens/model-screen.tsx`: the model menu has `remove a model`,
+  which asks `remove <file>? enter removes it, esc keeps it` and calls `deleteModelAsync`. Still to
+  check by hand in a real terminal.
 - *TODO, open. GOAL (owner, 2026-12-01): reduce the size of the INSTALLED `baysol` folder, never just
   the download; the folder is read-only (nothing is written inside it). It is large on macOS (about
   1 GB; not measured, the 0.5.1 LOGs do not record it).* macOS has no UPX, and the `.dmg` (LZMA, `ULMO`) shrinks only the download. Hard rule:
@@ -207,6 +209,19 @@ were not rebuilt there.
   result; then decide and implement the install step, and update `guides/install.md`. Details:
   `dev/README.md` (compression probe).
 
+- *Shift+A was broken, and on leaving to the terminal a messy black background stayed* (reported
+  2026-12-03 from `~/Applications/baysol/BAYSOL.command` on macOS Terminal). Changed, not yet
+  checked in a real terminal: the interface clears the screen and resets the attributes before and
+  after it starts the setup wizard (`clearScreen` in `tui/src/core/file-system.ts`), and the wizard
+  resets its colours when it ends (`runWizard`, `finally`).
+- *The logo of the setup wizard was drawn as blank lines in Terminal on macOS* (2026-12-03).
+  Changed, not yet checked in Terminal and iTerm2: `drawIcon` now draws a 6 x 6 pixel icon (3 text
+  rows) with half blocks, truecolor where `COLORTERM` says so, else the 256 colours; with no colour
+  it prints a small box with the name. If the half-block glyph misrenders, spaces with a
+  background colour are the fallback.
+- *Installed size with `applesauce` (zlib, level 9), measured 2026-12-03 on arm64:* 884.36 MiB (927
+  MB) became 263.70 MiB on disk (70.6 % saved, 75 of 78 files compressed) in the install step. Start
+  times of the compressed folder are not measured yet (`bysl pkg probe`, cold and warm).
 - *Quitting still leaves a window that says `[Process completed]`.* The launcher of the package
   (`launcher` in `dev/src/pkg.jl`) should close its own Terminal window after a clean end, but
   the window stays. The cause is not confirmed. One fault found: the launcher takes the first
@@ -257,3 +272,11 @@ were not rebuilt there.
   1 (SASDX52: 0.29) says little about a fit, so a difference in it is not a reason to look
   closer. The fits with a fixed amount of work (the synthetic ones) took about 1.3 times as long
   as on arm64.
+- *c1 saturation fails a fit (2026-12-03):* `runModel` now throws `C1SaturatedError` for a best-fit
+  c1 on a bound of its range, so 18 more entries of the fitting tests than SASDAP8 and SASDJ66
+  (20 rows of the Results table are `saturated`) fail until each is reviewed or given
+  `c1SaturationFatal = false` with the reason. arm64 gives the same c1 as the table for SASDR23
+  (1.301), SASDK36 (1.304) and SASDJ92 (1.306), and x86_64 under Rosetta 2 gives 1.302, 1.303
+  and 1.306: all three saturate on the upper bound on both CPUs, with c1 differing by at most 0.001.
+  They sit only 0.001 to 0.006 past the bound, so the strict test could flip for another entry
+  that is that close; none did in these three.
