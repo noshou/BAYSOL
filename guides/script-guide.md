@@ -2,17 +2,17 @@
 
 *This is the second way to use BAYSOL. The first, the [terminal interface](terminal-quickstart.md), needs no script. Install first: [Install BAYSOL](install.md).*
 
-This guide takes you from a computer with nothing installed to a finished fit of your RNA or
-DNA scattering curve, on **macOS, Linux or Windows**. You will copy and paste commands into a
-terminal and edit one small text file. You do not need to write any code.
+This guide takes you from an empty computer to a finished fit of your RNA or DNA scattering
+curve, on **macOS, Linux or Windows**. You paste commands into a terminal and edit one small text
+file. You do not write code.
 
-> **Status, said plainly.** Here you run one short text file (a "script") from a terminal; for
-> menus and a run key, use the [terminal interface](terminal-quickstart.md). The developers have run BAYSOL on **Linux
-> (ARM)** and the tests, the tools and the terminal interface on **Windows 11**. **macOS and
-> Intel/AMD Linux machines have not been tested yet.** The steps below use only standard
-> tools, so they should work, but if one fails, copy the error message from the terminal and
-> send it to the developers. **If plain Windows gives you trouble, WSL** (Windows Subsystem
-> for Linux, a free Linux inside Windows) is the fallback: follow the Linux steps; see Step 1. "If something goes wrong" lists the problems most likely to come up.
+> **Status.** You run one short text file (a "script") from a terminal. For menus and a run key,
+> use the [terminal interface](terminal-quickstart.md). The developers have run BAYSOL on **Linux
+> (ARM)**, and the tests, the tools and the terminal interface on **Windows 11**. **macOS and
+> Intel/AMD Linux have not been tested yet.** The steps use only standard tools and should work.
+> If one fails, copy the error message and send it to the developers. **If plain Windows gives
+> you trouble, use WSL** (Windows Subsystem for Linux, a free Linux inside Windows): follow the
+> Linux steps, see Step 1. The "If something goes wrong" section lists the likeliest problems.
 
 ---
 
@@ -32,13 +32,12 @@ You need four things. Gather them first.
 BAYSOL calculates the scattering of a **3D structure**. It does not read the sequence of the
 molecule you measured, and it cannot predict a 3D structure from one.
 
-- If you have a structure file (`.pdb` or `.cif`), you give BAYSOL the file's location. It reads
-  the file itself. You never type or paste the strand, however long it is. See "Loading a very
-  long strand without typing it".
-- If you only have a sequence, you must first make a 3D model with another program (for example
-  an RNA or DNA 3D-modelling server, or a structure predictor). That is outside BAYSOL. The
-  quality of the fit depends on how good that model is. Models made only of dummy atoms or
-  beads are not what BAYSOL is built for.
+- If you have a structure file (`.pdb` or `.cif`), give BAYSOL its location. It reads the file
+  itself, so you never type or paste the strand, however long it is. See "Loading a very long
+  strand without typing it".
+- If you only have a sequence, first make a 3D model with another program (for example an RNA or
+  DNA 3D-modelling server, or a structure predictor). That is outside BAYSOL. The fit is only as
+  good as that model. Models made only of dummy atoms or beads are not what BAYSOL is built for.
 - The **sequence** does matter in one case: when the *buffer* contains free DNA or RNA that was
   also in the blank (for example carrier tRNA). "When the buffer itself contains DNA or RNA"
   shows how to load that sequence from a file instead of typing it.
@@ -70,10 +69,10 @@ followed by **Enter** (**Return** on a Mac).
 | **Windows** | Open the Start menu, type `PowerShell`, and open **Windows PowerShell**. Use PowerShell, **not** "Command Prompt". |
 
 **Windows only: should you use WSL?** BAYSOL has been run on Windows 11, but Linux is where it
-has had the most use, so WSL is the fallback if something fails. In PowerShell run `wsl --install`, restart the computer when
-asked, open **Ubuntu** from the Start menu, and then follow every step below **as Linux**. Your
-Windows files are visible inside Ubuntu under `/mnt/c/Users/<your name>/`. If you would rather use
-plain Windows (the default), the steps below also cover it.
+has had the most use, so WSL is the fallback if something fails. In PowerShell run `wsl --install`,
+restart the computer when asked, open **Ubuntu** from the Start menu, and then follow every step
+below **as Linux**. Your Windows files are visible inside Ubuntu under `/mnt/c/Users/<your name>/`.
+Otherwise, the steps below also cover plain Windows.
 
 In the rest of this guide, commands marked **macOS / Linux** go in a macOS or Linux terminal (or
 Ubuntu under WSL), and commands marked **Windows** go in PowerShell.
@@ -171,8 +170,8 @@ julia --project=test/fitting_tests test/fitting_tests/SASDAC9/SASDAC9.jl
 
 (The same line works on every platform.) The first run compiles a lot of code and downloads the
 helper programs, so it is slow. It prints progress, draws small text plots, and ends with a
-summary. If it reaches the summary, your installation works. Later runs start much faster. (I
-have not timed this outside the developers' machine; expect several minutes the first time.)
+summary. If it reaches the summary, your installation works. Later runs start much faster. The
+time has been measured only on the developers' machine, so expect several minutes the first time.
 
 To stop any run, press **Ctrl + C**.
 
@@ -202,8 +201,8 @@ bottom that are not numbers (headers, comments) are skipped. For example:
 
 **Check the units of `q`.** BAYSOL works in inverse ångström (Å⁻¹). Many beamlines and SASBDB
 files give `q` in inverse nanometres (nm⁻¹). The numbers then run from about 0.2 to 3, not
-0.02 to 0.3. The script has one setting for this (`Q_UNITS`). Getting it wrong is the easiest way
-to get nonsense, so check it. A `q` that runs up to about 0.3–0.5 is Å⁻¹; one that runs up to
+0.02 to 0.3. The script has one setting for this (`Q_UNITS`). A wrong unit is the easiest way to
+get nonsense, so check it. A `q` that runs up to about 0.3–0.5 is Å⁻¹; one that runs up to
 3–5 is nm⁻¹.
 
 ### The script
@@ -427,9 +426,9 @@ missing from `SOLUTES`, the fit will simply be less accurate, so check the list 
 
 The figures are written as `.tex` files, which need LaTeX to turn into pictures. LaTeX is a large
 install and **is not needed** to run BAYSOL. The easy way: create a free account on the website
-Overleaf, upload a `.tex` file from `plots/`, and compile it. (I have not tried Overleaf with
-these files; they are standard "standalone" plots from pgfplots, written to work with any
-LaTeX engine.) Alternatively, draw your own figures from the numbers in `res.xlsx`.
+Overleaf, upload a `.tex` file from `plots/`, and compile it. (Overleaf has not been tried with
+these files. They are standard "standalone" plots from pgfplots, written to work with any LaTeX
+engine.) Or draw your own figures from the numbers in `res.xlsx`.
 
 ## If something goes wrong
 

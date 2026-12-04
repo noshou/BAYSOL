@@ -212,12 +212,12 @@ end
 
 # --- the base of a nucleotide
 #
-# Which of A C G U T a nucleic acid component is built on, written to the table's
-# `base` column with the signal that decided it in `base_source`. The signals, from the
-# most to the least trusted: the declared parent (`mon_nstd_parent_comp_id`, followed
-# up through non-standard parent-of), the standard residues themselves (`self`), the
-# one-letter code (`letter`), the ring chemistry (`ring`) and keywords of the name
-# (`name`). `validate` measures the last three on the components that declare a parent.
+# Which of A C G U T a nucleic acid component is built on. It goes in the table's `base`
+# column, and the signal that decided it goes in `base_source`. The signals, most to least
+# trusted: the declared parent (`mon_nstd_parent_comp_id`, followed up through non-standard
+# parent-of), the standard residues themselves (`self`), the one-letter code (`letter`),
+# the ring chemistry (`ring`) and keywords of the name (`name`). `validate` measures the
+# last three on the components that declare a parent.
 
 const STANDARD_BASES = Dict("A" => "A", "C" => "C", "G" => "G", "U" => "U", "T" => "T",
     "DA" => "A", "DC" => "C", "DG" => "G", "DT" => "T", "DU" => "U")
@@ -345,11 +345,11 @@ end
 # The heavy atoms bonded to `a` that are not in `core`.
 subs_of(g, core, a) = [x for x in g[a] if !(x in core)]
 
-# The base of a pyrimidine base ring: the ring `core` (6 atoms, glycosidic nitrogen `n1`)
-# in graph `g` with elements `el`, numbered from N1. "C" for a C4 amine with a C2 oxygen
-# (a C5 substituent does not matter: an amine only at C5 is not a C), `:ut` for oxygens on
-# C2 and C4 (a uracil or a thymine: the dictionary's parent-of do not follow the C5
-# methyl, so the ring does not decide), else `nothing`.
+# The base of a pyrimidine ring: the `core` ring (6 atoms, glycosidic nitrogen `n1`) in
+# graph `g` with elements `el`, numbered from N1. "C" for a C4 amine with a C2 oxygen (a C5
+# substituent does not matter: an amine only at C5 is not a C). `:ut` for oxygens on C2 and
+# C4 (uracil or thymine). The dictionary's parent-of do not follow the C5 methyl, so the
+# ring does not decide here. Otherwise `nothing`.
 function ring_pyrimidine(g::Graph, el, core, n1)
     others = [a for a in core if a != n1]
     firstof(xs) = isempty(xs) ? nothing : first(xs)

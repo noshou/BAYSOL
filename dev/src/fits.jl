@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The end-to-end fitting tests (test/fitting_tests/<ID>/) and what is done with them:
-# running them (`bysl fits run`), listing them (`bysl fits list`), the sampler diagnostics
-# (`bysl fits diagnose`), the profile of the static build (`bysl fits profile`) and the
-# excluded-volume radius table (`bysl fits radius`).
+# The end-to-end fitting tests (test/fitting_tests/<ID>/) and their subcommands: `run`,
+# `list`, `diagnose` (sampler diagnostics), `profile` (the static build) and `radius` (the
+# excluded-volume radius table).
 module Fits
 
 using ..Common

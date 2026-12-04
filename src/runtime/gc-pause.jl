@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Pausing Julia's garbage collector around the allocation-heavy stretches of a
-# fit, with a byte budget so memory stays bounded.
+# Pausing Julia's garbage collector around the allocation-heavy stretches of a fit, with
+# a byte budget so memory stays bounded.
 #
-# Julia collects whenever the heap has grown by an adaptive amount, and with a small live
-# heap and large temporary arrays (the `Y_lm` blocks of the static build) that is often:
-# GC was a fifth of the wall clock of the fitting tests. [`withGcPaused`](@ref) turns
-# automatic collection off for the duration of a call (re-entrant: pauses nest and the
-# collector comes back on when the outermost one ends, also on an exception, and only if
-# it was on before), and [`gcCheckpoint`](@ref), called in the loops that allocate, runs
-# one cheap young collection (`GC.gc(false)`) once more than the budget has been
-# allocated since the last one. So garbage piles up at most `budget` bytes beyond the
-# live data, and is cleared in a few large young collections rather than many small ones.
+# Julia collects whenever the heap has grown by an adaptive amount. With a small live heap
+# and large temporary arrays (the `Y_lm` blocks of the static build) that is often: GC was
+# a fifth of the wall clock of the fitting tests. [`withGcPaused`](@ref) turns automatic
+# collection off for the duration of a call. Pauses nest: the collector comes back on when
+# the outermost one ends, also on an exception, and only if it was on before.
+# [`gcCheckpoint`](@ref), called in the allocating loops, runs one cheap young collection
+# (`GC.gc(false)`) once more than the budget has been allocated since the last one. So
+# garbage piles up at most `budget` bytes beyond the live data, and is cleared in a few
+# large young collections, not many small ones.
 
 export withGcPaused, gcCheckpoint, GC_PAUSE_BUDGET
 
@@ -62,17 +62,17 @@ function withGcPaused(f; budget::Integer = GC_PAUSE_BUDGET)
 end
 
 """
-Inside [`withGcPaused`](@ref): if more than the budget in bytes has been allocated (by
-all threads: `Base.gc_bytes()`, not the live-heap counter, which does not see what worker
-threads allocated until a collection) since the last collection, runs one young
-collection (`GC.gc(false)`) and resets the baseline. Does nothing otherwise, and nothing
-outside a pause. Cheap enough (atomic reads and a compare) to call once per iteration of
-a hot loop. Safe from several threads, but only the thread that began the pause collects:
-`GC.enable` is a per-thread switch (the collector is off while any thread has switched it
-off), so a worker thread's `GC.enable(true)` does nothing and its `GC.enable(false)`
-would leave the collector off for good. Workers' calls return at once; the owning thread
-calls this while it waits for them ([`tmapItems`](@ref BAYSOL.Runtime.tmapItems)), and
-the budget counts what all threads allocated.
+Inside [`withGcPaused`](@ref): if more than the budget in bytes has been allocated since
+the last collection, runs one young collection (`GC.gc(false)`) and resets the baseline.
+The count is over all threads (`Base.gc_bytes()`). The live-heap counter does not see
+what worker threads allocated until a collection. Does nothing outside a pause. It is
+cheap (atomic reads and a compare), so call it once per iteration of a hot loop.
+
+Safe from several threads, but only the thread that began the pause collects.
+`GC.enable` is a per-thread switch (the collector is off while any thread has it off).
+A worker's `GC.enable(true)` does nothing, and its `GC.enable(false)` would leave the
+collector off for good. Workers return at once. The owning thread calls this while it
+waits for them ([`tmapItems`](@ref BAYSOL.Runtime.tmapItems)).
 """
 function gcCheckpoint()
     _DEPTH[] > 0 || return nothing

@@ -1,0 +1,9 @@
+. . #ff617e #ff617e #ff617e #ff617e . .
+. #ff617e black black black black #ff617e .
+#ff617e black #00ffcc #00ffcc #00ffcc black black #ff617e
+#ff617e black #00ffcc black black #00ffcc black #ff617e
+#ff617e black #00ffcc #00ffcc #00ffcc black black #ff617e
+#ff617e black #00ffcc black black #00ffcc black #ff617e
+#ff617e black #00ffcc #00ffcc #00ffcc black black #ff617e
+. #ff617e black black black black #ff617e .
+. . #ff617e #ff617e #ff617e #ff617e . .

@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
 """
-Resolve a protein structure from any of three input shapes (a local file, a
-bare RCSB PDB ID, or an arbitrary URL) into one canonical .pdb file stored
-in [`_storeDir`](@ref). Callers who need the parsed Molecule
-pass the resulting path to [`loadMolecule`](@ref) themselves.
+Resolve a protein structure from a local file, a bare RCSB PDB ID, or a URL into one
+canonical .pdb file in [`_storeDir`](@ref). Callers who need the parsed Molecule pass
+the resulting path to [`loadMolecule`](@ref).
 """
 
 using BioStructures: BioStructures, MMCIFFormat, PDBFormat, writepdb,
@@ -30,42 +29,35 @@ cached local .pdb path.
 abstract type StructureSource end
 
 """
-A structure already on local disk, at path. A .pdb path is used
-in place (no storage, no copy — it's already local); a .cif/.mmcif path
-is converted to a canonical .pdb stored in [`_storeDir`](@ref), named
-after the file's own basename stem (e.g. fixture.cif → "fixture").
-Conversion always re-runs (it's cheap and local — there's no "skip the work"
-benefit to be had here, only deduplication of the resulting file); if a file
-already exists under that name, the freshly-converted result is byte
--compared against it: identical content reuses the existing file, but
-different content under the same name is a collision and raises
-[`StructureSourceError`](@ref) rather than silently overwriting or renaming
-around it — remove the stale file or use a different filename.
+A structure already on local disk, at path. A .pdb path is used in place, with no copy.
+A .cif/.mmcif path is converted to a canonical .pdb in [`_storeDir`](@ref), named after
+the file's basename stem (e.g. fixture.cif → "fixture"). Conversion always re-runs, since
+it is cheap and local. If a file already exists under that name, the new result is
+compared with it byte for byte. Identical content reuses the existing file. Different
+content under the same name is a collision and raises [`StructureSourceError`](@ref). It
+is not overwritten or renamed. Remove the stale file or use a different filename.
 """
 struct LocalPathSource <: StructureSource
     path::String
 end
 
 """
-A structure identified by its 4-character RCSB PDB ID, e.g. "1CRN". Fetched
-via BioStructures.retrievepdb and stored in [`_storeDir`](@ref) under the
-uppercased ID. A repeat request for the same ID trusts an existing file's
-presence outright and skips fetching — no re-verification, safe only because
-a real RCSB ID always refers to the same content.
+A structure identified by its 4-character RCSB PDB ID, e.g. "1CRN". It is fetched with
+BioStructures.retrievepdb and stored in [`_storeDir`](@ref) under the uppercased ID. A
+repeat request trusts an existing file and skips fetching, with no re-verification. That
+is safe only because a real RCSB ID always refers to the same content.
 """
 struct PDBIDSource <: StructureSource
     id::String
 end
 
 """
-A structure available at an arbitrary url, in either legacy .pdb or
-mmCIF format (sniffed from the downloaded content, not the URL), stored in
-[`_storeDir`](@ref) under the caller-supplied id (never derived from the
-URL — there's no safe, unique way to do that automatically, so it's the
-caller's responsibility). Every call re-downloads and re-converts then
-byte-compared against any existing file under id: identical content reuses
-it, but different content under the same id is a collision and raises
-[`StructureSourceError`](@ref).
+A structure at an arbitrary URL, in legacy .pdb or mmCIF format. The format is sniffed
+from the downloaded content, not the URL. It is stored in [`_storeDir`](@ref) under the
+caller-supplied id. The id is never derived from the URL, since there is no safe, unique
+way to do that. Every call re-downloads and re-converts, and compares the result byte for
+byte with any existing file under the id. Identical content reuses it. Different content
+under the same id is a collision and raises [`StructureSourceError`](@ref).
 """
 struct URLSource <: StructureSource
     url::String
@@ -79,10 +71,10 @@ end
 
 """
 The selector of the canonical .pdb for `model`: [`_modelSelector`](@ref) without hydrogens.
-Which atoms the canonical .pdb keeps: heavy atoms of standard residues and of nucleotides,
-including modified ones that are HETATM records (BioStructures' `heavyatomselector` would
-drop those), and every other non-water HETATM group ([`KEEP_LIGANDS`](@ref)); waters and
-hydrogens are dropped.
+It keeps heavy atoms of standard residues and of nucleotides, including modified ones that
+are HETATM records (BioStructures' `heavyatomselector` would drop those). It also keeps
+every other non-water HETATM group ([`KEEP_LIGANDS`](@ref)). Waters and hydrogens are
+dropped.
 """
 function _canonicalSelector(model)
     keep = _modelSelector(model)
@@ -112,12 +104,11 @@ function _nthModel(struc, k::Integer, key::AbstractString)
 end
 
 """
-Shared "produce candidate .pdb, then compare-or-write-or-throw" step used by
-[`LocalPathSource`](@ref) and [`URLSource`](@ref) (not [`PDBIDSource`](@ref),
-which has its own simpler fetch-if-missing path). Takes model 1 of the
-already-parsed BioStructures structure struc, writes it (filtered through
-`_canonicalSelector`: standard and nucleotide heavy atoms and the other non-water
-HETATM groups, no waters or hydrogens) to a temp file, then:
+Shared "write a candidate .pdb, then compare, write or throw" step of
+[`LocalPathSource`](@ref) and [`URLSource`](@ref). [`PDBIDSource`](@ref) has its own simpler
+fetch-if-missing path. It takes the model of the parsed BioStructures structure `struc`, and
+writes it to a temp file, filtered through `_canonicalSelector` (heavy atoms of standard and
+nucleotide residues, other non-water HETATM groups; no waters or hydrogens). Then:
 
 - if nothing is stored under key yet, moves the temp file into place;
 - if something is and it's byte-identical, discards the temp file and
@@ -129,8 +120,8 @@ HETATM groups, no waters or hydrogens) to a temp file, then:
 first whatever its number); one beyond the last is a [`StructureSourceError`](@ref) that
 says how many there are.
 
-Wraps any BioStructures.writepdb failure (most notably: a multi-character
-chain ID, which legacy .pdb cannot represent) in a [`StructureSourceError`](@ref).
+Any BioStructures.writepdb failure is wrapped in a [`StructureSourceError`](@ref). The
+usual cause is a multi-character chain ID, which legacy .pdb cannot represent.
 
 # Arguments
 - `struc`: a parsed BioStructures structure (from read or retrievepdb).
@@ -175,18 +166,17 @@ end
 """
     resolveStruct(source::StructureSource; model = 1) -> String
 
-Resolve source to an absolute path to a canonical .pdb file in
-[`_storeDir`](@ref) (one model only, the first unless `model` says another; modified
-nucleotides kept, every non-water HETATM group kept ([`KEEP_LIGANDS`](@ref)); no waters
-or hydrogens). See [`StructureSource`](@ref) and
-its subtypes for per-variant behaviour.
+Resolve `source` to an absolute path of a canonical .pdb file in [`_storeDir`](@ref). It
+holds one model: the first, unless `model` says another. Modified nucleotides and every
+non-water HETATM group are kept ([`KEEP_LIGANDS`](@ref)). Waters and hydrogens are not.
+See [`StructureSource`](@ref) and its subtypes for per-variant behaviour.
 
-`model` is which model of a multi-model structure (an NMR ensemble) to resolve,
-counted from 1 (the `model`-th in the file for a .pdb, the `model`-th that
-BioStructures lists for an mmCIF; 1 is the first whatever its number). A later
-model of a .pdb file is written to a file of its own in the store,
-`<stem>_model<k>_<hash>.pdb`, with the lines of that model only; of an mmCIF or
-a download to `<id>_model<k>.pdb`. The first model is resolved as it always was.
+`model` picks the model of a multi-model structure (an NMR ensemble), counted from 1. For
+a .pdb it is the `model`-th in the file. For an mmCIF it is the `model`-th that
+BioStructures lists. 1 is the first whatever its number. A later model of a .pdb is
+written to its own file in the store, `<stem>_model<k>_<hash>.pdb`, with that model's
+lines only. A later model of an mmCIF or a download goes to `<id>_model<k>.pdb`. The first
+model is resolved as it always was.
 
 # Returns
 - The path of the .pdb.
@@ -343,16 +333,15 @@ end
 """
     keepChains(path, chains) -> String
 
-The structure at the .pdb `path` reduced to the chains `chains` (a collection of
-one-character ids, case counts), for [`seedModel`](@ref BAYSOL.Pipeline.seedModel)'s
-`chains`. With no chains (the default) it returns `path` itself, with nothing written,
-so a run without the option is the run it always was. Otherwise the `ATOM`, `HETATM`,
-`ANISOU` and `TER` records of those chains (every `TER` block that carries one of the
-ids) are written, with `END`, to `<stem>_chains<ids>_<hash>.pdb` in [`_storeDir`](@ref)
-(the hash is that of the content, so the copy follows the file and the hydrogen caches
-keyed by the path stay right), and the path of that copy is returned. The filter reads
-the text, as [`sanitizedCopy`](@ref) does, so it works on a file BioStructures would
-refuse. It acts on the ids as they are written, before any relabelling of reused ids.
+The structure at the .pdb `path` reduced to the chains `chains` (one-character ids, case
+counts), for the `chains` of [`seedModel`](@ref BAYSOL.Pipeline.seedModel). With no chains
+(the default) it returns `path` itself and writes nothing, so a run without the option is
+the same run as before. Otherwise the `ATOM`, `HETATM`, `ANISOU` and `TER` records of those
+chains are written, with `END`, to `<stem>_chains<ids>_<hash>.pdb` in [`_storeDir`](@ref).
+The hash is that of the content, so the copy follows the file and the hydrogen caches keyed
+by the path stay right. The path of that copy is returned. The filter reads the text, as
+[`sanitizedCopy`](@ref) does, so it works on a file BioStructures would refuse. It acts on
+the ids as written, before any relabelling of reused ids.
 
 # Returns
 - `path` for no chains, else the path of the reduced copy.

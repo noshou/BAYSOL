@@ -30,8 +30,7 @@ using Random: Random, AbstractRNG
 
 include("params.jl")
 
-# Fixed internals: not settings (changing them could break a run), so they are not in
-# params.jl.
+# Fixed internals. They are not settings, since changing them could break a run.
 
 """
 Absolute tolerance on c1 of [`Inference.profiledCorrs`](@ref
@@ -39,31 +38,31 @@ Absolute tolerance on c1 of [`Inference.profiledCorrs`](@ref
 (the MAP search, its Hessian, and every NUTS log-density and gradient call).
 
 The tolerance must be judged on the *gradient*, not the value. The profiled log-likelihood
-is accurate to O(δ²), but its envelope gradient is off by (∂²f/∂c1∂ξ)·δ, first order in
-the c1 error δ. Measured in whitened coordinates on the fits that ran at the tree-depth
-limit, the median gradient error is 1.0–1.5 at 1e-5, 0.02–0.18 at 1e-6 and at most 0.007
+is accurate to O(δ²), but its envelope gradient is off by (∂²f/∂c1∂ξ)·δ, which is first
+order in the c1 error δ. In whitened coordinates, on the fits that ran at the tree-depth
+limit, the median gradient error is 1.0–1.5 at 1e-5, 0.02–0.18 at 1e-6, and at most 0.007
 at 1e-8. A wrong gradient shrinks the step size ε from about 0.6 to 0.001–0.03 and grows
 the trees to 100–1000 steps. The tight tolerance costs 15–40 % per profiled evaluation.
 """
 const EXCL_VOL_CORR_TOL = 1e-8
 
 """
-The rank-normalized split R̂ strictly below which the pooled chains are converged
-(Stan's recommendation). Every gate is strict: a value equal to the limit fails.
+The rank-normalized split R̂ must be strictly below this for the pooled chains to count as
+converged (Stan's recommendation). Every gate is strict: a value equal to the limit fails.
 """
 const RHAT_OK = 1.01
 
 """
-The bulk and tail effective sample size must be strictly above this to count as
-converged (Vehtari et al. 2021). Otherwise the run is retried, and if still below,
+The bulk and tail effective sample sizes must both be strictly above this to count as
+converged (Vehtari et al. 2021). Otherwise the run is retried. If it is still below, a
 [`NotConvergedError`](@ref) is thrown.
 """
 const ESS_MIN = 400.0
 
 """
-Default `retry` of [`infer`](@ref) and [`runModel`](@ref BAYSOL.Pipeline.runModel):
-whether a run whose worst R̂ is not below [`RHAT_OK`](@ref) is sampled once more, longer
-([`RETRY_N_ADAPT`](@ref), [`RETRY_N_DRAWS`](@ref)).
+Default `retry` of [`infer`](@ref) and [`runModel`](@ref BAYSOL.Pipeline.runModel). If it is
+true and a run's worst R̂ is not below [`RHAT_OK`](@ref), the run is sampled once more,
+longer ([`RETRY_N_ADAPT`](@ref), [`RETRY_N_DRAWS`](@ref)).
 """
 const RETRY = true
 
@@ -75,10 +74,10 @@ const MAP_G_TOL = 1e-6
 
 """
 Absolute decrease of −log π (nats) below which an L-BFGS start of the MAP search counts as
-stalled, once it has stayed below it for `MAP_F_SUCCESSIVE` iterations. The z-space
-problem is conditioned ~1e6, so the gradient test alone ([`MAP_G_TOL`](@ref)) iterates
-long after f has stopped changing. 1e-5 stopped some starts too early (SASDMZ9 model 2
-missed its best mode).
+stalled, once it has stayed below it for `MAP_F_SUCCESSIVE` iterations. The z-space problem
+is conditioned at ~1e6, so the gradient test alone ([`MAP_G_TOL`](@ref)) keeps iterating
+long after f stops changing. 1e-5 stopped some starts too early (SASDMZ9 model 2 missed its
+best mode).
 """
 const MAP_F_ABSTOL = 1e-6
 
@@ -89,10 +88,10 @@ distinct modes in the MAP search's multimodality count.
 const MAP_MODE_SEP = 3.0
 
 """
-Floor on the eigenvalues of the MAP Hessian (prior-standardized z-space) before
-whitening. z-space is scaled to unit prior spread, so a direction whose curvature is
-below 1 (wider than the prior itself, or negative: a ridge or saddle) keeps the prior
-scaling NUTS would have used without the whitening.
+Floor on the eigenvalues of the MAP Hessian (prior-standardized z-space) before whitening.
+z-space is scaled to unit prior spread. A direction whose curvature is below 1 (wider than
+the prior, or negative: a ridge or saddle) keeps the prior scaling that NUTS would have used
+without whitening.
 """
 const MAP_HESS_EIG_FLOOR = 1.0
 
@@ -103,29 +102,29 @@ found) is at least this much.
 const OPTIMUM_MIN_SHARE = 0.01
 
 """
-Two chains are in the same mode when the larger of their rank-normalized split R̂ over
-the parameters and log π is at most this. Chains of one mode agree (R̂ near 1, a few
-hundredths above it for slow ones); chains of two separate modes disagree and R̂
-saturates near 1.7, so any value between is a clean cut; 1.25 is the middle of the gap.
+Two chains are in the same mode when the larger of their rank-normalized split R̂ over the
+parameters and log π is at most this. Chains of one mode agree (R̂ near 1, a few hundredths
+above it for slow ones). Chains of two separate modes disagree, and R̂ saturates near 1.7,
+so any value between is a clean cut. 1.25 is the middle of the gap.
 """
 const MODE_RHAT = 1.25
 
 """
-A mode whose mass share is below this fraction keeps no draws in the
-pooled posterior (its chains are still reported, with their weight).
+A mode whose mass share is below this fraction keeps no draws in the pooled posterior. Its
+chains are still reported, with their weight.
 """
 const MODE_NEGLIGIBLE = 1e-4
 
 """
-Largest `q²·|k(c1) − k(cⱼ)|` for which the anchored envelope's Taylor
-polynomial is used; its truncation error there is below 6e-18 relative. Beyond
-it (a very large q or mean radius) the passes use the library exponential.
+Largest `q²·|k(c1) − k(cⱼ)|` for which the anchored envelope's Taylor polynomial is used.
+Its truncation error there is below 6e-18 relative. Beyond that (a very large q or mean
+radius), the passes use the library exponential.
 """
 const ENVELOPE_TAYLOR_LIMIT = 0.05
 
 """
-Central-difference step, in prior-standardized z-space, of the first Hessian pass at
-the MAP. The second pass rescales it per coordinate to `MAP_HESS_REL_STEP` times that
+Central-difference step, in prior-standardized z-space, of the first Hessian pass at the
+MAP. The second pass rescales it per coordinate to `MAP_HESS_REL_STEP` times that
 coordinate's Laplace standard deviation from the first pass.
 """
 const MAP_HESS_STEP = 1e-4
@@ -134,30 +133,29 @@ const MAP_HESS_STEP = 1e-4
 const MAP_HESS_REL_STEP = 0.1
 
 """
-A jittered start whose log π is not finite (or whose gradient is not)
-is pulled halfway back toward the MAP at most this many times; if it
-never becomes usable the chain starts at the MAP and is marked as such.
+A jittered start whose log π (or gradient) is not finite is pulled halfway back toward the
+MAP, at most this many times. If it never becomes usable, the chain starts at the MAP and is
+marked as such.
 """
 const CHAIN_JITTER_MAX_HALVINGS = 8
 
 """
-A chain is not pooled when more than this fraction
-of its post-warm-up transitions diverged.
+A chain is not pooled when more than this fraction of its post-warm-up transitions diverged.
 """
 const CHAIN_MAX_DIVERGENT = 0.5
 
 """
 A run fails when this fraction or more of its pooled post-warm-up transitions diverged,
-whatever its R̂ and ESS: a step that cannot follow the curvature may leave regions of the
-posterior unsampled. Checked by [`runModel`](@ref BAYSOL.Pipeline.runModel) with the
-convergence gate; a run at or above it throws [`NotConvergedError`](@ref).
+whatever its R̂ and ESS. A step that cannot follow the curvature may leave regions of the
+posterior unsampled. [`runModel`](@ref BAYSOL.Pipeline.runModel) checks this with the
+convergence gate. A run at or above it throws [`NotConvergedError`](@ref).
 """
 const MAX_DIVERGENT_RATE = 0.001
 
 """
-Offset that derives the rerun's `rngSeed` from the original one
-(wrapping multiplication by a 64-bit odd constant after adding the offset), so a
-retry is a deterministic function of the seeds and the data.
+Offset that derives the rerun's `rngSeed` from the original one: add the offset, then
+multiply (wrapping) by a 64-bit odd constant. A retry is then a deterministic function of
+the seeds and the data.
 """
 const RETRY_SEED_OFFSET = UInt64(0x72657472795f7264)   # "retry_rd"
 
@@ -168,10 +166,10 @@ const BRIDGE_MAX_ITER = 1000
 const BRIDGE_TOL = 1e-10
 
 """
-The largest bridge-sampling error (in nats) of a mode's log mass at which the mode
-weights are still applied. A larger error means the estimate does not determine the
-mode's share (an error of 6 nats is a factor of 400), so thinning the draws to it
-could discard a whole mode on the strength of noise; see [`weightsUncertain`](@ref).
+The largest bridge-sampling error (in nats) of a mode's log mass at which the mode weights
+are still applied. A larger error means the estimate does not fix the mode's share (an error
+of 6 nats is a factor of 400). Thinning the draws to it could then discard a whole mode on
+the strength of noise. See [`weightsUncertain`](@ref).
 """
 const BRIDGE_MAX_ERR = 1.0
 
@@ -182,11 +180,11 @@ const BRIDGE_CLAMP = 230.0
 const BoundedBeta = LocationScale{Float64,Continuous,Beta{Float64}}
 
 """
-Physical prior distributions over ξ = (ρₑ, δρ₁, δρ₂, δρ₃). δρ₃'s bounds are fixed
-at the mean of `ρₑPrior` (see [`_δρ₃_prior`](@ref)). The field `c1Prior` is the prior of
-the excluded-volume correction c1: any bounded continuous distribution, built by the
-function `c1Prior`. It is only used when c1 is sampled as a fifth parameter (the
-fallback for a kinked c1 profile, see `runModel`).
+Physical prior distributions over ξ = (ρₑ, δρ₁, δρ₂, δρ₃). δρ₃'s bounds are fixed at the
+mean of `ρₑPrior` (see [`_δρ₃_prior`](@ref)). The field `c1Prior` is the prior of the
+excluded-volume correction c1: any bounded continuous distribution, built by the function
+`c1Prior`. It is used only when c1 is sampled as a fifth parameter, the fallback for a
+kinked c1 profile (see `runModel`).
 """
 struct ξ_priors
     ρₑPrior::LogNormal{Float64}
@@ -202,17 +200,16 @@ end
 # Profiled c1
 #----------------
 
-# The weighted-least-squares data and fit the profiled
-# likelihood is built from, and the static c1 tables
+# The weighted-least-squares data and fit that the profiled likelihood is built from, and
+# the static c1 tables
 
 """
     WLSData{T,V}
 
-Precomputed data for repeated weighted least-squares fits against the
-same measured SAXS curve.
+Precomputed data for repeated weighted least-squares fits to one measured SAXS curve.
 
-The measured intensity and uncertainty are retained together with the
-weighted sums that do not depend on the forward model.
+It keeps the measured intensity and uncertainty, together with the weighted sums that do not
+depend on the forward model.
 """
 struct WLSData{T,V<:AbstractVector}
     iObs::V
@@ -226,9 +223,8 @@ end
 """
     WLSFit{T}
 
-Result of [`wlsFit`](@ref): the fitted `I_calc(q)` = scale·`yModel(q)` +
-`bkgrndCorr` plus everything needed to use the fit as a profiled Gaussian
-log-likelihood term.
+Result of [`wlsFit`](@ref): the fitted `I_calc(q)` = scale·`yModel(q)` + `bkgrndCorr`, plus
+what is needed to use the fit as a profiled Gaussian log-likelihood term.
 """
 struct WLSFit{T}
     scale::T
@@ -248,8 +244,10 @@ end
 
 Tallies of the c1 search for the run statistics: `solves` (one per `_c1Search`),
 `brentIters` (iterations of the `Brent()` polishes), `scanEdge` (solves whose scan optimum
-lay at the first or last scan point) and `wlsErrors` (the `WLSError`s the MAP search
-caught). Atomic, incremented once per solve; statistics read the difference over an attempt.
+is at the first or last scan point), and `wlsErrors` (the `WLSError`s the MAP search
+caught).
+The counters are atomic and incremented once per solve. The statistics read the difference
+over an attempt.
 """
 struct _C1Counts
     solves::Threads.Atomic{Int}
@@ -272,21 +270,21 @@ c1Counts(counts::_C1Counts) = (
 """
     _C1Tables
 
-Static per-run tables for [`profiledCorrs`](@ref)'s c1 search: everything that depends
-only on the structure's [`ForwardCache`](@ref BAYSOL.Scattering.ForwardCache) and the scan
-settings, not on ξ. Built once (by [`seedSampler`](@ref), or on the fly), then only ever
-read: no field is modified after construction, so one instance can be shared by any
-number of threads. Per-evaluation scratch is never stored here.
+Static per-run tables for the c1 search in [`profiledCorrs`](@ref). They depend only on the
+structure's [`ForwardCache`](@ref BAYSOL.Scattering.ForwardCache) and the scan settings, not
+on ξ. They are built once (by [`seedSampler`](@ref), or on the fly) and only read after
+that. No field changes after construction, so one instance can be shared by any number of
+threads. Per-evaluation scratch is never stored here.
 
 # Fields
 - `cs::Vector{Float64}`: the scan points (cmin − eps):eps:(cmax + eps).
 - `g1::Matrix{Float64}`, (Q, length(cs)): g(q; cᵢ) at every scan point.
 - `qvals::Vector{Float64}`, `rM::Float64`: the grid and mean atomic radius g is built on.
 - `cmin`, `cmax`, `eps::Float64`: the scan settings the tables were built for.
-- `q2max::Float64`: the largest q², which bounds the
-    argument of the anchored envelope (see [`_anchor`](@ref)).
-- `counts::_C1Counts`: the tallies of the run statistics (the only part that is written
-    after construction, by atomic increments).
+- `q2max::Float64`: the largest q², which bounds the argument of the anchored envelope
+    (see [`_anchor`](@ref)).
+- `counts::_C1Counts`: the tallies of the run statistics. These are the only fields written
+    after construction, by atomic increments.
 """
 struct _C1Tables
     cs::Vector{Float64}
@@ -305,7 +303,7 @@ _C1Tables(cs, g1, qvals, rM, cmin, cmax, eps, q2max) =
 
 # The anchored envelope of the c1 search
 
-# 1/0!, 1/1!, …, 1/8!: the Taylor polynomial of eˣ, degree 8
+# 1/0!, 1/1!, …, 1/8!: the Taylor polynomial of eˣ, of degree 8
 const _EXP_TAYLOR = ntuple(n -> 1 / factorial(n - 1), 9)
 
 #----------------
@@ -315,8 +313,8 @@ const _EXP_TAYLOR = ntuple(n -> 1 / factorial(n - 1), 9)
 # Purpose tags of the random streams
 
 """
-Purpose tags of [`stream`](@ref BAYSOL.Runtime.stream):
-which use of randomness a stream is for.
+Purpose tags of [`stream`](@ref BAYSOL.Runtime.stream). Each says what use of randomness a
+stream is for.
 """
 const _RNG_MAP_STARTS = 1
 const _RNG_NUTS = 2
@@ -325,34 +323,34 @@ const _RNG_BRIDGE = 4
 const _RNG_MAP_JITTER = 5
 const _RNG_INITIAL_POINT = 6
 
-# Fixed internals of the c1 kink check (`_c1Kinked`, profiled-corrs.jl): not settings,
-# because changing them could break a run.
+# Fixed internals of the c1 kink check (`_c1Kinked`, profiled-corrs.jl). They are not
+# settings, since changing them could break a run.
 
 """
 Largest gap, in nats of log-likelihood, between the two highest prominent maxima of a c1
-scan for the profile to count as kinked: the lower branch then holds about 5 % of the
-conditional mass (`exp(-3)` against 1). A farther branch is a low-mass mode the sampler
-does not pick up.
+scan, for the profile to count as kinked. At this gap the lower branch holds about 5 %
+of the conditional mass (`exp(-3)` against 1). A farther branch is a low-mass mode that the
+sampler does not pick up.
 """
 const C1_KINK_GAP = 3.0
 
 """
-Number of post-warm-up draws a chain makes before the kink of the c1 profile is first
-looked for, and the most draws a single check examines (spread evenly over the draws so
-far), which bounds its cost.
+Number of post-warm-up draws a chain makes before the kink of the c1 profile is first looked
+for. It is also the most draws a single check examines, spread evenly over the draws so far.
+This bounds the cost.
 """
 const C1_KINK_DRAWS = 200
 
 """
-Further post-warm-up draws between two kink checks of a chain, so a kink that only shows
-after the chain has moved on is still found. A check costs one c1 scan per examined draw
-(at most `C1_KINK_DRAWS`), a small fraction of the NUTS work of that many draws.
+Post-warm-up draws between two kink checks of a chain. A kink that shows only after the
+chain has moved on is still found. A check costs one c1 scan per examined draw (at most
+`C1_KINK_DRAWS`), a small fraction of the NUTS work for that many draws.
 """
 const C1_KINK_EVERY = 250
 
 """
-Largest |t| the c1 centre ([`_c1Centre`](@ref)) may take: t is the logit of c1's position in
-its bounds, and a c1 at a bound has no finite t, so the root find stays inside ±this.
+Largest |t| the c1 centre ([`_c1Centre`](@ref)) may take. t is the logit of c1's position in
+its bounds. A c1 at a bound has no finite t, so the root find stays within ±this.
 """
 const C1_CENTRE_T_MAX = 14.0
 
@@ -369,7 +367,7 @@ const C1_CENTRE_FD_STEP = 1.0e-5
 const C1_KINK_PROMINENCE = 3.0
 
 """
-Share of the examined draws with two or more basins from which the profile counts as kinked.
+Share of the examined draws with two or more basins at which the profile counts as kinked.
 """
 const C1_KINK_SHARE = 0.02
 
@@ -382,23 +380,22 @@ Everything [`infer`](@ref) needs to start a NUTS chain.
 
 # Fields
 -   `pr::ξ_priors`: the physical priors over ξ, from [`_calc_ξ_priors`](@ref).
--   `θ₀::SVector{N,T}`: one draw from pr ([`_ξ₀`](@ref)) from a stream of
-    [`RNG_SEED`](@ref), so it is the same in every run, reparameterized into
-    unconstrained θ-space via [`Θ`](@ref); the first start of the MAP search.
--   `fw::ForwardCache`: the structure's geometry-only cache (the Gram matrix
-    G(q), q-grid, and mean atomic radius), from `forwardCache`.
--   `wls::WLSData`: the measured intensity curve and its per-point standard
-    errors, precomputed into [`WLSData`](@ref) once so the NUTS hot path
-    (`_ll`/`_logπ`) never rebuilds the data-only weighted sums.
--   `timing::Union{Nothing,StageLog}`: the run's stage log, if timing is on;
-    [`infer`](@ref) appends its stages and hands it on in the [`Inferred`](@ref).
--   `c1tab::_C1Tables`: the static c1-search tables for fw ([`_C1Tables`](@ref)), built
-    once here and passed to every [`profiledCorrs`](@ref) call; read-only, so safe to
-    share across threads.
--   `shannon::Union{Nothing,ShannonInfo}`: how the measured curve was reduced to the
-    data `wls` holds (diameter, band limit, binning, raw data), when it came
-    through [`DataGrid.shannonData`](@ref BAYSOL.DataGrid.shannonData);
-    `nothing` otherwise.
+-   `θ₀::SVector{N,T}`: one draw from `pr` ([`_ξ₀`](@ref)), taken from a stream of
+    [`RNG_SEED`](@ref), so it is the same in every run. It is mapped to unconstrained
+    θ-space via [`Θ`](@ref) and is the first start of the MAP search.
+-   `fw::ForwardCache`: the structure's geometry-only cache (the Gram matrix G(q), the
+    q-grid, and the mean atomic radius), from `forwardCache`.
+-   `wls::WLSData`: the measured intensity curve and its per-point standard errors, built
+    once as a [`WLSData`](@ref). The NUTS hot path (`_ll`/`_logπ`) then never rebuilds the
+    data-only weighted sums.
+-   `timing::Union{Nothing,StageLog}`: the run's stage log, if timing is on. [`infer`](@ref)
+    appends its stages and passes the log on in the [`Inferred`](@ref).
+-   `c1tab::_C1Tables`: the static c1-search tables for `fw` ([`_C1Tables`](@ref)). They are
+    built once here and passed to every [`profiledCorrs`](@ref) call. They are read-only, so
+    they are safe to share across threads.
+-   `shannon::Union{Nothing,ShannonInfo}`: how the measured curve was reduced to the data in
+    `wls` (diameter, band limit, binning, raw data), when it came through
+    [`DataGrid.shannonData`](@ref BAYSOL.DataGrid.shannonData). `nothing` otherwise.
 """
 struct Seed{T<:Real,N}
     pr::ξ_priors
@@ -419,11 +416,11 @@ end
 """
     SamplerOptions(; retryNAdapt, retryNDraws, chainStartRadii, ...)
 
-The tunable settings of [`infer`](@ref) that are not its own arguments, in one immutable
-value with each field typed as its setting (type-stable). Each keyword defaults to its
-constant, so `SamplerOptions()` is the default sampler. [`runModel`](@ref
-BAYSOL.Pipeline.runModel) builds one after the checks of `loadSettings`; the constructor
-checks nothing.
+The tunable settings of [`infer`](@ref) that are not its own arguments. They sit in one
+immutable value, each field typed as its setting, so the code stays type-stable. Each
+keyword defaults to its constant, so `SamplerOptions()` is the default sampler.
+[`runModel`](@ref BAYSOL.Pipeline.runModel) builds one after the checks of `loadSettings`.
+The constructor checks nothing itself.
 
 # Fields
 - `retryNAdapt::Int`, `retryNDraws::Int`: warm-up and post-warm-up iterations per chain
@@ -444,9 +441,9 @@ checks nothing.
 - `harvestCover::Int`, `harvestDivergent::Int`: [`HARVEST_COVER`](@ref),
     [`HARVEST_DIVERGENT`](@ref).
 - `watchKink::Bool`: whether a profiled run watches for a kinked c1 profile
-    ([`KinkDetected`](@ref)); `false` is the fallback of
-    [`runModel`](@ref BAYSOL.Pipeline.runModel) after a sampled-c1 run missed its gates
-    (not a setting, always `true` otherwise).
+    ([`KinkDetected`](@ref)). [`runModel`](@ref BAYSOL.Pipeline.runModel) sets `false` as
+    the fallback after a sampled-c1 run misses its gates. It is not a setting, and is always
+    `true` otherwise.
 
 # Returns
 - A `SamplerOptions` (the constructor converts each value to its field's type).
@@ -507,8 +504,8 @@ function SamplerOptions(;
     )
 end
 
-# Include order: a file needs only the types, constants and supertypes it uses at load
-# time; function bodies resolve at call time.
+# Include order: a file needs only the types, constants and supertypes it uses at load time.
+# Function bodies resolve at call time.
 #   priors.jl            the priors and the θ/ξ transform (needs the types above)
 #   profiled-corrs.jl    the profiled likelihood and the c1 search (priors)
 #   posterior.jl         log π and its gradient, `seedSampler`, the NUTS chain runner

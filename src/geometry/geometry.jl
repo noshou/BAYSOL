@@ -81,10 +81,9 @@ Escaping fraction at or above which a bead is CONVEX; below it
 const BEAD_CONVEX_ESCAPE = 0.5
 
 """
-Default number of points to generate to sample excluded volume.
-10.1016/j.bpj.2023.10.034 uses a 16³ voxel grid for each atom;
-a sphere occupies π/6 of the cube. This works out to roughly
-(π/6 * 16³) ≈ 2145 points being occupied.
+Points sampled per atom for the excluded volume. Chamberlain et al.
+(10.1016/j.bpj.2023.10.034) use a 16³ voxel grid per atom. A sphere occupies π/6 of its
+cube, so about (π/6 · 16³) ≈ 2145 points are occupied.
 """
 const N_VOL_SHELL::Int64 = 2145
 
@@ -97,8 +96,8 @@ const ATOM_BLOCK::Int = 64
 
 """
 Smallest number of atoms (or hydration beads) for which the loops over atoms are
-spread over the Julia threads: below it they run in a plain loop, because the
-tasks then cost more than they save (a 2,592-atom fit was 1.3× slower threaded).
+spread over the Julia threads. Below it they run in a plain loop, since the tasks would
+cost more than they save (a 2,592-atom fit was 1.3× slower threaded).
 The decision depends on the input only, and the results do not depend on it.
 """
 const ATOM_PARALLEL_MIN::Int = 4096

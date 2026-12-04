@@ -7,8 +7,8 @@ for the terminal) and runs in any terminal of at least **80 columns by 24 rows**
 lists scroll and text wraps. It looks best with 24-bit colour. The fit itself is the Julia package: the
 interface starts Julia as a child process, shows its output live, and reads the files it writes.
 
-This page is the user guide and the reference; the [internals page](INTERNALS.md) is for contributors. The same steps, shorter,
-are in the first guide of the repository's main README.
+This page is the user guide and the reference. The [internals page](INTERNALS.md) is for contributors.
+The short version of the same steps is in the first guide of the main README.
 
 ## Contents
 
@@ -50,9 +50,14 @@ a first fit also downloads the helper programs PROPKA and pdb2pqr and needs inte
 `julia --startup-file=no --color=no --threads=auto,1 --project=<repository root> ...`; the program is `julia` on
 the PATH, or the one named by the environment variable `JULIA`.
 
-Started with no terminal (a launcher) the program opens a terminal emulator that runs it again (Linux: `$TERMINAL`, the desktop's terminal, then every known one; macOS untested; on Windows Windows Terminal, else a new console window); the copy that was opened never opens a second one, and a pipe prints `BAYSOL: this program needs a terminal` and
-stops. `npm start -- --view FILE` opens a workbook or table in the viewer instead of the main menu. Made smaller than 80 x 24 it shows a message in place of the screen and returns to the same screen when
-the terminal is big enough again. The release name on the main menu comes from the repository's `Project.toml`.
+Started with no terminal (a launcher), the program opens a terminal emulator that runs it again. On
+Linux that is `$TERMINAL`, then the desktop's terminal, then every known one. macOS is untested. On
+Windows it is Windows Terminal, else a new console window. The copy that was opened never opens a
+second one. A pipe prints `BAYSOL: this program needs a terminal` and stops.
+`npm start -- --view FILE` opens a workbook or table in the viewer instead of the main menu. If the
+window is smaller than 80 x 24, the program shows a message in place of the screen. It returns to
+the same screen when the terminal is big enough again. The release name on the main menu comes from
+the repository's `Project.toml`.
 
 **The data folder** holds everything you make. It is chosen like this:
 
@@ -88,9 +93,9 @@ The interface has been run on Linux and on Windows 11. The macOS parts (the desk
 
 ### Moving around
 
-Move with the arrow keys and press Enter, or press the hotkey of an option. The hint at the bottom lists the keys
-that work *from where the cursor is*, and nothing else; the footer's height depends on the screen only, so the
-logo at its left never jumps. The table-style screens (the buffer table, the custom solutes table and forms,
+Move with the arrow keys and press Enter, or press the hotkey of an option. The hint at the bottom
+lists only the keys that work *where the cursor is*. The footer's height depends only on the screen,
+so the logo at its left never jumps. The table-style screens (the buffer table, the custom solutes table and forms,
 the settings sheets, the logs pages) are blocky: the blocky logo, double-line tables, the footer in a double-line box.
 Every other screen is smooth: the rounded logo, rounded panels, thin single-line tables, the keys of the footer each in a small rounded box (in columns, as on the blocky screens, when the boxes do not fit one row).
 
@@ -197,8 +202,8 @@ The archive is written in the background: the note says `adding <name>...` (a li
 | `^r` or Delete (on the list) | delete the highlighted model after a question |
 | `^o` (on the list) | the **settings of the highlighted model** (below) |
 
-**Settings of one model.** On the list `^o` opens the settings of the highlighted model: the same sheets as the
-project's, but only the settings that can differ from model to model (`output` has only `VAL_SIGMA` and `plots` is
+**Settings of one model.** On the list, `^o` opens the settings of the highlighted model. These are the
+project's sheets, but only the settings that can differ from model to model (`output` has only `VAL_SIGMA` and `plots` is
 not offered: the figures' look, `TABLE_SIGFIGS` and `FIGURES_*` are settings of the whole run, so a model cannot
 have them). The title says `model: <name>`. Every setting shows its value and, in the last column (headed `here`), `overridden`
 (the model's own, in the full colour) or `inherited` (the project's value, muted). Edit as on any sheet: a value
@@ -302,8 +307,10 @@ one measurement per row, no header, no comments, no unit text); your file is nev
  ╰─╯╵╵ ╵ ╰╯╰╯╰─   move: ↑↓
 ```
 
-- **`q units`**: Enter or `^k` turns the unit of q and saves it at once (`^k` is the unit key of q, energy and concentrations; on any other row it only says so) (`Å⁻¹` or `nm⁻¹`) at once into `data.json` (the
-  TSV is never rewritten). A new curve starts as `Å⁻¹`. Julia divides q by 10 when it reads nm⁻¹.
+- **`q units`**: Enter or `^k` toggles the unit of q between `Å⁻¹` and `nm⁻¹`, and saves it at once
+  in `data.json`. The TSV is never rewritten. (`^k` is the unit key of q, energy and concentrations;
+  on any other row it only says so.) A new curve starts as `Å⁻¹`. Julia divides q by 10 when it reads
+  nm⁻¹.
 - **`energy`**: the X-ray energy as typed, above 0, saved at once. There is **no default value**; a new entry is read in **nm** (a wavelength). Numbers only. `^k` (in the prompt or on the menu) turns the unit label nm, Å, eV, keV like the q units: the number is never changed, only how it is read (saved as `energyUnit` in `data.json`); `data.json` always holds it; Julia converts to eV at run time.
 - **`change the columns`** reopens the import on the stored source with the stored choices. If the source file
   is gone it says `source is gone: <name>`; an old `data.json` without a mapping says
@@ -650,8 +657,8 @@ going the start is refused with `a run is in progress (pid N)`.
  ╰─╯╵╵ ╵ ╰╯╰╯╰─   abort and quit: ^c                           ╰──────────────╯
 ```
 
-The **run screen** is a live view of the last lines of Julia's output (the full text is also written to the
-run's `run.LOG`); the plots are not shown here, they are in the results. The counter reads `running 0:42`,
+The **run screen** is a live view of the last lines of Julia's output. The full text is also written to the
+run's `run.LOG`. The plots are not shown here; they are in the results. The counter reads `running 0:42`,
 `aborting`, `packing` (the run is over and its files are being put into the run's archive, see "The run archive" below), `done`, `failed` or `aborted`. Keys are locked except `^t` and:
 
 - **^c or ^d**: abort and **quit the whole program**. Julia is asked to stop (SIGTERM) and given a few
@@ -716,19 +723,26 @@ plot-look settings (`PLOT_*` other than the comparison switches) are set in `set
 
 ### The run archive
 
-When Julia has finished (a run that is done, failed or aborted) the program **packs the run folder**: the screen
-says `packing`, then `done`. EVERYTHING of `<run>/` goes into ONE 7z archive beside the folder, `runs/<run>.7z`, and
-the folder is removed: `run.json`, the workbooks, the logs, the inputs and the plots, as FLAT names (`run.json`,
-`run.LOG`, `plots.txt`, `settings.json`, ..., `<model>.LOG`, `<model>.xlsx`, `<model>.tex`, `<model>-plots.txt`,
-`<model>-76x10.txt`, `compare.tsv`, `compare.tex`, `compare-plots.txt`, ...), at the best compression (`-mx=9`). The
-run's name is the same with or without the archive, a run that is still going (or whose pack failed) is the plain
-folder `runs/<run>/`, and the readers take either; `run.json` of an archive is read once and kept while the archive
-stays as it is, so the run list stays fast. A workbook goes into the archive as the tree of its unzipped XML files (`m.xlsx` as `m/[Content_Types].xml`,
-`m/_rels/.rels`, `m/xl/...`), which 7-Zip compresses much better than the zip it already is; the archive is packed
-with the highest settings (`x=9`, word size 273, solid, all from `run_flow.json`). A workbook that is only in the
-archive is zipped again from its tree into a proper `.xlsx` (`[Content_Types].xml` first, deflated, the same bytes
-every time; at level 0 the zip is stored without compression by the program's own writer, `src/core/zip-writer.ts`, since 7-Zip sorts the entries by name, with zip64 structures where a size or a count needs them) in a copy in the program's temporary folder (see **Temporary files** below); files moved to the data folder
-are always proper `.xlsx` files.
+When Julia has finished (a run that is done, failed or aborted), the program **packs the run folder**.
+The screen says `packing`, then `done`. All of `<run>/` goes into ONE 7z archive beside the folder,
+`runs/<run>.7z`, and the folder is removed. The archive holds `run.json`, the workbooks, the logs,
+the inputs and the plots, under flat names (`run.json`, `run.LOG`, `plots.txt`, `settings.json`, ...,
+`<model>.LOG`, `<model>.xlsx`, `<model>.tex`, `<model>-plots.txt`, `<model>-76x10.txt`, `compare.tsv`,
+`compare.tex`, `compare-plots.txt`, ...). It is packed at the best compression (`-mx=9`).
+
+The run has the same name with or without the archive. A run that is still going, or whose pack
+failed, stays a plain folder, `runs/<run>/`. The readers accept either. `run.json` of an archive is
+read once and kept while the archive stays as it is, so the run list stays fast.
+
+A workbook goes into the archive as the tree of its unzipped XML files (`m/[Content_Types].xml`,
+`m/_rels/.rels`, `m/xl/...`). 7-Zip compresses that much better than the zip it already is. The
+archive is packed with the highest settings (`x=9`, word size 273, solid, all from `run_flow.json`).
+A workbook found only in the archive is zipped again from its tree into a proper `.xlsx`, in a copy
+in the program's temporary folder (see **Temporary files** below). That zip is written by the
+program's own writer, `src/core/zip-writer.ts`, so the bytes are the same every time:
+`[Content_Types].xml` first, deflated. At level 0 the zip is stored without compression, because
+7-Zip sorts the entries by name. zip64 structures are used where a size or a count needs them.
+Files moved to the data folder are always proper `.xlsx` files.
 
 The screen is painted again in place every `screen.refreshSeconds` idle seconds (`run_flow.json`, default 5, 0 = off), on a resize and when the terminal gains focus, never over a sixel picture (a workaround for stray characters; `notes/tui.md`, "Screen refresh (workaround)").
 
@@ -740,13 +754,14 @@ If anything fails (a full disk, a failed test) the run folder stays exactly as i
 removed, and the note row on the run screen says why (`not packed: ...`); the run's
 own outcome is unchanged. While a pack runs, deleting that run is refused with `this run is being packed`.
 
-**Reading is the same for packed and plain runs.** The viewer's plots (`shift+p`), `run.LOG` (`^l` and `view run.LOG`),
-the logs menu (every view, `conditions`, the restores) read the archive
-or, for a run that was never packed, the plain folder; the plots are read straight out of the archive (nothing is
-extracted to disk), always read-only, with a check of every entry name (no `..`, no absolute path) and a size cap
-per entry. Extracting (move and compile plots) uses a temporary folder of the program (removed right after use). The archive is made
-by 7-Zip (the `7zip-bin` binary, run through `node-7z`; a `7z`, `7zz` or `7za` on the `PATH` is the fallback when
-the bundled one cannot run).
+**Reading is the same for packed and plain runs.** The viewer's plots (`shift+p`), `run.LOG` (`^l` and
+`view run.LOG`) and the logs menu (every view, `conditions`, the restores) read the archive. For a run
+that was never packed, they read the plain folder. The plots are read straight out of the archive, so
+nothing is extracted to disk. The reading is always read-only. Every entry name is checked (no `..`,
+no absolute path), and each entry has a size cap. Extracting (for move and compile plots) uses a
+temporary folder of the program, removed right after use. The archive is made by 7-Zip: the
+`7zip-bin` binary, run through `node-7z`. A `7z`, `7zz` or `7za` on the `PATH` is the fallback when
+the bundled one cannot run.
 
 ### Results (`open...`)
 
@@ -940,16 +955,27 @@ renamed, so a reader never sees half a file.
             compare.tsv compare.tex compare-plots.txt compare-<W>x<H>.txt
 ```
 
-**Temporary files.** Every temporary file the interface makes lives under ONE root, `baysol` in the temporary folder of the system (`<tmp>/baysol`, `Platform.tmp_dir` in `platform.jl`, `tmpFolder` in `src/core/environment.ts`), with one folder per process, `<tmp>/baysol/<pid>/`, and a folder per purpose in it (`view`: the `.xlsx` copies the viewers open, capped in size; `run-models` and `run-cache`: what a running fit reads and writes; `book`, `pack`, `add`, `run`, `sixel`, `extract`, `move`, `compile`: the staging folders of one operation, removed as soon as it is done; `native`: the natives when the cache's copy is locked). No other code asks for the system's temporary folder (a test checks `src`). `src/core/scratch.ts` keeps it clean: at start (before the first screen) it removes the folders of processes that are no longer running (a crash, a closed terminal, a power loss; a pid is dead when `process.kill(pid, 0)` says `ESRCH`, so a folder whose pid another program reuses waits until that program ends); every 30 minutes (a timer that does not keep the program alive) it removes what nobody touched for an hour and evicts the least recently used entries while the process folder is over 2 GiB (never the models of a running fit, its cache or the natives); and an exit hook, registered at start, removes the process folder on every way out: `^c`, `^d` and Quit from the main menu end the program normally, SIGHUP and SIGTERM call `process.exit`, an uncaught exception still emits `exit`. On Windows a signal sent with `kill` ends the program without running anything, and a closed console arrives as SIGHUP; a killed program (or a power loss) leaves its folder for the next start to remove. The system wipes its temporary folder now and then too. The cache folder (`BAYSOL_CACHE`) is different: it holds only what must last (the structures later runs reuse, `fonts.json`, and the natives of the single executable in `native/`, ONE folder holding one version's files and a `.version` stamp, replaced when the version changes), and the interface never clears it; only the setup wizard does (Clear cache, Uninstall).
+**Temporary files.** Every temporary file the interface makes lives under ONE root: `baysol` in the
+temporary folder of the system (`<tmp>/baysol`, `Platform.tmp_dir` in `platform.jl`, `tmpFolder` in
+`src/core/environment.ts`). Each process has its own folder, `<tmp>/baysol/<pid>/`, and each purpose
+has a folder inside it:
+- `view`: the `.xlsx` copies the viewers open, capped in size.
+- `run-models` and `run-cache`: what a running fit reads and writes.
+- `book`, `pack`, `add`, `run`, `sixel`, `extract`, `move`, `compile`: the staging folders of one
+  operation. Each is removed as soon as the operation is done.
+- `native`: the natives, when the cache's copy is locked.
 
-**The terminal interface manages projects for you; a script uses plain folders.** The interface keeps the models
-and the reference curve of a project in `models.7z` and `reference-fit.7z`, and for each run it unpacks what Julia
-reads into the program's temporary folder, hands Julia a private cache folder holding the generated files stored in
-`models.7z` (`BAYSOL_CACHE`; the downloaded component files stay in the shared cache) and, when the run is over, stores
-the files Julia generated back into `models.7z`. Deleting a model deletes the files generated from it. Julia itself
-takes plain files and folders and never reads an archive: to run a project from a script (`runProject`), put the
-models in `<project>/models/` (`.cif` and `.pdb` files) and the curves in `<project>/reference-fit/`. For a project
-that was made in the interface, extract them first, in the project folder:
+No other code asks for the system's temporary folder (a test checks `src`). `src/core/scratch.ts` keeps it clean: at start (before the first screen) it removes the folders of processes that are no longer running (a crash, a closed terminal, a power loss; a pid is dead when `process.kill(pid, 0)` says `ESRCH`, so a folder whose pid another program reuses waits until that program ends); every 30 minutes (a timer that does not keep the program alive) it removes what nobody touched for an hour and evicts the least recently used entries while the process folder is over 2 GiB (never the models of a running fit, its cache or the natives); and an exit hook, registered at start, removes the process folder on every way out: `^c`, `^d` and Quit from the main menu end the program normally, SIGHUP and SIGTERM call `process.exit`, an uncaught exception still emits `exit`. On Windows a signal sent with `kill` ends the program without running anything, and a closed console arrives as SIGHUP; a killed program (or a power loss) leaves its folder for the next start to remove. The system wipes its temporary folder now and then too. The cache folder (`BAYSOL_CACHE`) is different: it holds only what must last (the structures later runs reuse, `fonts.json`, and the natives of the single executable in `native/`, ONE folder holding one version's files and a `.version` stamp, replaced when the version changes), and the interface never clears it; only the setup wizard does (Clear cache, Uninstall).
+
+**The terminal interface manages projects for you; a script uses plain folders.** The interface keeps the
+models and the reference curve of a project in `models.7z` and `reference-fit.7z`. For each run, it
+unpacks what Julia reads into the program's temporary folder. It gives Julia a private cache folder
+(`BAYSOL_CACHE`) with the generated files that are stored in `models.7z`. The downloaded component
+files stay in the shared cache. When the run is over, the interface stores the files Julia generated
+back into `models.7z`. Deleting a model deletes the files generated from it. Julia reads plain files
+and folders only, never an archive. To run a project from a script (`runProject`), put the models in
+`<project>/models/` (`.cif` and `.pdb` files) and the curves in `<project>/reference-fit/`. For a
+project that was made in the interface, extract them first, in the project folder:
 
 ```bash
 7z x models.7z -omodels            # the generated/ folder inside is ignored

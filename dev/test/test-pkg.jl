@@ -3211,14 +3211,18 @@ end
         write(fuse, "#!/bin/sh\n")
         chmod(fuse, 0o755)
         seen = String[]
-        run(cmd) =
-            (push!(seen, string(cmd)); write(String(split(string(cmd))[3]), "img"); true)
+        run(cmd) = (push!(seen, string(cmd)); write(cmd.exec[3], "img"); true)
         tools = (; mksquashfs = "/x/mksquashfs", squashfuse = fuse)
         stage = P.stage_squash_payload(bundle, joinpath(d, "stage"); run, tools)
         @test isfile(joinpath(stage, "baysol", "baysol.sqsh"))
         @test isfile(joinpath(stage, "baysol", "squashfuse"))
         @test read(joinpath(stage, "baysol", "baysol"), String) == P.LINUX_SQUASH_LAUNCHER
-        @test (filemode(joinpath(stage, "baysol", "baysol")) & 0o111) != 0
+        if Platform.iswindows()
+            skipped("the launcher of the squashfs payload is executable",
+                "Windows files have no execute mode bit")
+        else
+            @test (filemode(joinpath(stage, "baysol", "baysol")) & 0o111) != 0
+        end
         @test occursin("-comp zstd", seen[1]) && occursin("-all-root", seen[1])
         @test_throws Dev.Common.ToolError P.stage_squash_payload(
             bundle, joinpath(d, "s2"); run,

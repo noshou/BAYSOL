@@ -30,7 +30,7 @@ are white, as the likelihood assumes.
 A named tuple:
 - `lag1`: the lag-1 autocorrelation `Σ rᵢrᵢ₊₁ / Σ rᵢ²`; ≈ 0 ± 1/√n for white residuals.
 - `runsZ`: Wald–Wolfowitz runs-test z-score of the residual signs; ≈ N(0,1) for white
-    residuals, strongly negative     when residuals come in long same-sign runs
+    residuals, strongly negative when residuals come in long same-sign runs
     (`NaN` if all residuals have one sign).
 """
 function residualStructure(r::AbstractVector{<:Real})

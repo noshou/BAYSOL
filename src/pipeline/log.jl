@@ -4,7 +4,7 @@
 
 """
 A stage's name without what it carries in parentheses (`NUTS  (8k iters, 69.91k leapfrog)`)
-or after a comma (`optima from the draws, 0 extra chains`), and that detail joined to the
+or after a comma (`optima from the draws, 0 extra chains`). That detail is joined to the
 stage's own note, with the brackets and parentheses that only set it off dropped.
 
 # Returns
@@ -22,9 +22,9 @@ function _stageAndNote(name::AbstractString, note::AbstractString)
 end
 
 """
-The timing table of a run: one row `(name, depth, secs, pct, jit, gc, note)` for the
-wall clock (depth 0), then for each stage (a group row sums its depth-1 stages), then
-`report write` and `unaccounted`; and the totals `gc` (the process's GC time), `fit`
+The timing table of a run: one row `(name, depth, secs, pct, jit, gc, note)` for the wall
+clock (depth 0), then one for each stage (a group row sums its depth-1 stages), then
+`report write` and `unaccounted`. The totals are `gc` (the process's GC time), `fit`
 (everything but the plotting) and `plot`. The wall clock runs from the start of the process
 (the `startup`, Linux) through `seedModel` to now. `tReport` is the
 [`tick`](@ref BAYSOL.Runtime.tick) taken when the table began, so `report write` is the time
@@ -37,9 +37,9 @@ function _timingTable(log::StageLog, tReport)
     reportC = (nowC - tReport[2]) / NS_PER_S
     reportG = (nowG - tReport[3]) / NS_PER_S
 
-    # the run (from `seedModel`) and the wall clock, which also counts the startup: the
-    # process from its start to `seedModel` (Julia's startup, `using BAYSOL`, whatever was
-    # compiled before). The compile and GC counters count from the start of the process.
+    # The run starts at `seedModel`. The wall clock also counts the startup: the
+    # process from its start to `seedModel` (Julia's startup, `using BAYSOL`, anything
+    # compiled before). The compile and GC counters count from the process start.
     runS = (time_ns() - log.t0) / NS_PER_S
     runC = (nowC - log.compile0) / NS_PER_S
     runG = (nowG - log.gc0) / NS_PER_S
@@ -49,14 +49,14 @@ function _timingTable(log::StageLog, tReport)
     sp, spC, spG = stageSeconds(log, :sampling)
     pl, plC, plG = stageSeconds(log, :plot)
 
-    # what no stage covers: the first call of `runModel`, `infer` and `writeLog`
-    # compiles before their bodies (and so their stages) begin
+    # What no stage covers: the first calls of `runModel`, `infer` and `writeLog` compile
+    # before their bodies, and so their stages, begin.
     unacc = runS - st - sp - pl - reportS
     unaccC = runC - stC - spC - plC - reportC
     unaccG = runG - stG - spG - plG - reportG
 
-    # one row per stage: its name, depth (the indentation), seconds, % of the wall clock
-    # (`nothing` on plain stage lines), JIT and GC seconds and its note
+    # One row per stage: name, depth (the indentation), seconds, % of the wall clock
+    # (`nothing` on plain stage lines), JIT and GC seconds, and note.
     rows = NamedTuple[]
 
     add!(name, depth, secs, pct = nothing, jit = nothing, gc = nothing, note = "") =
@@ -89,21 +89,21 @@ function _timingTable(log::StageLog, tReport)
 end
 
 """
-Seconds as the timing table prints them: two decimals, or, below 0.01 s, in
-scientific notation with two significant figures (`3.0e-03`), so a stage that took
-a few milliseconds is not shown as a block of zeros. Exactly 0 prints as `0`.
+Seconds as the timing table prints them: two decimals, or below 0.01 s, scientific notation
+with two significant figures (`3.0e-03`), so a stage that took a few milliseconds is not
+shown as a block of zeros. Exactly 0 prints as `0`.
 """
 _fmtSeconds(x::Real) =
     x == 0 ? "0" : abs(x) < 0.01 ? @sprintf("%.1e", x) : @sprintf("%.2f", x)
 
 """
-The timing table of a run (see `_timingTable`) as lines of text, for a person to read:
-a header, then a row for the wall clock and each stage, indented two spaces for each
-level, with its seconds, its share of the wall clock, its JIT and GC seconds (every row
-has all four) and its notes in a column of their own, short and on the same line (what
-the stage's name carried in parentheses and its own note, without brackets, see
-`_stageAndNote`). The last three lines are the process's GC time and the two halves
-of the wall clock, `fit timing` (everything but the plotting) and `plot timing`.
+The timing table of a run (see `_timingTable`) as lines of text, for a person to read: a
+header, then a row for the wall clock and each stage. Stages are indented two spaces per
+level. Each row has its seconds, its share of the wall clock, and its JIT and GC seconds
+(all four are always present). Its notes sit in a column of their own, short and on the
+same line: what the stage's name carried in parentheses, and its own note, without brackets
+(see `_stageAndNote`). The last three lines are the process's GC time, and the two halves of
+the wall clock: `fit timing` (everything but the plotting) and `plot timing`.
 """
 function _timingText(table)
     wall = table.rows[1].secs
@@ -133,8 +133,8 @@ _logCell(x) = string(x)
 
 """
 The version of BAYSOL as the log prints it, `v<version>-<release name>`
-(`v0.3.0-wʋsg_n_yɩɩda`; just `v<version>` when [`RELEASE_NAME`](@ref) is
-empty), the version of its `Project.toml`; `unknown` when that cannot be found.
+(`v0.3.0-wʋsg_n_yɩɩda`; just `v<version>` when [`RELEASE_NAME`](@ref) is empty), from the
+version in `Project.toml`. `unknown` when that cannot be found.
 """
 function _logVersion()
     v = pkgversion(@__MODULE__)
@@ -143,10 +143,10 @@ function _logVersion()
 end
 
 """
-The short git revision of the BAYSOL source tree, with `-dirty` when it has uncommitted
-changes to tracked files, `unknown` when it is not a git checkout. A packaged copy of the
-sources has no `.git`; the packaging writes the revision into a `REVISION` file in the
-package folder, which is read instead.
+The short git revision of the BAYSOL source tree, with `-dirty` when tracked files have
+uncommitted changes, `unknown` when it is not a git checkout. A packaged copy of the sources
+has no `.git`. The packaging writes the revision into a `REVISION` file in the package
+folder, which is read instead.
 """
 function _logRevision()
     try
@@ -203,7 +203,7 @@ function _logStats(result)
     add!(k, v) = v isa Real && !isfinite(v) || push!(rows, [k, _logCell(v)])
     adopt!(k, from = k) = haskey(run, from) && add!(k, run[from])
 
-    # what the stage notes say: the kind of structure, the caches, the downloads
+    # What the stage notes say: the kind of structure, the caches and the downloads.
     cls = _logStage(log, "classify")
     kind = cls === nothing ? nothing : match(r"(protein|nucleic|mixed)", cls.note)
     kind === nothing || add!("structure", kind.captures[1])
@@ -214,7 +214,7 @@ function _logStats(result)
     dl = cmp === nothing ? nothing : match(r"(\d+) download", cmp.note)
     dl === nothing || add!("componentDownloads", dl.captures[1])
 
-    # the conditions the run was given, next to the atoms and the model
+    # The conditions the run was given.
     for (k, from) in (
         ("temperatureC", "temperatureC"), ("ph", "ph"), ("sigmaPh", "sigmaPh"),
         ("energyEv", "energyEv"),
@@ -229,7 +229,7 @@ function _logStats(result)
     )
         haskey(info, k) && add!(k, info[k])
     end
-    # the memory-blocked scattering build: the headroom setting, the blocks, the memory
+    # The memory-blocked scattering build: headroom, blocks, memory.
     for k in ("memoryHeadroom", "forwardBlocks", "forwardBlockQ", "forwardBudgetGib",
         "forwardEstGib", "forwardPeakGib")
         haskey(info, k) && add!(k, info[k])
@@ -317,11 +317,12 @@ end
 """
 The machine the run was made on, as the last rows of its section (`[name, value]` pairs):
 the system, the processor and its clock, the cores, the Julia threads, the memory, and the
-load and the free memory when the run started (a busy machine spoils a timing), then the
-free memory when the log is written (`machine.free_gib_end`) and the peak resident set of
-the process (`machine.peak_rss_gib`, `Sys.maxrss()`; `unknown` where the system gives none).
-The peak is the whole process since its start (Julia, JIT and structure loading included),
-not the fit alone; the memory rows are in GiB with one decimal, like `machine.memory_gib`.
+load and free memory when the run started (a busy machine spoils a timing). Then the free
+memory when the log is written (`machine.free_gib_end`), and the peak resident set of the
+process (`machine.peak_rss_gib`, `Sys.maxrss()`; `unknown` where the system gives none).
+The peak is for the whole process since its start (Julia, JIT and structure loading
+included), not the fit alone. The memory rows are in GiB with one decimal, like
+`machine.memory_gib`.
 """
 function _logMachine(log::StageLog)
     cpu = first(Sys.cpu_info())
@@ -342,8 +343,8 @@ function _logMachine(log::StageLog)
 end
 
 """
-The stamp of a write of the log: the day, the time (24 hours) and 
-the offset from UTC (ex: `27-10-2026 14:09:33 +0200`).
+The stamp of a write of the log: the day, the time (24 hours) and the offset from UTC (e.g.
+`27-10-2026 14:09:33 +0200`).
 """
 function _logStamp()
     t = time()
@@ -351,11 +352,11 @@ function _logStamp()
 end
 
 """
-Lays out `rows` (each a vector of cells) as lines of tab-separated cells that line up in any
-viewer: a cell that has another after it is padded with spaces to the width of its column,
-a multiple of 8 that leaves room for the widest cell, and followed by one tab. At a tab
-width of 2, 4 or 8 the next cell starts in the same column on every line, and a line still
-splits on its tabs (the cells keep their padding, which a reader trims).
+Lays out `rows` (each a vector of cells) as tab-separated lines whose cells line up in any
+viewer. A cell that has another after it is padded with spaces to the width of its column,
+which is a multiple of 8 with room for the widest cell; then one tab follows. At a tab width
+of 2, 4 or 8 the next cell starts in the same column on every line. A line still splits on
+its tabs (the cells keep their padding, which a reader trims).
 """
 function _tabLines(rows)
     ncol = maximum(length, rows; init = 0)
@@ -373,8 +374,8 @@ end
 
 """
 Replaces the section `title` of the log file `path` with `lines` (or adds it at the end),
-keeping the others as they are, and stamps the file with the time of the write on its first
-line. The file is written next to its final name and then renamed.
+keeps the others as they are, and stamps the file with the time of the write on its first
+line. The file is written beside its final name, then renamed.
 """
 function _updateLog(path::AbstractString, title::AbstractString, lines)
     sections = Pair{String,Vector{String}}[]
@@ -408,9 +409,9 @@ function _updateLog(path::AbstractString, title::AbstractString, lines)
     return String(path)
 end
 
-# The file and the section name a run's log goes to: `path` and `name` as given, else the
-# `suffix`-file of the workbook's folder (`<folder>.LOG`, or `statistics-<folder>.LOG`) and
-# the section named after the workbook (`res.xlsx` gives the folder's name, `res_fit3.xlsx`
+# The file and the section name of a run's log: `path` and `name` as given. Otherwise the
+# `<folder>.LOG` file of the workbook's folder (or `statistics-<folder>.LOG`), and the
+# section named after the workbook (`res.xlsx` gives the folder's name, `res_fit3.xlsx`
 # gives `fit3`). `nothing` for a run without a workbook.
 function _logTarget(log, path, name, kind)
     wb = get(log.info, "workbook", nothing)
@@ -435,26 +436,25 @@ end
 """
     writeStatistics(result; path = nothing, name = nothing, failure = nothing)
 
-Writes the run's statistics: the section of the run in `statistics-<folder name>.LOG`
-(next to the run log, the same `=== <run> ===` section naming, a second call for the
-same run replaces its section). The section is what `Inference` recorded while the run
-happened (`Inference.StatBuffer`) in the layout and wording of the dev tool's
-`bysl fits diagnose`: one block for each attempt in order (the base run, the retry with
-the longer warm-up, a ladder rung, the restart with c1 sampled; each says what triggered
-it, the failure class and the rung applied), with `settings`, `problem`, `map search`
-(L-BFGS starts with their stopping rules, the first-pass Hessian eigenvalues, the optima),
-`nuts`, the `chains` table (divergences split warm-up and sampling, BFMI, c1 at a bound,
-gradient evaluations), `posterior`, `bounds`, `axes`, `correlation`, `residuals`,
-`convergence` (R̂, ESS, Monte Carlo standard error), `gate`, `modes`, `health` (cost per
-effective sample, non-finite evaluations), `c1 search` (solves, Brent iterations), the
-`kink check`, the `stage timings` and the `outcome`; then the `attempts` table and the
-`result`. Every section starts with `-- <name> --`; `Inference.STAT_SECTIONS` and
-`src/inference/README.md` list the names, kinds and columns, and `Inference.statParse`
-reads a log. Where `bysl fits diagnose` replays the model on a grid the section gives the
-same lines from the run's own draws (the differences are in the README). Nothing is
-replayed or estimated: a value that was not recorded is written as `unavailable` with the
-reason. The divergent draws are not in the log; the workbook's `divergences` sheet holds
-them.
+Writes the run's statistics: the section of the run in `statistics-<folder name>.LOG`, next
+to the run log, with the same `=== <run> ===` section naming. A second call for the same run
+replaces its section. The section is what `Inference` recorded while the run happened
+(`Inference.StatBuffer`), in the layout and wording of the dev tool's `bysl fits diagnose`.
+It has one block per attempt, in order: the base run, the retry with the longer warm-up, a
+ladder rung, the restart with c1 sampled. Each block says what triggered it, and the failure
+class and rung applied. The blocks hold `settings`, `problem`, `map search` (L-BFGS starts
+with their stopping rules, the first-pass Hessian eigenvalues, the optima), `nuts`, the
+`chains` table (divergences split warm-up and sampling, BFMI, c1 at a bound, gradient
+evaluations), `posterior`, `bounds`, `axes`, `correlation`, `residuals`, `convergence` (R̂,
+ESS, Monte Carlo standard error), `gate`, `modes`, `health` (cost per effective sample,
+non-finite evaluations), `c1 search` (solves, Brent iterations), the `kink check`, the
+`stage timings` and the `outcome`. Then come the `attempts` table and the `result`. Every
+section starts with `-- <name> --`. `Inference.STAT_SECTIONS` and `src/inference/README.md`
+list the names, kinds and columns, and `Inference.statParse` reads a log. Where
+`bysl fits diagnose` replays the model on a grid, the section gives the same lines from the
+run's own draws (the differences are in the README). Nothing is replayed or estimated: a
+value that was not recorded is written as `unavailable`, with the reason. The divergent
+draws are not in the log; the workbook's `divergences` sheet holds them.
 
 # Arguments
 - `result`: a `runModel` return value.
@@ -488,12 +488,12 @@ function _commitStatistics(log; path = nothing, name = nothing, failure = nothin
     return String(path)
 end
 
-# The sampler runs of the fit as LOG rows: `retryCount` (the runs after the first: the
-# retry with a longer warm-up, the sampled-c1 restart, the profiled fallback, a ladder
-# rung), `retryRungs` (the rungs the ladder defines) and, for each run `k` (1 is the
-# first), `attempt<k>Class` (what triggered it: none, convergence, KinkDetected or a ladder
-# class), `attempt<k>Label`, `Seed`, `Delta` (the target acceptance, %), `NAdapt`,
-# `NDraws`, `Rhat`, `Ess`, `Divergent` (the share) and `Seconds`; a field the run never
+# The sampler runs of the fit as LOG rows. `retryCount` counts the runs after the first:
+# the retry with a longer warm-up, the sampled-c1 restart, the profiled fallback, a ladder
+# rung. `retryRungs` is the number of rungs the ladder defines. For each run `k` (1 is the
+# first) come `attempt<k>Class` (what triggered it: none, convergence, KinkDetected or a
+# ladder class), `attempt<k>Label`, `Seed`, `Delta` (the target acceptance, %), `NAdapt`,
+# `NDraws`, `Rhat`, `Ess`, `Divergent` (the share) and `Seconds`. A field the run never
 # reached (it was stopped by the kink watch, say) has no row.
 const _ATTEMPT_FIELDS = (
     "Class" => "class", "Label" => "label", "Seed" => "seed", "Delta" => "delta",
@@ -524,10 +524,10 @@ end
     writeLog(result; refChi2 = nothing, path = nothing, name = nothing)
 
 Writes the log of a [`runModel`](@ref) result: what is worth tracking from one run to the
-next, in the section of the run in the file `<folder>.LOG` of the output folder of the
-workbook that [`results`](@ref) wrote (the section is named after the run, `fit3` for
-`res_fit3.xlsx`, the folder for `res.xlsx`; a folder with several runs has one section for
-each, and a second call replaces the run's own section). The lines are flat, tab-aligned
+next. It goes in the section of the run, in the file `<folder>.LOG` of the output folder of
+the workbook that [`results`](@ref) wrote. The section is named after the run: `fit3` for
+`res_fit3.xlsx`, the folder for `res.xlsx`. A folder with several runs has one section for
+each, and a second call replaces the run's own section. The lines are flat, tab-aligned
 `name  value` rows, then the timing table and the machine:
 
 - the run: the BAYSOL revision (`-dirty` if tracked files have uncommitted changes),
@@ -553,17 +553,17 @@ each, and a second call replaces the run's own section). The lines are flat, tab
   threads, the memory, the load and the free memory when the run started, the free memory
   at the write and the process's peak resident set (whole process since its start).
 
-The first line of the file, `datetime`, stamps the last write (day, 24-hour
-time, offset from UTC). The cells of a row are padded with spaces to a
-multiple of 8 and followed by one tab, so they line up at any tab width.
+The first line of the file, `datetime`, stamps the last write (day, 24-hour time, offset
+from UTC). The cells of a row are padded with spaces to a multiple of 8 and followed by one
+tab, so they line up at any tab width.
 
-[`results`](@ref) always writes the log, last (there is no switch); call `writeLog`
-again after `results` to include what came between. A folder's logs are tracked in
-git, which is why it is small. The `report write` row of the timing table covers
-the building of the log's text; the final write of the file itself comes after the
-table was formatted and is in no row (a file cannot contain the time of its own
-last write; it is a few milliseconds). The sampler's own statistics, attempt by
-attempt, are in `statistics-<folder name>.LOG` ([`writeStatistics`](@ref)).
+[`results`](@ref) always writes the log, last (there is no switch). Call `writeLog` again
+after `results` to include what came between. A folder's logs are tracked in git, which is
+why it is small. The `report write` row of the timing table covers building the log's text.
+The final write of the file itself comes after the table is formatted, so it is in no row:
+a file cannot contain the time of its own last write, and that write takes a few
+milliseconds. The sampler's own statistics, attempt by attempt, are in
+`statistics-<folder name>.LOG` ([`writeStatistics`](@ref)).
 
 # Arguments
 - `result`: a `runModel` return value.
@@ -606,14 +606,14 @@ const _LAST_LOG = Ref{Union{Nothing,StageLog}}(nothing)
 const _LOG_ERROR_MAX = 1000
 
 """
-The lines of the section of a run that failed with `err`: the rows of a normal section
-that are known without a result (`revision`, `julia`, `baysol`), `status` `failed`, the
-`errorType` and the `error` message on one line (line breaks become ` | `, cut at
-`_LOG_ERROR_MAX` characters), the scalar run facts `log` has recorded so far (`ph`,
-`nSamples`, ...), then the timing block as far as the run went (when `log` is a stage log)
-and the machine. There are no `fit` rows: their absence, with `status`, marks the failure.
-`workbook` (the path) is a row when the run's workbook of divergent transitions was
-written, and `workbookError` (the text of the error) when writing it failed.
+The lines of the section of a run that failed with `err`: the rows of a normal section that
+are known without a result (`revision`, `julia`, `baysol`), then `status` `failed`, the
+`errorType`, and the `error` message on one line (line breaks become ` | `, cut at
+`_LOG_ERROR_MAX` characters). Next are the scalar run facts `log` has recorded so far (`ph`,
+`nSamples`, ...), the timing block as far as the run went (when `log` is a stage log), and
+the machine. There are no `fit` rows: their absence, with `status`, marks the failure.
+`workbook` (the path) is a row when the run's workbook of divergent transitions was written.
+`workbookError` (the text of the error) is a row when writing it failed.
 
 # Arguments
 - `err`, `log`: the error and the run's stage log; `workbook`, `workbookError`: the two
@@ -654,15 +654,16 @@ end
 """
     _runLogged(script; path = nothing, name = nothing)
 
-Runs the fitting-test script `script` (`include`d in `Main`, as `julia script` would run
-it) and, if it throws, writes the failure to the run log before rethrowing: the section is
-named after the script (`SASDA52_fit1.jl` in `SASDA52/` gives `fit1`, `SASDA52.jl` the
-folder name) in `<folder>.LOG` next to it, replacing that run's earlier section, with the
-rows of `_failureLines`. `bysl fits run` starts every script this way. If transitions
-diverged before the failure the run's workbook is written too (`res_<run>.xlsx`, `res.xlsx`
-for the folder's own run) with the `run` (`status`, `errorType`, `error`) and `divergences`
-sheets; a failure before any divergent transition writes none. A workbook that cannot be
-written is a `workbookError` row of the section and never replaces the error. Not exported.
+Runs the fitting-test script `script` (`include`d in `Main`, as `julia script` would
+run it). If it throws, writes the failure to the run log before rethrowing. The section
+is named after the script: `SASDA52_fit1.jl` in `SASDA52/` gives `fit1`, and
+`SASDA52.jl` gives the folder name. It goes in `<folder>.LOG` next to the script,
+replacing that run's earlier section, with the rows of `_failureLines`. `bysl fits run`
+starts every script this way. If transitions diverged before the failure, the run's
+workbook is written too (`res_<run>.xlsx`, or `res.xlsx` for the folder's own run),
+with the `run` (`status`, `errorType`, `error`) and `divergences` sheets. A failure
+before any divergent transition writes none. A workbook that cannot be written is a
+`workbookError` row of the section, and never replaces the error. Not exported.
 
 # Returns
 - Whatever the script's last expression gives.

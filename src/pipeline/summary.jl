@@ -4,8 +4,8 @@
 #          The summary sheets of the workbook (written by `results`)
 # ---------------------------------------------------------------------------
 
-# section and unit of each row of the `run` sheet (what a row means is in the TUI's
-# `assets/data/column_descriptions.json`, group `runRows`, never in the workbook)
+# section and unit of each row of the `run` sheet. What a row means is in the TUI's
+# `assets/data/column_descriptions.json` (group `runRows`), never in the workbook.
 const _RUN_SECTIONS = ["model", "data", "sampler", "convergence", "output"]
 const _RUN_INFO = Dict(
     "nAtoms" => ("model", "atoms"),
@@ -67,10 +67,10 @@ const _RUN_INFO = Dict(
     "quantileHiPct" => ("output", "%"),
 )
 
-# The per-run rows `attempt<k><Field>` of the run sheet (the LOG has them too, plus the
-# text and seed fields: a sheet value is a number, and a 64-bit seed is not exact as one):
-# field suffix, key of the statistics record and unit. Only the first `_RUN_ATTEMPTS_MAX`
-# runs of the sampler get rows (the LOG has all of them).
+# The per-run rows `attempt<k><Field>` of the run sheet: field suffix, statistics key and
+# unit. The LOG has them too, plus the text and seed fields; a sheet value is a number, and
+# a 64-bit seed is not exact as one. Only the first `_RUN_ATTEMPTS_MAX` runs of the sampler
+# get rows.
 const _RUN_ATTEMPT_FIELDS = (
     "Delta" => "delta", "NAdapt" => "nAdapt", "NDraws" => "nDraws", "Rhat" => "rhat",
     "Ess" => "ess", "Divergent" => "divergent", "Seconds" => "seconds",
@@ -82,8 +82,8 @@ const _RUN_ATTEMPT_UNITS = Dict(
 const _RUN_ATTEMPTS_MAX = 12
 
 """
-The `(section, unit)` of a row of the run sheet: the entry of `_RUN_INFO`, or for
-`attempt<k><Field>` the convergence section and the unit of the field.
+The `(section, unit)` of a run-sheet row: the `_RUN_INFO` entry, or for `attempt<k><Field>`
+the convergence section and the field's unit.
 
 # Returns
 - A `Tuple{String,String}`, or `nothing` for a name that is no row.
@@ -100,9 +100,8 @@ function _runMeta(name::AbstractString)
 end
 
 """
-The leapfrog step size each chain adapted to: the `step_size` of the chain's last draw (it
-is fixed after the warm-up). `stats` and `chain` are the sampler statistics of the draws
-and the chain of each.
+The leapfrog step size each chain adapted to: the `step_size` of its last draw, fixed after
+warm-up. `stats` and `chain` are the sampler statistics of the draws and their chain.
 
 # Returns
 - A `Vector{Float64}`, one value for each chain.
@@ -115,15 +114,15 @@ function _chainStepSizes(stats, chain::AbstractVector)
 end
 
 """
-The `run` sheet: one row for each setting and statistic of the run, with the columns
-`section | name | value | unit`. The `section` is `model`, `data`, `sampler`, `convergence`
-or `output`, the rows are grouped by it, `value` is always a number (a flag is 0 or 1,
-`c1Kink` is 1 when c1 had a kink and was sampled instead of profiled; `exclVolSat` is 0, +1
-when `c1` sat on its upper bound and -1 on its lower one), and `unit` is empty for a pure
-number (no explanatory text is written to the workbook). `mapParams` is `nothing` when
-every draw diverged (the rows that depend on the MAP are then left out). A row whose source
-the run did not record is left out. The rows are those of `_RUN_INFO`. The data and
-structure choices (`qMin`, `qMax`, `sigmaScale`, the points left out, `structureModel`,
+The `run` sheet: one row per setting and statistic of the run, with the columns
+`section | name | value | unit`. `section` is `model`, `data`, `sampler`, `convergence`
+or `output`, and the rows are grouped by it. `value` is always a number: a flag is 0 or 1
+(`c1Kink` is 1 when c1 had a kink and was sampled instead of profiled), and `exclVolSat`
+is +1 when `c1` sat on its upper bound, -1 on its lower one, 0 otherwise. `unit` is empty
+for a pure number; no explanatory text goes into the workbook. `mapParams` is `nothing`
+when every draw diverged, and the MAP rows are then left out. A row whose source the run
+did not record is left out. The rows are those of `_RUN_INFO`. The data and structure
+choices (`qMin`, `qMax`, `sigmaScale`, the points left out, `structureModel`,
 `addHydrogens`, `lmaxPinned`) are rows only when they differ from the defaults.
 """
 function _runSheet(fit, divergenceRate::Real, mapParams, info::AbstractDict)
@@ -138,8 +137,7 @@ function _runSheet(fit, divergenceRate::Real, mapParams, info::AbstractDict)
 end
 
 """
-The `(names, values)` of the rows of the run (see `_runSheet`), in the order they are
-found.
+The `(names, values)` of the run's rows (see `_runSheet`), in the order found.
 """
 function _runRows(fit, divergenceRate::Real, mapParams, info::AbstractDict)
     keys_ = String[]
@@ -177,11 +175,10 @@ function _runRows(fit, divergenceRate::Real, mapParams, info::AbstractDict)
     H = getproperty.(stats, :hamiltonian_energy)
     depth = getproperty.(stats, :tree_depth)
 
-    # E-BFMI: Stan's energy-based Bayesian Fraction of Missing Information, which
-    # diagnoses whether momentum resampling explores the Hamiltonian's energy level sets
-    # adequately; below ~0.2-0.3 is the usual "may be problematic" threshold. It is
-    # taken per chain (the chains' energies are not one sequence) and the worst chain is
-    # reported.
+    # E-BFMI (Stan's energy-based Bayesian Fraction of Missing Information) checks whether
+    # momentum resampling explores the energy level sets well. Below ~0.2-0.3 is the usual
+    # "may be problematic" threshold. It is taken per chain, since the chains' energies are
+    # not one sequence, and the worst chain is reported.
     ebfmi = minimum(
         (h = H[fit.chain .== c]; mean(diff(h) .^ 2) / var(h)) for c in unique(fit.chain)
     )
@@ -191,8 +188,8 @@ function _runRows(fit, divergenceRate::Real, mapParams, info::AbstractDict)
     add!("treeDepthAvg", mean(depth))
     add!("treeDepthMax", maximum(depth))
     add!("meanNSteps", mean(getproperty.(stats, :n_steps)))
-    # the step size each chain adapted to (fixed after the warm-up): the median and the
-    # smallest, which tell a collapsed step (about 0.002) from a healthy one (0.1 to 0.3)
+    # the step size each chain adapted to: the median and the smallest. They tell a
+    # collapsed step (about 0.002) from a healthy one (0.1 to 0.3).
     steps = _chainStepSizes(stats, fit.chain)
     add!("stepSize", median(steps))
     add!("stepSizeMin", minimum(steps))
@@ -201,10 +198,9 @@ function _runRows(fit, divergenceRate::Real, mapParams, info::AbstractDict)
         add!("cavityFrac", mapParams["cavityShellFrac"])
     end
 
-    # for a profiled c1 (the default; `c1Kink` = 1 when its profile had
-    # a kink and c1 was sampled instead, where it cannot leave its
-    # bounds) this says whether the MAP draw's c1 hit the physical bound
-    # of Inference's EXCL_VOL_CORR_BOUNDS (Inference.exclVolSaturation)
+    # For a profiled c1 (the default), this says whether the MAP draw's c1 hit the physical
+    # bound in Inference's EXCL_VOL_CORR_BOUNDS (Inference.exclVolSaturation). With
+    # `c1Kink` = 1, c1 was sampled instead and cannot leave its bounds.
     add!("exclVolSat",
         mapParams === nothing ? 0 : Int(sign(get(mapParams, "exclVolSat", 0.0))))
     add!("divergenceRate", divergenceRate)
@@ -230,10 +226,10 @@ function _runRows(fit, divergenceRate::Real, mapParams, info::AbstractDict)
 end
 
 """
-The `modes` sheet, one row for each posterior mode the chains settled in (`nothing` when
-there is only one): its `share` of the posterior mass by bridge sampling, the `logMass`
-and its `logMassErr` (nats), the number of `chains` in it and `kept` (0 for a mode whose
-share is below `Inference.MODE_NEGLIGIBLE`, which keeps no draws).
+The `modes` sheet: one row per posterior mode the chains settled in (`nothing` when there
+is only one). Columns: its `share` of the posterior mass (bridge sampling), `logMass` and
+`logMassErr` (nats), the number of `chains` in it, and `kept` (0 for a mode whose share is
+below `Inference.MODE_NEGLIGIBLE`, which keeps no draws).
 """
 function _modesSheet(d::Inference.ChainDiagnostics)
     n = length(d.modeWeight)
@@ -245,9 +241,9 @@ function _modesSheet(d::Inference.ChainDiagnostics)
 end
 
 """
-The `optima` sheet, one row for each optimum that carries posterior mass (`nothing` unless
-there is more than one or chains were added at one): its `share` of the Laplace mass, the
-number of `chains` that ended there and how many of them `started` there.
+The `optima` sheet: one row per optimum that carries posterior mass (`nothing` unless there
+is more than one, or chains were added at one). Columns: its `share` of the Laplace mass,
+the number of `chains` that ended there, and how many of them `started` there.
 """
 function _optimaSheet(d::Inference.ChainDiagnostics)
     (length(d.optima) > 1 || d.nExtra > 0) || return nothing
@@ -261,11 +257,11 @@ The `map`, `quantiles_<interval>` and `stdevFromPrior` sheets (`[]` when every d
 diverged and there is no MAP):
 
 - `map`: `parameter | value`, the MAP value of every reported quantity;
-- `quantiles_<interval>`: `parameter | quantileLo | quantileHi | boundLo | boundHi`, the
-    empirical quantile pair of each quantity and the extreme draws inside it;
-- `stdevFromPrior`: `parameter | zMap | zQuantileLo | zQuantileHi`, for the four
-    parameters with a prior, how many prior standard deviations (θ-space) the MAP value and
-    the quantile pair lie from the prior mean.
+- `quantiles_<interval>`: `parameter | quantileLo | quantileHi | boundLo | boundHi`: the
+    empirical quantile pair of each quantity, and the extreme draws inside it;
+- `stdevFromPrior`: `parameter | zMap | zQuantileLo | zQuantileHi`: for the four
+    parameters with a prior, how many prior standard deviations (θ-space) the MAP value
+    and the quantile pair lie from the prior mean.
 """
 function _resultSheets(result, quantileLabel::AbstractString)
     _, _, mapResult, quantileResult = result
@@ -295,10 +291,10 @@ end
 
 """
 The summary sheets of a run, in workbook order: `run`, `map`, `quantiles_<interval>`,
-`stdevFromPrior`, then `modes` and `optima` when the run has them and
-`formFactorLog` (one line of text to a row) when there is a log. The quantiles sheet
-is named after the interval [`runModel`](@ref) logged (`2sigma`, else the default's);
-`nAtoms`, if given, overrides the logged atom count.
+`stdevFromPrior`, then `modes` and `optima` if the run has them, then `formFactorLog` (one
+line per row) if there is a log. The quantiles sheet is named after the interval that
+[`runModel`](@ref) logged (`2sigma`, else the default's). `nAtoms`, if given, overrides
+the logged atom count.
 """
 function _summarySheets(
     result;
@@ -346,7 +342,7 @@ function _interval(lo::Real, hi::Real)
            "($(_signed(lo))–$(_signed(hi)))"
 end
 
-"A path as the user would type it: relative to the working directory when that is shorter."
+"A path as the user would type it: relative to the working directory if that is shorter."
 function _shown(path::AbstractString)
     rel = relpath(path)
     return length(rel) < length(path) ? rel : String(path)
@@ -354,10 +350,10 @@ end
 
 """
 The lines of the terminal summary of a [`runModel`](@ref) result (see
-[`printSummary`](@ref)): the verdict (reduced χ², the four sampled parameters with their
-quantile pair, one per row), the checks in words with a note for each that failed, where
-the results and figures went (what [`results`](@ref) recorded in the run's timing log),
-and the wall clock as the last line.
+[`printSummary`](@ref)): the verdict (reduced χ², and the four sampled parameters with
+their quantile pair, one per row), the checks in words with a note for each that failed,
+where the results and figures went (as [`results`](@ref) recorded them in the run's timing
+log), and the wall clock as the last line.
 """
 function _summaryLines(result)
     fit, divergenceRate, mapResult, quantileResult = result
@@ -423,8 +419,8 @@ function _summaryLines(result)
 end
 
 """
-Prints the summary of a [`runModel`](@ref) result to `io` (stdout by default), the last
-thing a run says:
+Prints the summary of a [`runModel`](@ref) result to `io` (stdout by default). It is the
+last thing a run says:
 
 ```
 Fit finished: reduced χ² = 0.87 on the measured points
@@ -441,13 +437,13 @@ Fit finished: reduced χ² = 0.87 on the measured points
 Wall clock: 141.3 s
 ```
 
-The χ² is the reduced χ² of the MAP on the measured points. Each of `ρₑ`, `δρ₁`,
-`δρ₂` and `δρ₃` is shown as its MAP value with the quantile pair of the run (the
-`sigma` of [`runModel`](@ref)) in brackets. Every line is short (a parameter, a check
-or a file per row) so it fits an 80-column terminal. A check that fails adds a `Note:`
-line in words (chains not converged, over 1 % divergent transitions, `c1` on its bound,
-several posterior modes). The paths are the ones [`results`](@ref) wrote, so call this
-last; the line for a file that was not written is left out.
+The χ² is the reduced χ² of the MAP on the measured points. Each of `ρₑ`, `δρ₁`, `δρ₂`
+and `δρ₃` is shown as its MAP value, with the quantile pair of the run (the `sigma` of
+[`runModel`](@ref)) in brackets. Every line holds one parameter, check or file, so it fits
+an 80-column terminal. A failed check adds a `Note:` line in words: chains not converged,
+over 1 % divergent transitions, `c1` on its bound, several posterior modes. The paths are
+the ones [`results`](@ref) wrote, so call this last. A file that was not written gets no
+line.
 
 # Returns
 - `nothing`.

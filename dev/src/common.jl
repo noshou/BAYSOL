@@ -66,9 +66,9 @@ end
 "The path of `parts` under the root."
 in_root(parts...) = joinpath(root(), parts...)
 
-# The program `name` of `node_modules/.bin`: `name.cmd` where there is one (on Windows
-# `.bin/name` is a shell script that cannot be spawned, `.bin/name.cmd` can; the `.cmd` is
-# only there on Windows, so no check of the system is needed), else `name`.
+# The program `name` in `node_modules/.bin`: `name.cmd` where it exists, else `name`. On
+# Windows `.bin/name` is a shell script that cannot be spawned, but `.bin/name.cmd` can.
+# The `.cmd` exists only on Windows, so no system check is needed.
 function node_bin(name::AbstractString)::String
     for file in (string(name, ".cmd"), name)
         path = in_root("node_modules", ".bin", file)
@@ -169,15 +169,16 @@ end
 # --- the cache
 #
 # The programs the tools start (the unit suite, the fits, the formatter bridge) keep their
-# downloads and derived files in the structure cache, the folder the terminal interface and
-# the launcher use: `BAYSOL_CACHE` when that is an absolute path, else `_structures` in the
-# caches folder (`Platform.cache_dir`: `baysol` in the cache home of the system, or the
-# sibling `baysol-cache` of the data folder on Windows). Never a folder of the repository.
+# downloads and derived files in the structure cache. The terminal interface and the
+# launcher use it too. It is `BAYSOL_CACHE` when that is an absolute path, else
+# `_structures` in the caches folder (`Platform.cache_dir`: `baysol` in the system cache
+# home, or the sibling `baysol-cache` of the data folder on Windows). Never a folder of
+# the repository.
 #
-# What a program creates there is recorded in a manifest, and the daemon clears those
-# files when it exits (`clear_cache!`): downloaded structures (`.pdb`, `.cif`,
-# `.mmcif`, `.ent`) and the component files under `components/` are kept, since they
-# are expensive to get again, and so is anything that was there before a program ran.
+# A manifest records what a program creates there. The daemon clears those files when it
+# exits (`clear_cache!`). Downloaded structures (`.pdb`, `.cif`, `.mmcif`, `.ent`) and the
+# component files under `components/` are kept, since they are expensive to get again.
+# So is anything that was there before a program ran.
 
 "The folder of the operating system in which programs keep their caches."
 cache_home()::String = Platform.cache_home()
@@ -534,9 +535,9 @@ _has_script(n) =
 "The ids of all fitting tests (folders with a script), sorted."
 ids() = sort(filter(_has_script, readdir(in_root(FIT_DIR))))
 
-# The synthetic entries (an invented buffer around one PDB structure; no curve, no fit, no
-# LOG): they can be run like a fitting test, but `results`, `report` and the benchmark
-# only know the fitting tests.
+# The synthetic entries (an invented buffer around one PDB structure; no curve, fit or
+# LOG). They run like a fitting test, but `results`, `report` and the benchmark only know
+# the fitting tests.
 const SYNTHETIC_DIR = "test/synthetic_tests"
 
 "The ids of all synthetic entries, sorted."
@@ -624,8 +625,8 @@ end
 
 # --- numbers
 #
-# C-style `printf` conversions on the exact binary value of the double: Julia's `Printf`
-# is C's, so `%.1f` of 0.15 is 0.1 as in the C tools these were checked against.
+# C-style `printf` conversions of the exact binary value of the double. Julia's `Printf`
+# matches C, so `%.1f` of 0.15 is 0.1, as in the C tools these were checked against.
 
 """
 A numeric string as the number it stands for (`"3.20"` is 3.2, `"+7"` is 7), anything else

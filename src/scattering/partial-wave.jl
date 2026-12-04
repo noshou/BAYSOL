@@ -254,16 +254,13 @@ function _computeBLm(
             fSets, ncols, fidx, ncol, T, L, Q,
         )
         # The groups run in waves of one group per worker, each into a reused scratch
-        # accumulator, and every finished accumulator is added to accum in group order.
-        # The additions are accum + g₁ + g₂ + … in that order whatever the wave size,
-        # so the bits do not depend on the thread count, and the memory is one
-        # accumulator per worker (not one per group). Small inputs stay on one thread
-        # (and on OpenBLAS's own threads): with few tiles there is too little to
-        # spread, and one BLAS thread per group would lose more than the groups gain.
-        # The test is on the input only, and the groups are the same either way, so
-        # the result is too. The workers hold one accumulator each, so their number
-        # is also capped by B_LM_ACC_BYTES (the grouping, and with it the result, is
-        # not: the wave size does not change the order of the additions).
+        # accumulator. Each finished accumulator is added to accum in group order:
+        # accum + g₁ + g₂ + …, whatever the wave size, so the bits do not depend on the
+        # thread count. Memory is one accumulator per worker, not one per group.
+        # Small inputs stay on one thread (and on OpenBLAS's own threads): with few tiles
+        # there is too little to spread, and one BLAS thread per group would lose more
+        # than the groups gain. The test is on the input only. The workers are also capped
+        # by B_LM_ACC_BYTES; that changes the wave size, not the grouping or the result.
         nw = _bLmWorkers(length(tiles), Q, sizeof(accum))
         pool = [zeros(Float64, size(accum)) for _ in 1:nw]
         # the work buffers, one set per worker, allocated here once (not inside the tasks)
@@ -640,8 +637,8 @@ end
 """
 S(q) = 4π * `Σ_c` `Σ_lm` `w_lm` * |`B_lm(q)`|².
 
-Channels (real/imaginary amplitude) add incoherently: the cross terms
-between them cancel identically once summed over the full -l..l range ofm.
+Channels (real/imaginary amplitude) add incoherently: the cross terms between them cancel
+identically once summed over the full -l..l range of m.
 
 # Arguments
 - `B_lm::AbstractArray{<:Complex,3}, size (C, K, Q)`: as returned by [`computeBLm`](@ref).

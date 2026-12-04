@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# `bysl pkg probe`: what transparent compression does to an unpacked bundle on macOS.
-# It answers the questions of the install-size work with numbers, so one command on a Mac
-# decides between the routes: APFS compression applied while the folder is copied
-# (`ditto --hfsCompression`, LZFSE/zlib/LZVN, read in place, no second copy), and a
-# compressed disk image that stays the install (ULFO = LZFSE, ULMO = LZMA, mounted at
-# launch). Nothing here changes a bundle: it copies the folder into a scratch folder and
-# measures the copies. The logic takes its runners and clocks as arguments, so the tests
-# run it on any system with canned answers; only the real run needs macOS. Included into
-# `PkgTool`.
+# `bysl pkg probe`: what transparent compression does to an unpacked bundle on macOS. It
+# gives the install-size numbers, so one command on a Mac picks the route. The routes are
+# APFS compression applied while the folder is copied (`ditto --hfsCompression`,
+# LZFSE/zlib/LZVN, read in place, no second copy), and a compressed disk image that stays
+# the install (ULFO = LZFSE, ULMO = LZMA, mounted at launch). The probe changes no bundle.
+# It copies the folder into a scratch folder and measures the copies. The logic takes its
+# runners and clocks as arguments, so tests run it with canned answers. Only the real run
+# needs macOS. Included into `PkgTool`.
 
 "One measured line of the probe: what, its seconds (or `nothing`), bytes and a note."
 struct ProbeRow

@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
 # The notations a figure colour may be written in, and the maths that turns each into the
-# 8-bit sRGB colour and back: `#rrggbb` (and `#rgb`), `rgb(r, g, b)`, `hsl(h, s%, l%)`
-# and `cmyk(c%, m%, y%, k%)`. The terminal interface (`tui/src/store/
-# colour-notation.ts`) has the same maths line for line, and both read the golden file
-# `test/fixtures/colours/notations.json`, so the two cannot drift apart.
+# 8-bit sRGB colour and back: `#rrggbb` (and `#rgb`), `rgb(r, g, b)`, `hsl(h, s%, l%)` and
+# `cmyk(c%, m%, y%, k%)`. The terminal interface (`tui/src/store/
+# colour-notation.ts`) has the same maths line for line. Both read the golden file
+# `test/fixtures/colours/notations.json`, so they cannot drift apart.
 #
-# A colour is three whole numbers 0 to 255 (a `NTuple{3,Int}`); every value in between is a
-# `Float64`. Rounding is always `floor(x + 0.5)` (half up), as in JavaScript.
+# A colour is three whole numbers 0 to 255 (`NTuple{3,Int}`). Every value in between is a
+# `Float64`. Rounding is `floor(x + 0.5)` (half up), as in JavaScript.
 
 using Colors: Colors
 using Printf: @sprintf
@@ -23,7 +23,8 @@ function _trim(text::AbstractString)
     text = occursin('.', text) ? replace(replace(text, r"0+$" => ""), r"\.$" => "") : text
     return text == "-0" ? "0" : text
 end
-# rounded half up first (`@sprintf` rounds an exact tie to even, JavaScript's `toFixed` up)
+# Round half up first. `@sprintf` rounds an exact
+# tie to even; JavaScript's `toFixed` rounds up.
 _fixed2(x) = _trim(@sprintf("%.2f", floor(x * 100 + 0.5) / 100))
 
 # ---- HSL ---------------------------------------------------------------------------------
@@ -57,8 +58,7 @@ function _hslToRgb(h::Real, s::Real, l::Real)
     return (_channel8(f(0)), _channel8(f(8)), _channel8(f(4)))
 end
 
-# ---- CMYK (the plain formula, no colour profile)
-# -------------------------------------------
+# ---- CMYK (plain formula, no colour profile) ---------------------------------------------
 
 function _rgbToCmyk(r8::Int, g8::Int, b8::Int)
     r, g, b = r8 / 255, g8 / 255, b8 / 255
@@ -113,7 +113,7 @@ end
 
 const _NUM = "[+-]?(?:\\d+\\.?\\d*|\\.\\d+)"
 
-"The numbers of a code `name(...)` with `count` numbers, each with `suffix` (`%` or none)."
+"The numbers in a code `name(...)`, one per suffix in `suffixes` (`%` or none)."
 function _codeNumbers(text::AbstractString, name::AbstractString, suffixes::Vector{String})
     m = match(Regex("^$name\\(\\s*(.*?)\\s*\\)\$", "i"), text)
     m === nothing && return nothing
@@ -133,7 +133,7 @@ end
 
 The 8-bit colour a code writes: `#rgb`, `#rrggbb`, `rgb(r, g, b)` (whole numbers 0 to
 255), `hsl(h, s%, l%)` (hue in degrees, 0 to 100 for the rest) or `cmyk(c%, m%, y%, k%)`
-(0 to 100). The numbers are read as they are written and rounded only once, to 8 bits.
+(0 to 100). The numbers are read as written and rounded once, to 8 bits.
 
 # Returns
 - the colour, or `nothing` if `text` is no valid code.
@@ -164,7 +164,7 @@ function parseColourCode(text::AbstractString)
     return nothing
 end
 
-"Whether `s` is written as a colour code, not as a name: `#...`, `rgb(`, `hsl(` or `cmyk(`."
+"Whether `s` is a colour code rather than a name: `#...`, `rgb(`, `hsl(` or `cmyk(`."
 function _isColourCode(s::AbstractString)
     return startswith(s, '#') || occursin(r"^(rgb|hsl|cmyk)\s*\("i, s)
 end
@@ -172,11 +172,11 @@ end
 """
     colourRgb(spec) -> Colors.RGB
 
-The colour a figure setting names. `spec` is a colour code (see
-`parseColourCode`: `#rgb`, `#rrggbb`, `rgb(r, g, b)`, `hsl(h, s%, l%)` or
-`cmyk(c%, m%, y%, k%)`) or a name that Colors.jl knows (the CSS and X11 names, any
-case, blanks ignored). The long list of names the terminal interface offers is its
-own: it saves a name here only when Colors.jl knows it, else the colour as a code.
+The colour a figure setting names. `spec` is a colour code (see `parseColourCode`:
+`#rgb`, `#rrggbb`, `rgb(r, g, b)`, `hsl(h, s%, l%)` or `cmyk(c%, m%, y%, k%)`) or a name
+Colors.jl knows (CSS and X11 names, any case, blanks ignored). The terminal interface has
+its own, longer list of names. It saves a name here only when Colors.jl knows it;
+otherwise it saves the colour as a code.
 
 # Returns
 - the colour as a `Colors.RGB{Colors.N0f8}`.

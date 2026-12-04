@@ -18,14 +18,13 @@ Base.showerror(io::IO, e::MoleculeError) = print(io, "MoleculeError: ", e.msg)
 
 
 """
-Fallback element guess from an atom name, for legacy-format PDB files whose
-element column (columns 77-78) is blank -- some pre-remediation-era files
-predate that column. Digits/whitespace are stripped first (e.g. "1HB2" ->
-"HB"). For an ATOM record (standard protein/nucleic-acid naming), only the
-first letter is trusted: "CA" is always the alpha carbon (Carbon), never
-calcium, under that naming convention. For a HETATM record, a name that
-spells out a full two-letter element symbol (e.g. an ion literally named
-"FE"/"ZN"/"NA") is trusted in full; anything else falls back to one letter.
+Fallback element guess from an atom name, for legacy PDB files whose element column
+(columns 77-78) is blank. Some of them predate that column. Digits and whitespace are
+stripped first ("1HB2" -> "HB"). For an ATOM record (standard protein and nucleic-acid
+naming), only the first letter is trusted: "CA" is the alpha carbon (carbon), never
+calcium. For a HETATM record, a name that spells out a full two-letter element symbol (an
+ion literally named "FE", "ZN" or "NA") is trusted in full. Anything else falls back to
+one letter.
 """
 function _inferElement(name::AbstractString, isHetatm::Bool)::String
     stripped = filter(isletter, name)
@@ -180,9 +179,9 @@ function _build(name::AbstractString, es::Vector{String}, coords, radii)
     rmax = Lazy{Float64}(@closure(() -> maximum(force(rad))))
     tree = Lazy{KDTree}(@closure(() -> KDTree(cart)))
 
-    # Per-atom displaced-solvent volume (see `excludedVolume`,
-    # geometry/excluded-volumes.jl). Recomputes the max radius locally instead
-    # of force(rmax), so that forcing vols does not also mark rMax as forced.
+    # Per-atom displaced-solvent volume (see `excludedVolume`). The max radius is
+    # recomputed here, not taken from force(rmax), so forcing vols does not also
+    # mark rMax as forced.
     vol = Lazy{Vector{Float64}}(
         @closure(() -> begin
             rv = force(rad)
@@ -230,9 +229,9 @@ elms(m::Molecule)::Vector{String} = m._elms
 name(m::Molecule)::String = m._name
 
 """
-Log (`@info`, once per structure) the modified amino acids the loader kept from the HETATM
-records of `atoms`, with the number of residues per residue name: `MSE`, `SEP`, ... are part
-of the polymer and stay in the molecule ([`polymerSelector`](@ref)).
+Log (`@info`, once per structure) the modified amino acids that the loader kept from the
+HETATM records of `atoms`, with the residue count per name. `MSE`, `SEP`, ... are part of
+the polymer and stay in the molecule ([`polymerSelector`](@ref)).
 """
 function _logModifiedAminoAcids(pdbPath::AbstractString, atoms)::Nothing
     kept = Dict{String,Set{Tuple{String,String}}}()
@@ -313,11 +312,10 @@ function _logLigands(pdbPath::AbstractString, kept, all)::Nothing
 end
 
 """
-Parse whatever .pdb is at `pdbPath` into a Molecule.
-Works identically whether `pdbPath` is heavy-atom-only or hydrogenated:
-atoms are collected by [`_modelSelector`](@ref) (no heavyatomselector), so
-a heavy-only file naturally yields just its heavy atoms, and a hydrogenated
-file keeps its hydrogens too. Ligands ([`isLigand`](@ref)) are kept, waters never.
+Parse whatever .pdb is at `pdbPath` into a Molecule. It works the same whether `pdbPath`
+is heavy-atom-only or hydrogenated. Atoms are collected by [`_modelSelector`](@ref) (no
+heavyatomselector), so a heavy-only file yields just its heavy atoms, and a hydrogenated
+file keeps its hydrogens too. Ligands ([`isLigand`](@ref)) are kept. Waters never are.
 
 # Arguments
 - `pdbPath`: path to any parseable .pdb, e.g. from [`resolveStruct`](@ref) or
@@ -333,9 +331,8 @@ function loadMolecule(pdbPath::AbstractString; ligands::Bool = KEEP_LIGANDS)::Mo
 
     key = splitext(basename(pdbPath))[1]
     local struc
-    # chains that reuse an id and their residue numbers are relabelled and true duplicate
-    # atoms dropped in a temporary copy (BioStructures refuses both; chain ids never
-    # reach the scattering model)
+    # Chains that reuse an id are relabelled, and true duplicate atoms are dropped, in a
+    # temporary copy. BioStructures refuses both. Chain ids never reach the model.
     tmpdir = mktempdir()
     try
         copy = joinpath(tmpdir, basename(pdbPath))

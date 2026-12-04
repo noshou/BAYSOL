@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Fixture archives of any "archive set" (a root folder with one <name>.7z per item; the
-# registered sets are `experiments` and `synthetic`, any other folder is given with
-# `--root`): `bysl fixtures list`, `pack`, `unpack` and `clean`. The work is in
-# `fixture-store.jl` (shared with `fit-seed.jl`); `fits run` unpacks before a fit starts
-# and removes the copy afterwards.
+# Fixture archives of an "archive set": a root folder with one <name>.7z per item. The
+# registered sets are `experiments` and `synthetic`. Any other folder is given with
+# `--root`. Subcommands: `bysl fixtures list`, `pack`, `unpack` and `clean`. The work is in
+# `fixture-store.jl` (shared with `fit-seed.jl`). `fits run` unpacks before a fit and
+# removes the copy after it.
 module Fixtures
 
 using ..Common
@@ -13,7 +13,7 @@ include("fixture-store.jl")
 
 const WHO = "bysl fixtures"
 
-# Runs `f()` and turns the store's plain errors into a tool error (exit status 1).
+# Runs `f()` and turns the store's plain errors into tool errors (exit status 1).
 function guarded(f)
     try
         return f()
@@ -35,8 +35,8 @@ and the set's environment variable set; see `FixtureStore`.
 """
 with_fixture(f, id; kw...) = guarded(() -> FixtureStore.with_fixture(f, id; kw...))
 
-# The options every subcommand shares: `--set NAME` (a registered set), `--root DIR`
-# (any directory, named after its folder), `--tmp DIR` (the unpack folder).
+# Options every subcommand shares: `--set NAME` (a registered set), `--root DIR` (any
+# directory, named after its folder), `--tmp DIR` (the unpack folder).
 const TARGET_OPTS = ["--set", "--root", "--tmp"]
 
 const TARGET_HELP = """
@@ -47,8 +47,8 @@ const TARGET_HELP = """
     --tmp DIR   unpack into DIR instead of the set's tmp root (\$BAYSOL_FIXTURES for
                 experiments, \$BAYSOL_FIXTURES_<SET>, else <cache>/fixtures/<set>)"""
 
-# The archive set the options name: `(; set, base, root, explicit)`; `explicit` is true
-# when `--set` or `--root` was given.
+# The archive set the options name: `(; set, base, root, explicit)`. `explicit` is true if
+# `--set` or `--root` was given.
 function target(who, opts)
     o = Dict(opts)
     haskey(o, "--set") && haskey(o, "--root") &&
@@ -94,7 +94,7 @@ With --set or --root, one line per item.
 $TARGET_HELP
 """
 
-# One item's state: folder yes/no, archive KiB or -, fresh/stale, unpacked.
+# An item's state: folder yes/no, archive size in KiB or -, fresh/stale, unpacked.
 function item_state(id, t)
     arc = FixtureStore.archive_path(id, t.base)
     packed = isfile(arc)

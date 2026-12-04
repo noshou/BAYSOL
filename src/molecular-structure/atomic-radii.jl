@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Atomic/ionic radii: parse an ion string, then resolve its radius through a
-# fallback chain over the bundled # `atomic_radii.sqlite3` (read once, on first
-# use, into a `Lazy` table). Included into MolecularStructure; independent of Molecule.
+# Atomic and ionic radii: parse an ion string, then resolve its radius through a fallback
+# chain over the bundled `atomic_radii.sqlite3` (read once, on first use, into a `Lazy`
+# table). Included into MolecularStructure. Independent of Molecule.
 
 # ---- ion string -> (element, signed charge) -------------------------------
 
@@ -56,8 +56,8 @@ struct _RadiiTables
 end
 
 """
-The bundled `atomic_radii.sqlite3`, next to this
-file, read into the package when it is built.
+The bundled `atomic_radii.sqlite3`, next to this file. It is read into the package when
+it is built.
 """
 const _DB_FILE = joinpath(@__DIR__, "atomic_radii.sqlite3")
 include_dependency(_DB_FILE)   # editing the table rebuilds the package
@@ -131,9 +131,9 @@ function nearestIon(element::AbstractString, charge::Int)::Union{String,Nothing}
 end
 
 """
-Resolve one ion/element to a radius (Å) via the fallback chain: exact charge
-match, else nearest charge state, else bare element, else nothing.
-Unparseable strings go straight to the bare-element table.
+Resolve one ion or element to a radius (Å): an exact charge match, else the nearest charge
+state, else the bare element, else nothing. A string that does not parse goes straight to
+the bare-element table.
 
 # Arguments
 - `ion`: ion or bare-element string.
@@ -158,9 +158,9 @@ end
 struct _Miss end
 
 """
-Batch [`resolveOne`](@ref): resolve each ion/element string to a radius in Å,
-or nothing if unknown. Input order and count preserved, repeats deduped per
-call. Each entry pairs the input string with its radius or nothing.
+Batch [`resolveOne`](@ref): resolve each ion or element string to a radius in Å, or nothing
+if unknown. Input order and count are kept. A repeated string is resolved once per call.
+Each entry pairs the input string with its radius or nothing.
 
 # Arguments
     - `ions`: ion/element strings to resolve, e.g. ["fe3+", "o2-", "fe"].

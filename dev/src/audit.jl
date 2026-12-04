@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The audit of a built bundle: every executable and shared library in a folder, the
-# shared libraries each one imports, and where a loader would find them. The headers
-# of PE (Windows), ELF (Linux) and Mach-O (macOS) files are read in pure Julia, so no
-# `objdump`, `readelf`, `otool` or `dumpbin` is needed, the same code reads all three
-# formats on every system, and the tests run it on real files of any system's Julia
-# or Node. The allowlists belong to the FORMAT of the file, not to the system the
-# audit runs on (a Windows bundle audited on Linux is judged by the Windows list).
+# Audits a built bundle: every executable and shared library in a folder, the shared
+# libraries each one imports, and where a loader would find them. PE (Windows), ELF
+# (Linux) and Mach-O (macOS) headers are read in pure Julia. No `objdump`, `readelf`,
+# `otool` or `dumpbin` is needed, and the same code reads all three formats on every
+# system, so the tests run on real files anywhere. The allowlists follow the FORMAT of the
+# file, not the system the audit runs on: a Windows bundle audited on Linux uses the
+# Windows list.
 module Audit
 
 using ..Common
@@ -243,8 +243,8 @@ const MINGW_RUNTIME = [
     "libgcc_s_seh-1.dll", "libgfortran-5.dll", "libstdc++-6.dll", "libwinpthread-1.dll",
     "libquadmath-0.dll"]
 
-# Windows 10 and 11 always have these (System32, and the Universal C Runtime, which is part
-# of the system since Windows 10). Lower case.
+# Windows 10 and 11 always have these (System32, and the Universal C Runtime, part of the
+# system since Windows 10). Lower case.
 const WINDOWS_SYSTEM = Set(
     string.(
         [

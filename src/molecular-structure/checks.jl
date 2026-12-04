@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Checks and repairs of the text of a .pdb that its readers cannot take as it is: chain ids
-# reused by TER-separated blocks, true duplicate atoms, and the detection (only a log) of
-# dummy-atom and fragment models, for which BAYSOL's behaviour is undefined.
+# Text repairs a .pdb needs before its readers can take it: chain ids reused by
+# TER-separated blocks, and true duplicate atoms. Also the detection (a log only) of
+# dummy-atom and fragment models, whose behaviour in BAYSOL is undefined.
 
 """
 The atom records of the .pdb at `path` up to the first `ENDMDL`, by text scan (no strict
@@ -54,11 +54,11 @@ function _scanAtoms(path::AbstractString)
 end
 
 """
-The chain relabelling of a scanned structure: a TER-separated block whose chain reuses an id
-**and** a residue number of an earlier block (two molecules both labelled `A`, numbered
-alike) gets the next unused id of [`CHAIN_LETTERS`](@ref). A chain that only continues after
-a TER (a ligand or waters under the protein's id, with other residue numbers) is left as it
-is.
+The chain relabelling of a scanned structure. A TER-separated block whose chain reuses an
+id **and** a residue number of an earlier block (two molecules both labelled `A`, numbered
+alike) gets the next unused id of [`CHAIN_LETTERS`](@ref). A chain that only continues
+after a TER (a ligand or waters under the protein's id, with other residue numbers) is
+left as it is.
 
 # Returns
 `Dict{Tuple{Int,String},String}`: `(block, chain) => new chain id`, empty when nothing
@@ -96,9 +96,9 @@ function _chainRelabelling(atoms)
 end
 
 """
-The plan to make a .pdb readable: [`_chainRelabelling`](@ref) of its blocks and the later
-copies of true duplicate atoms (same chain after relabelling, residue number with insertion
-code, atom name and alternate-location id) to drop.
+The plan to make a .pdb readable: the [`_chainRelabelling`](@ref) of its blocks, and the
+later copies of true duplicate atoms to drop. A duplicate has the same chain after
+relabelling, residue number with insertion code, atom name and alternate-location id.
 
 # Returns
 `(; scan, relabel, duplicates)`: the [`_scanAtoms`](@ref) result, the relabelling and the
@@ -146,19 +146,19 @@ _warnOnce(msg::Function, kind::String, path::AbstractString; level = :warn)::Not
     sanitizedCopy(inPath, outPath; waters = false) -> Union{Nothing,NamedTuple}
 
 Make the .pdb at `inPath` readable when it needs it, writing the repaired copy to
-`outPath`: a TER-separated block that reuses a chain id and its residue numbers (two
-molecules both labelled `A`) is given the next unused chain id ([`CHAIN_LETTERS`](@ref)),
-and later copies of **true** duplicate atoms (same chain after relabelling, residue number,
-atom name and alternate-location id), which BioStructures refuses and which would count
-twice in the scattering profile, are dropped. Both are logged (`@warn`, once per structure).
-Chain ids never reach the scattering model, so the relabelling changes nothing in the
-profile; the two real chains stay in the model.
+`outPath`. A TER-separated block that reuses a chain id and its residue numbers (two
+molecules both labelled `A`) gets the next unused chain id ([`CHAIN_LETTERS`](@ref)).
+Later copies of **true** duplicate atoms (same chain after relabelling, residue number,
+atom name and alternate-location id) are dropped. BioStructures refuses both, and the
+duplicates would count twice in the scattering profile. Both are logged (`@warn`, once per
+structure). Chain ids never reach the scattering model, so the relabelling changes nothing
+in the profile. The two real chains stay in the model.
 
-With `waters = true` every record of a water residue ([`WATER_NAMES`](@ref): `ATOM`,
-`HETATM` and the `ANISOU` after them) is dropped as well, whatever the name of its oxygen
-(`O`, `OW`, `O1`): waters never scatter in BAYSOL and pdb2pqr's water optimisation fails
-on a water oxygen it does not know. That is what the hydrogenation step asks for. The count
-is logged at debug level only (waters are very common) and not part of the result.
+With `waters = true`, every record of a water residue ([`WATER_NAMES`](@ref): `ATOM`,
+`HETATM` and the `ANISOU` after them) is dropped too, whatever its oxygen is called (`O`,
+`OW`, `O1`). Waters never scatter in BAYSOL, and pdb2pqr's water optimisation fails on a
+water oxygen it does not know. The hydrogenation step asks for this. The count is logged
+at debug level only, since waters are very common. It is not part of the result.
 
 # Returns
 `nothing` when the file needs none of this (nothing is written), else `(; relabelled,
@@ -259,10 +259,11 @@ _heavyInFormula(formula::AbstractString)::Int = _formulaCount(!in(("H", "D")), f
 """
     dummyLikeResidues(path) -> NamedTuple
 
-Find what looks like a dummy-atom or fragment model (CORAL/EOM linker residues, `UNK` dummy
-residues, bead models, phosphates split off as separate residues), for which BAYSOL's
-behaviour is **undefined**. Detection only: nothing is changed. A text scan, chains as
-[`sanitizedCopy`](@ref) would relabel them. The rules, per residue:
+Find what looks like a dummy-atom or fragment model (CORAL/EOM linker residues, `UNK`
+dummy residues, bead models, phosphates split off as separate residues). BAYSOL's behaviour
+on such a model is **undefined**. This is detection only, and nothing is changed. It is a
+text scan, with chains as [`sanitizedCopy`](@ref) would relabel them. The rules, per
+residue:
 
 1. its name is one of [`DUMMY_RESIDUE_NAMES`](@ref) and it is an ATOM record (a HETATM
    `UNK` is an unknown ligand, as in SASDTK5, not a dummy residue);

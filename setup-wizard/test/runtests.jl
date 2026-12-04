@@ -1281,15 +1281,27 @@ winOr(win, other) = Platform.iswindows() ? win : other
     @testset "icon" begin
         S = SetupWizard
         @test allequal(length.(S.ICON_CELLS))
-        @test iseven(length(S.ICON_CELLS)) && length(S.ICON_CELLS) <= 6
-        @test length(S.ICON_CELLS[1]) <= 6
-        @test all(c -> haskey(S.ICON_RGB, c) && haskey(S.ICON_256, c), join(S.ICON_CELLS))
+        @test S.ICON_CELLS == S.parseIcon(read(S.ICON_FILE_PATH, String))
+        @test S.parseIcon("red #00ff00\n\n. 4\n") == (
+            [(205, 0, 0), (0, 255, 0)], [nothing, (0, 0, 238)])
+        @test S.parseIcon(". red\n#f00") == ([nothing, (205, 0, 0)], [(255, 0, 0), nothing])
+        @test S.parseColor("light_blue") == (92, 92, 255) &&
+              S.parseColor("196") == (255, 0, 0)
+        @test S.parseColor("Gray") == (127, 127, 127) &&
+              S.parseColor("#FFF") == (255, 255, 255)
+        @test S.parseColor("232") == (8, 8, 8) && S.parseColor("16") == (0, 0, 0)
+        @test S.nearest256((255, 0, 0)) == 196
+        @test_throws ArgumentError S.parseIcon("")
+        @test_throws ArgumentError S.parseIcon("red nope")
+        @test_throws ArgumentError S.parseColor("256")
+        @test_throws ArgumentError S.parseColor("#12345")
         for truecolor in (true, false)
             drawn = sprint(io -> S.drawIcon(io; color = true, truecolor))
-            @test count('\n', drawn) == length(S.ICON_CELLS) ÷ 2   # two pixel rows a line
+            # two pixel rows a line
+            @test count('\n', drawn) == cld(length(S.ICON_CELLS), 2)
             # half blocks only: no other glyph, and every line ends with the reset
             @test all(
-                ==('▀'),
+                in("▀▄"),
                 strip(replace(drawn, r"\e\[[0-9;]*m" => "")) |> x -> filter(!isspace, x),
             )
             @test all(endswith("\e[0m"), split(drawn, '\n'; keepempty = false))

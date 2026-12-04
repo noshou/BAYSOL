@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The LaTeX side of the figures: rendering the `.tex` figures of a folder (`bysl plots
-# render`) and asking the TeX Live installation which fonts they can use (`bysl plots
-# fonts`).
+# LaTeX figures: rendering the `.tex` files of a folder (`bysl plots render`) and asking
+# TeX Live which fonts they can use (`bysl plots fonts`).
 module Plots
 
 using ..Common
@@ -73,8 +72,8 @@ function render(engine, conversion, file)
     end
     conversion === nothing && return nothing
     flag, ext = conversion
-    # svg takes the output's name; png and jpeg take its name without the extension, and
-    # only they accept -singlefile (without it they number the page: a-1.png)
+    # svg takes the output name. png and jpeg take it without the extension and need
+    # -singlefile, or pdftocairo numbers the pages (a-1.png).
     target = flag == "-svg" ? ["$base.$ext"] : ["-singlefile", base]
     ok("pdftocairo", flag, "$base.pdf", target...) || return "pdftocairo failed"
     rm(joinpath(dir, base * ".pdf"))
@@ -134,7 +133,7 @@ Asks TeX Live which fonts the figures can use.
 Uses luaotfload-tool; a newly installed font needs `luaotfload-tool --update` first.
 """
 
-# The output of a command whose failure does not matter, stderr dropped.
+# Output of a command whose failure does not matter. Stderr is dropped.
 quiet(cmd::Cmd) = read(pipeline(ignorestatus(cmd); stderr = devnull), String)
 
 "Whether LuaLaTeX finds the font `family`. `--no-reload` keeps a miss from rebuilding."
@@ -144,9 +143,9 @@ function available(family::AbstractString)::Bool
 end
 
 """
-Every installed font family, sorted: from `fc-list`, whose names are the ones to write (a
-family can have several, separated by commas), or else from LuaLaTeX's index, whose names
-are lower case without spaces (which [`available`](@ref) accepts as well).
+Every installed font family, sorted. Uses `fc-list` when present: its names are the ones
+to write, and a family can have several, comma-separated. Otherwise uses LuaLaTeX's index,
+whose names are lower case without spaces ([`available`](@ref) accepts those too).
 """
 function families()::Vector{String}
     if Platform.which("fc-list") !== nothing

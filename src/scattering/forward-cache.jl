@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Folds the per-species multipoles B_lm (from speciesMultipoles) into the
-# species Gram matrix G(q), and bundles G with what the fit needs to evaluate
-# the excluded-volume correction c₁ (ForwardCache). The orientationally-averaged
-# intensity itself, I(q) = v(q)ᵀ G(q) v(q), is contracted downstream in
-# BAYSOL.Inference.ProfiledCorrs.
+# Folds the per-species multipoles B_lm (from speciesMultipoles) into the species Gram
+# matrix G(q), and bundles G with what the fit needs to evaluate the excluded-volume
+# correction c₁ (ForwardCache). The intensity I(q) = v(q)ᵀ G(q) v(q) is contracted
+# downstream, in BAYSOL.Inference.ProfiledCorrs.
 #
 # SPECIES ORDERING:
 #
@@ -83,8 +82,8 @@ species when every dummy atom's radius is expanded from the structure's mean
 
     G(q) = c₁³ · exp(−q² (c₁² − 1) (4π/3)^(2/3) r_m² / 4π)
 
-The approximation is exact for an atom of radius `rM` and degrades with the
-spread of radii about it. Absorbs systemic biases introduced by atomic radii table.
+The approximation is exact for an atom of radius `rM` and degrades with the spread of
+radii about it. It absorbs systematic biases of the atomic radii table.
 
 `c1Factor` == 1 returns exactly 1.0 at every q, i.e. the uncorrected model.
 
@@ -106,10 +105,10 @@ function excludedVolumeFactor(qvals::AbstractVector{<:Real}, rM::Real, c1Factor:
 end
 
 """
-The structure's mean atomic radius `rM` in Å, which is the reference scale CRYSOL's
-excluded-volume correction factor c₁ is measured against, and the point at which
-[`excludedVolumeFactor`](@ref)'s single-envelope approximation is exact.
-Geometry only, so it caches alongside G.
+The structure's mean atomic radius `rM` in Å: the reference scale CRYSOL's excluded-volume
+correction factor c₁ is measured against, and the point where
+[`excludedVolumeFactor`](@ref)'s single-envelope approximation is exact. It depends on
+geometry only, so it is cached alongside G.
 
 CRYSOL defines `rM` as the mean of each dummy atom's *own* equivalent-sphere
 radius `r_gj` = cbrt(3 `V_j` / 4π) (Svergun, Barberato & Koch, 1995, text
@@ -177,7 +176,7 @@ struct ForwardCache
 end
 
 """
-The static build cannot run within the memory that is free: even a block of one q value
+The static build does not fit in the free memory: even a block of one q value
 ([`forwardCache`](@ref)) needs more than `Platform.free_memory()` minus the headroom
 (`MEMORY_HEADROOM`, percent of the total memory).
 
@@ -210,11 +209,11 @@ end
 _systemMemory() = (Platform.free_memory(), Int(Sys.total_memory()))
 
 """
-Estimated peak bytes of the static build of a block of `b` q values for `nAtoms` atoms and
-beads classes of `nShell` beads: the amplitudes, the accumulators and work buffers of
-[`_bLmBytes`](@ref), the multipoles held while the next species is built, and the
-garbage the paused collector may leave ([`GC_PAUSE_BUDGET`](@ref)). Deliberately on the
-high side (the vacuum term counted with two channels).
+Estimated peak bytes of the static build of a block of `b` q values, for `nAtoms` atoms and
+`nShell` beads per shell class: the amplitudes, the accumulators and work buffers of
+[`_bLmBytes`](@ref), the multipoles held while the next species is built, and the garbage
+the paused collector may leave ([`GC_PAUSE_BUDGET`](@ref)). Deliberately on the high side
+(the vacuum term counted with two channels).
 
 # Returns
 - `Int`, bytes.

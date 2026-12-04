@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# seedModel: structure + data + buffer -> Inference.Seed (the static build of a run).
+# seedModel: structure, data and buffer in, Inference.Seed out (the static build of a run).
 
 """
 The part of a measured curve that [`seedModel`](@ref) fits: the points with
-`qMin ≤ q ≤ qMax` (`nothing` is no limit) that lie in none of the ranges `excludeQ`
+`qMin ≤ q ≤ qMax` (`nothing` means no limit) that lie in none of the `excludeQ` ranges
 (both ends of each included), in their order, with the errors multiplied by `sigmaScale`.
-With nothing to do the vectors come back as they are (the same objects).
+With nothing to do, the vectors come back as they are (the same objects).
 
 # Returns
 - `(; q, I, σ, nInput, nCropped, nExcluded)`: the curve, the number of points given,
@@ -41,10 +41,10 @@ end
 
 """
 Writes into `info` (the run's `StageLog.info`) the data and structure choices of a seed that
-differ from the defaults, so that a run can be reproduced from its log: `qMin`, `qMax`,
-`sigmaScale`, `excludeQ` (as text) with the points `nQInput`, `nQCropped` and
-`nQExcluded`, `structureModel`, `structureChains` (as text), `addHydrogens` (0) and
-`lmaxPinned` (1). A default choice writes nothing.
+differ from the defaults, so a run can be reproduced from its log: `qMin`, `qMax`,
+`sigmaScale`, `excludeQ` (as text), the points `nQInput`, `nQCropped` and `nQExcluded`,
+`structureModel`, `structureChains` (as text), `addHydrogens` (0) and `lmaxPinned` (1). A
+default choice writes nothing.
 """
 function _recordChoices!(info, sel, ck; lMax, addHydrogens)
     ck.qMin === nothing || (info["qMin"] = ck.qMin)
@@ -66,68 +66,66 @@ function _recordChoices!(info, sel, ck; lMax, addHydrogens)
 end
 
 """
-Computes a NUTS seed from given data input:
+Computes a NUTS seed from the data and the structure:
 
     0.  keep the part of the measured curve to fit (`qMin`, `qMax`, `excludeQ`) and
         scale its errors (`sigmaScale`)
-    1.  resolve molSrc to a structure (the `model` of it, and only its `chains`)
-    2.  look the residue names up (`components`) and decide the hydrogenation from
-        them (`classify`); if addHydrogens, add hydrogens with Pdb2pqr: protein only,
-        PARSE with PROPKA's pKas (they drive the terminus protonation); nucleotides
-        present, AMBER and no PROPKA run if there is no protein; modified
-        nucleotides are hydrogenated through the standard residue of their base
-    3.  compute the accessible surface (the hydration-shell beads), take
-        the diameter `D` of the whole scatterer cloud (atoms and beads),
-        bin the measured curve to the Shannon channels that diameter allows
-        ([`DataGrid.shannonData`](@ref BAYSOL.DataGrid.shannonData))
-        and pick the band limit from it
-    4.  build the forward-model (gram matrix) on the binned q grid
+    1.  resolve molSrc to a structure (its `model`, and only its `chains`)
+    2.  look up the residue names (`components`) and decide the hydrogenation from them
+        (`classify`). If addHydrogens, add hydrogens with Pdb2pqr. Protein only: PARSE
+        with PROPKA's pKas (they drive the terminus protonation). No protein but
+        nucleotides: AMBER, and no PROPKA run. Modified nucleotides are hydrogenated
+        through the standard residue of their base.
+    3.  compute the accessible surface (the hydration-shell beads), take the diameter `D`
+        of the whole scatterer cloud (atoms and beads), bin the measured curve to the
+        Shannon channels that diameter allows
+        ([`DataGrid.shannonData`](@ref BAYSOL.DataGrid.shannonData)), and pick the band
+        limit from it
+    4.  build the forward model (Gram matrix) on the binned q grid
     5.  produce a [`Inference.Seed`](@ref).
 
 # Arguments
-- `molSrc::MolecularStructure.StructureSource`: where to obtain the
-    structure from ([`MolecularStructure.LocalPathSource`](@ref),
-    [`MolecularStructure.PDBIDSource`](@ref), or
-    [`MolecularStructure.URLSource`](@ref)).
+- `molSrc::MolecularStructure.StructureSource`: where to get the structure from
+    ([`MolecularStructure.LocalPathSource`](@ref), [`MolecularStructure.PDBIDSource`](@ref),
+    or [`MolecularStructure.URLSource`](@ref)).
 - `energy::Real`: beam energy in eV.
 - `qvals::AbstractVector`: momentum-transfer grid, Å⁻¹.
-- `I_exp::AbstractVector, σ_exp::AbstractVector`: measured intensity curve
-    and its per-point standard errors; must be the same length as qvals. Pass the curve
-    as measured: the part to fit is chosen here (`qMin`, `qMax`, `excludeQ`), it is
-    binned here, and the bins with non-positive intensity are dropped here.
-- `pH::Real`: solution pH, drives the titration of
+- `I_exp::AbstractVector, σ_exp::AbstractVector`: measured intensity curve and its
+    per-point standard errors, the same length as `qvals`. Pass the curve as measured: the
+    part to fit is chosen here (`qMin`, `qMax`, `excludeQ`), it is binned here, and the
+    bins with non-positive intensity are dropped here.
+- `pH::Real`: solution pH. It drives the titration of the
     [`Protein`](@ref BAYSOL.BulkElectronDensity.Protein),
     [`DNA`](@ref BAYSOL.BulkElectronDensity.DNA) and
-    [`RNA`](@ref BAYSOL.BulkElectronDensity.RNA) solutes and Pdb2pqr's hydrogen placement
+    [`RNA`](@ref BAYSOL.BulkElectronDensity.RNA) solutes, and Pdb2pqr's hydrogen placement
     (when `addHydrogens`=true).
-- `σ_pH::Real`: standard uncertainty on pH, propagated through solute titration.
-- `solutes::Vector{Solute}`: the buffer's components, **excluding the
-    measured macromolecule** (see [`Solute`](@ref)).
+- `σ_pH::Real`: standard uncertainty on pH, propagated through the solute titration.
+- `solutes::Vector{Solute}`: the buffer's components, **excluding the measured
+    macromolecule** (see [`Solute`](@ref)).
 
 # Keywords
--   `rebin::Union{Nothing,Integer} = SHANNON_REBIN`: bins per Shannon channel `π/D`
-    (the bin width is `π/(rebin·D)`, `D` the diameter of the scatterer cloud), at
-    least this many: a precise curve gets finer bins, until the binning's
-    worst-case bias is below `maxBinBias` of its smallest error bar (the number
-    used is the report's `rebin` line); `nothing` fits the unbinned curve.
--   `maxBinBias::Real = DataGrid.BIN_BIAS_MAX`: that bound, 0.3 by default; `Inf` keeps
+-   `rebin::Union{Nothing,Integer} = SHANNON_REBIN`: bins per Shannon channel `π/D` (the
+    bin width is `π/(rebin·D)`, `D` the diameter of the scatterer cloud), at least this
+    many. A precise curve gets finer bins, until the binning's worst-case bias is below
+    `maxBinBias` of its smallest error bar (the number used is the report's `rebin`
+    line). `nothing` fits the unbinned curve.
+-   `maxBinBias::Real = DataGrid.BIN_BIAS_MAX`: that bound, 0.3 by default. `Inf` keeps
     `rebin` as given. The data the fit used, the raw data and the choices made are in
     `seed.shannon` ([`DataGrid.ShannonInfo`](@ref BAYSOL.DataGrid.ShannonInfo)).
--   `lMax::Union{Nothing,Integer} = LMAX`: spherical-harmonic band
-    limit for the forward model (the setting `LMAX`); `nothing`, the default, takes
-    `ceil(qMax·D)` ([`DataGrid.autoLmax`](@ref BAYSOL.DataGrid.autoLmax)),
-    `qMax` the largest binned q; an integer pins it.
+-   `lMax::Union{Nothing,Integer} = LMAX`: spherical-harmonic band limit of the forward
+    model (the setting `LMAX`). `nothing`, the default, takes `ceil(qMax·D)`
+    ([`DataGrid.autoLmax`](@ref BAYSOL.DataGrid.autoLmax)), with `qMax` the largest binned
+    q. An integer pins it.
 -   `dropNonpositive::Bool = true`: drop the (binned) points whose intensity is not
     positive ([`DataGrid.shannonData`](@ref BAYSOL.DataGrid.shannonData)).
--   `addHydrogens::Bool = ADD_HYDROGENS`: whether to run PROPKA + Pdb2pqr at all (the
-    setting `ADD_HYDROGENS`, true by default).
-    false skips both and the forward model runs on the structure exactly as
-    given (heavy-atom-only, unless the file already carries hydrogens). Modified
-    nucleotides are then hydrogenated through their base, an approximation
-    ([`Hydrogenator`](@ref BAYSOL.Hydrogenator)).
--   `blmChunk::Unsigned = B_LM_CHUNK`: [`Scattering.computeBLm`](@ref)
-    batch size, forwarded to [`Scattering.forwardCache`](@ref) (results
-    invariant, cost/memory tradeoff only).
+-   `addHydrogens::Bool = ADD_HYDROGENS`: whether to run PROPKA and Pdb2pqr at all (the
+    setting `ADD_HYDROGENS`, true by default). `false` skips both, and the forward model
+    runs on the structure exactly as given: heavy atoms only, unless the file already
+    carries hydrogens. Modified nucleotides are then hydrogenated through their base, an
+    approximation ([`Hydrogenator`](@ref BAYSOL.Hydrogenator)).
+-   `blmChunk::Unsigned = B_LM_CHUNK`: batch size of [`Scattering.computeBLm`](@ref),
+    forwarded to [`Scattering.forwardCache`](@ref). The results do not change; only the
+    cost and memory trade-off does.
 -   `thickness::Real = SHELL_THICKNESS`, `probe::Float64 = PROBE_RADIUS`,
     `nTarget::Union{Nothing,Int} = nothing`: hydration-shell geometry,
     forwarded to [`Scattering.forwardCache`](@ref).
@@ -137,9 +135,9 @@ Computes a NUTS seed from given data input:
     concentrations of the δρ₁/δρ₂ and δρ₃ priors, forwarded to
     [`Inference.seedSampler`](@ref).
 -   `pmvFallbackUncert::Real = PMV_FALLBACK_UNCERT`: uncertainty, cm³ mol⁻¹, of a
-    non-biological solute whose row of the partial-molar-volume table states none
-    (default: the harvested mean of the table's stated ones, `NONBIO_MEAN_UNCERTAINTY`).
-    Not recommended to change; it is recorded in the run log. Forwarded to
+    non-biological solute whose partial-molar-volume table row states none (default: the
+    harvested mean of the table's stated ones, `NONBIO_MEAN_UNCERTAINTY`). Not recommended
+    to change. It is recorded in the run log. Forwarded to
     [`Inference.seedSampler`](@ref).
 -   `bounds_δρ₁₂ = BOUNDS_δρ₁₂`, `mode_δρ₁₂ = MODE_δρ₁₂`: the support `(low, high)` of the
     δρ₁/δρ₂ priors (-10, 2) and their mode (1), in units of 0.03 e⁻/Å³; the mode must lie
@@ -161,43 +159,42 @@ Computes a NUTS seed from given data input:
 -   `memoryHeadroom = MEMORY_HEADROOM`: percent (a whole number, 5 to 80; 10) of the
     machine's total memory to leave free while the scattering build runs. The build works
     through the q values in blocks sized to `Platform.free_memory()` minus this headroom
-    ([`Scattering.forwardCache`](@ref)); the result does not depend on it, only the number
-    of blocks does. The run log records `forwardBlocks`, `forwardBlockQ`,
-    `forwardEstGib` and `forwardPeakGib`.
+    ([`Scattering.forwardCache`](@ref)). The result does not depend on it; only the number
+    of blocks does. The run log records `forwardBlocks`, `forwardBlockQ`, `forwardEstGib`
+    and `forwardPeakGib`.
 
--   `qMin = Q_MIN`, `qMax = Q_MAX`: the q range fitted, Å⁻¹, both ends included; a point
+-   `qMin = Q_MIN`, `qMax = Q_MAX`: the q range fitted, Å⁻¹, both ends included. A point
     outside it is left out. `nothing` (the default) is no limit. `qMin` must be below
-    `qMax`. The curve the range leaves is the measured curve of the run (`seed.shannon`):
-    its binning, channels and band limit follow it.
+    `qMax`. The curve the range leaves is the run's measured curve (`seed.shannon`): its
+    binning, channels and band limit follow it.
 -   `sigmaScale = SIGMA_SCALE`: the factor (above 0, 1 by default) the measured `σ_exp` are
     multiplied by, before the binning.
 -   `excludeQ = EXCLUDE_Q`: ranges `((q_lo, q_hi), ...)` of q, Å⁻¹, whose points are left
-    out (both ends included); `()` by default. Each needs `0 ≤ q_lo < q_hi`.
--   `chains = CHAINS`: the chain ids to keep, `("A", "B")`; `()` (the
-    default) keeps all. The others are removed before the hydrogens
-    are added ([`MolecularStructure.keepChains`](@ref)).
+    out, both ends included. `()` by default. Each needs `0 ≤ q_lo < q_hi`.
+-   `chains = CHAINS`: the chain ids to keep, e.g. `("A", "B")`. `()`, the default, keeps
+    all. The others are removed before the hydrogens are added
+    ([`MolecularStructure.keepChains`](@ref)).
 -   `model::Integer = MODEL`: which model of a multi-model structure to use, counted from 1
-    in file order (1 is the first model whatever its number, the default and what was
-    always read; [`MolecularStructure.resolveStruct`](@ref)).
+    in file order. 1, the default, is the first model whatever its number, and what was
+    always read ([`MolecularStructure.resolveStruct`](@ref)).
 
 The crop, the exclusion and the scale are applied to the measured curve first, before the
-structure is touched, so a range that leaves fewer than 3 points fails at once; the
-number of points that remain after the binning must be at least 3 too (the scale and the
-background are fitted). Waters are not part of the model (the hydration shell stands for
-them) and ligands, ions included, are, as heavy atoms without hydrogens (the loader keeps
-every non-water HETATM group, atoms of a known element), and which alternate
-location of an atom is used is that of BioStructures (the one of highest occupancy):
-neither is a keyword.
+structure is touched, so a range that leaves fewer than 3 points fails at once. The number
+of points left after the binning must also be at least 3 (the scale and the background are
+fitted). Waters are not part of the model: the hydration shell stands for them. Ligands and
+ions are, as heavy atoms without hydrogens: the loader keeps every non-water HETATM group,
+atoms of a known element. Which alternate location of an atom is used is that of
+BioStructures (the one of highest occupancy). Neither is a keyword.
 
-Every setting of `loadSettings` that the structure, shell and priors depend on is
-a keyword here: [`seedKeywords`](@ref) turns the settings into them. The keywords added
-after `pmvFallbackUncert` are checked as `loadSettings` checks the setting of the same
-name (the lower-case keyword is the setting's name, `MAP_N_STARTS` → `mapNStarts`), and a
-bad value throws the same [`InvalidSettingsError`](@ref) lines. With every keyword at its
-default the seed is what it was before they existed. A run that changes one of the data or
-structure keywords records it (`qMin`, `qMax`, `sigmaScale`, `excludeQ`, the number of
-points before and after, `structureModel`, `structureChains`, `addHydrogens`,
-`lmaxPinned`) in its log and workbook.
+Every setting of `loadSettings` that the structure, shell and priors depend on is a keyword
+here: [`seedKeywords`](@ref) turns the settings into them. The keywords added after
+`pmvFallbackUncert` are checked as `loadSettings` checks the setting of the same name (the
+lower-case keyword is the setting's name, `MAP_N_STARTS` → `mapNStarts`), and a bad value
+throws the same [`InvalidSettingsError`](@ref) lines. With every keyword at its default, the
+seed is what it was before they existed. A run that changes one of the data or structure
+keywords records it (`qMin`, `qMax`, `sigmaScale`, `excludeQ`, the number of points before
+and after, `structureModel`, `structureChains`, `addHydrogens`, `lmaxPinned`) in its log
+and workbook.
 
 # Returns
 -   `seed::Inference.Seed`, ready to pass to [`runModel`](@ref)/[`Inference.infer`](@ref).
@@ -279,8 +276,8 @@ function seedModel(
             beadRayRange, beadRayDirs, memoryHeadroom, qMin, qMax, sigmaScale, excludeQ,
             chains, model),
     )
-    # the static build allocates large temporaries; collect
-    # once per byte budget instead of whenever the heap grows
+    # The static build allocates large temporaries. Collect once per byte budget, not
+    # whenever the heap grows.
     return withGcPaused() do
         # the run's clock starts here; writeLog reads the wall clock off it
         log = StageLog()
@@ -301,15 +298,15 @@ function seedModel(
             throw(ArgumentError("qvals, I_exp, and σ_exp cannot be empty"))
         end
 
-        # the part of the curve to fit, and the scale of its errors: before anything else
-        # (a bad point that `excludeQ` leaves out is never checked)
+        # The part of the curve to fit, and the scale of its errors, come first: a bad point
+        # that `excludeQ` leaves out is never checked.
         sel = _selectCurve(
             qvals, iExp, σ_exp; qMin = ck.qMin, qMax = ck.qMax,
             sigmaScale = ck.sigmaScale, excludeQ = ck.excludeQ,
         )
         qvals, iExp, σ_exp = sel.q, sel.I, sel.σ
 
-        # inputs that must be positive or inside a range (and never a zero divisor)
+        # Inputs that must be positive or in range. No zero divisors.
         _need(all(isfinite, qvals) && all(>(0), qvals), "q must be finite and positive")
         _need(all(isfinite, iExp), "I_exp must be finite")
         _need(all(x -> isfinite(x) && x > 0, σ_exp), "σ_exp must be finite and positive")
@@ -328,16 +325,16 @@ function seedModel(
         _need(nTarget === nothing || nTarget ≥ 1, "nTarget must be ≥ 1 or nothing")
         _need(κ_δρ₁₂ > 0 && κ_δρ₃ > 0, "κ_δρ₁₂ and κ_δρ₃ must be positive")
 
-        # load pdb into cache, then add hydrogens if requested. What the residues are
-        # (components) decides how: PARSE with PROPKA, except AMBER without PROPKA for a
+        # Load the PDB into the cache, then add hydrogens if requested. The residues
+        # (components) decide how: PARSE with PROPKA, except AMBER without PROPKA for a
         # nucleic acid alone.
         path = timed!(log, :static, 1, "resolveStruct") do
             p = MolecularStructure.resolveStruct(molSrc; model = ck.model)
             MolecularStructure.keepChains(p, ck.chains)
         end
 
-        # the residue names of the structure, looked up in the component table (loaded
-        # here on first use), the cache and, for names newer than the table, the RCSB
+        # Look up the residue names in the component table (loaded on first use), then the
+        # cache and, for names newer than the table, the RCSB.
         tStage = tick()
         infos = MolecularStructure.component.(MolecularStructure.residueNames(path))
         nSrc(s) = count(i -> i.source === s, infos)
@@ -351,8 +348,9 @@ function seedModel(
                    "$(nSrc(:cache)) cache, $(nSrc(:download)) download]",
         )
 
-        # what the text of the structure needs (chains reusing an id, duplicate atoms) and
-        # whether it looks like a dummy-atom or fragment model (logged, flow unchanged)
+        # Problems in the structure text (chains reusing an id,
+        # duplicate atoms), and whether it looks like a dummy-atom
+        # or fragment model. Logged; the flow does not change.
         tStage = tick()
         issues = MolecularStructure.structureIssues(path)
         dummy = MolecularStructure.logDummyLike(path)
@@ -399,7 +397,7 @@ function seedModel(
                 Hydrogenator.resolveHydrogens(path, pH; ff, titration)
             end
 
-            # modified bases are hydrogenated through their base: say how far that got
+            # Modified bases are hydrogenated through their base. Log how far that got.
             if Hydrogenator.hasModifiedNucleotides(infos)
                 tStage = tick()
                 d = Hydrogenator.modifiedHydrogenDeficit(hpath, infos)
@@ -416,7 +414,7 @@ function seedModel(
                 )
             end
 
-            # modified amino acids likewise, through their standard parent
+            # Modified amino acids likewise, through their standard parent.
             if Hydrogenator.hasModifiedAmino(infos)
                 tStage = tick()
                 a = Hydrogenator.modifiedAminoHydrogens(hpath, infos)
@@ -447,9 +445,8 @@ function seedModel(
             MolecularStructure.loadMolecule(hpath)
         end
 
-        # the data the forward model is built for: the accessible
-        # surface is needed first, since the diameter of the whole
-        # scatterer cloud fixes the Shannon width and the band limit
+        # The accessible surface comes first: the diameter of the whole
+        # scatterer cloud fixes the Shannon width and the band limit.
         shell = timed!(log, :static, 1, "SASA") do
             sasa(
             mol; probe = probe, nTarget = nTarget,
@@ -476,7 +473,7 @@ function seedModel(
             dropNonpositive = dropNonpositive
 )
         end
-        # what the fit is of: fewer than 3 points cannot fit the scale and the background
+        # Fewer than 3 points cannot fit the scale and the background.
         length(info.q) >= 3 || throw(
             ArgumentError(
                 "only $(length(info.q)) point(s) are left to fit after the q range, the " *
@@ -504,7 +501,7 @@ function seedModel(
         # log is what it always was)
         _recordChoices!(log.info, sel, ck; lMax, addHydrogens)
 
-        # calculate forward model
+        # Forward model.
         fw = timed!(log, :static, 1, "forwardCache") do
             Scattering.forwardCache(
                 mol,

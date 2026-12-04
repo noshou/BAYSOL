@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Fixture archives: for an "archive set", a root folder holding one `<name>.7z` per item
-# next to the item's plain folder `<name>/` (test/fixtures/experiments, .../synthetic, or
-# any directory given as `--root`). A plain file, not part of the module `Dev`, because
-# `fit-seed.jl` (included by scripts that run without `Dev`) needs the same resolver as
-# the tool `bysl fixtures` and `bysl fits run`; it uses nothing but Base and `7z`.
+# Fixture archives. An "archive set" is a root folder with one `<name>.7z` per item, next
+# to the item's plain folder `<name>/` (test/fixtures/experiments, .../synthetic, or any
+# directory given as `--root`). This is a plain file, not part of `Dev`: `fit-seed.jl`
+# (included by scripts that run without `Dev`) needs the same resolver as `bysl fixtures`
+# and `bysl fits run`. It uses only Base and `7z`.
 #
-# Archive layout: every entry path starts with `<name>/` (the archive of SASDMJ9 holds
+# Archive layout: every entry starts with `<name>/` (the SASDMJ9 archive holds
 # `SASDMJ9/SASDMJ9_fit1.fit`, ...), so `7z x -o<tmp root> <name>.7z` yields
-# `<tmp root>/<name>/`. A flat archive (`pack(...; flat = true)`) holds the files of the
-# item directly (`<name>.7z` with `a.dat`, `b.pdb`); unpacking puts them in `<name>/`
-# too, and the layout is detected from the entry list.
+# `<tmp root>/<name>/`. A flat archive (`pack(...; flat = true)`) holds the item's files
+# directly (`a.dat`, `b.pdb`). Unpacking puts them in `<name>/` too. The layout is read
+# from the entry list.
 #
 # Unpacked copies live in the set's tmp root (`tmp_root(set)`): `<name>/` plus a stamp
-# `<name>.stamp` (archive size and mtime) written after the folder is complete. A folder
+# `<name>.stamp` (archive size and mtime), written once the folder is complete. A folder
 # without a matching stamp is incomplete and is unpacked again.
-# `fit-seed.jl` includes this file outside `Dev`, so it brings the system module itself.
+# `fit-seed.jl` includes this file outside `Dev`, so it loads the system module itself.
 isdefined(@__MODULE__, :Platform) ||
     include(joinpath(@__DIR__, "..", "..", "platform.jl"))
 

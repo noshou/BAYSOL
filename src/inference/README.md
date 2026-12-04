@@ -47,7 +47,7 @@ At fixed `ξ`, `ĥ(q;c1) = A + g B + g² C` (see Scattering), so `profiledCorrs`
    (`S_hy` likewise), so after eight coefficient vectors are formed once each grid point is one fused SIMD Horner pass over `q`, `g` read from the table `_C1Tables.g1`.
 2. **Brent's method** (`Optim.jl`) in the bracket of the best grid point's neighbours (the padded edge if it is first or last), to `EXCL_VOL_CORR_TOL = 1e-8`. Every `c1` visited lies within half a grid step of a grid point `cⱼ`, so `g(q;c1) = g(q;cⱼ)(c1/cⱼ)³ exp(−q²[k(c1)−k(cⱼ)])` and the exponential is a degree-8 Taylor polynomial (library `exp` beyond `ENVELOPE_TAYLOR_LIMIT`, error < 6e-18).
 
-The scan exists because `χ²(c1)` need not be unimodal when `ξ` is far from the truth. It can miss a basin narrower than the grid step; a value outside `(c_min, c_max)` is reported by `exclVolSaturation` (−1/+1) and is a diagnostic, not proof of a wrong model. The bounds are a hard window, not a prior, and saturating at them is intended.
+The scan exists because `χ²(c1)` need not be unimodal when `ξ` is far from the truth. A basin narrower than the grid step can be missed. A value outside `(c_min, c_max)` is reported by `exclVolSaturation` (−1/+1). It is a diagnostic, not proof of a wrong model. The bounds are a hard window, not a prior, so saturating at them is expected.
 
 **Why the tolerance is 1e-8.** By the envelope theorem (next section) the gradient is exact only at the exact `c1` optimum. For `ĉ = c* + δ`, `F(ξ,ĉ) − F(ξ,c*) = ½F_cc δ²` (second order) but `∇_ξF(ξ,ĉ) − ∇_ξF_prof = F_ξc δ` (**first order**). The spurious force does work `ΔH = −e·Δw` along a trajectory regardless of the step size, so the dual-averaging step size collapses (≈0.6 → 0.001–0.03) and trees grow to 100–1000 leapfrog steps. At 1e-5 six fits ran at the depth limit; the gradient error in whitened coordinates is 1.0–1.5 at 1e-5, 0.02–0.18 at 1e-6 and ≤ 0.007 at 1e-8 (costing ~1.24× per step). The same tolerance is used for the MAP search, its Hessian and every NUTS evaluation.
 
@@ -176,7 +176,7 @@ NUTS samples `w` with `θ = μ_θ + σ_θ ⊙ (ẑ + S w)` (`_θ_of_w`), in whic
 
 ## NUTS
 
-`infer(...; rngSeed)` is reproducible at any thread count. The `UInt64` seed is mixed (SplitMix64) with each draw's purpose and index into that item's own `Xoshiro` stream (MAP start `i`, chain `k`, bridge proposals, chain-start directions). The global RNG plays no part. The seed is the `rngSeed` row of the run log; `rngSeed = nothing` draws a fresh 53-bit seed instead. The MAP search stays serial (threading measured slower).
+`infer(...; rngSeed)` is reproducible at any thread count. The `UInt64` seed is mixed (SplitMix64) with each draw's purpose and index into that item's own `Xoshiro` stream (MAP start `i`, chain `k`, bridge proposals, chain-start directions). The global RNG plays no part. The seed is the `rngSeed` row of the run log; `rngSeed = nothing` draws a fresh 53-bit seed instead. The MAP search stays serial, since threading was measured to be slower.
 
 Each chain uses multinomial NUTS with the generalised U-turn criterion (as in Stan; max tree depth 10, divergence threshold `Δ_max` = 1000), a `DenseEuclideanMetric(N)` (full covariance: the parameters multiply each other in `Î`, and a diagonal metric would cost ~√((1+r)/(1−r)) more steps for a pair with correlation `r`), `Leapfrog`, and `StanHMCAdaptor`:
 
@@ -193,7 +193,7 @@ NUTS chains do not hop between separated modes (the tail probability of a kineti
 
 **Optima beyond the search.** A basin that attracts almost no random start is missed (SASDX52's third optimum, ~4 % of the Laplace mass, was hit by none of 500 starts). After the first round, L-BFGS is run from a farthest-point cover of `HARVEST_COVER = 16` post-warm-up draws and up to `HARVEST_DIVERGENT = 8` divergent ones, and the optima are merged with the search's. An optimum with Laplace share `s_k = e^{L_k−L_max}/Σ e^{L_j−L_max} ≥ OPTIMUM_MIN_SHARE = 1 %` should have at least `OPTIMUM_MIN_CHAINS = 2` chains **at** it (≥ `OPTIMUM_CHAIN_FRACTION` of a chain's draws within Mahalanobis radius `OPTIMUM_CHAIN_RADIUS = 4`, which holds > 99 % of a Gaussian mass in 4-D); the missing ones are started at the optimum, at most `OPTIMUM_CHAIN_CAP = 6` extra *chains* in all (not optima). A chain started at a sparse excursion from the main mode may leave it (SASDX52).
 
-**Grouping.** `chainModes` links two chains if the rank-normalised split R̂ of their pair is ≤ `MODE_RHAT = 1.25` for the four parameters and `log π`; a mode is a connected component. Chains in disjoint modes give 1.83 (pair) to 1.66 (many chains), within-mode chains ≈ 1, so 1.25 sits in the gap. There is deliberately no "all-chain R̂ small, so one mode" shortcut.
+**Grouping.** `chainModes` links two chains if the rank-normalised split R̂ of their pair is ≤ `MODE_RHAT = 1.25` for the four parameters and `log π`; a mode is a connected component. Chains in disjoint modes give 1.83 (pair) to 1.66 (many chains), within-mode chains ≈ 1, so 1.25 sits in the gap. There is no shortcut of the form "the all-chain R̂ is small, so there is one mode".
 
 **Bridge sampling.** The mass `Z_m = ∫_{B_m} π_w dw` of each mode (`modes.jl`, hand-written) is estimated by the optimal iterative estimator of Meng and Wong. For draws `w₁ᵢ ~ p/Z` and proposal draws `w₂ⱼ ~ g`, with `ℓ = p/g` and `s₁ = N₁/(N₁+N₂)`, `s₂ = 1 − s₁`, the bridge function minimising the relative mean-square error is `α* ∝ 1/(s₁p + s₂Zg)` and gives the fixed-point iteration (unique root)
 
@@ -275,9 +275,9 @@ the rung. The LOG records the class (`ladderClass`), the attempts (`ladderAttemp
 rungs walked (`ladderRungs`, JSON) and the winner (`ladderRung`: 0 the base run, `i` a rung,
 -1 none).
 
-The ladder below is what we do, in this order, when a fit fails. It comes from fixing the
+Use the ladder below, in this order, when a fit fails. It was built by fixing the
 benchmark entries (`test/fitting_tests/`). After any change, **check it on three seeds
-(`rngSeed` 0, 1, 2)**: one clean seed is luck, not a fix (4 divergent draws in 5600 are 0.07 %).
+(`rngSeed` 0, 1, 2)**. One clean seed is luck, not a fix (4 divergent draws in 5600 are 0.07 %).
 
 1. **R̂ or ESS only marginal (R̂ 1.01 to 1.05, ESS a few hundred).** Longer chains. The first run is
    retried once with a longer warm-up and more draws; when even that is marginal, raise
@@ -287,7 +287,7 @@ benchmark entries (`test/fitting_tests/`). After any change, **check it on three
 2. **Chains end in different regions (R̂ far above 1, `modes` above 1 with low ESS).** Start them closer to
    the optimum with a smaller `chainStartRadii` (SASDJ66, SASDM86: `(2.0, 4.0, 6.0)`). The default radii
    spread the chains widely, which on a flat or curved posterior can leave them in different parts of it
-   for the whole run. Note that the "modes" of a run are clusters of chains: with a tiny step size every
+   for the whole run. The "modes" of a run are clusters of chains. With a tiny step size every
    chain is its own cluster, so a high mode count is first a sign of poor mixing, not of a multimodal
    posterior.
 3. **Too many divergent transitions (0.1 % or more) with a healthy R̂.** Raise the target acceptance `δ`
@@ -310,10 +310,10 @@ benchmark entries (`test/fitting_tests/`). After any change, **check it on three
    non-positive bins) removed the problem for SASDVB2 and SASDVC2. Keep a cut only when the data above it
    really are noise.
 6. **A q range that includes noise-dominated points.** Divergences that do not respond to `δ` or the prior can
-   come from fitting points whose signal is below the noise. Cutting at the point where the median I/σ falls to about 2
-
-   removes them. Item 5 is the opposite case, so test both a cut and no cut. Look at the
-   residuals of the fitted grid (lag-1 correlation, runs) before concluding the geometry is at fault.
+   come from fitting points whose signal is below the noise. Cutting at the point where the
+   median I/σ falls to about 2 removes them. Item 5 is the opposite case, so test both a cut
+   and no cut. Look at the residuals of the fitted grid (lag-1 correlation, runs) before
+   concluding the geometry is at fault.
 
 **What does not fix a failed run** (measured, do not retry): a different prior width (`κ_δρ₁₂`,
 `κ_δρ₃`), Shannon binning (`rebin`), removing the HETATM ligands, or a different mass-matrix type
@@ -413,6 +413,6 @@ BAYSOL.writeLog(result)
 
 In `params.jl` (the fixed guardrails and numerical constants that are not settings: `ENVELOPE_TAYLOR_LIMIT`, `MAP_HESS_STEP`, `MAP_HESS_REL_STEP`, `CHAIN_JITTER_MAX_HALVINGS`, `CHAIN_MAX_DIVERGENT`, `RETRY_SEED_OFFSET`, `BRIDGE_MAX_ITER`, `BRIDGE_TOL`, `BRIDGE_MAX_ERR`, `BRIDGE_CLAMP`; and, because changing them would put a fit in doubt, `RHAT_OK`, `RETRY`, `MAP_G_TOL`, `MAP_F_ABSTOL`, `MAP_MODE_SEP`, `MAP_HESS_EIG_FLOOR`, `OPTIMUM_MIN_SHARE`, `MODE_RHAT`, `MODE_NEGLIGIBLE`, `EXCL_VOL_CORR_TOL`), in three groups.
 
-- **Priors**: `DEFAULT_TEMPERATURE_C` (25.0), `BOUNDS_δρ₁₂ = (-10, 2)`, `MODE_δρ₁₂ = 1`, `κ_δρ₁₂ = 14`, `κ_δρ₃ = 1.25`, `φ_max = 1.25`, `PMV_FALLBACK_UNCERT = 3.044643` (cm³ mol⁻¹, the uncertainty of a non-biological solute whose table row states none; not recommended to change) (`seedSampler`/`seedModel` take them all as keywords, named in lower case where there is no other name: `κ_δρ₁₂`, `κ_δρ₃`, `pmvFallbackUncert`, `bounds_δρ₁₂`, `mode_δρ₁₂`, `φ_max`; the support and mode enter the priors, which the transform `Θ`/`Ξ` read their bounds from, so a seed carries its own; `φ_max` sets the support of δρ₃) and the c1 window `EXCL_VOL_CORR_BOUNDS`/`EXCL_VOL_CORR_EPS` as `exclVolCorrBounds`/`exclVolCorrEps`, which the seed's c1 tables (`seed.c1tab`) carry, and `runModel` reads the saturation bounds from.
+- **Priors**: `DEFAULT_TEMPERATURE_C` (25.0), `BOUNDS_δρ₁₂ = (-10, 2)`, `MODE_δρ₁₂ = 1`, `κ_δρ₁₂ = 14`, `κ_δρ₃ = 1.25`, `φ_max = 1.25`, `PMV_FALLBACK_UNCERT = 2.542961` (cm³ mol⁻¹, the uncertainty of a non-biological solute whose table row states none; not recommended to change) (`seedSampler`/`seedModel` take them all as keywords, named in lower case where there is no other name: `κ_δρ₁₂`, `κ_δρ₃`, `pmvFallbackUncert`, `bounds_δρ₁₂`, `mode_δρ₁₂`, `φ_max`; the support and mode enter the priors, which the transform `Θ`/`Ξ` read their bounds from, so a seed carries its own; `φ_max` sets the support of δρ₃) and the c1 window `EXCL_VOL_CORR_BOUNDS`/`EXCL_VOL_CORR_EPS` as `exclVolCorrBounds`/`exclVolCorrEps`, which the seed's c1 tables (`seed.c1tab`) carry, and `runModel` reads the saturation bounds from.
 - **Profiled `c1`**: `EXCL_VOL_CORR_BOUNDS = (0.8, 1.3)`, `EXCL_VOL_CORR_EPS = 0.02` (the tolerance `EXCL_VOL_CORR_TOL = 1e-8` and `ENVELOPE_TAYLOR_LIMIT` are fixed).
 - **Sampler**: `TARGET_ACCEPT` (95), `N_CHAINS` (8), `RNG_SEED` (0), `CHAIN_START_RADII`, `BASIN_RESTART_NATS`, the MAP search (`MAP_N_STARTS`, `MAP_OPTIMA_KEPT`, `MAP_MAX_ITER`, `MAP_F_SUCCESSIVE`, the jitter constants), the harvest and extra chains (`HARVEST_*`, `OPTIMUM_CHAIN_*`, `OPTIMUM_MIN_CHAINS`, `OPTIMUM_CHAIN_CAP`) and the retry length (`RETRY_N_ADAPT`, `RETRY_N_DRAWS`). `infer(...; options = SamplerOptions(...))` takes all the constants of this group that are not its own arguments (`retryNAdapt`, `retryNDraws`, `chainStartRadii`, `optimumChainCap`, `optimumMinChains`, `optimumChainRadius`, `optimumChainFraction`, `mapMaxIter`, `mapNStarts`, `mapFSuccessive`, `mapOptimaKept`, `mapJitterRadii`, `mapJitterDirections`, `mapJitterMaxOptima`, `mapJitterWithinNats`, `basinRestartNats`, `harvestCover`, `harvestDivergent`) in one immutable value, defaulting to the constants, that is passed down to where each is read; `runModel` builds it from the keywords of the same names after the checks of `loadSettings` (the constructor itself checks nothing).

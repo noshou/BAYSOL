@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# `bysl pkg size`: where the bytes of a bundle are, and the reductions of the build (the
-# Python and Julia prunes always run; the dedupe never does in a build, and only
-# `bysl pkg size --dry-run` shows it). No environment variable
-# switches a reduction on or off: a build of a system is the same build every time. Every
-# reduction is a small function of a folder that returns what it removed and has a dry-run
-# mode, so the tests run it on a temp tree. Included into `PkgTool`.
+# `bysl pkg size`: where the bytes of a bundle are, and the build's reductions. The Python
+# and Julia prunes always run. The dedupe never runs in a build; only `bysl pkg size
+# --dry-run` shows it. No environment variable switches a reduction on or off, so a system
+# gets the same build every time. Each reduction is a small function of a folder. It
+# returns what it removed and has a dry-run mode, so the tests run it on a temp tree.
+# Included into `PkgTool`.
 
 using SHA: sha256
 

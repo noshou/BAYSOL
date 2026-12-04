@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
 # The developer toolchain check: what working on BAYSOL needs, what this machine has, and
-# how to get the rest. Every item says where it applies (`oses`, or `unavailable` with the
-# reason), how to detect it, and the install command or route per system. The report prints
-# the commands; `--install NAME` and `--yes` run them through a runner that a test replaces.
-# There is no prompt anywhere (the daemon forwards no input), and a command that needs an
+# how to get the rest. Each item gives where it applies (`oses`, or `unavailable` with the
+# reason), how to detect it, and the install command or route per system. The report
+# prints the commands. `--install NAME` and `--yes` run them through a runner that a test
+# can replace. Nothing prompts (the daemon forwards no input). A command that needs an
 # administrator is shown, never run.
 module Deps
 
@@ -141,9 +141,9 @@ which_script(name) =
 # Folders of the system's installers (empty where the variable does not exist).
 program_files() = [get(ENV, "ProgramFiles", ""), get(ENV, "ProgramW6432", "")]
 
-# The NSIS compiler `makensis`, which `bysl pkg` builds the Windows installer with: the file
-# named by `BAYSOL_MAKENSIS`, else on the PATH, else in an `NSIS` folder of Program Files
-# (`hints`; `env` is the environment).
+# The NSIS compiler `makensis`, which `bysl pkg` uses to build the Windows installer. It is
+# the file named by `BAYSOL_MAKENSIS`, else on the PATH, else in an `NSIS` folder of
+# Program Files (`hints`; `env` is the environment).
 function detect_makensis(;
     env = ENV,
     which = Platform.which,

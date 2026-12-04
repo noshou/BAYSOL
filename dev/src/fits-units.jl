@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# `bysl fits units`: the guard against a curve read in the wrong angular unit (the
-# SASDJL6 / SASDJX7 case: a nm⁻¹ curve fitted as Å⁻¹, or the reverse). For each fitting
-# script that reads its q from the deposited `.dat`, the unit of the data is decided from
-# the file itself and compared with what the script does (divide by
-# `NM_INV_PER_ANGSTROM_INV` or not).
+# `bysl fits units`: guards against a curve read in the wrong angular unit (the SASDJL6 /
+# SASDJX7 case: a nm⁻¹ curve fitted as Å⁻¹, or the reverse). For each fitting script that
+# reads its q from the deposited `.dat`, the data's unit is decided from the file and
+# compared with what the script does (divide by `NM_INV_PER_ANGSTROM_INV` or not).
 module Units
 
 using ..Common
@@ -90,9 +89,9 @@ function _qset(text, rowsOnly)
     return out
 end
 
-# The unit by matching the `.fit`'s data q against the `.dat`'s q (equal: Å⁻¹; the `.dat`'s
-# divided by 10 equal: nm⁻¹), which holds even when the depositor fitted only part of the
-# range; `nothing` unless one of the two matches at least half of them.
+# The unit, by matching the `.fit`'s data q against the `.dat`'s q (equal: Å⁻¹; the `.dat`'s
+# divided by 10 equal: nm⁻¹). This still works when the depositor fitted only part of the
+# range. `nothing` unless one of the two matches at least half of them.
 function _matched_unit(dat, fit)
     fq = _qset(fit, true)
     isempty(fq) && return nothing

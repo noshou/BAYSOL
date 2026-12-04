@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
 """
-Adds hydrogens to structures w/ subprocs of pdb2pqr and propka3 via Python.
+Adds hydrogens to structures with pdb2pqr and propka3, run as subprocesses.
 """
 module Hydrogenator
 
@@ -22,11 +22,11 @@ using ..MolecularStructure:
 const DEFAULT_FORCE_FIELD = :parse
 
 """
-Force field [`hydrogenationChoice`](@ref) picks for a structure with nucleic acids and no
+Force field of [`hydrogenationChoice`](@ref) for a structure with nucleic acids and no
 protein. PARSE and AMBER place the same hydrogens (pdb2pqr's `--pdb-output` does not
 depend on the force field), but PARSE is not one-to-one on chimeras such as 246D (an RNA
-with one deoxy-C, where it aborts on its charge check). Proteins keep PARSE because the
-terminus flags `--neutraln`/`--neutralc` work only with it, and a mixed structure has them.
+with one deoxy-C, where it aborts on its charge check). Proteins keep PARSE: the terminus
+flags `--neutraln`/`--neutralc` work only with it, and a mixed structure has them.
 """
 const NUCLEIC_FORCE_FIELD = :amber
 
@@ -47,14 +47,14 @@ nucleotides.
 const FORCE_FIELDS = (:amber, :charmm, :parse, :peoepb, :swanson, :tyl06)
 
 """
-Residue names that are in the dictionary as something else but are also Amber nucleotide
-names: `RU` (ruthenium in the dictionary; uracil in Amber). They are tested by their atoms
-like unknown names ([`hydrogenationChoice`](@ref)).
+Residue names that the dictionary lists as something else but that are also Amber
+nucleotide names: `RU` (ruthenium in the dictionary, uracil in Amber). They are tested by
+their atoms, like unknown names ([`hydrogenationChoice`](@ref)).
 """
 const NUCLEIC_NAME_CLASH = ("RU",)
 
 """
-How [`resolveHydrogens`](@ref) decides the protonation state of the titratable groups.
+How [`resolveHydrogens`](@ref) sets the protonation state of the titratable groups.
 Subtypes: [`Propka`](@ref), [`NoTitration`](@ref).
 """
 abstract type TitrationMethod end
@@ -63,13 +63,12 @@ abstract type TitrationMethod end
     Propka()
     Propka(pKas)
 
-pH-driven protonation by PROPKA: pdb2pqr runs with `--titration-state-method propka`, and
-each chain's free termini are made neutral or charged from the PROPKA N+/C- pKa records
+pH-driven protonation by PROPKA: pdb2pqr runs with `--titration-state-method propka`. Each
+chain's free termini are made neutral or charged from the PROPKA N+/C- pKa records
 ([`_terminusGroups`](@ref)). Protein only: PROPKA has no nucleotide model.
 
-`pKas` are records as [`propkaPkas`](@ref) returns them **for the structure being
-hydrogenated**, assumed and not re-verified; without them they are computed (and cached)
-on demand.
+`pKas` are records from [`propkaPkas`](@ref) **for the structure being hydrogenated**.
+They are assumed, not re-verified. Without them, they are computed and cached on demand.
 """
 struct Propka <: TitrationMethod
     pKas::Union{Nothing,Vector{<:NamedTuple}}
@@ -79,16 +78,15 @@ Propka() = Propka(nothing)
 """
     NoTitration()
 
-No pH model: pdb2pqr's own fixed protonation (charged termini, the force field's
-default states) and no PROPKA run. The pH is only part of the cache key.
+No pH model: pdb2pqr's fixed protonation (charged termini, the force field's default
+states) and no PROPKA run. The pH only enters the cache key.
 """
 struct NoTitration <: TitrationMethod end
 
 """
-The CondaPkg environment's variables and the paths of the two tools run
-from it, captured once. `CondaPkg.withenv` edits the process-wide `ENV`
-for the duration of its block, which is not safe beside other tasks; the
-subprocesses are given this environment explicitly instead (`setenv`).
+The CondaPkg environment's variables and the paths of the two tools run from it,
+captured once. `CondaPkg.withenv` edits the process-wide `ENV` for its block, which is
+unsafe beside other tasks. The subprocesses get this environment explicitly (`setenv`).
 """
 struct _CondaTools
     env     :: Dict{String,String}
@@ -98,10 +96,10 @@ struct _CondaTools
 end
 
 """
-The path in the environment variable `name` when it names an existing file, else
-`nothing`. The variables `BAYSOL_PROPKA3` and `BAYSOL_PDB2PQR` point at frozen copies of
-the tools, and `BAYSOL_PYTOOLS` at the one executable that holds both (the packaged app
-ships it); they are used instead of the CondaPkg install.
+The path in the environment variable `name` if it names an existing file, else
+`nothing`. `BAYSOL_PROPKA3` and `BAYSOL_PDB2PQR` point at frozen copies of the tools.
+`BAYSOL_PYTOOLS` points at the one executable that holds both (the packaged app ships
+it). They are used instead of the CondaPkg install.
 
 # Returns
 The path, or `nothing` when the variable is unset, empty or not a file.
@@ -115,30 +113,30 @@ function _toolOverride(name::AbstractString)::Union{Nothing,String}
 end
 
 function _readCondaTools()::_CondaTools
-    # The packaged app: one frozen executable runs both tools (`<pytools> propka3 ARGS`,
-    # `<pytools> pdb2pqr ARGS`); there is no Python and no CondaPkg environment.
+    # Packaged app: one frozen executable runs both tools (`<pytools> propka3 ARGS`,
+    # `<pytools> pdb2pqr ARGS`). No Python, no CondaPkg environment.
     pytools = _toolOverride("BAYSOL_PYTOOLS")
     pytools !== nothing &&
         return _CondaTools(Dict{String,String}(ENV), pytools, pytools, pytools)
     propka3 = _toolOverride("BAYSOL_PROPKA3")
     pdb2pqr = _toolOverride("BAYSOL_PDB2PQR")
-    # Both tools given: the CondaPkg environment is not touched at all (no provisioning).
+    # Both tools given: CondaPkg is not touched (no provisioning).
     propka3 !== nothing && pdb2pqr !== nothing &&
         return _CondaTools(Dict{String,String}(ENV), propka3, pdb2pqr, nothing)
     _condaToolsFromCondaPkg(propka3, pdb2pqr)
 end
 
 """
-The UUID of CondaPkg, which the package does not depend on (see `_condaToolsFromCondaPkg`).
+The UUID of CondaPkg. The package does not depend on it (see `_condaToolsFromCondaPkg`).
 """
 const _CONDAPKG_ID =
     Base.PkgId(Base.UUID("992eb4ea-22a4-4c89-a5bb-47a3300528ab"), "CondaPkg")
 
 """
 The tools of the CondaPkg environment of the active project, provisioned on first use.
-CondaPkg is not a dependency of BAYSOL (the packaged app ships frozen tools and carries no
-conda machinery); the environment of a checkout (`test/`, `test/fitting_tests/`) lists it
-and it is loaded here by its identity. `propka3` and `pdb2pqr` are the paths already given.
+CondaPkg is not a dependency of BAYSOL: the packaged app ships frozen tools and no conda
+machinery. The environment of a checkout (`test/`, `test/fitting_tests/`) lists it, and it
+is loaded here by its identity. `propka3` and `pdb2pqr` are the paths already given.
 
 # Returns
 The tools.
@@ -166,8 +164,8 @@ function _condaToolsFromCondaPkg(propka3, pdb2pqr)::_CondaTools
 end
 
 """
-The CondaPkg tools, resolved on first use (thread
-safe, once per process; reset in `__init__`).
+The CondaPkg tools, resolved on first use (thread safe, once per process; reset in
+`__init__`).
 """
 const _CONDA = Ref(Lazy{_CondaTools}(_readCondaTools))
 

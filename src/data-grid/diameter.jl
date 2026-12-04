@@ -19,11 +19,10 @@ end
 """
 Diameter of a point cloud: the largest distance between two of its points.
 
-The farthest pair of a set is always a pair of vertices of its convex hull,
-so the hull is built (a 3-D quickhull, `quick-hull.jl`)
-and only its vertices (typically ~100 of thousands of points) are compared. Fewer than
-four points, or a degenerate (collinear, coplanar or repeated) cloud, has no 3-D hull
-and is compared pair by pair.
+The farthest pair of a set is always a pair of vertices of its convex hull. So the hull is
+built (a 3-D quickhull, `quick-hull.jl`) and only its vertices (typically ~100 of thousands
+of points) are compared. Fewer than four points, or a degenerate (collinear, coplanar or
+repeated) cloud, has no 3-D hull and is compared pair by pair.
 
 # Arguments
 - `points::AbstractMatrix{<:Real}`: `(3, n)` coordinates, one column per point; `n ≥ 1`.

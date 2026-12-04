@@ -9,8 +9,8 @@ using ..PhysicalConstants: UNIT_OF_δρ
 
 
 """
-The report key of each coordinate of ξ for `p`, in ξ
-order (the keys of `runModel`'s parameter dictionaries).
+The report key of each coordinate of ξ, in ξ order. These are the keys of `runModel`'s
+parameter dictionaries.
 """
 paramKeys(::ξ_priors) = ("slvntEDns", "deltaRho1", "deltaRho2", "deltaRho3")
 
@@ -23,10 +23,10 @@ paramKeys(p::ξ_priors, N::Integer) =
 # ---------------------------------------------------------------------------
 
 """
-Prior distribution for the bulk electron density ρₑ: a LogNormal moment-matched to the mean
-and standard deviation of [`BulkElectronDensity.ρₑ`](@ref BAYSOL.BulkElectronDensity.ρₑ).
+Prior distribution for the bulk electron density ρₑ: a LogNormal whose mean and standard
+deviation match those of [`BulkElectronDensity.ρₑ`](@ref BAYSOL.BulkElectronDensity.ρₑ).
 
-With μ = ρₑ and σ the standard deviation, the LogNormal parameters are:
+With μ = ρₑ and σ its standard deviation, the LogNormal parameters are:
 
     σ_ln = √(ln(1 + σ²/μ²))
     μ_ln = ln(μ) − σ_ln²/2
@@ -38,8 +38,8 @@ With μ = ρₑ and σ the standard deviation, the LogNormal parameters are:
     macromolecule** (see [`Solute`](@ref)). Empty means pure water.
 
 # Keywords
-- `t::Real=DEFAULT_TEMPERATURE_C`: sample temperature
-    in °C, forwarded to `BulkElectronDensity.ρₑ`.
+- `t::Real=DEFAULT_TEMPERATURE_C`: sample temperature in °C, forwarded to
+    `BulkElectronDensity.ρₑ`.
 - `pmvFallbackUncert::Real=PMV_FALLBACK_UNCERT`: uncertainty, cm³ mol⁻¹, of a
     non-biological solute whose table row states none; forwarded to
     `BulkElectronDensity.ρₑ`.
@@ -78,8 +78,8 @@ Prior distributions for δρ₁ and δρ₂, the changes in bulk solvent electro
 surface for convex and concave beads respectively.
 
 CRYSOL3 limits the bead contrasts to [`BOUNDS_δρ₁₂`](@ref) (in units of 0.03) and defaults
-them to 1 (the mode). δρ₁ and δρ₂ are Beta priors stretched onto those bounds, with the
-Beta parameters from the mode `m = (MODE_δρ₁₂ − X)/W` and concentration κ:
+them to 1, the mode. δρ₁ and δρ₂ are Beta priors stretched onto those bounds. Their Beta
+parameters come from the mode `m = (MODE_δρ₁₂ − X)/W` and the concentration κ:
 
     u ~ Beta(α, β),  δρ = X + W·u,  α = 1 + m·κ,  β = 1 + (1 − m)·κ,  W = Y − X
 
@@ -116,7 +116,7 @@ function _δρ₁₂_priors(
     X = Float64(bounds[1])
     W = Float64(bounds[2] - bounds[1])
 
-    # mode of u that puts δρ's mode at the mode (= 11/12 for CRYSOL's 1 on [-10, 2])
+    # mode of u that puts δρ's mode at `mode` (11/12 for CRYSOL's 1 on [-10, 2])
     m = (mode - X) / W
     α = 1 + m * κ
     β = 1 + (1 - m) * κ
@@ -136,12 +136,12 @@ electron density over bulk, `UNIT_OF_δρ·δρ₃ = (φ − 1)·ρₑ`, in unit
 
 With ρₑ fixed at ρ̄ₑ and φ ∈ [0, `φ_max`], the bounds are
 δρ₃ ∈ [−ρ̄ₑ/UNIT_OF_δρ, (φ_max − 1)·ρ̄ₑ/UNIT_OF_δρ]. δρ₃ is a Beta prior stretched onto
-these bounds, with its mode at δρ₃ = 0 (`u = φ_max⁻¹`):
+these bounds. Its mode is at δρ₃ = 0, i.e. `u = φ_max⁻¹`:
 
     u ~ Beta(α, β),  δρ₃ = X + W·u,  α = 1 + κ/φ_max,  β = 1 + (1 − φ_max⁻¹)·κ
 
-The sampler samples δρ₃ directly on these fixed bounds. φ is not a parameter; it only
-derives the bounds and the mode.
+The sampler draws δρ₃ directly on these fixed bounds. φ is not a parameter. It only sets the
+bounds and the mode.
 
 # Arguments
 - `κ::Real`: the concentration κ = α + β − 2 > 0 (default in the sampler:
@@ -178,7 +178,7 @@ end
 
 """
 Priors on the three hydration-shell contrasts (δρ₁, δρ₂, δρ₃), in units of
-[`UNIT_OF_δρ`](@ref), each a Beta stretched onto a bounded interval with its mode at
+[`UNIT_OF_δρ`](@ref). Each is a Beta stretched onto a bounded interval, with its mode at
 CRYSOL3's default (1, 1, 0).
 
 # Arguments
@@ -220,8 +220,8 @@ end
 """
     c1Prior(lo::Real = EXCL_VOL_CORR_BOUNDS[1], hi::Real = EXCL_VOL_CORR_BOUNDS[2])
 
-The prior of the excluded-volume correction c1: `Uniform` on `(lo, hi)`. Changing the prior
-family means changing this function only.
+The prior of the excluded-volume correction c1: `Uniform` on `(lo, hi)`. To change the prior
+family, change only this function.
 
 # Returns
 -   `ContinuousUnivariateDistribution`: the c1 prior, bounded (its `extrema` are the
@@ -243,23 +243,23 @@ end
 # ---------------------------------------------------------------------------
 
 """
-log|dx/dt| of the scaled-logistic map x = L + W·σ(t): log W + log σ(t) + log(1 - σ(t)),
-written with `loglogistic` so it stays finite for any t.
+log|dx/dt| of the scaled-logistic map x = L + W·σ(t): log W + log σ(t) + log(1 − σ(t)).
+It is written with `loglogistic`, so it stays finite for any t.
 """
 _tLogjac(t::Real, W::Real) = log(W) + loglogistic(t) + loglogistic(-t)
 
 """
     ξ ∈ (0,∞) × (-10,2) × (-10,2) × (L₃,L₃+W₃)  ⟶  θ ∈ ℝ⁴
 
-Here (L, L + W) = `BOUNDS_δρ₁₂` and (L₃, L₃ + W₃) is the support of the δρ₃ prior. The
+Here (L, L + W) = `BOUNDS_δρ₁₂`, and (L₃, L₃ + W₃) is the support of the δρ₃ prior. The
 sampler works in unconstrained coordinates, with σ(t) = 1/(1 + e⁻ᵗ):
 
     ρₑ = eᵃ,  δρₖ = Lₖ + Wₖ·σ(tₖ)  (k = 1, 2, 3),  θ = ⟨a, t₁, t₂, t₃⟩ ∈ ℝ⁴
 
     ln p(θ) = ln p(ξ(θ)) + a + Σₖ [ln Wₖ + ln σ(tₖ) + ln(1 − σ(tₖ))]
 
-The Beta priors plus Jacobian give α ln σ(tₖ) + β ln(1 − σ(tₖ)) − ln B(α, β) in θ-space,
-with the ln Wₖ terms cancelled.
+In θ-space, the Beta priors plus the Jacobian give
+α ln σ(tₖ) + β ln(1 − σ(tₖ)) − ln B(α, β), with the ln Wₖ terms cancelled.
 
 # Arguments
 - `ξ::SVector{4,<:Real} = (ρₑ, δρ₁, δρ₂, δρ₃)`: the physical fit
@@ -284,8 +284,8 @@ function Θ(ξ::SVector{4,<:Real}, p::ξ_priors)
 end
 
 """
-[`Θ`](@ref) of the five-parameter ξ = (ρₑ, δρ₁, δρ₂, δρ₃, c1): c1 on its uniform prior's
-bounds goes through the same logit as the δρ, t₅ = logit((c1 − lo)/(hi − lo)).
+[`Θ`](@ref) of the five-parameter ξ = (ρₑ, δρ₁, δρ₂, δρ₃, c1). c1 goes through the same
+logit as the δρ, on its uniform prior's bounds: t₅ = logit((c1 − lo)/(hi − lo)).
 """
 function Θ(ξ::SVector{5,<:Real}, p::ξ_priors)
     θ4, _ = Θ(SVector{4}(ξ[1], ξ[2], ξ[3], ξ[4]), p)
@@ -314,7 +314,7 @@ function Ξ(θ::SVector{4,<:Real}, p::ξ_priors)
 end
 
 """
-[`Ξ`](@ref) of the five-parameter θ = (a, t₁, t₂, t₃, t₅): c1 = lo + (hi − lo)·σ(t₅).
+[`Ξ`](@ref) of the five-parameter θ = (a, t₁, t₂, t₃, t₅), with c1 = lo + (hi − lo)·σ(t₅).
 """
 function Ξ(θ::SVector{5,<:Real}, p::ξ_priors)
     lo, hi = extrema(p.c1Prior)
@@ -324,8 +324,8 @@ function Ξ(θ::SVector{5,<:Real}, p::ξ_priors)
 end
 
 """
-ln|det(∂ξ/∂θ)| of [`Ξ`](@ref) at θ, the Jacobian correction [`_logπ`](@ref)
-adds; identical to the `corr` [`Θ`](@ref) returns for ξ = Ξ(θ):
+ln|det(∂ξ/∂θ)| of [`Ξ`](@ref) at θ: the Jacobian correction that [`_logπ`](@ref) adds. It is
+the same as the `corr` that [`Θ`](@ref) returns for ξ = Ξ(θ):
 
     a + Σₖ [ln Wₖ + ln σ(tₖ) + ln(1 - σ(tₖ))]
 
@@ -359,12 +359,11 @@ Generates the physical prior distributions of ξ.
 # Keywords
 - `t::Real = DEFAULT_TEMPERATURE_C`: sample temperature in °C, forwarded to
     [`ρₑ_prior`](@ref).
-- `κ_δρ₁₂::Real = κ_δρ₁₂`: concentration of the δρ₁/δρ₂ priors,
-    forwarded to [`δρ_prior`](@ref).
-- `κ_δρ₃::Real = κ_δρ₃`: concentration of the δρ₃ prior,
-    forwarded to [`δρ_prior`](@ref).
+- `κ_δρ₁₂::Real = κ_δρ₁₂`: concentration of the δρ₁/δρ₂ priors, forwarded to
+    [`δρ_prior`](@ref).
+- `κ_δρ₃::Real = κ_δρ₃`: concentration of the δρ₃ prior, forwarded to [`δρ_prior`](@ref).
 - `pmvFallbackUncert::Real = PMV_FALLBACK_UNCERT`: forwarded to [`ρₑ_prior`](@ref).
-- `bounds_δρ₁₂`, `mode_δρ₁₂`, `φ_max`: the δρ priors' support, mode and the cavity
+- `bounds_δρ₁₂`, `mode_δρ₁₂`, `φ_max`: the support and mode of the δρ priors, and the cavity
     occupancy bound (defaults `BOUNDS_δρ₁₂`, `MODE_δρ₁₂`, `φ_max`), forwarded to
     [`δρ_prior`](@ref).
 
@@ -394,8 +393,8 @@ end
 """
     withC1Prior(p::ξ_priors, lo::Real, hi::Real) -> ξ_priors
 
-`p` with the `Uniform` prior of c1 on `(lo, hi)`, the bounds the c1 tables were built
-for. The prior only matters when c1 is sampled ([`sampleC1`](@ref)).
+`p` with the `Uniform` prior of c1 on `(lo, hi)`, the bounds the c1 tables were built for.
+The prior matters only when c1 is sampled ([`sampleC1`](@ref)).
 
 # Returns
 - `ξ_priors`: the same δρ and ρₑ priors, a new c1 prior.
@@ -438,9 +437,9 @@ function _ξ₀(
 end
 
 """
-[`θ_prior_moments`](@ref) of the five-parameter θ: the logit of c1's `Uniform` prior is
-that of a Beta(1, 1) on the unit interval, so its moments are digamma(1) − digamma(1) = 0
-and √(2·trigamma(1)).
+[`θ_prior_moments`](@ref) of the five-parameter θ. The logit of c1's `Uniform` prior is that
+of a Beta(1, 1) on the unit interval, so its moments are digamma(1) − digamma(1) = 0 and
+√(2·trigamma(1)).
 """
 function θ_prior_moments(p::ξ_priors, ::Val{5})
     μ, σ = θ_prior_moments(p)
@@ -448,11 +447,12 @@ function θ_prior_moments(p::ξ_priors, ::Val{5})
 end
 
 """
-Per-coordinate prior mean and standard deviation in θ-space, used by
-[`_standardize`](@ref) and the [`_SamplingSpace`](@ref) map to rescale θ before
-handing it to AdvancedHMC.jl, and by [`priorZScores`](@ref).
+Per-coordinate prior mean and standard deviation in θ-space. [`_standardize`](@ref) and the
+[`_SamplingSpace`](@ref) map use them to rescale θ before it goes to AdvancedHMC.jl, and
+[`priorZScores`](@ref) uses them too.
 
-Exact: a = ln ρₑ is Normal(`μ_ln`, `σ_ln`). For tₖ = logit(uₖ) with uₖ ~ Beta(α, β):
+These are exact. a = ln ρₑ is Normal(`μ_ln`, `σ_ln`). For tₖ = logit(uₖ) with
+uₖ ~ Beta(α, β):
 
     E[t] = ψ(α) - ψ(β),    Var[t] = ψ₁(α) + ψ₁(β)
 
@@ -481,12 +481,12 @@ function _logitMoments(b::Beta)
 end
 
 """
-Affine map from θ-space to a prior-standardized z-space, z = (θ - μ) / σ, with (μ, σ)
-from [`θ_prior_moments`](@ref).
+Affine map from θ-space to a prior-standardized z-space, z = (θ − μ) / σ, with (μ, σ) from
+[`θ_prior_moments`](@ref).
 
-In z-space each coordinate is standard-Normal-like under the prior, so the MAP search sees
-O(1) scales throughout. NUTS samples a further whitened coordinate w, z = ẑ + S·w (inverse:
-[`_θ_of_w`](@ref)). The Jacobian `Πσ_i` is constant and is omitted from the log density.
+Under the prior, each z coordinate is roughly standard Normal, so the MAP search sees O(1)
+scales throughout. NUTS samples a further whitened coordinate w, with z = ẑ + S·w (inverse:
+[`_θ_of_w`](@ref)). The Jacobian `Πσ_i` is constant, so it is left out of the log density.
 
 # Arguments
 - `θ::SVector{N,<:Real}`: a θ-space point.
@@ -501,11 +501,11 @@ function _standardize(θ::SVector{N,<:Real}, p::ξ_priors) where {N}
 end
 
 """
-How many prior standard deviations a physical-space point ξ = (ρₑ, δρ₁,
-δρ₂, δρ₃) sits from its own prior p.
+How many prior standard deviations a physical-space point ξ = (ρₑ, δρ₁, δρ₂, δρ₃) lies from
+the prior `p`.
 
-z = (θ - μ) / σ in θ-space, where θ = Θ(ξ, p) and (μ, σ) are the prior's
-per-coordinate θ-space mean/std from [`θ_prior_moments`](@ref).
+z = (θ − μ) / σ in θ-space, where θ = Θ(ξ, p), and (μ, σ) are the prior's per-coordinate
+θ-space mean and standard deviation ([`θ_prior_moments`](@ref)).
 
 # Arguments
 - `ξ::SVector{N,<:Real}`: the physical-space point to score.

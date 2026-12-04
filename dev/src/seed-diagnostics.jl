@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Diagnostics for the MAP-whitened NUTS pipeline, generic over any `Inference.Seed`
-# (a unit-test toy, a SASBDB fit, ...). A developer tool: dev/scripts/diagnose.jl is
-# its command line, and test/unit-tests/units/test-seed-diagnostics.jl keeps it
-# from rotting. Functions only: nothing runs on include. Plain data comes back from
-# the measuring functions and `diagnose` prints it, so a test
-# can assert on the numbers and a script can print them.
+# Diagnostics for the MAP-whitened NUTS pipeline, generic over any `Inference.Seed` (a
+# unit-test toy, a SASBDB fit, ...). A developer tool: dev/scripts/diagnose.jl is its
+# command line, and test/unit-tests/units/test-seed-diagnostics.jl keeps it working.
+# Functions only: nothing runs on include. The measuring functions return plain data, and
+# `diagnose` prints it, so a test can assert on the numbers and a script can print them.
 #
-# Needs only `BAYSOL` and the standard library, and borrows StaticArrays /
-# ForwardDiff / DiffResults from `BAYSOL.Inference`'s own bindings, so it loads in
-# any environment that has BAYSOL (test/ and test/fitting_tests/
-# alike). It reaches into `Inference` internals (`_logπ`, `_samplingSpace`,
-# `_fdHessian`, ...) on purpose, as the unit tests do; keep it in step with them.
+# It needs only `BAYSOL` and the standard library. StaticArrays, ForwardDiff and
+# DiffResults come from `BAYSOL.Inference`'s own bindings, so it loads in any environment
+# that has BAYSOL (test/ and test/fitting_tests/ alike). It reaches into `Inference`
+# internals (`_logπ`, `_samplingSpace`, `_fdHessian`, ...) on purpose, as the unit tests
+# do. Keep it in step with them.
 #
 # Include it once per process (a second include replaces the module).
 #
-# Coordinates: z is the prior-standardized space L-BFGS runs in, w the
-# whitened space NUTS samples, θ = μ + σ·(ẑ + S·w) (see inference/map.jl).
+# Coordinates: z is the prior-standardized space L-BFGS runs in, w the whitened space NUTS
+# samples, θ = μ + σ·(ẑ + S·w) (see inference/map.jl).
 
 module SeedDiagnostics
 

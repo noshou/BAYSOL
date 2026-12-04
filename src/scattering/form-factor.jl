@@ -210,10 +210,8 @@ function f1f2(element::AbstractString, energy::Real)::Tuple{Float64,Float64}
 
     a = _notaknot(x, view(ch.f1, w), E)
 
-    # f2 spans decades and is positive,
-    # so it is interpolated in log-log space;
-    # the clamp keeps the log finite where the
-    # table stores an exact zero.
+    # f2 spans decades and is positive, so it is interpolated in log-log space. The clamp
+    # keeps the log finite where the table stores an exact zero.
     y2 = view(ch.f2, w)
     j = clamp(searchsortedlast(x, E), 1, length(x) - 1)
     lo = abs(y2[j]) < F2_LOG_FLOOR ? F2_LOG_FLOOR : y2[j]
@@ -235,12 +233,11 @@ _element(species::AbstractString)::String =
     String(replace(species, r"[0-9]*[+-]+$" => ""))
 
 """
-Which formula applies: :dummy (no f0 data at all
-ie not a real scatterer), :`f0_only` (has f0 but
-no anomalous data for its element), or :full.
+Which formula applies: :dummy (no f0 data at all, i.e. not a real scatterer), :`f0_only`
+(has f0 but no anomalous data for its element), or :full.
 
-The energy check is separate, in [`computeFormFactors`](@ref),
-because it is the only part that depends on the photon energy.
+The energy check is separate, in [`computeFormFactors`](@ref). It is the only part that
+depends on the photon energy.
 """
 function _tier(species::AbstractString)::Symbol
     t = force(_TABLES)

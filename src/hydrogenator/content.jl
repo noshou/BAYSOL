@@ -14,7 +14,7 @@ _residueKey(line::AbstractString) =
 """
 The residues of the ATOM/HETATM records of the .pdb at `path`, by text scan (columns 18-20
 name, 22 chain, 23-27 number and insertion code, 13-16 atom name), in order of first
-appearance, waters left out. Atom names have the old `*` normalized to `'`.
+appearance. Waters are left out. The old `*` in atom names is normalized to `'`.
 
 # Returns
 A vector of `(; key, name, atoms)`: `key` is `(chain, number)`, `atoms` the set of names.
@@ -66,8 +66,8 @@ end
 """
     hydrogenationChoice(infos, path = nothing) -> NamedTuple
 
-The force field and titration method the residue content of a structure calls for, from the
-[`component`](@ref BAYSOL.MolecularStructure.component) records of its residue names
+The force field and titration method that a structure's residue content calls for, from
+the [`component`](@ref BAYSOL.MolecularStructure.component) records of its residue names
 (`MolecularStructure.residueNames`):
 
 | content                       | `content`  | `ff`     | `titration`            |
@@ -77,24 +77,24 @@ The force field and titration method the residue content of a structure calls fo
 | both                          | `:mixed`   | `:parse` | [`Propka`](@ref)       |
 
 pdb2pqr's `--pdb-output`, the only output BAYSOL reads, places the same hydrogens under
-PARSE and AMBER, so the choice is about robustness, not chemistry: the terminus flags
-`--neutraln`/`--neutralc` exist only with PARSE (AMBER exits with an error), which protein
-and mixed files need; and PARSE is not one-to-one on chimeras such as 246D, so a nucleic
-acid alone gets [`NUCLEIC_FORCE_FIELD`](@ref). PROPKA has no nucleotide model and the
-hydrogens of nucleic acids do not depend on pH, so a nucleic acid alone runs no PROPKA. A
+PARSE and AMBER. So the choice is about robustness, not chemistry. The terminus flags
+`--neutraln`/`--neutralc` exist only with PARSE (AMBER exits with an error), and protein
+and mixed files need them. PARSE is not one-to-one on chimeras such as 246D, so a nucleic
+acid alone gets [`NUCLEIC_FORCE_FIELD`](@ref). PROPKA has no nucleotide model, and
+nucleic-acid hydrogens do not depend on pH, so a nucleic acid alone runs no PROPKA. A
 residue is an amino acid when the dictionary type names a peptide (`l-peptide linking`,
-...) and a nucleotide when its class is `:dna` or `:rna` (this includes the Amber names of
-[`AMBER_NUCLEIC_NAMES`](@ref BAYSOL.MolecularStructure.AMBER_NUCLEIC_NAMES), `RG`,
-`DA5`, ...).
+...). It is a nucleotide when its class is `:dna` or `:rna`, which includes the Amber
+names of [`AMBER_NUCLEIC_NAMES`](@ref BAYSOL.MolecularStructure.AMBER_NUCLEIC_NAMES)
+(`RG`, `DA5`, ...).
 
-With `path`, the .pdb the names come from, the legacy ids of the bases ADE GUA CYT URI THY
+With `path`, the .pdb the names come from: the legacy base ids ADE GUA CYT URI THY
 ([`LEGACY_NUCLEOTIDE_NAMES`](@ref BAYSOL.MolecularStructure.LEGACY_NUCLEOTIDE_NAMES))
-count as nucleotides for the residues that carry the sugar-phosphate backbone
-(`legacyNucleotidesInFile`), and there is a safety net for a nucleic acid under
-names nobody knows: if no component is nucleic, the residues whose names are unknown to the
-dictionary (and `RU`, which is ruthenium in it) are tested by their atoms, and one with at
-least [`BACKBONE_MIN`](@ref) of the sugar-phosphate [`BACKBONE_ATOMS`](@ref) is taken as a
-nucleotide; `reason` then names it.
+count as nucleotides for residues that carry the sugar-phosphate backbone
+(`legacyNucleotidesInFile`). There is also a safety net for a nucleic acid under names
+nobody knows. If no component is nucleic, residues whose names the dictionary does not
+know (and `RU`, which is ruthenium in it) are tested by their atoms. One with at least
+[`BACKBONE_MIN`](@ref) sugar-phosphate [`BACKBONE_ATOMS`](@ref) is taken as a nucleotide,
+and `reason` names it.
 
 # Returns
 `(; content, ff, titration, reason)`: `content` as in the table, `ff` a
@@ -160,9 +160,9 @@ hasModifiedNucleotides(infos) = any(_isModified, infos)
 
 """
 Guard run after every pdb2pqr run: every nucleotide residue of the input `inPath` must have
-atoms in the output `outPath`. A force field without nucleotide parameters does not fail,
-it writes nothing for them (PARSE on DNA: zero atoms), and the structure would lose its
-nucleic acid without a word. A text scan of both files; protein-only files pass untouched.
+atoms in the output `outPath`. A force field without nucleotide parameters does not fail.
+It writes nothing for them (PARSE on DNA: zero atoms), and the structure would silently
+lose its nucleic acid. This is a text scan of both files. Protein-only files pass untouched.
 
 # Exceptions
 - `Pdb2pqrError`: a nucleotide residue of the input is absent from the output; the message
@@ -199,17 +199,18 @@ end
     modifiedHydrogenDeficit(path, infos) -> NamedTuple
 
 What the hydrogenation did for the **modified** nucleotides of the hydrogenated .pdb at
-`path`: a diagnostic for the timing log, the structure is not changed.
+`path`. It is a diagnostic for the timing log; the structure is not changed.
 
 The modified nucleotides (`PSU`, `5MC`, `2MG`, ..., HETATM records) are hydrogenated
-through their base ([`relabelModified`](@ref)): pdb2pqr places the hydrogens of the
-standard residue the base stands for, so the hydrogens that exist only in the modification
+through their base ([`relabelModified`](@ref)). pdb2pqr places the hydrogens of the
+standard residue the base stands for. So hydrogens that exist only in the modification
 (a methyl's) are not placed, and a modified residue with no known base gets none. This
-counts, over the residues of `path` whose name is a modified nucleotide of `infos` (the
-[`component`](@ref BAYSOL.MolecularStructure.component) records of the structure's residue
-names, see [`_isModified`](@ref)), the hydrogens in the file and, to compare, the
-hydrogens of the component formulas (`n_hydrogens` of the free monomer: an approximation,
-an upper bound, since a residue in a chain has lost the hydrogens of its links).
+counts the hydrogens in the file over the residues of `path` whose name is a modified
+nucleotide of `infos` (the [`component`](@ref BAYSOL.MolecularStructure.component)
+records of the structure's residue names, see [`_isModified`](@ref)). To compare, it also
+counts the hydrogens of the component formulas (`n_hydrogens` of the free monomer). That
+is an approximation and an upper bound, since a residue in a chain has lost the hydrogens
+of its links.
 
 # Returns
 `(; residues, withBase, noBase, expected, placed)`: the modified residues, how many of

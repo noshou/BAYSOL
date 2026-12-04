@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The run statistics: what the sampler and its phases did, recorded as they happen.
+# The run statistics: what the sampler and its phases did, recorded as it happens.
 #
-# Each phase appends its values to a `StatBuffer`, flushed to a scratch file at phase
-# boundaries and when it passes its size cap. `BAYSOL.results` (or `_runLogged` after a
-# failure) moves the scratch file into the run's section of `statistics-<ID>.LOG`
-# (`Pipeline.writeStatistics`). Every value is the sampler's own, nothing is re-estimated,
+# Each phase appends its values to a `StatBuffer`. The buffer is flushed to a scratch file
+# at phase boundaries, and when it passes its size cap. `BAYSOL.results` (or `_runLogged`
+# after a failure) moves the scratch file into the run's section of `statistics-<ID>.LOG`
+# (`Pipeline.writeStatistics`). Every value is the sampler's own. Nothing is re-estimated,
 # and an unavailable value is written as such. The grammar is listed in `STAT_SECTIONS`.
 
 using Statistics: mean, median, std, cor, cov
@@ -16,7 +16,7 @@ using ..Platform
 "The share of the memory budget a [`StatBuffer`](@ref) may hold before it flushes."
 const STATISTICS_MEMORY_SHARE = 1.0e-4
 
-"The least flush size (bytes) whatever the budget says: a few attempts' blocks fit in it."
+"The smallest flush size (bytes), whatever the budget says. A few attempts fit in it."
 const STATISTICS_BUFFER_MIN = 65_536
 
 "The largest flush size (bytes): the buffer is a guard, never a cache."
@@ -26,9 +26,9 @@ const STATISTICS_BUFFER_MAX = 67_108_864
     statisticsCap(headroom = MEMORY_HEADROOM; memory = Scattering._systemMemory) -> Int
 
 The size, in bytes, at which a [`StatBuffer`](@ref) flushes to its scratch file between two
-phases: `STATISTICS_MEMORY_SHARE` of the memory budget, held between `STATISTICS_BUFFER_MIN`
-and `STATISTICS_BUFFER_MAX`. A run's statistics are a few kilobytes per attempt, so this
-is a guard, not a limit met in practice.
+phases. It is `STATISTICS_MEMORY_SHARE` of the memory budget, held between
+`STATISTICS_BUFFER_MIN` and `STATISTICS_BUFFER_MAX`. A run's statistics take a few kilobytes
+per attempt, so this is a guard and in practice is never reached.
 
 # Arguments
 - `headroom`: percent of the total memory left free (the run's `memoryHeadroom`).
@@ -46,7 +46,7 @@ function statisticsCap(headroom::Real = MEMORY_HEADROOM; memory = _systemMemory)
     return clamp(round(Int, STATISTICS_MEMORY_SHARE * budget),
         STATISTICS_BUFFER_MIN, STATISTICS_BUFFER_MAX)
 end
-"The width of the name column of a statistics row (a multiple of 8, so rows align)."
+"The width of the name column of a statistics row. It is a multiple of 8, so rows align."
 const _STAT_NAME_WIDTH = 32
 
 "The width of a table cell of the statistics (a multiple of 8)."
@@ -64,13 +64,14 @@ const STAT_BIN_MIN = 5
 """
     STAT_SECTIONS
 
-The sections of the statistics log: `name`, `kind` (`:scalars`, `:table` or `:text`) and
-`columns` (the row names of a scalars section, the header of a table, `String[]` for text),
-`level` (`:run` once per run, `:attempt` in each attempt's block) and `open` (a table whose
-header may continue past `columns`, one column per sampled parameter). Every section a run
-writes is in it, with its names and header exactly as listed (a scalar row may be left out
-when it does not apply); `src/inference/README.md` lists the same table, and the unit test
-checks the writer against it. [`statParse`](@ref) reads a log by it.
+The sections of the statistics log. Each entry has a `name`, a `kind` (`:scalars`, `:table`
+or `:text`), and `columns`. `columns` holds the row names of a scalars section, the header
+of a table, or `String[]` for text. `level` is `:run` (once per run) or `:attempt` (in each
+attempt's block). `open` marks a table whose header may continue past `columns`, with one
+column per sampled parameter. Every section a run writes is listed here, with its names and
+header exactly as given. A scalar row may be left out when it does not apply.
+`src/inference/README.md` lists the same table, and the unit test checks the writer against
+it. [`statParse`](@ref) reads a log using this table.
 """
 const STAT_SECTIONS = [
     (name = "settings", kind = :scalars, level = :attempt, open = false,
@@ -140,10 +141,10 @@ end
 """
     StatBuffer
 
-The statistics of one run, in the order they were recorded: the lines not yet flushed
-(`lines`, at most `cap` bytes), the scratch file the flushed ones went to (`spill`, made at
-the first flush), and the bookkeeping of the attempts. One per run, shared by the threads
-that record into it (every method takes `lock`).
+The statistics of one run, in the order they were recorded. It holds the lines not yet
+flushed (`lines`, at most `cap` bytes), the scratch file the flushed lines went to (`spill`,
+made at the first flush), and the bookkeeping of the attempts. There is one per run, shared
+by the threads that record into it. Every method takes `lock`.
 
 # Fields
 - `lock`: held by every method.
@@ -160,8 +161,8 @@ that record into it (every method takes `lock`).
 - `outcome`, `errors`: the `outcome` rows and `statistics error` lines of the current
     attempt, written when the attempt ends.
 - `kink`: what the chains' kink watch did in the current attempt, a row per chain.
-- `divergences`: one row per divergent draw of
-    every attempt (see [`statDivergences`](@ref)).
+- `divergences`: one row per divergent draw, for every attempt (see
+    [`statDivergences`](@ref)).
 - `c1base`: the c1 search tallies when the current attempt began.
 - `records`: one row per attempt in order, `name => value` (`label`, `class`, `seed`,
     `delta`, `nAdapt`, `nDraws`, `rhat`, `ess`, `divergent`, `seconds`; a field the attempt
@@ -200,8 +201,8 @@ StatBuffer(; cap::Integer = statisticsCap()) = StatBuffer(
 )
 
 """
-The [`StatBuffer`](@ref) of a run (made on the first call), kept in the run's stage log;
-`nothing` for a run without a stage log, for which every `stat*` function does nothing.
+The [`StatBuffer`](@ref) of a run, made on the first call and kept in the run's stage log.
+For a run without a stage log it is `nothing`, and every `stat*` function does nothing.
 
 # Returns
 - `Union{Nothing,StatBuffer}`.
@@ -220,8 +221,8 @@ function statBuffer(timing::StageLog)
 end
 
 """
-Forgets what the buffer holds (and its scratch file) for the start of a new run on the
-same stage log: a `runModel` call starts its statistics afresh.
+Forgets what the buffer holds, and its scratch file, at the start of a new run on the same
+stage log. A `runModel` call starts its statistics afresh.
 
 # Returns
 - `nothing`.
@@ -276,7 +277,7 @@ function _statFlush!(b::StatBuffer)
     isempty(b.lines) && return nothing
     t = time_ns()
     if b.spill === nothing
-        # in this process's folder of BAYSOL's one temporary root (`Platform.tmp_dir`)
+        # in this process's folder under BAYSOL's one temporary root (`Platform.tmp_dir`)
         dir = mkpath(Platform.tmp_process_dir())
         path = joinpath(dir, basename(tempname()) * ".statistics")
         b.spill = path
@@ -321,8 +322,8 @@ end
 """
     statSection!(buf, name)
 
-Opens the section `name`: a blank line, then `-- name --`. The rows, table or text lines
-recorded next belong to it until the next section.
+Opens the section `name`: a blank line, then `-- name --`. The rows, table, or text lines
+recorded next belong to it, up to the next section.
 
 # Returns
 - `nothing`.
@@ -337,9 +338,9 @@ statSection!(b::StatBuffer, name::AbstractString) =
 """
     statRow!(buf, name, value)
 
-Records the row `name`, spaces, a tab and the value (a name of at most 31 characters, so
-the rows line up as the run log's do; a reader strips the spaces). A non-finite number is
-written as `unavailable (not finite: ...)`, `missing` as `unavailable`: never as a zero.
+Records the row `name`, then spaces, a tab, and the value. A name of at most 31 characters
+keeps the rows aligned as in the run log. A reader strips the spaces. A non-finite number is
+written as `unavailable (not finite: ...)`, and `missing` as `unavailable`. Never as zero.
 
 # Returns
 - `nothing`.
@@ -383,8 +384,8 @@ statText!(b::StatBuffer, text::AbstractString) =
     (lock(() -> _statPush!(b, text), b.lock); nothing)
 
 """
-Records a table: a header line and a line for each row, the cells tab-separated, each
-(but the last of a line) padded with spaces to 16 characters (a reader strips them).
+Records a table: a header line, then a line for each row. The cells are tab-separated. Each
+cell but the last on a line is padded with spaces to 16 characters. A reader strips them.
 
 # Returns
 - `nothing`.
@@ -409,10 +410,10 @@ function statTable!(b::StatBuffer, header, rows)
 end
 
 """
-Sets the label of the next attempt and what led to it: `trigger` (the text of the cause),
-`class` (the failure class: `convergence`, `KinkDetected`, a ladder class) and `rung` (the
-change applied). The next [`statAttempt!`](@ref) uses it and clears it; an attempt with no
-label is the `"base run"`, with class and rung `none`.
+Sets the label of the next attempt, and what led to it. `trigger` is the text of the cause,
+`class` is the failure class (`convergence`, `KinkDetected`, or a ladder class), and `rung`
+is the change applied. The next [`statAttempt!`](@ref) uses the label and clears it. An
+attempt with no label is the `"base run"`, with class and rung `none`.
 
 # Returns
 - `nothing`.
@@ -449,10 +450,10 @@ function _statEnd!(b::StatBuffer)
 end
 
 """
-Starts the block of an attempt (the end of the one before, a flush, then `--- attempt <k>:
-<label> ---` and its `settings` section with the trigger rows `triggeredBy`, `triggerClass`
-and `rung`). `stages` is the run's stage log, whose stage count marks where the attempt's
-stage timings begin.
+Starts the block of an attempt. It ends the one before and flushes. Then it
+writes `--- attempt <k>: <label> ---` and the `settings` section, with the
+trigger rows `triggeredBy`, `triggerClass`, and `rung`. `timing` is the run's
+stage log. Its stage count marks where the attempt's stage timings begin.
 
 # Returns
 - The attempt's number `k` (1 for the first).
@@ -490,8 +491,8 @@ function statAttempt!(b::StatBuffer, timing)
     end
 end
 
-# Runs `f` and, if it throws, records the error as a line of the attempt's `statistics
-# error` section instead: the statistics never fail a run.
+# Runs `f`. If it throws, the error goes into the attempt's `statistics error` section
+# instead: the statistics never fail a run.
 function _safely(f, b::StatBuffer)
     try
         return f()
@@ -506,8 +507,8 @@ function _safely(f, b::StatBuffer)
 end
 
 """
-Records the settings an attempt actually used (the sampler's, as `_infer` got them) as rows
-of the attempt's `settings` section.
+Records the settings an attempt actually used, as `_infer` received them, as rows of the
+attempt's `settings` section.
 
 # Returns
 - `nothing`.
@@ -538,14 +539,14 @@ end
 
 """
 Records what a MAP search found. The first search of an attempt writes the `problem` and
-`map search` sections; a re-whitening writes `map search again` with `heading` as its
-first line.
+`map search` sections. A re-whitening writes `map search again`, with `heading` as its first
+line.
 
 # Arguments
-- `prob`: `(; pr, nQ, nAtoms, lMax)`, the priors and the
-    size of the problem ([`statProblem`](@ref) of a seed);
-    `sp`: the [`_SamplingSpace`](@ref) the search returned.
-- `seconds`: how long the search took (measured by the run, not here).
+- `prob`: `(; pr, nQ, nAtoms, lMax)`, the priors and the size of the problem
+    ([`statProblem`](@ref) of a seed).
+- `sp`: the [`_SamplingSpace`](@ref) the search returned.
+- `seconds`: how long the search took. The run measures it, not this function.
 
 # Returns
 - `nothing`.
@@ -599,7 +600,7 @@ statProblem(seed::Seed) = (; pr = seed.pr, nQ = length(seed.fw.qvals),
 
 """
 Records what the kink watch of chain `k` did: the checks made, the draws examined, how many
-had two basins, and the draw count at which it fired (`0`: it did not fire).
+had two basins, and the draw count at which it fired (`0` if it did not fire).
 
 # Returns
 - `nothing`.
@@ -630,13 +631,13 @@ function _statKinkSection!(b::StatBuffer)
 end
 
 """
-The divergent draws of the run, one row each, in the order the attempts recorded
-them: a `NamedTuple` `(; attempt, chain, draw, phase, xi, logπ, dLogπ, steps, depth)`
-with the draw's iteration within its chain, its `phase` (`warm-up` or `sampling`),
-the first four coordinates of ξ, log π, log π minus the median log π of the chain's
-sampling draws (of all its draws if it has none), the leapfrog steps and the tree
-depth of the transition. The rows are the sampler's own per-draw records; they are
-not in the log (the workbook's `divergences` sheet holds them).
+The divergent draws of the run, one row each, in the order the attempts recorded them. Each
+row is a `NamedTuple` `(; attempt, chain, draw, phase, xi, logπ, dLogπ, steps, depth)`:
+the draw's iteration within its chain, its `phase` (`warm-up` or `sampling`), the first four
+coordinates of ξ, log π, and log π minus the median log π of the chain's sampling draws (of
+all its draws if it has none). It also gives the leapfrog steps and the tree depth of the
+transition. The rows are the sampler's own per-draw records. They are not in the log; the
+workbook's `divergences` sheet holds them.
 
 # Returns
 - `Vector{NamedTuple}`.
@@ -675,9 +676,9 @@ end
 
 _skew(x) = (m = mean(x); s = std(x); mean(((x .- m) ./ s) .^ 3))
 
-# Shape of the posterior along whitened axis `a` from the draws: the binned excess of −log π
-# over ½ w_a² (1 = Gaussian), and the second divided difference f''. A bin with fewer than
-# `STAT_BIN_MIN` draws is `NaN`.
+# Shape of the posterior along whitened axis `a`, from the draws. It gives the
+# binned excess of −log π over ½ w_a² (1 for a Gaussian), and the second
+# divided difference f''. A bin with fewer than `STAT_BIN_MIN` draws is `NaN`.
 function _axisShape(W::AbstractMatrix, dℓ::AbstractVector, a::Integer)
     n = size(W, 2)
     wa = W[a, :]
@@ -711,14 +712,14 @@ function _axisShape(W::AbstractMatrix, dℓ::AbstractVector, a::Integer)
     return (; ratio, f2, at)
 end
 
-# The tally of c1 draws at the bounds, per chain and overall, from the re-profiled c1.
+# The c1 draws of chain `c` after warm-up, from the re-profiled c1, with their row indices.
 function _c1AtBounds(ex, c, nAdapt)
     keep = findall(>(nAdapt), ex.rows[c])
     c1 = ex.c1[c][keep]
     return (; keep, c1)
 end
 
-# Wald-Wolfowitz runs test on the signs of `r`: (runs, expected, z, two-sided p).
+# Wald-Wolfowitz runs test on the signs of `r`. Returns (runs, expected, z, two-sided p).
 function _runsTest(r::AbstractVector)
     s = r .> 0
     np = count(s)
@@ -732,26 +733,26 @@ function _runsTest(r::AbstractVector)
 end
 
 """
-Records the chains of one sampling pass as sections of the attempt's block (names and
-columns in [`STAT_SECTIONS`](@ref)): `nuts`, `chains` (a row per chain), `chain totals`,
+Records the chains of one sampling pass as sections of the attempt's block. The names and
+columns are in [`STAT_SECTIONS`](@ref): `nuts`, `chains` (a row per chain), `chain totals`,
 `posterior`, `bounds`, `axes`, `correlation`, `residuals`, `convergence`, `gate`, `modes`,
-`health`, `c1 search`, `kink check` and `stage timings`.
+`health`, `c1 search`, `kink check`, and `stage timings`.
 
-Everything is read from what the run holds; nothing is replayed. The curvature line is a
-lower bound of λ_max. The averages are over the draws of the pooled chains. Divergent draws
-are listed by [`statDivergences`](@ref), not here.
+Everything is read from what the run holds, and nothing is replayed. The
+curvature line is a lower bound of λ_max. The averages are over the draws of the
+pooled chains. Divergent draws are listed by [`statDivergences`](@ref), not here.
 
 # Arguments
-- `pr`, `sp`: the priors of the seed and the sampling space of the pass.
-- `runs`: the chains (`_ChainRun`, all of them), `d`: the run's
-    [`ChainDiagnostics`](@ref), `names`: the parameter names, `nSamples`,
-    `nAdapt`: the sizes of the pass, `δ` the target acceptance in percent
-    and `base` the run's seed; `timing`: the run's stage log.
+- `pr`, `sp`: the priors of the seed, and the sampling space of the pass.
+- `runs`: the chains (`_ChainRun`, all of them). `d` is the run's
+    [`ChainDiagnostics`](@ref). `names` are the parameter names. `nSamples` and `nAdapt`
+    are the sizes of the pass. `δ` is the target acceptance in percent, and `base` is the
+    run's seed. `timing` is the run's stage log.
 - `ex`: what the run holds besides the chains, `(; pk, rows, c1, curves, c1base, c1now,
-    iObs, weights, cmin, cmax)`: the pooled chains' indices and kept rows, the c1 and the
-    curves of the re-profile of those rows, the c1 search counters at the start and now,
-    the observed intensities and weights, and the c1 bounds; or `nothing`, then the sections
-    that need them say `unavailable`.
+    iObs, weights, cmin, cmax)`. These are the pooled chains' indices and kept rows, the c1
+    and curves of the re-profile of those rows, the c1 search counters at the start and now,
+    the observed intensities and weights, and the c1 bounds. If `ex` is `nothing`, the
+    sections that need it say `unavailable`.
 
 # Returns
 - `nothing`.
@@ -774,7 +775,7 @@ function _statChains!(b::StatBuffer, pr, sp::_SamplingSpace{N}, runs,
     length(pn) == N || (pn = ["p$i" for i in 1:N])
     nan(::Missing) = NaN
     nan(x) = x
-    # the draws the posterior sections work on: ξ, whitened w, log π of the kept chains
+    # the draws the posterior sections use: ξ, whitened w, and log π of the kept chains
     ξ = [x for r in kept for x in r.ξ[post(r)]]
     ld = [s.log_density for s in ps]
     tallies = [r.tally for r in kept]
@@ -785,7 +786,7 @@ function _statChains!(b::StatBuffer, pr, sp::_SamplingSpace{N}, runs,
     εReached = isempty(kept) ? NaN : mean(last(r.stats).step_size for r in kept)
     ε0s = filter(isfinite, [r.ε0 for r in kept])
     ε0 = isempty(ε0s) ? NaN : mean(ε0s)
-    # which pooled chain index (into `ex`) belongs to chain k
+    # the index into `ex.pk` of chain k, if it is pooled
     cIndex(k) = ex === nothing ? nothing : findfirst(==(k), ex.pk)
 
     part(() -> _statDivergences!(b, runs, nAdapt))
@@ -896,7 +897,8 @@ function _statChains!(b::StatBuffer, pr, sp::_SamplingSpace{N}, runs,
     end
     part(() -> _statKinkSection!(b))
 
-    # the draws in w: sd, covariance, skewness and ESS; log π at the mode, best and median
+    # the draws in w: sd, covariance, skewness and ESS;
+    # log π at the mode, the best draw, and the median
     part() do
         statSection!(b, "posterior")
         if !haveW || size(W, 2) < 2
@@ -921,7 +923,7 @@ function _statChains!(b::StatBuffer, pr, sp::_SamplingSpace{N}, runs,
         return nothing
     end
 
-    # the distance to the prior bounds (the first four coordinates; c1 when it is sampled)
+    # distance to the prior bounds: the first four coordinates, and c1 if it is sampled
     part() do
         statSection!(b, "bounds")
         bnd = Any[(0.0, Inf), (pr.δρ₁Prior.μ, pr.δρ₁Prior.μ + pr.δρ₁Prior.σ),
@@ -1169,9 +1171,9 @@ function _statChains!(b::StatBuffer, pr, sp::_SamplingSpace{N}, runs,
 end
 
 """
-Records the stage timings of the attempt (the stages the run's timing log gained since
-[`statAttempt!`](@ref)) as the `stage timings` section: name, seconds, JIT and GC seconds,
-notes.
+Records the stage timings of the attempt, as the `stage timings` section. These are the
+stages the run's timing log gained since [`statAttempt!`](@ref): name, seconds, JIT and GC
+seconds, and notes.
 
 # Returns
 - `nothing`.
@@ -1194,8 +1196,8 @@ function statStages!(b::StatBuffer, timing::StageLog)
 end
 
 """
-Records how an attempt ended when it did not reach its gate (`KinkDetected`, an error): the
-`stopped` row of its `outcome` section (the kink check's table is written first).
+Records how an attempt ended when it did not reach its gate (`KinkDetected`, or an error).
+This is the `stopped` row of its `outcome` section. The kink check's table is written first.
 
 # Returns
 - `nothing`.
@@ -1226,8 +1228,8 @@ function statNext!(b::StatBuffer, what::AbstractString)
 end
 
 """
-Names the attempt that is the result and why (the last call wins; an attempt number as
-[`statAttempt!`](@ref) returned it).
+Names the attempt that is the result, and why. The last call wins. The attempt number is the
+one [`statAttempt!`](@ref) returned.
 
 # Returns
 - `nothing`.
@@ -1245,8 +1247,8 @@ function statKeep!(b::StatBuffer, k::Integer, why::AbstractString)
 end
 
 """
-Adds fields to the record of the attempt in progress (the last one started), for the LOG
-rows `attempt<k>...`; a name given again is overwritten.
+Adds fields to the record of the attempt in progress, the last one started. They become the
+LOG rows `attempt<k>...`. A name given again overwrites the old value.
 
 # Returns
 - `nothing`.
@@ -1282,10 +1284,11 @@ statAttempts(::Nothing) = 0
 statAttempts(b::StatBuffer) = lock(() -> length(b.attempts), b.lock)
 
 """
-The text of the buffer, in order, for the run's section: every flushed line (the scratch
-file is read back line by line), the end of the last attempt, then the `attempts` table
-(each attempt, kept or dropped) and the `result` section (which attempt is the result and
-why, or that none is: `failure`, and the cost of the statistics: flushes).
+The text of the buffer, in order, for the run's section. It holds every flushed line (the
+scratch file is read back line by line), then the end of the last attempt. Next come the
+`attempts` table (each attempt, kept or dropped) and the `result` section. The result
+section says which attempt is the result and why, or that there is none (`failure`). It also
+gives the cost of the statistics: the flushes.
 
 # Arguments
 - `failure`: `nothing`, or the text of the error that ended the run.
@@ -1341,10 +1344,10 @@ end
 """
     StatSection
 
-One section of a statistics log as [`statParse`](@ref) reads it: the `attempt`
-it belongs to (`0` for the run's own sections) and its `label`, its `name` and
-`kind`, and its content: the `scalars` of a scalars section as `name => value`
-strings, the `header` and `rows` of a table, the `text` lines of a text section.
+One section of a statistics log, as [`statParse`](@ref) reads it. It has the `attempt` it
+belongs to (`0` for the run's own sections), its `label`, its `name` and `kind`, and its
+content. The content is the `scalars` of a scalars section as `name => value` strings, the
+`header` and `rows` of a table, and the `text` lines of a text section.
 """
 struct StatSection
     attempt::Int
@@ -1360,13 +1363,13 @@ end
 """
     statParse(lines) -> Vector{StatSection}
 
-Reads the lines of a statistics log (the body of a run's section: what
-[`statLines`](@ref) returns, or the lines of the file between its `=== run ===`
-heading and the next) by the grammar: `--- attempt N: label ---` starts an attempt's
-block, `-- name --` a section whose kind is that of [`STAT_SECTIONS`](@ref) (an
-unknown name is read as text); a scalars row is `name`, spaces and a tab and the
-value, a table is a tab-separated header and its rows, a text section keeps its
-lines. The padding spaces of names and cells are stripped, blank lines are skipped.
+Reads the lines of a statistics log, by its grammar. The input is the body of a run's
+section: what [`statLines`](@ref) returns, or the lines of the file between its
+`=== run ===` heading and the next. `--- attempt N: label ---` starts an attempt's
+block. `-- name --` starts a section whose kind comes from [`STAT_SECTIONS`](@ref),
+and an unknown name is read as text. A scalars row is `name`, spaces, a tab, and the
+value. A table is a tab-separated header and its rows. A text section keeps its
+lines. Padding spaces in names and cells are stripped, and blank lines are skipped.
 
 # Returns
 - `Vector{StatSection}`, in file order.

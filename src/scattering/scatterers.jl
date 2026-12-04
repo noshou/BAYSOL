@@ -17,8 +17,8 @@ using ..Runtime: StageLog, timed!
 
 """
 Per-dummy amplitude f[i,k] = `v_i` * exp(-`q_k²` * `v_i`^(2/3) / 4π), the
-Fraser/MacRae/Suzuki (<https://doi.org/10.1107/S0021889878014296>) 
-form used by both dummy species.
+Fraser/MacRae/Suzuki (<https://doi.org/10.1107/S0021889878014296>) form used by both dummy
+species.
 
 A uniform sphere of volume `v_i`, approximated by the Gaussian of equal volume:
 at q -> 0 it scatters as `v_i`, decaying as a Gaussian whose width is set by `v_i`^(1/3).

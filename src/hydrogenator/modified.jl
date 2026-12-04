@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Modified nucleotides through their base: pdb2pqr only knows the standard residues, so a
+# Modified nucleotides through their base. pdb2pqr only knows the standard residues, so a
 # modified one (PSU, 5MC, 2MG, ...) is relabelled to the standard residue of its base for
-# the run and given its own name back afterwards.
+# the run, and given its own name back afterwards.
 
 """
 The name of the standard residue pdb2pqr hydrogenates a modified nucleotide of class
 `class` (`:dna` or `:rna`) and natural base `base` (`"A" "C" "G" "U" "T"`) as, or `nothing`.
 
-RNA is `A C G U`, DNA `DA DC DG DT`. The two awkward cases were measured with pdb2pqr
-(PARSE): an RNA component whose base is `T` (ribothymidine) is `U`, because RNA has no T
-residue and the 5-methyl is only an extra heavy atom (kept, its hydrogens not placed, like
-any hydrogen that exists only in a modification); a DNA component whose base is `U` is
-`DT`, because pdb2pqr accepts the name `DU` but places no hydrogen on it (1BNA with its
-thymines renamed: 0 of 48), while as `DT` the ring hydrogens are placed (the 5-position
-hydrogen, which a methyl-less residue has, is the one it cannot place).
+RNA is `A C G U`, DNA `DA DC DG DT`. Two cases were measured with pdb2pqr (PARSE). An RNA
+component whose base is `T` (ribothymidine) is `U`: RNA has no T residue, and the 5-methyl
+is only an extra heavy atom (kept, its hydrogens not placed, like any hydrogen that exists
+only in a modification). A DNA component whose base is `U` is `DT`. pdb2pqr accepts the
+name `DU` but places no hydrogen on it (1BNA with its thymines renamed: 0 of 48), while
+as `DT` the ring hydrogens are placed. The one it cannot place is the 5-position hydrogen,
+which a methyl-less residue has.
 """
 function _standardName(class::Symbol, base::AbstractString)::Union{Nothing,String}
     if class === :rna
@@ -29,15 +29,15 @@ end
 
 """
 The residues of the .pdb at `path` that are DNA written with RNA letters: a residue named
-`A`, `C`, `G` or `U` (RNA in the dictionary) that has no `O2'` (or `O2*`) atom, and every
-residue named `T` (there is no RNA T). pdb2pqr takes the plain letters as RNA and would
-add an `O2'` oxygen to each (and place no hydrogen on a `T`).
+`A`, `C`, `G` or `U` (RNA in the dictionary) with no `O2'` (or `O2*`) atom, and every
+residue named `T` (there is no RNA T). pdb2pqr takes the plain letters as RNA. It would add
+an `O2'` oxygen to each, and place no hydrogen on a `T`.
 
-The decision is per residue, on the atoms of that residue alone: a chain that mixes both
-(a DNA residue in an RNA, as in 246D) is relabelled residue by residue, which is right for a
-true chimera; the price is that an RNA residue whose `O2'` is missing from the model is
-taken for DNA (its chain-mates keep their RNA names). `A C G` become `DA DC DG`, and
-`U` and `T` become `DT` (a uracil without `O2'` is the DNA-class U of [`_standardName`]).
+The decision is per residue, on that residue's atoms alone. A chain that mixes both (a DNA
+residue in an RNA, as in 246D) is relabelled residue by residue, which is right for a true
+chimera. The price: an RNA residue whose `O2'` is missing from the model is taken for DNA,
+while its chain-mates keep their RNA names. `A C G` become `DA DC DG`, and `U` and `T`
+become `DT` (a uracil without `O2'` is the DNA-class U of [`_standardName`]).
 
 # Returns
 `Dict` residue key `(chain, number)` (columns 22 and 23-27, stripped) `=> standard DNA
@@ -58,10 +58,10 @@ const AliasBack = @NamedTuple{field::String, element::String}
 
 """
 Atoms of a modified amino acid that the parent has under another name: `(parent, atom)
-=> name run as`. `MSE` (parent `MET`) has `SE` where `MET` has `SD`, and `SEC` (parent
-`CYS`) `SE` for `SG`; pdb2pqr drops an atom it does not know and builds the missing one at
-its own, different position (2.4 A from the selenium on SASDH39), so the atom is run as the
-parent's and gets its name and element back afterwards.
+=> name run as`. `MSE` (parent `MET`) has `SE` where `MET` has `SD`. `SEC` (parent `CYS`)
+has `SE` for `SG`. pdb2pqr drops an atom it does not know and builds the missing one at
+its own position, 2.4 A from the selenium on SASDH39. So the atom runs under the parent's
+name, and gets its name and element back afterwards.
 """
 const AMINO_ATOM_ALIASES = Dict(("MET", "SE") => "SD", ("CYS", "SE") => "SG")
 
@@ -116,12 +116,12 @@ const PROTONATION_STATE_NAMES = Set([
 ])
 
 """
-The standard amino acid a modified amino acid `i` is run as in pdb2pqr, or `nothing`: its
-parent ([`aminoParent`](@ref BAYSOL.MolecularStructure.aminoParent)), unless it is a **D**
-amino acid (the dictionary type starts with `d-`). pdb2pqr places the hydrogens from
-internal coordinates of the L form: run as its L parent, a mirrored alanine got its `HA`
-0.58 A from its `CB` (2.05 A in the L residue), so a D residue keeps its heavy atoms and
-gets no hydrogens, and counts as without a parent.
+The standard amino acid a modified amino acid `i` runs as in pdb2pqr, or `nothing`. That is
+its parent ([`aminoParent`](@ref BAYSOL.MolecularStructure.aminoParent)), unless it is a
+**D** amino acid (the dictionary type starts with `d-`). pdb2pqr places hydrogens from the
+internal coordinates of the L form. Run as its L parent, a mirrored alanine got its `HA`
+0.58 A from its `CB` (2.05 A in the L residue). So a D residue keeps its heavy atoms, gets
+no hydrogens, and counts as having no parent.
 """
 _aminoRunAs(i) = startswith(i.type, "d-") ? nothing : aminoParent(i.id)
 
@@ -141,13 +141,13 @@ end
 """
     relabelModified(inPath, outPath) -> NamedTuple
 
-Write to `outPath` a copy of the .pdb at `inPath` in which every residue whose component
-is a modified nucleotide ([`_isModified`](@ref)) with a known base, a legacy-named
-nucleotide (`legacyNucleotidesInFile`: `ADE`, `GUA`, ...), or a modified amino acid
-with a
-known standard parent (`aminoParent`: `MSE` is `MET`), is given the name of the
-standard residue of that base ([`_standardName`](@ref)) and the record type `ATOM`, so that
-pdb2pqr hydrogenates it. The other lines are copied unchanged.
+Write to `outPath` a copy of the .pdb at `inPath` in which each residue is given the name
+of a standard residue, with record type `ATOM`, so that pdb2pqr hydrogenates it. The
+residues are: a modified nucleotide ([`_isModified`](@ref)) with a known base, a
+legacy-named nucleotide (`legacyNucleotidesInFile`: `ADE`, `GUA`, ...), or a modified
+amino acid with a known standard parent (`aminoParent`: `MSE` is `MET`). The name is
+that of the standard residue of the base ([`_standardName`](@ref)), or of the parent. The
+other lines are copied unchanged.
 
 # Returns
 `(; plan, aliases, noBase, noParentAmino, renumbered, stripped)`: `aliases` maps
@@ -178,8 +178,8 @@ function relabelModified(inPath::AbstractString, outPath::AbstractString)
     # `:amino` for a modified residue, `:none` otherwise
     seen = Dict{String,Tuple{Symbol,Union{Nothing,String},Any}}()
     atomsOf = Dict(r.key => r.atoms for r in _scanResidues(inPath))
-    # hybrid-36 atom serials (`B0205`, from files of more than 99999 atoms) are not read by
-    # pdb2pqr, which does not need them: the copy then numbers its atoms afresh
+    # hybrid-36 atom serials (`B0205`, in files of more than 99999 atoms) are not read by
+    # pdb2pqr, which does not need them. The copy numbers its atoms afresh.
     renumber = any(
         l ->
             (startswith(l, "ATOM") || startswith(l, "HETATM")) && length(l) >= 11 &&
@@ -211,10 +211,9 @@ function relabelModified(inPath::AbstractString, outPath::AbstractString)
                     info.base === nothing && return (:nucleotide, nothing, info)
                     (:nucleotide, _standardName(info.class, info.base), info)
                 end
-                # a hydrogen of an amino acid residue is rebuilt by pdb2pqr,
-                # which reads the ones it does not know by name (`H01` of an
-                # MD frame) as a gap in the chain; nucleotide hydrogens are
-                # left alone (pdb2pqr keeps the ones it knows)
+                # pdb2pqr rebuilds the hydrogens of an amino acid, and reads any it does
+                # not know by name (`H01` of an MD frame) as a gap in the chain. So those
+                # are dropped. Nucleotide hydrogens stay (pdb2pqr keeps the ones it knows).
                 if startswith(line, "ATOM") && _isHydrogenRecord(line) &&
                    (
                        kind === :amino || haskey(STANDARD_AMINO_ATOMS, name) ||
@@ -232,8 +231,8 @@ function relabelModified(inPath::AbstractString, outPath::AbstractString)
                     get(legacy, key, nothing)
                 lg === nothing || (new = _standardName(lg.class, lg.base))
                 haskey(plain, key) && (new = plain[key])
-                # the same for a standard residue that carries one (`CBS` of a serine that
-                # is part cysteine in the crystal)
+                # The same for a standard residue that carries one (`CBS` of a serine
+                # that is part cysteine in the crystal).
                 if new === nothing && kind === :none && startswith(line, "ATOM") &&
                    _isExtraAminoAtom(line, name, get(atomsOf, key, ()))
                     stripped += 1
@@ -242,8 +241,8 @@ function relabelModified(inPath::AbstractString, outPath::AbstractString)
                 if new !== nothing
                     plan[key] = (; name = String(SubString(line, 18, 20)),
                         record = String(SubString(line, 1, 6)))
-                    # a heavy atom the parent does not have (the methyl `CZ` of a
-                    # methylhistidine) is held back, see `_isExtraAminoAtom`
+                    # A heavy atom the parent does not have (the methyl `CZ` of a
+                    # methylhistidine) is held back. See `_isExtraAminoAtom`.
                     if kind === :amino && _isExtraAminoAtom(line, new, atomsOf[key])
                         stripped += 1
                         continue
@@ -251,7 +250,7 @@ function relabelModified(inPath::AbstractString, outPath::AbstractString)
                     line =
                         "ATOM  " * SubString(line, 7, 17) * lpad(new, 3) *
                         SubString(line, 21)
-                    # an atom the parent has under another name (Se for S) runs as that
+                    # An atom the parent has under another name (Se for S) runs under it.
                     atom = String(strip(SubString(line, 13, 16)))
                     alias =
                         kind === :amino ? get(AMINO_ATOM_ALIASES, (new, atom), nothing) :
@@ -291,11 +290,11 @@ end
 """
     restoreModified!(path, plan)
 
-Rewrite the pdb2pqr output at `path` so that each residue of `plan` (from
-[`relabelModified`](@ref)) has its original residue name and record type again, hydrogens
-included. Residues are matched on chain, number and insertion code, which pdb2pqr keeps
-(a blank chain id of the input excepted: pdb2pqr then names the chain itself, and the
-match is on number and insertion code alone).
+Rewrite the pdb2pqr output at `path` so that each residue in `plan` (from
+[`relabelModified`](@ref)) has its original residue name and record type again, with its
+hydrogens. Residues are matched on chain, number and insertion code, which pdb2pqr keeps.
+The exception is a blank chain id in the input. pdb2pqr names that chain itself, so the
+match is on number and insertion code alone.
 
 # Exceptions
 - `SystemError`: `path` cannot be read or written.
@@ -307,11 +306,11 @@ function restoreModified!(path::AbstractString, plan, aliases = nothing)::Nothin
         (startswith(line, "ATOM") || startswith(line, "HETATM")) || continue
         length(line) >= 27 || continue
         key = _residueKey(line)
-        # a blank chain id in the input comes back as the segment id (pdb2pqr assigns one)
+        # A blank chain id in the input comes back as the segment id that pdb2pqr assigns.
         orig = get(plan, key, get(plan, ("", key[2]), nothing))
         orig === nothing && continue
         lines[i] = orig.record * SubString(line, 7, 17) * orig.name * SubString(line, 21)
-        # an atom that was run under its parent's name (`SE` as `SD`) gets its own back
+        # An atom that ran under its parent's name (`SE` as `SD`) gets its own back.
         aliases === nothing && continue
         back = get(aliases, (key, String(strip(SubString(line, 13, 16)))), nothing)
         if back !== nothing

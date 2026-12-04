@@ -2,11 +2,10 @@
 
 # `bysl fits radius`: the excluded-volume radius r₀ of each fit, BAYSOL's against the
 # reference tool's. BAYSOL's r₀ is `c1 · rM`: the MAP `c1` of the run's LOG times the mean
-# atomic radius rM of the hydrogenated structure (`seed.fw.rM`, which needs BAYSOL, so a
-# child Julia process in the fitting-test environment, `dev/scripts/radius.jl`, builds the
-# seeds). CRYSOL's `Ra` and BAYSOL's r₀ are the same quantity (owner, 2026-11-25), so the
-# table names both r₀. Everything else here is plain text handling, testable without
-# BAYSOL.
+# atomic radius rM of the hydrogenated structure (`seed.fw.rM`). Only BAYSOL can read rM,
+# so a child Julia process in the fitting-test environment (`dev/scripts/radius.jl`) builds
+# the seeds. CRYSOL's `Ra` and BAYSOL's r₀ are the same quantity (owner, 2026-11-25), so
+# the table names both r₀. The rest is plain text handling, testable without BAYSOL.
 module Radius
 
 using ...Common
@@ -34,8 +33,8 @@ the hydrogenated structure of the surviving runs only (a cached one is reused; a
 line counts the cached and the hydrogenated ones). No fit.
 """
 
-# The ends of CRYSOL's search range for Ra, inferred, not documented: 152 of 193 reference
-# fits sit at exactly one of the two values.
+# The ends of CRYSOL's search range for Ra. Inferred, not documented: 152 of 193 reference
+# fits sit at one of the two values.
 const CRYSOL_R0_LOWER = 1.4
 const CRYSOL_R0_UPPER = 1.8
 const LIMIT_TOL = 1e-9

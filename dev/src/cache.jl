@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The cache of the programs the tools start: what is in it and what the daemon will clear.
+# The cache of the programs the tools start, and what the daemon clears.
 module Cache
 
 using ..Common

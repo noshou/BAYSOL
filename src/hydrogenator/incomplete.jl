@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Residues pdb2pqr cannot build on: a polymer residue without its backbone (the C-alpha-only
-# stretches of a CORAL/EOM-style model, a phosphate split off as a residue) is held out of
-# the run and put back afterwards, as deposited and without hydrogens.
+# Residues pdb2pqr cannot build on: polymer residues without their backbone (C-alpha-only
+# stretches of a CORAL/EOM-style model, a phosphate split off as a residue). They are held
+# out of the run and put back afterwards, as deposited, without hydrogens.
 
 """
     holdBackIncomplete(inPath, outPath) -> NamedTuple
 
-Write to `outPath` a copy of the .pdb at `inPath` without its **backbone-less**
-polymer residues, and return their records. pdb2pqr rebuilds a residue's missing
-atoms from the three atoms nearest to them and stops on a residue it cannot anchor
-(`Too few atoms present to reconstruct or cap residue`). A residue is held back when
-it is a standard amino acid lacking one of [`PROTEIN_BACKBONE_ATOMS`](@ref), or a
-nucleotide with fewer than [`BACKBONE_MIN`](@ref) of the [`BACKBONE_ATOMS`](@ref)
-and none of the [`NUCLEOBASE_ATOMS`](@ref) (the same tests as the fragment check of
-[`dummyLikeResidues`](@ref BAYSOL.MolecularStructure.dummyLikeResidues)). They are
-written back by [`restoreHeldBack!`](@ref); every other line is copied unchanged.
+Write to `outPath` a copy of the .pdb at `inPath` without its **backbone-less** polymer
+residues, and return their records. pdb2pqr rebuilds a residue's missing atoms from the
+three atoms nearest to them. It stops on a residue it cannot anchor (`Too few atoms
+present to reconstruct or cap residue`). A residue is held back if it is a standard amino
+acid lacking one of [`PROTEIN_BACKBONE_ATOMS`](@ref), or a nucleotide with fewer than
+[`BACKBONE_MIN`](@ref) of the [`BACKBONE_ATOMS`](@ref) and none of the
+[`NUCLEOBASE_ATOMS`](@ref) (the fragment check of
+[`dummyLikeResidues`](@ref BAYSOL.MolecularStructure.dummyLikeResidues)).
+[`restoreHeldBack!`](@ref) writes them back. Every other line is copied unchanged.
 
 # Returns
-`(; held, lines)`: `held` the number of residues, `lines` their ATOM/HETATM records (and
-the `ANISOU` lines after them are dropped with them). `held == 0` writes nothing.
+`(; held, lines)`: `held` is the number of residues, `lines` their ATOM/HETATM records.
+The `ANISOU` lines after them are dropped too. `held == 0` writes nothing.
 
 # Exceptions
 - `SystemError`: a path cannot be read or written.
@@ -58,8 +58,8 @@ end
     restoreHeldBack!(path, held) -> Int
 
 Append the records `held.lines` ([`holdBackIncomplete`](@ref)) to the pdb2pqr output at
-`path`, after its last atom record, verbatim (they carry no hydrogens: nothing could place
-them). Logged once per call.
+`path`, after its last atom record, verbatim. They have no hydrogens: nothing could place
+them. Logged once per call.
 
 # Returns
 The number of residues put back.

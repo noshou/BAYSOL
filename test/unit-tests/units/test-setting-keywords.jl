@@ -48,6 +48,14 @@ quiet(f) = redirect_stdout(f, devnull)
         )
     end
 
+    @testset "sampleC1: the c1 prior spans the padded range of the profiled search" begin
+        sc = BAYSOL.Inference.sampleC1(s0)
+        lo, hi = extrema(sc.pr.c1Prior)
+        tab = s0.c1tab
+        @test lo ≈ tab.cmin - tab.eps && hi ≈ tab.cmax + tab.eps
+        @test tab.cs[1] ≈ lo && tab.cs[end] ≥ hi - tab.eps    # the tables cover it
+    end
+
     @testset "seedModel: changed settings reach the code that reads them" begin
         s1 = BAYSOL.seedModel(
             args...; addHydrogens = false, bounds_δρ₁₂ = (-6, 3), mode_δρ₁₂ = 0.5,

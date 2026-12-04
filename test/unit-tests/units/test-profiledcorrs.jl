@@ -11,7 +11,7 @@ using BAYSOL.Inference: WLSData, wlsFit, reducedChi2, profiledCorrs
 using BAYSOL.Inference: exclVolSaturation, exclVolPiling
 using BAYSOL.Scattering: forwardCache, ForwardCache
 using BAYSOL.MolecularStructure: MolecularStructure
-using BAYSOL.Inference: EXCL_VOL_CORR_BOUNDS, EXCL_VOL_CORR_EPS
+using BAYSOL.Inference: EXCL_VOL_CORR_BOUNDS, EXCL_VOL_CORR_EPS, EXCL_VOL_SAT_TOL
 using StaticArrays: SVector
 using ForwardDiff
 using Random
@@ -72,23 +72,22 @@ end
         @test exclVolSaturation(CMIN - 1.0e-9; cmin = CMIN, cmax = CMAX) == -1
         @test exclVolSaturation(CMAX + 1.0e-9; cmin = CMIN, cmax = CMAX) == 1
         @test exclVolSaturation(0.5 * (CMIN + CMAX); cmin = CMIN, cmax = CMAX) == 0
-        # a sampled c1 cannot leave the bounds: the outer margin of the range is saturated
-        w = CMAX - CMIN
-        m = 0.02
-        sat(c1) = exclVolSaturation(c1; cmin = CMIN, cmax = CMAX, margin = m)
-        @test sat(CMIN + 0.5 * m * w) == -1
-        @test sat(CMAX - 0.5 * m * w) == 1
-        @test sat(CMIN + 2m * w) == 0
-        @test sat(CMAX) == 1
+        # a tolerance: a c1 within `tol` past a bound is a small miss, not saturated
+        tol = 0.01
+        sat(c1) = exclVolSaturation(c1; cmin = CMIN, cmax = CMAX, tol)
+        @test sat(CMAX + 0.5 * tol) == 0 && sat(CMIN - 0.5 * tol) == 0
+        @test sat(CMAX + 2 * tol) == 1 && sat(CMIN - 2 * tol) == -1
+        @test sat(CMAX + tol - 1.0e-9) == 0 && sat(CMAX + tol + 1.0e-9) == 1
         @test sat(1.0) == 0
+        @test EXCL_VOL_SAT_TOL == tol
 
-        # draws piling up on a bound: a share of them in the outer 10 % of the range
-        pm = 0.10
-        spread = collect(range(CMIN, CMAX; length = 1000))       # flat: 10 % on each side
-        @test exclVolPiling(spread; cmin = CMIN, cmax = CMAX) == 0
-        up = vcat(spread, fill(CMAX - 0.5 * pm * w, 500))        # 600 of 1500 in the margin
+        # draws that pile up on a bound: a share of them past it
+        pad = EXCL_VOL_CORR_EPS
+        flat = collect(range(CMIN - pad, CMAX + pad; length = 1000))   # about 4 % past each
+        @test exclVolPiling(flat; cmin = CMIN, cmax = CMAX) == 0
+        up = vcat(flat, fill(CMAX + 0.5 * pad, 600))                   # 630 of 1600 past
         @test exclVolPiling(up; cmin = CMIN, cmax = CMAX) == 1
-        down = vcat(spread, fill(CMIN + 0.5 * pm * w, 500))
+        down = vcat(flat, fill(CMIN - 0.5 * pad, 600))
         @test exclVolPiling(down; cmin = CMIN, cmax = CMAX) == -1
         @test exclVolPiling(Float64[]; cmin = CMIN, cmax = CMAX) == 0
     end

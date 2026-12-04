@@ -52,11 +52,9 @@ function _binAndKeep(qr, ir, σr, D, k, dropNonpositive)
     return qb, ib, σb, bin, nNonpositive
 end
 
-# Inverse-variance bins of width Δ from min(q): per
-# raw point the bin it falls in, and per bin the
-# weighted-mean q and I and σ = 1/√Σw
-# (independent-errors assumption). Empty bins vanish;
-# the output is in increasing q.
+# Inverse-variance bins of width Δ from min(q). Per raw point: its bin. Per bin: the
+# weighted-mean q and I, and σ = 1/√Σw (assumes independent errors). Empty bins vanish.
+# The output is in increasing q.
 function _rebin(
     q::Vector{Float64},
     I::Vector{Float64},
@@ -91,8 +89,8 @@ replaced by the inverse-variance weighted mean of its points
 narrower than the data's own spacing change nothing. Bins whose mean
 intensity is not positive (noise at high q) are then dropped, unless
 `dropNonpositive = false`. With `rebin = nothing` the curve is not binned,
-only filtered. Dropping is not neutral: it removes the negative half of
-the noise at high q, so the surviving points are biased upwards.
+only filtered. Dropping is not neutral: it removes the negative half of the noise at high q,
+so the surviving points are biased upward.
 
 # Arguments
 - `q, I, σ`: the measured curve, equal lengths, `σ > 0`, finite.
@@ -115,7 +113,7 @@ the noise at high q, so the surviving points are biased upwards.
 # Exceptions
 -   `DomainError`: lengths differ, `q`, `I` or `σ` is not finite,
     `σ ≤ 0`, `rebin < 1`, or `D ≤ 0`.
-- ` ArgumentError`: no point has a positive binned intensity.
+- `ArgumentError`: no point has a positive binned intensity.
 """
 function shannonData(
     q::AbstractVector{<:Real},
@@ -155,15 +153,15 @@ function shannonData(
         k === nothing && break
         ratio = (π^2 / (96 * k^2)) / minimum(σb ./ ib)
         ratio ≤ maxBinBias && break
-        # the bound falls as 1/k² (and faster, since finer bins hold fewer
-        # points and so have larger errors): jump to the k that meets it, and
-        # fit the curve as measured once the bins are as fine as its points
+        # The bound falls as 1/k², and faster, since finer bins hold fewer points and so
+        # have larger errors. Jump to the k that meets it. Fit the curve as measured once
+        # the bins are as fine as its points.
         k =
             length(qb) ≥ 0.9 * length(qr) ? nothing :
             max(k + 1, ceil(Int, k * sqrt(ratio / maxBinBias)))
     end
-    # bins finer than the points, reached only by
-    # raising a coarser request: nothing left to average
+    # Bins finer than the points, reached only by raising a coarser request.
+    # Nothing is left to average.
     if k !== nothing && k != rebin && length(qb) ≥ length(qr)
         qb, ib, σb, bin, nNonpositive =
             _binAndKeep(qr, ir, σr, D, nothing, dropNonpositive)

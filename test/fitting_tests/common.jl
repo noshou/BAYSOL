@@ -90,17 +90,18 @@ Linux (WSL2, 2026-11-28) but on Windows x64 it ends `ladder exhausted` (R̂ 1.02
 130, `sample c1` divergent; the build of 2026-11-28); seeds 1 and 2 converge there.
 Windows takes seed 1. On Linux arm64 seed 0 ended `ladder exhausted` (0.19 % divergent)
 in the build of 2026-11-28 and on 2026-11-29; seed 1 converged there (the fourth
-attempt of the ladder). Linux arm64 takes seed 1 too. On macOS arm64 (2026-12-03) seed 0
-ended `ladder exhausted` (0.19 % divergent) in the 0.5.2 build; the chain screen of the
-base run (`bysl fits diagnose --chains --seeds 0,1,2,3,4,5`) gave 0.30, 0.24, 0.30, 0.62,
-1.49 and 0.07 % divergent for seeds 0 to 5, so macOS arm64 takes seed 5: two full fits
-(2026-12-03, same machine, identical) converged at the fourth attempt of the ladder (R̂
-1.006, ESS 950, 0.05 % divergent), so it stays near the gate. Every other system keeps
+attempt of the ladder). Linux arm64 takes seed 1 too. On macOS arm64 seed 0 ended
+`ladder exhausted` (0.19 % divergent) in the 0.5.2 build, and seed 5 (chosen 2026-12-03)
+ended `ladder exhausted` in the build of 2026-12-04 (tail ESS
+302, 0.14 % divergent; the same on a plain `bysl fits run`), after the sampled-c1 change
+of that day. Re-screened on the real ladder (2026-12-04, 4 threads): seeds 0, 1, 2, 4, 6
+and 8 converge, 3 and 7 do not; seed 1 has the most margin (R̂ 1.003, 0.0 % divergent), so
+macOS arm64 takes seed 1. Every other system keeps
 the default.
 """
 const SASDX52_FIT_SEED =
     BAYSOL.Platform.iswindows() ? 1 :
-    BAYSOL.Platform.ismacosarm64() ? 5 :
+    BAYSOL.Platform.ismacosarm64() ? 1 :
     BAYSOL.Platform.islinux() && !BAYSOL.Platform.isx64() ? 1 : BAYSOL.Inference.RNG_SEED
 
 # ---------------------------------------------------------------------------

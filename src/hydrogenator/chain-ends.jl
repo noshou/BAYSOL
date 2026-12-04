@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Chain ends that are not nucleotides: pdb2pqr patches the first residue of a chain with a
-# 5' patch only if it is nucleic and the last with a 3' patch only if it is nucleic. A
+# Chain ends that are not nucleotides. pdb2pqr patches the first residue of a chain with a
+# 5' patch only if it is nucleic, and the last with a 3' patch only if it is nucleic. A
 # nucleic chain that starts with a ligand (a 5' GTP) or ends with a non-nucleotide (the
-# aminoacyl residue of a tRNA) gets one patch, whose fractional charge is not cancelled, and
-# pdb2pqr aborts on its total-charge check. The non-nucleotide ends are therefore run under
-# chain ids of their own, and get their own back afterwards.
+# aminoacyl residue of a tRNA) gets one patch. Its fractional charge is not cancelled, and
+# pdb2pqr aborts on its total-charge check. So the non-nucleotide ends run under chain ids
+# of their own, and get their own back afterwards.
 
 "The chain ids [`isolateChainEnds`](@ref) hands out to the runs it separates, in order."
 const FRESH_CHAIN_IDS = vcat('A':'Z', 'a':'z', '0':'9')
@@ -20,11 +20,11 @@ _nucleicAsRun(name::AbstractString) =
 """
     isolateChainEnds(inPath, outPath) -> NamedTuple
 
-Write to `outPath` a copy of the .pdb at `inPath` in which the leading and the trailing
-run of non-nucleic residues of every chain that has nucleotides get a chain id of their own
-(an id the file does not use, [`FRESH_CHAIN_IDS`](@ref)). The runs are taken twice, over
-the residues of a chain id as a whole and over each TER-delimited segment of it that has
-nucleotides, since which of the two pdb2pqr patches by is not documented; a residue is
+Write to `outPath` a copy of the .pdb at `inPath` in which the leading and trailing runs
+of non-nucleic residues of every chain with nucleotides get a chain id of their own (an
+id the file does not use, [`FRESH_CHAIN_IDS`](@ref)). The runs are found twice: over the
+residues of a chain id as a whole, and over each TER-delimited segment that has
+nucleotides. It is not documented which of the two pdb2pqr patches by, so a residue is
 moved if either says so. Nucleotides are told by their name as run
 ([`_nucleicAsRun`](@ref)), so `inPath` is the copy after [`relabelModified`](@ref).
 Nothing is written if no chain has such an end.
@@ -127,12 +127,12 @@ end
 """
     restoreChainEnds!(path, iso, inPath)
 
-Give the residues of the pdb2pqr output at `path` the chain ids [`isolateChainEnds`](@ref)
-replaced (`iso.back`, its result). An isolated trailing amino acid is a residue pdb2pqr took
-for the end of a protein chain: the `OXT` and `HXT` it added are removed again (its carboxyl
-is esterified to the nucleotide before it), unless the input `inPath` has them. Run before
-[`restoreModified!`](@ref) and [`restoreDroppedAtoms!`](@ref), which match residues on
-the original chain ids.
+Give the residues of the pdb2pqr output at `path` back the chain ids that
+[`isolateChainEnds`](@ref) replaced (`iso.back`, its result). An isolated trailing amino
+acid is a residue pdb2pqr took for the end of a protein chain. The `OXT` and `HXT` it
+added are removed again, since its carboxyl is esterified to the nucleotide before it,
+unless the input `inPath` has them. Run this before [`restoreModified!`](@ref) and
+[`restoreDroppedAtoms!`](@ref), which match residues on the original chain ids.
 
 # Exceptions
 - `SystemError`: a path cannot be read or written.

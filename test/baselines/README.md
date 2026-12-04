@@ -23,9 +23,11 @@ bysl results compare --bench test/baselines/results/<new run>.json
 
 ## Rules
 
-- A baseline is **machine-specific** (the host and CPU are recorded in its `meta`): only compare runs from the same host,
-  and, like with like, a cold run with a cold run. `bysl results compare --bench` warns when the files differ in host or state.
-- The default comparison is with the **latest release**, found by `bysl results compare` as the most recently created tag whose
-  name starts with `v` and a digit. Name another baseline file explicitly to compare with anything else.
+- A baseline is **machine-specific**. The host and CPU are recorded in its `meta`. Compare runs
+  only from the same host, and like with like: a cold run with a cold run. `bysl results compare
+  --bench` warns when the files differ in host or state.
+- The default comparison is with the **latest release**. `bysl results compare` takes the most
+  recently created tag whose name starts with `v` and a digit. Name another baseline file
+  explicitly to compare with anything else.
 - A baseline is only ever captured with the repository owner's approval of that run (`bysl fits bench` refuses to start without
   `--approved`), because a benchmark needs a quiet machine.

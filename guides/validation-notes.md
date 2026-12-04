@@ -1,7 +1,7 @@
 # Notes on validating and reporting results
 
-Written down on 25 November 2026 from a discussion of the x86_64 macOS build; it has not been
-reviewed by a statistician, and it is guidance, not a validation.
+Written on 25 November 2026, after a discussion of the x86_64 macOS build. No statistician has
+reviewed it. It is guidance, not a validation.
 
 - *Reproducing CRYSOL curves does not validate the posterior.* It shows that the forward model
   gives CRYSOL-quality curves. Whether the credible intervals are honest is a separate question:
