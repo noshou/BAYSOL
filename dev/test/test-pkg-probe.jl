@@ -67,7 +67,7 @@ end
 
 @testset "the probe tries applesauce and afsctool on copies" begin
     @test string(P.probe_tool_command(:applesauce, "/a/as", "LZFSE", "/o")) ==
-          "`/a/as compress -c LZFSE /o`"
+          "`/a/as compress -c lzfse /o`"
     @test string(P.probe_tool_command(:afsctool, "/a/af", "ZLIB", "/o")) ==
           "`/a/af -c -T ZLIB /o`"
     @test_throws ArgumentError P.probe_tool_command(:x, "/x", "ZLIB", "/o")
@@ -77,15 +77,15 @@ end
         write(joinpath(bundle, P.exe("baysol-tui")), "x")
         work = mkpath(joinpath(d, "w"))
         seen = String[]
-        run(cmd) = (push!(seen, string(cmd)); !occursin("-c LZVN", string(cmd)))
+        run(cmd) = (push!(seen, string(cmd)); !occursin("-c lzvn", string(cmd)))
         capture(cmd) =
             startswith(string(cmd), "`du") ? "7\tout\n" :
             "-rwx------ 1 u s compressed 1 Jan 1 baysol"
         rows = P.compression_probe(bundle, work; runs = 1, run, capture,
             applesauce = "/a/as", afsctool = nothing)
         whats = [r.what for r in rows]
-        @test any(startswith(s, "`/a/as compress -c ZLIB") for s in seen)
-        @test any(startswith(s, "`/a/as compress -c LZFSE") for s in seen)
+        @test any(startswith(s, "`/a/as compress -c zlib") for s in seen)
+        @test any(startswith(s, "`/a/as compress -c lzfse") for s in seen)
         @test "applesauce-zlib: compress" in whats
         @test "applesauce-zlib copy (allocated)" in whats
         # a failing compression leaves no variant, only its row

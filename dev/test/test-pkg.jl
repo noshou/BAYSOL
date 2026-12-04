@@ -1427,12 +1427,36 @@ end
 end
 
 @testset "trace fits: a failed fit fails the stage unless it is allowed" begin
+    allowed = P.TRACE_MAY_FAIL
     @test P.trace_failures(String[]) == (String[], String[])
-    @test P.trace_failures(["SASDX52", "SASDAP8"]) == (String[], ["SASDX52", "SASDAP8"])
-    @test P.trace_failures(["SASDJ66", "SASDX52"]) == (["SASDJ66"], ["SASDX52"])
+    @test P.trace_failures(["SASDX52", "SASDAP8"]; tolerated = allowed) ==
+          (String[], ["SASDX52", "SASDAP8"])
+    @test P.trace_failures(["SASDJ66", "SASDX52"]; tolerated = allowed) ==
+          (["SASDJ66"], ["SASDX52"])
     # a workload fit and a synthetic fit are never allowed, even when listed
     @test P.trace_failures(["SASDMJ9"]; tolerated = ["SASDMJ9"]) == (["SASDMJ9"], String[])
-    @test P.trace_failures(["SYN-1"]) == (["SYN-1"], String[])
+    @test P.trace_failures(["SYN-1"]; tolerated = allowed) == (["SYN-1"], String[])
+    # macOS tolerates nothing (no seed may fail there); every other system the list
+    @test P.trace_tolerated() == (Sys.isapple() ? String[] : allowed)
+    @test P.trace_failures(["SASDX52"]) ==
+          (Sys.isapple() ? (["SASDX52"], String[]) : (String[], ["SASDX52"]))
+    # a fit that ended with a saturated c1 is a warning on every system, not a workload fit
+    @test P.trace_failures(["SASDJ66"]; tolerated = String[], saturated = ["SASDJ66"]) ==
+          (String[], ["SASDJ66"])
+    @test P.trace_failures(["SASDMJ9"]; tolerated = String[], saturated = ["SASDMJ9"]) ==
+          (["SASDMJ9"], String[])
+    mktempdir() do d
+        log = joinpath(d, "fit.log")
+        @test P.c1_saturated(log) === nothing
+        write(
+            log,
+            "ERROR: C1SaturatedError: the excluded-volume correction c1 is " *
+            "saturated at the upper sampling bound (c1 = 1.212, range 0.8 to 1.3)",
+        )
+        @test P.c1_saturated(log) == "1.212"
+        write(log, "NotConvergedError: the run did not converge")
+        @test P.c1_saturated(log) === nothing
+    end
     # the allowlist names real, non-workload entries
     @test all(id -> id in P.TRACE_FITS && !(id in P.WORKLOAD), P.TRACE_MAY_FAIL)
 end
@@ -1895,6 +1919,8 @@ end
                 "PATH" => tools_path(fake, sauce_dir, dirname(zsh)),
                 "HOME" => case,
                 "BAYSOL_INSTALL_DIR" => dest,
+                # an iTerm2 in the real /Applications of this machine must not count
+                "BAYSOL_SYSTEM_APPLICATIONS" => joinpath(case, "SystemApplications"),
                 env...,
             )
             piped = pipeline(ignorestatus(cmd); stdin = ans, stdout = outf)
@@ -1975,7 +2001,7 @@ end
             @test !said(r, "Only")
             @test 0 < at_(r, "brew install Dr-Emann/homebrew-tap/applesauce") <
                   at_(r, "ditto $(r.src) $(r.dest)") <
-                  at_(r, "applesauce compress -c ZLIB -l 9 $(r.dest)") <
+                  at_(r, "applesauce compress -c zlib -l 9 $(r.dest)") <
                   at_(r, "brew uninstall applesauce") < at_(r, "hdiutil detach")
             @test !has(r, "hfsCompression") && !has(r, "curl")
             @test has(r, "hdiutil detach $(r.mount) -force\n") && r.gone
@@ -2199,7 +2225,7 @@ end
                 @test 0 < at_(r, "homebrew-install NI=\n") <
                       at_(r, "brew install Dr-Emann/homebrew-tap/applesauce") <
                       at_(r, "ditto $(r.src) $(r.dest)") <
-                      at_(r, "applesauce compress -c ZLIB -l 9 $(r.dest)") <
+                      at_(r, "applesauce compress -c zlib -l 9 $(r.dest)") <
                       at_(r, "brew uninstall applesauce") < at_(r, "hdiutil detach")
                 @test said(r, "may download the Command Line Tools")
                 @test said(r, "Remove Homebrew again (this installer installed it)? [y/N]")
@@ -3138,5 +3164,138 @@ end
             @test P.upx_pack!([f]; which = _ -> "upx", run = fake, jobs = 1, prepare) == 90
             @test order == ["prepare x.exe", "upx x.exe"]
         end
+    end
+end
+
+@testset "the archive variants of Linux and Windows" begin
+    @test P.ARCHIVE_VARIANTS["linux"] == ["upx", "squashfs"]
+    @test P.ARCHIVE_VARIANTS["windows"] == ["upx", "compress"]
+    @test P.ARCHIVE_VARIANTS["macos"] == [""]
+    @test P.archive_name("0.5.2", "linux", "x64"; variant = "upx") ==
+          "baysol-0.5.2-linux-x64-upx.run"
+    @test P.archive_name("0.5.2", "linux", "arm64"; variant = "squashfs") ==
+          "baysol-0.5.2-linux-arm64-squashfs.run"
+    @test P.archive_name("0.5.2", "windows", "x64"; variant = "compress") ==
+          "baysol-0.5.2-windows-x64-compress.exe"
+    @test P.archive_name("0.5.2", "macos", "arm64") == "baysol-0.5.2-macos-arm64.dmg"
+    @test all(v -> P.this_archive(v) isa String, P.archive_variants())
+
+    # the headers: xz for upx, a plain tar for squashfs; both a fixed point of @SKIP@
+    up = P.linux_run_header(; variant = "upx")
+    sq = P.linux_run_header(; variant = "squashfs")
+    @test occursin("tar -xJf - -C", up) && occursin("sh, tail, tar and xz", up)
+    @test occursin("tar -xf - -C", sq) && !occursin("xz", replace(sq, "SquashFS" => ""))
+    for h in (up, sq)
+        m = match(r"skip=(\d+)", h)
+        @test m !== nothing && parse(Int, m[1]) == ncodeunits(h)
+        @test !occursin("@", replace(h, r"\$@|\"\$@\"|\$\{@" => ""))
+    end
+    @test_throws Dev.Common.ToolError P.linux_run_header(; variant = "zip")
+
+    # the Windows installer: the compress variant runs compact.exe, the upx one does not
+    plain = P.nsis_script("C:/b/baysol", "C:/o/x.exe"; version = "0.5.2")
+    comp = P.nsis_script("C:/b/baysol", "C:/o/x.exe"; version = "0.5.2", compress = true)
+    @test !occursin("compact.exe", plain) && !occursin("@COMPRESS@", plain)
+    @test occursin("compact.exe", comp) && occursin("/EXE:LZX", comp)
+    # the compression runs after the files are installed and before the setup
+    @test findfirst("File /r", comp)[1] < findfirst("compact.exe", comp)[1] <
+          findfirst("setup --installer", comp)[1]
+    @test !occursin("@BS@", comp)
+
+    # the squashfs payload: the launcher, the image, squashfuse (the tools are stand-ins)
+    mktempdir() do d
+        bundle = mkpath(joinpath(d, "bundle-plain"))
+        mkpath(joinpath(bundle, "baysol"))
+        write(joinpath(bundle, "baysol", "baysol"), "x")
+        fuse = joinpath(d, "squashfuse")
+        write(fuse, "#!/bin/sh\n")
+        chmod(fuse, 0o755)
+        seen = String[]
+        run(cmd) =
+            (push!(seen, string(cmd)); write(String(split(string(cmd))[3]), "img"); true)
+        tools = (; mksquashfs = "/x/mksquashfs", squashfuse = fuse)
+        stage = P.stage_squash_payload(bundle, joinpath(d, "stage"); run, tools)
+        @test isfile(joinpath(stage, "baysol", "baysol.sqsh"))
+        @test isfile(joinpath(stage, "baysol", "squashfuse"))
+        @test read(joinpath(stage, "baysol", "baysol"), String) == P.LINUX_SQUASH_LAUNCHER
+        @test (filemode(joinpath(stage, "baysol", "baysol")) & 0o111) != 0
+        @test occursin("-comp zstd", seen[1]) && occursin("-all-root", seen[1])
+        @test_throws Dev.Common.ToolError P.stage_squash_payload(
+            bundle, joinpath(d, "s2"); run,
+            tools = (; mksquashfs = nothing, squashfuse = fuse),
+        )
+        @test_throws Dev.Common.ToolError P.stage_squash_payload(
+            bundle, joinpath(d, "s3"); run,
+            tools = (; mksquashfs = "/x", squashfuse = nothing),
+        )
+    end
+    @test P.find_squash_tools(;
+        which = _ -> nothing,
+        env = Dict("BAYSOL_SQUASHFUSE" => ""),
+    ) ==
+          (; mksquashfs = nothing, squashfuse = nothing)
+    rows = P.squash_checks(:linux; find = () -> (; mksquashfs = "/m", squashfuse = nothing))
+    @test [r[1] for r in rows] == [true, false]
+    @test isempty(P.squash_checks(:macos)) && isempty(P.squash_checks(:windows))
+end
+
+@testset "the squashfs launcher mounts for the run and unmounts at exit" begin
+    Sys.iswindows() && return
+    for tool in ("sh", "id", "kill", "ls", "mkdir", "rmdir", "cp", "rm")
+        Sys.which(tool) === nothing && return
+    end
+    mktempdir() do d
+        home = mkpath(joinpath(d, "install", "baysol"))
+        runtime = mkpath(joinpath(d, "runtime"))
+        # the image stand-in is a folder of the program; squashfuse copies it into the mount
+        # point, fusermount empties it again; both log what they were asked
+        prog = mkpath(joinpath(d, "prog"))
+        write(joinpath(prog, "baysol"),
+            "#!/bin/sh\necho \"ran \$* in \$BAYSOL_LAUNCHER_DIR\"\n" *
+            "exit \${BAYSOL_TEST_EXIT:-0}\n",
+        )
+        chmod(joinpath(prog, "baysol"), 0o755)
+        write(joinpath(home, "baysol.sqsh"), "image")
+        write(joinpath(home, "squashfuse"),
+            "#!/bin/sh\necho \"mount \$*\" >> \"$(joinpath(d, "log.txt"))\"\n" *
+            "[ \"\$BAYSOL_TEST_NOMOUNT\" = 1 ] && exit 1\n" *
+            "cp -R \"$prog\"/. \"\$4\"\n")
+        chmod(joinpath(home, "squashfuse"), 0o755)
+        fakebin = mkpath(joinpath(d, "bin"))
+        write(joinpath(fakebin, "fusermount3"),
+            "#!/bin/sh\necho \"umount \$*\" >> \"$(joinpath(d, "log.txt"))\"\n" *
+            "for last; do :; done\nrm -rf \"\$last\"/*\nexit 0\n")
+        chmod(joinpath(fakebin, "fusermount3"), 0o755)
+        write(joinpath(home, "baysol"), P.LINUX_SQUASH_LAUNCHER)
+        chmod(joinpath(home, "baysol"), 0o755)
+        uid = strip(read(`id -u`, String))
+        root = joinpath(runtime, "baysol-$uid")
+        env(extra...) = addenv(
+            `sh $(joinpath(home, "baysol")) hello world`,
+            "XDG_RUNTIME_DIR" => runtime,
+            "PATH" => fakebin * ":" * ENV["PATH"], extra...,
+        )
+        # a stale mount folder of a process that is gone, before the run
+        mkpath(joinpath(root, "m.99999999"))
+        out = read(env(), String)
+        rhome = realpath(home)     # the launcher resolves links (/var is /private/var)
+        @test strip(out) == "ran hello world in $rhome"
+        @test !isdir(joinpath(root, "m.99999999"))                  # the stale one is gone
+        @test isempty(filter(startswith("m."), readdir(root)))       # and this run's too
+        log = read(joinpath(d, "log.txt"), String)
+        @test occursin("mount -o ro $(joinpath(rhome, "baysol.sqsh")) $root/m.", log)
+        @test count("umount", log) >= 2        # the stale mount and this run's own
+        # the exit status of the program is the launcher's
+        p = run(ignorestatus(addenv(env(), "BAYSOL_TEST_EXIT" => "7")); wait = true)
+        @test p.exitcode == 7
+        @test isempty(filter(startswith("m."), readdir(root)))
+        # no FUSE: a clear message, status 1, nothing left behind
+        err = IOBuffer()
+        p = run(
+            pipeline(ignorestatus(addenv(env(), "BAYSOL_TEST_NOMOUNT" => "1"));
+                stderr = err, stdout = devnull),
+        )
+        @test p.exitcode == 1 && occursin("FUSE is needed", String(take!(err)))
+        @test isempty(filter(startswith("m."), readdir(root)))
     end
 end

@@ -24,7 +24,7 @@ RAM plus usable swap (MiB) the build needs: the juliac stage is the peak, and wh
 resident and what is swapped depends on the machine. On macOS and Windows the usable
 swap is the free space of the system volume above [`MIN_FREE_DISK_MIB`](@ref).
 """
-const NEED_MEMORY_MIB = 24_000
+const NEED_MEMORY_MIB = 20_480
 
 "Whether the swap of `os` is made on demand on the disk (so the disk is what to watch)."
 disk_backed_swap(os::Symbol = Platform.os()) = os === :macos || os === :windows

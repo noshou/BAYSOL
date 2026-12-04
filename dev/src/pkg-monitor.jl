@@ -684,16 +684,17 @@ function rollup(fig::NamedTuple, kids)
         end
         out = merge(out, (pid_peaks = merged,))
     end
-    if any(f -> haskey(f, :swapouts) && f.swapouts isa Number, all)
-        out = merge(
-            out,
-            (
-                swapouts = sum(
-                    f.swapouts for f in all
-                    if haskey(f, :swapouts) && f.swapouts isa Number
-                ),
-            ),
-        )
+    counted = [f for f in all if haskey(f, :swapouts) && f.swapouts isa Number]
+    if !isempty(counted)
+        out = merge(out, (swapouts = sum(f.swapouts for f in counted),))
+        # a stage with no process of its own takes the quality and source of the nested
+        # steps that counted (not its own "n/a: no process spawned")
+        if !(haskey(fig, :swapouts) && fig.swapouts isa Number)
+            src = first(counted)
+            for k in (:swapouts_quality, :swapouts_source)
+                haskey(src, k) && (out = merge(out, (; k => getfield(src, k))))
+            end
+        end
     end
     return out
 end

@@ -104,12 +104,13 @@ function probe_start(
 end
 
 """
-The in-place compressors the probe can try on a plain copy, as `(name, tool key, codec
-argument per variant)`. `applesauce` takes `compress -c CODEC PATH` (codecs `LZFSE`,
-`LZVN`, `ZLIB`; its README, docs.rs/crate/applesauce-cli, gives the example
-`applesauce compress -c ZLIB example.txt` and says folders are accepted), `afsctool` takes
-`-c -T CODEC PATH` (its usage text: `-c ... -T compressor file[s]/folder[s]`, compressor
-`ZLIB`, `LZVN` or `LZFSE`; RJVB/afsctool, `printUsage` in `src/afsctool.c`).
+The in-place compressors the probe can try on a plain copy, as
+`(name, tool key, codec argument per variant)`. `applesauce` takes
+`compress -c CODEC PATH`, the codec in lowercase (`lzfse`, `lzvn`, `zlib`; its README,
+docs.rs/crate/applesauce-cli, gives the example
+`applesauce compress -c zlib example.txt` and says folders are accepted), `afsctool`
+takes `-c -T CODEC PATH` (its usage text: `-c ... -T compressor file[s]/folder[s]`,
+compressor `ZLIB`, `LZVN` or `LZFSE`; RJVB/afsctool, `printUsage` in `src/afsctool.c`).
 """
 const PROBE_TOOL_CODECS = ["LZFSE", "ZLIB", "LZVN"]
 
@@ -126,7 +127,7 @@ The command.
 An `ArgumentError` for another tool.
 """
 function probe_tool_command(tool::Symbol, path::AbstractString, codec, target)::Cmd
-    tool === :applesauce && return `$path compress -c $codec $target`
+    tool === :applesauce && return `$path compress -c $(lowercase(codec)) $target`
     tool === :afsctool && return `$path -c -T $codec $target`
     throw(ArgumentError("unknown compressor $tool"))
 end
