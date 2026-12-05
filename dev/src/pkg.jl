@@ -1077,7 +1077,7 @@ was opened for it after a clean end; an error, or a shell of the user, keeps it.
 """
 function launcher()
     if Platform.iswindows()
-        return "baysol.cmd", "@echo off\r\n\"%~dp0baysol.exe\" %*\r\n"
+        return "baysol.cmd", "@echo off\r\n\"%~dp0bin\\baysol.exe\" %*\r\n"
     elseif Platform.ismacos()
         return "BAYSOL.command", MACOS_LAUNCHER
     end
@@ -1239,6 +1239,15 @@ end
 
 "Runs a command written as a backtick `Cmd` through the tools' runner."
 rc(cmd::Cmd) = Common.track_cache(() -> success(spawn_active(Common.to_cmd(cmd.exec))))
+
+"""
+    unaccounted(cmd) -> Bool
+
+Runs `cmd` as a plain child of this process, outside the cgroup of the running step (`rc`
+puts it inside, and the cgroup is stopped, with every process in it, when the step ends).
+For a command whose daemon must live on, the FUSE mount of the `squashfs` smoke test.
+"""
+unaccounted(cmd::Cmd) = success(Base.run(ignorestatus(Common.to_cmd(cmd.exec))))
 
 marker(work, stage) = joinpath(work, stage * ".done")
 done(work, stage) = isfile(marker(work, stage))
@@ -2101,10 +2110,13 @@ libjulia in Julia's `lib`) and `private` (those of `lib/julia`, and the JLL libr
 Linux and macOS they are `out/julia` and `out/julia/julia`, named by the RUNPATH of the
 exe. Windows has no RUNPATH: the loader looks in the folder of the exe first (and Julia
 opens the libraries it names without a path the same way), and Julia's own `bin` holds
-every DLL, so both are `out` itself.
+every DLL, so both are `out/bin`, where the program is too ([`Platform.program`](@ref)).
 """
 function runtime_layout(out::AbstractString, os::Symbol = Platform.os())
-    os === :windows && return (; libjulia = String(out), private = String(out))
+    if os === :windows
+        bin = joinpath(out, "bin")
+        return (; libjulia = bin, private = bin)
+    end
     return (; libjulia = joinpath(out, "julia"), private = joinpath(out, "julia", "julia"))
 end
 
@@ -2225,19 +2237,22 @@ The distinct hashes.
 `SystemError` when the file cannot be read.
 """
 function baked_artifacts(file::AbstractString)::Vector{String}
-    needle = Vector{UInt8}("/artifacts/")
-    tail = length(needle) + 40
+    # a Windows executable bakes `...\artifacts\<hash>` with backslashes
+    needles = [Vector{UInt8}("/artifacts/"), Vector{UInt8}("\\artifacts\\")]
+    tail = maximum(length, needles) + 40
     hashes = Set{String}()
     carry = UInt8[]
     open(file) do io
         while !eof(io)
             chunk = vcat(carry, read(io, 1 << 26))
-            i = 1
-            while (r = findnext(needle, chunk, i)) !== nothing
-                last(r) + 40 <= length(chunk) || break
-                h = String(chunk[(last(r)+1):(last(r)+40)])
-                occursin(r"^[0-9a-f]{40}$", h) && push!(hashes, h)
-                i = last(r) + 1
+            for needle in needles
+                i = 1
+                while (r = findnext(needle, chunk, i)) !== nothing
+                    last(r) + 40 <= length(chunk) || break
+                    h = String(chunk[(last(r)+1):(last(r)+40)])
+                    occursin(r"^[0-9a-f]{40}$", h) && push!(hashes, h)
+                    i = last(r) + 1
+                end
             end
             carry = chunk[max(1, length(chunk)-tail+1):end]
         end
@@ -3013,13 +3028,17 @@ function stage_bundle(work)
     out = joinpath(work, "bundle", "baysol")
     rm(dirname(out); recursive = true, force = true)    # our own folder, rebuilt each time
     mkpath(out)
-    cp(joinpath(work, "julia", exe("baysol")), joinpath(out, exe("baysol")))
-    set_runtime_rpath(work, joinpath(out, exe("baysol")))
+    program = Platform.program(out)
+    cp(
+        joinpath(work, "julia", exe("baysol")),
+        joinpath(mkpath(dirname(program)), exe("baysol")),
+    )
+    set_runtime_rpath(work, program)
     libs = [
         Tuple(split(l, '\t')) for
         l in eachline(joinpath(work, "julia", "jll-libraries.tsv"))
     ]
-    install_jll_libraries(joinpath(out, exe("baysol")), libs, out)
+    install_jll_libraries(Platform.program(out), libs, out)
     mkpath(joinpath(out, "lib"))
     # Linux: a packed Node and files instead of the executable
     tui_pack!(out, work) ||
@@ -3046,13 +3065,13 @@ function stage_bundle(work)
     # touched, never the Julia installation they came from.
     strip_bundle(out,
         [
-            joinpath(out, exe("baysol")),
+            Platform.program(out),
             joinpath(out, "lib", "pytools", exe("baysol-pytools")),
         ])
     # the dedupe row (never links in a build; pkg-size.jl)
     size_dedupe!(out,
         [
-            joinpath(out, exe("baysol")),
+            Platform.program(out),
             joinpath(out, exe("baysol-tui")),
             joinpath(out, "lib", "pytools", exe("baysol-pytools")),
         ])
@@ -3824,11 +3843,11 @@ SetCompressorDictSize 64
 Name "BAYSOL @VERSION@"
 Caption "BAYSOL @VERSION@ setup"
 OutFile "@OUT@"
-InstallDir "$EXEDIR"
+InstallDir "$LOCALAPPDATA@BS@Programs"
 AllowRootDirInstall true
 ShowInstDetails show
 BrandingText " "
-DirText "Creates the folder baysol here, runs the BAYSOL setup, then deletes this file."
+DirText "Creates the folder baysol below, runs the BAYSOL setup, then deletes this file."
 
 !include "LogicLib.nsh"
 !include "WordFunc.nsh"
@@ -3912,7 +3931,7 @@ Section
 @COMPRESS@  ${IfNot} ${Silent}
   ${AndIf} $NoSetup = 0
     DetailPrint "Starting the BAYSOL setup"
-    ExecWait '"$INSTDIR@BS@baysol@BS@baysol.exe" setup --installer' $5
+    ExecWait '"$INSTDIR@BS@baysol@BS@bin@BS@baysol.exe" setup --installer' $5
     ${If} $5 != "0"
       StrCpy $Delete 0
       DetailPrint "The setup did not finish ($5): this file is kept"
@@ -4220,6 +4239,17 @@ function smoke_run(cmd::Cmd; timeout::Real = 60)
 end
 
 """
+    fresh_user(cmd, home) -> Cmd
+
+`cmd` as a user who never built BAYSOL runs it: no `JULIA_DEPOT_PATH` and `home` (an empty
+folder) as the home folder, so Julia finds no depot with artifacts. A bundle that needs
+a depot of the build machine (an artifact folder it asks for at startup) fails here, not
+only on the machine of a user.
+"""
+fresh_user(cmd::Cmd, home::AbstractString) =
+    addenv(cmd, "JULIA_DEPOT_PATH" => nothing, "HOME" => home, "USERPROFILE" => home)
+
+"""
     smoke_test(bundle; timeout = 60) -> Bool
 
 Starts the built `baysol` of the bundle folder with `version` (the lightest entry that
@@ -4234,9 +4264,11 @@ A `ToolError` naming the program and what it printed when it cannot start, fails
 not answer in time.
 """
 function smoke_test(bundle::AbstractString; timeout::Real = 60)::Bool
-    program = joinpath(bundle, exe("baysol"))
+    program = Platform.program(bundle)
     need(isfile(program), "the built program is missing: $program")
-    ok, text = smoke_run(`$program version`; timeout)
+    ok, text = mktempdir() do home
+        smoke_run(fresh_user(`$program version`, home); timeout)
+    end
     need(
         ok && occursin(r"v\d", text),
         "the built baysol does not start (`$program version`): $(strip(text))",
@@ -4361,14 +4393,18 @@ function unpack_shipped(
             rm(mount; recursive = true, force = true)
             mkpath(mount)
             fuse, image = joinpath(out, "squashfuse"), joinpath(out, "baysol.sqsh")
+            # the FUSE daemon must outlive this step: `rc` starts it in the cgroup of the
+            # step, which is stopped when the step ends, and the mount was gone for the
+            # smoke steps (`release_shipped` unmounts it at the end)
+            mounter = run === rc ? unaccounted : run
             need(
-                run(`$fuse -o ro $image $mount`),
+                mounter(`$fuse -o ro $image $mount`),
                 "mounting the SquashFS image failed (FUSE is needed)",
             )
             out = mount
         end
     end
-    need(isfile(joinpath(out, exe("baysol"))), "the archive has no baysol program")
+    need(isfile(Platform.program(out, os)), "the archive has no baysol program")
     return out
 end
 
@@ -4555,7 +4591,7 @@ True when all cases passed.
 A `ToolError` listing the failed cases (after all of them ran) with the end of their output.
 """
 function smoke_fits(bundle::AbstractString, work::AbstractString; timeout::Real = 3600)
-    program = joinpath(bundle, exe("baysol"))
+    program = Platform.program(bundle)
     need(isfile(program), "the built program is missing: $program")
     projects = workload_folder(work, nothing)
     recipes = JSON3.read(

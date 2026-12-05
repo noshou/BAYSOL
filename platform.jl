@@ -138,6 +138,19 @@ The file name of the executable `name`: `name.exe` on Windows, `name` elsewhere.
 """
 exe(name::AbstractString) = iswindows() ? string(name, ".exe") : String(name)
 
+"""
+    program(bundle) -> String
+
+The path of the `baysol` program in the bundle folder `bundle`: `bundle\\bin\\baysol.exe` on
+Windows, `bundle/baysol` elsewhere. Julia looks for the artifact folders its libraries ask
+for in `../share/julia` of the folder of libjulia; on Windows that folder is the one of the
+program (there is no RUNPATH), so the program and its DLLs live in `bin` and the folders
+are in `share` of the bundle (on Linux and macOS libjulia is in `julia/`).
+"""
+program(bundle::AbstractString, system::Symbol = os()) =
+    system === :windows ? joinpath(bundle, "bin", "baysol.exe") :
+    joinpath(bundle, "baysol")
+
 "The separator of the entries of `PATH` and the like: `;` on Windows, `:` elsewhere."
 const PATH_SEP = iswindows() ? ';' : ':'
 

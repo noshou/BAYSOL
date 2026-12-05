@@ -53,6 +53,39 @@ were not rebuilt there.
   The SIGHUP test of the interface was a race in its helper process (the signal handlers were
   installed after the helper reported its folder); fixed, 5 of 5 runs pass.
 
+**Windows packages of 4 December 2026 (both installers, open until rebuilt)**
+
+- *`baysol.exe` did not start on a machine without a Julia depot.* Every JLL library asks at
+  startup for a folder named after its artifact hash. The build writes empty marker folders
+  for them, but `baked_artifacts` searched `/artifacts/` and a Windows exe holds
+  `\artifacts\<hash>` (backslashes), so it found none and the bundle had no `share` folder.
+  The error was `Artifact "dlfcn_win32" was not found`. The smoke tests passed because they
+  ran on the build machine, whose `~/.julia/artifacts` holds every artifact. This one cause
+  explains the wizard that did not appear (it died at its start, so the installer saw a
+  status other than 0), the installer file that stayed (kept then, by design) and
+  `baysol.exe` failing by hand. A second part: Julia looks in `../share/julia` of the folder
+  of `libjulia`; on Windows that was the bundle itself, so the markers belong beside it.
+  Fixed in the source, to confirm in a build: the program and its DLLs are in `baysol\bin\`,
+  the markers in `baysol\share`, the search takes both separators, and the smoke test starts
+  the program as a fresh user (`fresh_user`: no `JULIA_DEPOT_PATH`, an empty home). Linux
+  checked: an old `.run` starts with an empty home (libjulia is in `julia/`, the markers in
+  `share/` are found). macOS not checked.
+- *The `-compress` installer needs about 1 GB of free space at the start.* It writes the
+  whole plain folder (996 MB, `File /r` in `NSIS_TEMPLATE`) and only then runs `compact.exe
+  /C /EXE:LZX` on it (`NSIS_COMPRESS`). The final size was 257 MB on disk (ratio 3.9 to 1);
+  Explorer shows the logical 1.0 GB under "Size" and the real one under "Size on disk".
+  Measured: a folder marked compressed before the write takes the files at 2.0 to 1 (about
+  500 MB at the peak), but then `compact /EXE:LZX` skips them (0 files), so the final size
+  is 500 MB, not 257 MB. The peak cannot go below the largest file (`baysol.exe`, 666 MB)
+  with `compact`, because NSIS writes a file whole.
+- *The installer unpacked next to itself* (the Downloads folder, `InstallDir "$EXEDIR"`).
+  Fixed in the source, to confirm in a build: the default is `%LOCALAPPDATA%\Programs`, so
+  `%LOCALAPPDATA%\Programs\baysol`.
+
+**Linux build on WSL, 4 December 2026.** `bysl pkg` stopped in its preflight: `program
+squashfuse` is not installed in Ubuntu-24.04 (needs `sudo apt install squashfuse`); the
+`squashfs` archive cannot be smoke-tested without it.
+
 **Every system** (shared code; seen on macOS, not yet checked on the others)
 
 - *Uninstalling from the interface returns to the menu.* After the setup wizard, opened with

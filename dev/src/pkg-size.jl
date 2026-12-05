@@ -87,7 +87,7 @@ function size_component(rel::AbstractString)::String
     top = first(split(rel, '/'))
     top == "julia" && return "Julia runtime and JLL libraries (julia/)"
     top == "share" && return "artifact markers (share/)"
-    occursin(r"\.dll$"i, base) && !occursin('/', rel) &&
+    occursin(r"\.dll$"i, base) && (!occursin('/', rel) || top == "bin") &&
         return "Julia runtime and JLL libraries (julia/)"
     return "other (launcher, icon, licence)"
 end
@@ -922,8 +922,11 @@ function upx_targets(
     windows::Bool = Platform.iswindows(),
 )::Vector{String}
     pytools = joinpath(out, "lib", "pytools", exe("baysol-pytools"))
-    windows &&
-        return [joinpath(out, "baysol.exe"), pytools, joinpath(out, "baysol-tui.exe")]
+    windows && return [
+        joinpath(out, "bin", "baysol.exe"),
+        pytools,
+        joinpath(out, "baysol-tui.exe"),
+    ]
     return [joinpath(out, exe("baysol")), pytools]
 end
 

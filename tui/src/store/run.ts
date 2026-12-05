@@ -27,8 +27,8 @@ import { hostname } from "node:os"
 import { join } from "node:path"
 import { stripVTControlCharacters } from "node:util"
 import {
+    bundleProgram,
     cacheDir,
-    exeName,
     RUN_FLOW,
     readSystem,
     repoRoot,
@@ -667,7 +667,7 @@ export const juliaLauncher: Launcher = (spec) => {
 function bundledExe(env: Record<string, string | undefined>): string | undefined {
     const bundle = env.BAYSOL_BUNDLE
     if (!bundle) return undefined
-    const exe = join(bundle, exeName(readSystem(), "baysol"))
+    const exe = bundleProgram(readSystem(), bundle)
     return existsSync(exe) ? exe : undefined
 }
 

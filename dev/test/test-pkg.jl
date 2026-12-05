@@ -788,6 +788,20 @@ end
     @test P.WORKLOAD == unique(P.WORKLOAD)
 end
 
+@testset "the program of a bundle and the user of a smoke test" begin
+    @test Platform.program("/b") ==
+          (
+        Platform.iswindows() ? joinpath("/b", "bin", "baysol.exe") :
+        joinpath("/b", P.exe("baysol"))
+    )
+    withenv("JULIA_DEPOT_PATH" => "/depot-of-the-build") do
+        c = P.fresh_user(`prog x`, "/h")
+        @test !any(startswith("JULIA_DEPOT_PATH="), c.env)
+        @test "HOME=/h" in c.env && "USERPROFILE=/h" in c.env
+        @test c.exec == ["prog", "x"]
+    end
+end
+
 @testset "launcher and icon of this system" begin
     name, text = P.launcher()
     @test occursin(r"baysol(\.exe\"|\s)", text) && !occursin("baysol-tui", text)
@@ -1027,15 +1041,18 @@ end
 
 @testset "baked_artifacts: the hashes inside a binary, across chunk borders" begin
     h1, h2 = "a"^40, "0123456789abcdef0123456789abcdef01234567"
+    h3 = "b"^40
     mktempdir() do d
         f = joinpath(d, "exe")
         write(
             f,
             vcat(rand(UInt8, 100), Vector{UInt8}("/home/u/.julia/artifacts/$h1/lib/x.so"),
                 zeros(UInt8, 50), Vector{UInt8}("/artifacts/$h2"),
-                Vector{UInt8}("/artifacts/short")),
+                Vector{UInt8}("/artifacts/short"),
+                Vector{UInt8}("C:\\u\\.julia\\artifacts\\$h3\\bin"),    # a Windows exe
+                Vector{UInt8}("\\artifacts\\short")),
         )
-        @test P.baked_artifacts(f) == sort([h1, h2])
+        @test P.baked_artifacts(f) == sort([h1, h2, h3])
     end
 end
 
@@ -1075,8 +1092,10 @@ end
     @test P.runtime_layout("/o", :linux) ==
           (; libjulia = joinpath("/o", "julia"), private = joinpath("/o", "julia", "julia"))
     @test P.runtime_layout("/o", :macos) == P.runtime_layout("/o", :linux)
-    # Windows: every DLL beside the exe (no RUNPATH, `juliac --relative-rpath` is refused)
-    @test P.runtime_layout("/o", :windows) == (; libjulia = "/o", private = "/o")
+    # Windows: every DLL beside the exe, in bin (no RUNPATH, `juliac --relative-rpath` is
+    # refused; Julia looks for the artifact folders in ../share of the folder of libjulia)
+    bin = joinpath("/o", "bin")
+    @test P.runtime_layout("/o", :windows) == (; libjulia = bin, private = bin)
     @test P.juliac_flags(:windows) == String[]
     @test P.juliac_flags(:linux) == ["--relative-rpath"]
     @test P.juliac_flags(:macos) == ["--relative-rpath"]
@@ -1103,10 +1122,11 @@ end
         end
         @test first.(P.runtime_files(dir)) == sort(keep)
         out = mkpath(joinpath(dir, "out"))
+        bin = mkpath(P.runtime_layout(out, :windows).libjulia)
         for (name, from) in P.runtime_files(dir)
-            cp(from, joinpath(P.runtime_layout(out, :windows).libjulia, name))
+            cp(from, joinpath(bin, name))
         end
-        @test sort(readdir(out)) == sort(keep)
+        @test sort(readdir(bin)) == sort(keep)
     end
 end
 
@@ -1569,13 +1589,13 @@ end
             if startswith(s, "`ditto")
                 out = joinpath(work, "shipped", "baysol")
                 mkpath(out)
-                write(joinpath(out, P.exe("baysol")), "b")
+                write(Platform.program(out, :macos), "b")
             end
             true
         end
         out = P.unpack_shipped("/o/a.dmg", work; os = :macos, run = copy_ok)
         @test out == joinpath(work, "shipped", "baysol") &&
-              isfile(joinpath(out, P.exe("baysol")))
+              isfile(Platform.program(out, :macos))
         @test occursin("hdiutil attach", log[1]) && occursin("ditto", log[2]) &&
               occursin("hdiutil detach", log[3]) && length(log) == 3
         # a failed copy still unmounts, then reports
@@ -2371,7 +2391,8 @@ end
     s = P.nsis_script("C:\\w\\bundle\\baysol\\", "C:\\o\\baysol-1.2.3-windows-x64.exe";
         version = "1.2.3")
     for part in ("SetCompressor /SOLID lzma", "SetCompressorDictSize 64",
-        "RequestExecutionLevel user", "InstallDir \"\$EXEDIR\"", "Page directory",
+        "RequestExecutionLevel user", "InstallDir \"\$LOCALAPPDATA\\Programs\"",
+        "Page directory",
         "OutFile \"C:\\o\\baysol-1.2.3-windows-x64.exe\"",
         "File /r \"C:\\w\\bundle\\baysol\\*.*\"", "Name \"BAYSOL 1.2.3\"",
         "\"--keep\"", "\"/KEEP\"", "SetErrorLevel 2", "Abort", "GetCommandLineW",
@@ -2404,7 +2425,7 @@ end
         @test occursin(part, s)
     end
     files_at = first(findfirst("File /r", s))
-    child = "ExecWait '\"\$INSTDIR\\baysol\\baysol.exe\" setup --installer' \$5"
+    child = "ExecWait '\"\$INSTDIR\\baysol\\bin\\baysol.exe\" setup --installer' \$5"
     wait_at = first(findfirst(child, s))
     fail_at = first(findfirst("StrCpy \$Delete 0", s))
     done_at = first(findfirst("SectionEnd", s))
@@ -2605,7 +2626,11 @@ end
                     rm(cmd.exec[4])
                 end
                 out = mkpath(joinpath(work, "shipped", "baysol"))
-                write(joinpath(out, P.exe("baysol")), "b")
+                write(
+                    joinpath(mkpath(dirname(Platform.program(out, os))),
+                        basename(Platform.program(out, os))),
+                    "b",
+                )    # a Windows one is in bin
                 true
             end
             P.unpack_shipped(src, work; os, run = run_)
@@ -2630,13 +2655,13 @@ end
         begin
             bundle = mkpath(joinpath(d, "bundle"))
             mkpath(joinpath(bundle, "baysol"))
-            write(joinpath(bundle, "baysol", P.exe("baysol")), "x")
+            write(Platform.program(joinpath(bundle, "baysol"), :linux), "x")
             archive = joinpath(d, "a.run")
             P.make_archive(d, archive; os = :linux)
             @test isfile(archive)
             out = P.unpack_shipped(archive, work; os = :linux)
             @test out == joinpath(work, "shipped", "baysol") &&
-                  isfile(joinpath(out, P.exe("baysol")))
+                  isfile(Platform.program(out, :linux))
             # no program at all
             empty = mkpath(joinpath(d, "bundle2", "baysol"))
             write(joinpath(empty, "README"), "x")
@@ -3101,7 +3126,7 @@ end
         ]
         # Windows: baysol.exe is a target again (see pe_prepare_for_upx!)
         @test P.upx_targets(d; windows = true) == [
-            joinpath(d, "baysol.exe"),
+            joinpath(d, "bin", "baysol.exe"),
             joinpath(d, "lib", "pytools", P.exe("baysol-pytools")),
             joinpath(d, "baysol-tui.exe"),
         ]

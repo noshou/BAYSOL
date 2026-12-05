@@ -1145,8 +1145,8 @@ function _installWindows!(journal, made, bundle, lnk, icoDest, ico;
     if isfile(ico)
         cp(ico, _madeFile!(made, icoDest); force = true)
     end
-    makeShortcut(_madeFile!(made, lnk), joinpath(bundle, "baysol.exe"),
-        isfile(ico) ? icoDest : joinpath(bundle, "baysol.exe"), home)
+    program = joinpath(bundle, "bin", "baysol.exe")    # as `Platform.program` on Windows
+    makeShortcut(_madeFile!(made, lnk), program, isfile(ico) ? icoDest : program, home)
     return "start menu shortcut $lnk"
 end
 
@@ -1319,7 +1319,7 @@ const LAUNCHER_FILE =
 The files of the bundle the launcher and the entry need (a repair cannot restore them). The
 icon is one of them except on Linux, where the entries fall back to a generic icon.
 """
-const BUNDLE_FILES = (_exe("baysol"), _exe("baysol-tui"), LAUNCHER_FILE,
+const BUNDLE_FILES = (Platform.program(""), _exe("baysol-tui"), LAUNCHER_FILE,
     joinpath("lib", "pytools", _exe("baysol-pytools")),
     (Platform.islinux() ? () : (ICON_FILE,))...)
 
@@ -1534,9 +1534,9 @@ end
 
 """
 Why `bundle` must not be deleted, or `nothing` if it may be: it has to be an absolute,
-normal path of at least two levels (never a root), a folder that holds the program
-(`baysol` or `baysol.exe`, so it is a bundle and not some folder), and it must neither be
-nor contain the user's home folder or any of `protect` (projects, caches, configuration).
+normal path of at least two levels (never a root), a folder that holds the program (`baysol`
+or `bin\baysol.exe`, so it is a bundle and not some folder), and it must neither be nor
+contain the user's home folder or any of `protect` (projects, caches, configuration).
 """
 function _bundleRefusal(
     bundle::AbstractString,
@@ -1546,7 +1546,7 @@ function _bundleRefusal(
     normpath(bundle) == bundle || return "the path is not in normal form"
     isempty(splitdir(dirname(bundle))[2]) && return "it is a root folder or directly in one"
     isdir(bundle) || return "it is not a folder"
-    (isfile(joinpath(bundle, "baysol")) || isfile(joinpath(bundle, "baysol.exe"))) ||
+    (isfile(joinpath(bundle, "baysol")) || isfile(joinpath(bundle, "bin", "baysol.exe"))) ||
         return "it holds no baysol program, so it is not a bundle"
     for p in [homedir(); protect]
         isempty(strip(p)) && continue

@@ -65,6 +65,16 @@ export const exeName = (system: System, name: string): string =>
     isWindows(system) ? `${name}.exe` : name
 
 /**
+ * @returns the path of the `baysol` program in the bundle folder `bundle`:
+ *     `bundle\bin\baysol.exe` on Windows (Julia looks for the artifact folders of its
+ *     libraries in `../share` of the folder of its libjulia), `bundle/baysol` elsewhere.
+ */
+export const bundleProgram = (system: System, bundle: string): string =>
+    isWindows(system)
+        ? join(bundle, "bin", exeName(system, "baysol"))
+        : join(bundle, exeName(system, "baysol"))
+
+/**
  * Finds a program the way a shell would.
  *
  * @param system - the machine; its `PATH` is searched (on Windows the extensions

@@ -12,13 +12,16 @@ const Platform = SetupWizard.Platform
     bundleDir() -> String
 
 The folder of the running executable (the bundle): `BAYSOL_BUNDLE` when it names a folder,
-else the folder `julia_bin` of the runtime names, with links resolved (the PATH link of the
-setup points into the bundle).
+else the folder `julia_bin` of the runtime names (its parent on Windows, where the program
+is in `bin`), with links resolved (the PATH link of the setup points into the bundle).
 """
 function bundleDir()::String
     named = strip(get(ENV, "BAYSOL_BUNDLE", ""))
     isdir(named) && return String(named)
-    return dirname(realpath(unsafe_string(Base.JLOptions().julia_bin)))
+    folder = dirname(realpath(unsafe_string(Base.JLOptions().julia_bin)))
+    # on Windows the program is `<bundle>\bin\baysol.exe` ([`Platform.program`](@ref))
+    return Platform.iswindows() && lowercase(basename(folder)) == "bin" ?
+           dirname(folder) : folder
 end
 
 "The version line of `Project.toml` at `root`: `v<version> <release_name>`."
