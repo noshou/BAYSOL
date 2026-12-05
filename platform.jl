@@ -930,6 +930,11 @@ const PACKAGE_ROWS = [
     # openSUSE, Alpine, Void and nixpkgs; sys-fs/fuse (slot 3) in Gentoo; fuse in Guix. Not
     # verified: Rocky/RHEL 10 (fuse3 assumed), the setuid bit of fusermount3 on Guix.
     "fuse3" => "linux=fuse3; emerge=sys-fs/fuse; guix=fuse",
+    # libatomic: the library `baysol-tui` needs; apt, dnf, zypper, pacman and apk names are
+    # from memory, not verified against the indexes; xbps, emerge, guix and nix: none yet.
+    "libatomic" =>
+        "apt=libatomic1; dnf=libatomic; yum=libatomic; zypper=libatomic1; " *
+        "pacman=gcc-libs; apk=libatomic",
     "zsh" => "linux=zsh; emerge=app-shells/zsh; brew=zsh; port=zsh",
     "awk" => "linux=gawk; emerge=sys-apps/gawk; brew=gawk; port=gawk",
     "bash" => "linux=bash; emerge=app-shells/bash; brew=bash; port=bash",
@@ -1153,12 +1158,28 @@ there when one of them is on the `PATH` (`fuse3`: its helper `fusermount3`).
 const TOOL_PROGRAMS = Dict("fuse3" => ["fusermount3"])
 
 """
+The shared libraries a table tool needs besides its programs, as `grep -E` patterns of the
+file names (`fuse3`: the `libfuse3` of the `squashfuse` the `.run` carries, whichever
+major version the distribution has; `libatomic`: the library of `baysol-tui`). The tool
+is there when its programs are on the `PATH` and one pattern is found by `have_lib`.
+"""
+const TOOL_LIBRARIES =
+    Dict("fuse3" => ["libfuse3\\.so\\.[34]"], "libatomic" => ["libatomic\\.so\\.1"])
+
+"""
 The managers whose command the header offers to run (root, no build, no profile of its
 own); every other manager only prints the command.
 """
 const SH_OFFER_MANAGERS = (:apt, :dnf, :yum, :pacman, :zypper, :apk, :xbps)
 
 const SH_MISSING_TEMPLATE = raw"""
+have_lib() {
+    PATH="$PATH:/sbin:/usr/sbin" ldconfig -p 2>/dev/null | grep -q -E "$1" && return 0
+    for d in /lib /lib64 /usr/lib /usr/lib64 /usr/lib/*-linux-gnu /lib/*-linux-gnu; do
+        ls "$d" 2>/dev/null | grep -q -E "^$1" && return 0
+    done
+    return 1
+}
 have_tool() {
     case $1 in
 @ALIASES@
@@ -1244,11 +1265,15 @@ failed command, any other manager).
 function sh_missing_tools(tools; osrelease::AbstractString = "/etc/os-release",
     leave::AbstractString = "exit 1", offer::Bool = false,
     needs::AbstractString = "the unpack needs " * join(tools, " "))::String
-    aliases = [
-        "        $t) " *
-        join(["command -v $p >/dev/null 2>&1" for p in TOOL_PROGRAMS[t]],
-            " || ") * " ;;" for t in tools if haskey(TOOL_PROGRAMS, t)
-    ]
+    aliases = String[]
+    for t in tools
+        parts = String[]
+        haskey(TOOL_PROGRAMS, t) && push!(parts,
+            join(["command -v $p >/dev/null 2>&1" for p in TOOL_PROGRAMS[t]], " || "))
+        haskey(TOOL_LIBRARIES, t) && push!(parts,
+            join(["have_lib '$r'" for r in TOOL_LIBRARIES[t]], " || "))
+        isempty(parts) || push!(aliases, "        $t) " * join(parts, " && ") * " ;;")
+    end
     ids = String[]
     for m in SH_MANAGERS
         words = sort!([w for (w, x) in OSRELEASE_MANAGERS if x == m])

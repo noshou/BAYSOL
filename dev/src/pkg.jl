@@ -3454,10 +3454,10 @@ plain tar archive: the image is zstd-compressed already), `tail` skips the heade
 `fuse3` (`Platform.TOOL_PROGRAMS`: `fusermount3`) is what the launcher's `squashfuse`
 mounts the image with. A missing one is offered for install.
 """
-const RUN_TOOLS = ["tar", "tail", "gzip", "fuse3"]
+const RUN_TOOLS = ["tar", "tail", "gzip", "fuse3", "libatomic"]
 
 "The reason the header gives when a tool is missing."
-const RUN_NEEDS = "the .run needs tar, tail, gzip and FUSE (fusermount3)"
+const RUN_NEEDS = "the .run needs tar, tail, gzip, FUSE (fusermount3, libfuse3), libatomic"
 
 """
     fuse_device_check(device = "/dev/fuse") -> String
@@ -3691,6 +3691,7 @@ const LINUX_SQUASH_LAUNCHER = raw"""
 here=$(cd "$(dirname "$0")" && pwd -P) || exit 1
 img=$here/baysol.sqsh
 fuse=$here/squashfuse
+fuse4=$here/squashfuse-fuse4
 root=${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/baysol-$(id -u)
 
 # unmounts $1: the plain way first, then a lazy detach (something still holds it)
@@ -3721,6 +3722,16 @@ clean_stale() {
 }
 
 [ -f "$img" ] && [ -x "$fuse" ] || { echo "baysol: $img or $fuse is missing" >&2; exit 1; }
+# two builds, one per major version of libfuse3 (.so.3, .so.4): the first that loads
+# (a program that cannot run ends with 126 or 127; its usage text with any other status,
+# squashfuse's is 254) mounts the image
+mounter=
+for cand in "$fuse" "$fuse4"; do
+    [ -x "$cand" ] || continue
+    "$cand" -h >/dev/null 2>&1
+    rc=$?
+    [ "$rc" -ne 126 ] && [ "$rc" -ne 127 ] && { mounter=$cand; break; }
+done
 mkdir -p "$root" && chmod 700 "$root" || { echo "baysol: cannot make $root" >&2; exit 1; }
 clean_stale
 mnt=$root/m.$$
@@ -3741,7 +3752,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
-if ! "$fuse" -o ro "$img" "$mnt"; then
+if [ -z "$mounter" ] || ! "$mounter" -o ro "$img" "$mnt"; then
     echo "baysol: cannot mount $img (FUSE is needed: install fuse3, fusermount3)" >&2
     exit 1
 fi
@@ -3770,10 +3781,12 @@ systems), each a path or `nothing`.
 """
 function find_squash_tools(; which = Sys.which, env = ENV)
     named = strip(get(env, "BAYSOL_SQUASHFUSE", ""))
+    named4 = strip(get(env, "BAYSOL_SQUASHFUSE_FUSE4", ""))
     return (;
         mksquashfs = which("mksquashfs"),
         squashfuse = isempty(named) ? which("squashfuse") :
                      (isfile(named) ? named : nothing),
+        squashfuse4 = isfile(named4) ? named4 : nothing,
     )
 end
 
@@ -3783,9 +3796,14 @@ end
 The preflight rows `(ok, name, detail)` of the programs of the `squashfs` `.run`
 ([`find_squash_tools`](@ref)) on `:linux`, none on any other system.
 """
-function squash_checks(os::Symbol = Platform.os(); find = find_squash_tools)
+function squash_checks(
+    os::Symbol = Platform.os();
+    find = find_squash_tools,
+    x64::Bool = Platform.isx64(),
+)
     os === :linux || return Tuple{Bool,String,String}[]
     t = find()
+    fuse4 = hasproperty(t, :squashfuse4) ? t.squashfuse4 : nothing
     return [
         (
             t.mksquashfs !== nothing,
@@ -3797,6 +3815,16 @@ function squash_checks(os::Symbol = Platform.os(); find = find_squash_tools)
                 t.squashfuse,
                 "not found (install squashfuse or set BAYSOL_SQUASHFUSE)",
             )),
+        (
+            fuse4 !== nothing || !x64,
+            "program squashfuse (libfuse3.so.4)",
+            something(
+                fuse4,
+                x64 ?
+                "not set (BAYSOL_SQUASHFUSE_FUSE4: the build for distributions " *
+                "with libfuse 3.17 or newer)" : "not used on this processor",
+            ),
+        ),
     ]
 end
 
@@ -3938,7 +3966,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 The file squashfuse in this folder's parent is squashfuse 0.6.5 with libzstd 1.4.4
 linked into it. It is NOT linked with lzo, lz4, xz or zlib: no GPL code is in it.
 
-libfuse3 is not in this package. squashfuse loads the libfuse3.so.3 that the system
+There are two builds of squashfuse in this folder, one for each major version of libfuse3:
+squashfuse (libfuse3.so.3) and squashfuse-fuse4 (libfuse3.so.4, libfuse 3.17 or newer);
+the launcher uses the first that loads.
+
+libfuse3 is not in this package. squashfuse loads the libfuse3 that the system
 provides (the guided `fuse3` install of BAYSOL puts it there). libfuse3 is licensed
 under the GNU LGPL version 2.1; its text is on the system (on Debian and Ubuntu:
 /usr/share/doc/libfuse3-3/copyright) and at https://github.com/libfuse/libfuse.
@@ -3959,7 +3991,15 @@ libzstd 1.4.4 (BSD-3-Clause, or GPL-2.0 at the user's option; BAYSOL takes BSD)
   https://github.com/facebook/zstd/releases/download/v1.4.4/zstd-1.4.4.tar.gz
   the library: Ubuntu 20.04 libzstd-dev 1.4.4+dfsg-3ubuntu0.1 (libzstd.a)
 
-libfuse3: not in this package (the system's libfuse3.so.3, linked dynamically).
+libfuse3: not in this package (the system's, linked dynamically). The file squashfuse is
+built against libfuse3.so.3 (Ubuntu 20.04 libfuse3-dev); the file squashfuse-fuse4 against
+libfuse3.so.4 from libfuse 3.18.3 (LGPL-2.1, shared library):
+  source (sha256 bcd19582c5e30f7fe45dd86a5540e998590aa01903afc7ebcbeea6c8ac5421ee):
+  https://github.com/libfuse/libfuse/releases/download/fuse-3.18.3/fuse-3.18.3.tar.gz
+  built with: meson setup build --prefix=PREFIX --libdir=lib --buildtype=release
+    -Dutils=false -Dexamples=false -Dtests=false -Duseroot=false -Denable-io-uring=false
+  then squashfuse as below with PKG_CONFIG_PATH=PREFIX/lib/pkgconfig. Replacing the
+  system's libfuse3 by another build of the same version is all that relinking needs.
 
 Build (Ubuntu 20.04.5 amd64 base rootfs, glibc 2.31):
 1. Install the packages: build-essential pkg-config libfuse3-dev libzstd-dev.
@@ -3969,7 +4009,7 @@ Build (Ubuntu 20.04.5 amd64 base rootfs, glibc 2.31):
      pkgconfig_ZSTD_LIBS=/usr/lib/x86_64-linux-gnu/libzstd.a pkgconfig_ZSTD_CFLAGS=" "
 5. make
 6. strip --strip-all squashfuse
-7. Check: readelf -d squashfuse (NEEDED: libfuse3.so.3, libpthread.so.0, libc.so.6)
+7. Check: readelf -d squashfuse (NEEDED: libfuse3.so.3 or .so.4, libpthread.so.0, libc.so.6)
    and objdump -T squashfuse (highest GLIBC_ version 2.31 or lower).
 """,
 ]
@@ -4014,6 +4054,16 @@ function stage_squash_payload(
     need(isfile(image), "mksquashfs wrote no image")
     cp(tools.squashfuse, joinpath(out, "squashfuse"); force = true)
     chmod(joinpath(out, "squashfuse"), 0o755)
+    fuse4 = hasproperty(tools, :squashfuse4) ? tools.squashfuse4 : nothing
+    if fuse4 !== nothing
+        problems = needed(fuse4)
+        need(
+            isempty(problems) || get(env, "BAYSOL_ALLOW_DYNAMIC_SQUASHFUSE", "") == "1",
+            "the squashfuse for libfuse3.so.4 needs " * join(problems, ", "),
+        )
+        cp(fuse4, joinpath(out, "squashfuse-fuse4"); force = true)
+        chmod(joinpath(out, "squashfuse-fuse4"), 0o755)
+    end
     licenses = mkpath(joinpath(out, "licenses"))
     for (name, text) in SQUASH_LICENSES
         write(joinpath(licenses, name), text)

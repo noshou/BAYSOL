@@ -80,11 +80,14 @@ const LINUX_TARGETS = [
         url = "https://download.opensuse.org/tumbleweed/appliances/" *
               "opensuse-tumbleweed-image.x86_64-1.0.0-lxc-Snapshot20261203.tar.xz",
         sha256 = "3c1787798ab12bfafc170744fc132eab580312e7a4a4e979aa44ebf0dfd2b8a7"),
+    # the layer of the official debian:trixie-slim image (amd64), by its content digest
     (name = "debian", label = "Debian 13 (trixie)", manager = :apt, musl = false,
-        file = "debian-13-nocloud-amd64.tar.xz",
-        url = "https://cdimage.debian.org/images/cloud/trixie/latest/" *
-              "debian-13-nocloud-amd64.tar.xz",
-        sha256 = "aa8776bd89443659d8b054647caa1a5aaf805d14387430dfc3cd9c83b23e0f0f"),
+        file = "debian-trixie-slim-40748add.tar.gz",
+        url = "https://registry-1.docker.io/v2/library/debian/blobs/sha256:" *
+              "40748add9f4f6f944f334cbfc286590d6e93f60fb06f6ee7ffa1b894080ad861",
+        token_url = "https://auth.docker.io/token?service=registry.docker.io&" *
+                    "scope=repository:library/debian:pull",
+        sha256 = "40748add9f4f6f944f334cbfc286590d6e93f60fb06f6ee7ffa1b894080ad861"),
     (name = "alpine", label = "Alpine 3.25 (musl)", manager = :apk, musl = true,
         file = "alpine-minirootfs-3.25.0-x86_64.tar.gz",
         url = "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/" *
@@ -92,8 +95,9 @@ const LINUX_TARGETS = [
         sha256 = "2ca566adec81d9e0002c2a50366c3a139236bfc9b5763165fd02809613bab568"),
 ]
 
-"The targets a run plans when none is named (alpine is named explicitly)."
-const DEFAULT_TARGETS = ["ubuntu", "fedora", "opensuse-tumbleweed", "debian"]
+"The targets a run plans when none is named (alpine and opensuse-tumbleweed are named
+explicitly: the pinned rolling image of the latter is gone from its server)."
+const DEFAULT_TARGETS = ["ubuntu", "fedora", "debian"]
 
 "One planned run: `kind` is :wsl, :musl, :nspawn, :sandbox or :skip; `skip` the reason."
 struct Run
@@ -233,6 +237,21 @@ machine's own (JULIA_DEPOT_PATH, DISPLAY, the Windows PATH) reaches it."
 clean_env(home::AbstractString) =
     "env -i HOME=" * sq(home) * " PATH=" * GUEST_PATH * " BAYSOL_IN_TERMINAL=1"
 
+"""
+    expected_install(manager, tools) -> String
+
+The install command the header of the `.run` prints for the missing `tools`: the packages of
+each tool for `manager` (the package table), in the manager's own shape.
+"""
+function expected_install(manager::Symbol, tools)::String
+    names = String[]
+    for tool in tools
+        n = Platform.package_names(String(tool), manager)
+        n === nothing || append!(names, n)
+    end
+    return join(Platform.install_words(manager, names), " ")
+end
+
 "The install command of `fuse3` for the manager `manager` (no administrator prefix)."
 function fuse_install(manager::Symbol)::String
     words = Platform.install_command("fuse3", manager)
@@ -249,11 +268,19 @@ function prepare_script(t)::String
     ], "\n")
 end
 
-"The wsl.conf that keeps the Windows PATH, the interop and the WSLg display out."
-const WSL_CONF_SCRIPT = join(
-    [
-        "printf '[interop]\\nenabled=false\\nappendWindowsPath=false\\n' > /etc/wsl.conf"
-    ], "\n")
+"""
+    wsl_conf_script(; wslhost = Platform.iswsl()) -> String
+
+The shell line that writes the `wsl.conf` keeping the Windows PATH (and, on a Windows
+host, the interop) out of a clean distribution. On a WSL host the interop stays on: the
+`binfmt_misc` entry of Windows programs is shared by every distribution of the VM, so a
+distribution that disables it removes it for the host too, and the host's next `wsl.exe`
+fails with "Exec format error". No Windows folder is on the guest PATH either way.
+"""
+function wsl_conf_script(; wslhost::Bool = Platform.iswsl())
+    enabled = wslhost ? "" : "enabled=false\\n"
+    return "printf '[interop]\\n" * enabled * "appendWindowsPath=false\\n' > /etc/wsl.conf"
+end
 
 "The shell line that lists the tester's home (for the before and after check)."
 listing_script() = "find " * GUEST_HOME * " | sort"
@@ -277,7 +304,8 @@ end
 The steps of a Linux target on a cold system. `installer` and `workload` are the guest
 paths of the copies (`/mnt/c/...` in WSL). The steps:
 (a) the .run without fuse3 exits 1 with the install command and unpacks nothing;
-(b) fuse3 is installed as root (the user's permission) and the .run unpacks with
+(b) what the header names is installed as root (the printed command, run as printed) and
+    the .run unpacks with
     `--keep --no-setup`;
 (c) `baysol version` in an empty home with no JULIA_DEPOT_PATH: the first and the next
     run, timed;
@@ -333,14 +361,34 @@ function scenario(t; installer::AbstractString, workload = nothing,
         clean_env(GUEST_HOME) * " sh " * sq(guest) * " " * sq(dir) *
         " </dev/null; rc=\$?\ntest -e " * sq(dir) * " && echo UNPACKED\nexit \$rc",
         function (c, text)
-            fuse = fuse_install(t.manager)
             occursin("UNPACKED", text) && return (false, "the .run unpacked")
-            c == 1 && occursin(fuse, text) && return (true, "exit 1, names: $fuse")
-            return (false, "exit $c; the install command \"$fuse\" is not named")
+            m = match(r"missing:([^\n(]*)", text)
+            m === nothing && return (false, "exit $c; no \"missing:\" line")
+            cmd = expected_install(t.manager, split(strip(m.captures[1])))
+            c == 1 && occursin(cmd, text) && return (true, "exit 1, names: $cmd")
+            return (false, "exit $c; the install command \"$cmd\" is not named")
         end, "")
     b_update = t.manager === :apt ? "apt-get update -qq\n" : ""
-    b_install = Step("(b) install fuse3 as root", "root",
-        b_update * fuse_install(t.manager) * "\ncommand -v fusermount3 >/dev/null",
+    # (b) as root (the user's permission): the command the header printed, whatever
+    # packages it names, run as printed (without `sudo`: a bare system has none)
+    b_install = Step("(b) install what the .run names, as root", "root",
+        join(
+            [
+                "probe=/tmp/cleanroom-probe",
+                "out=\$(BAYSOL_IN_TERMINAL=1 sh " * sq(guest) *
+                " \"\$probe\" </dev/null 2>&1); rc=\$?",
+                "printf '%s\\n' \"\$out\"",
+                "rm -rf \"\$probe\"",
+                "[ \$rc -eq 0 ] && exit 0",
+                "cmd=\$(printf '%s\\n' \"\$out\" | " *
+                "sed -n 's/^install them with: //p' | head -n 1)",
+                "cmd=\${cmd#sudo }",
+                "[ -n \"\$cmd\" ] || { echo 'NO INSTALL COMMAND'; exit 1; }",
+                b_update * "echo \"RUN: \$cmd\"",
+                "sh -c \"\$cmd\"",
+            ],
+            "\n",
+        ),
         want(0), "")
     b = Step("(b) the .run unpacks with --keep --no-setup", "tester",
         clean_env(GUEST_HOME) * " sh " * sq(guest) * " --keep --no-setup " * sq(dir) *
@@ -407,8 +455,9 @@ function scenario(t; installer::AbstractString, workload = nothing,
             occursin(r"v\d", text) || return (false, "no version line")
             return (true, "first $(times[1][2]) ms, next $(times[2][2]) ms")
         end, "")
-    d_tui = Step("(d) baysol-tui --help", "tester",
-        clean_env(GUEST_HOME) * " " * sq(dir * "/baysol-tui") * " --help </dev/null",
+    # the TUI is inside the SquashFS image: the launcher reaches it as `baysol tui`
+    d_tui = Step("(d) baysol tui --help", "tester",
+        clean_env(GUEST_HOME) * " " * sq(bin) * " tui --help </dev/null",
         function (c, text)
             ok = c == 0 && occursin(r"BAYSOL v\d", text) && occursin("Usage:", text)
             return ok ? (true, "the title and Usage") : (false, "exit $c, no title")
@@ -606,6 +655,27 @@ end
 sha256_file(path::AbstractString)::String = open(io -> bytes2hex(sha256(io)), path, "r")
 
 """
+    rootfs_headers(t; read = fetch_text) -> Vector{Pair{String,String}}
+
+The request headers for downloading the root file system of target `t`: none, or, for
+a target with a `token_url` (a container registry that hands out anonymous pull tokens),
+the `Authorization: Bearer` header of the token it gives.
+"""
+function rootfs_headers(t; read = fetch_text)
+    hasproperty(t, :token_url) || return Pair{String,String}[]
+    m = match(r"\"token\"\s*:\s*\"([^\"]+)\"", read(t.token_url))
+    m === nothing && fail(WHO, "no token from $(t.token_url)")
+    return ["Authorization" => "Bearer " * m.captures[1]]
+end
+
+"The text at `url`."
+function fetch_text(url::AbstractString)
+    io = IOBuffer()
+    Downloads.download(url, io)
+    return String(take!(io))
+end
+
+"""
     ensure_rootfs(t, work) -> String
 
 The root file system of the target in `work/rootfs`: a file with the right SHA-256 is
@@ -618,7 +688,7 @@ function ensure_rootfs(t, work::AbstractString)::String
     path = joinpath(dir, t.file)
     if !(isfile(path) && sha256_file(path) == t.sha256)
         rm(path; force = true)
-        Downloads.download(t.url, path)
+        Downloads.download(t.url, path; headers = rootfs_headers(t))
         got = sha256_file(path)
         got == t.sha256 || (rm(path; force = true);
             fail(WHO, "sha256 of $(t.file) is $got, not $(t.sha256)"))
@@ -671,16 +741,23 @@ wslpath_windows(path::AbstractString)::String = strip(read(`wslpath -w $path`, S
 wsl_host(exe::AbstractString) = WslHost(exe, wslpath_windows)
 
 """
-    wsl_cmd(prog, args...) -> Cmd
+    wsl_cmd(prog, args...; wslhost = Platform.iswsl()) -> Cmd
 
 The `wsl` command line `prog args...` with `WSL_UTF8=1` (UTF-8 output). `WSLENV` lists the
 variable, so a WSL host passes it to `wsl.exe` (the Windows side reads only what WSLENV
-names).
+names). On a WSL host the command runs from `/mnt/c` (a Windows program started in the
+Linux file system must translate the folder, "Failed to translate") and through `/init`
+itself, as the kernel's `binfmt_misc` entry does (`/init exe exe args`): that entry of
+Windows programs is shared by the VM and a clean distribution that runs systemd (Fedora)
+removes it when it stops, after which a plain spawn fails with "Exec format error".
 """
-function wsl_cmd(prog::AbstractString, args::AbstractString...)
+function wsl_cmd(prog::AbstractString, args::AbstractString...;
+    wslhost::Bool = Platform.iswsl())
     prior = filter(!isempty, split(get(ENV, "WSLENV", ""), ':'))
     wslenv = join(unique([prior; "WSL_UTF8"]), ":")
-    return addenv(Cmd([prog, args...]), "WSL_UTF8" => "1", "WSLENV" => wslenv)
+    words = wslhost ? ["/init", prog, prog, args...] : [prog, args...]
+    cmd = wslhost ? Cmd(Cmd(words); dir = "/mnt/c") : Cmd(words)
+    return addenv(cmd, "WSL_UTF8" => "1", "WSLENV" => wslenv)
 end
 
 """
@@ -769,7 +846,7 @@ function run_wsl(t, installer::AbstractString, work::AbstractString;
         )
         exec = (user, script) -> wsl_exec(host, name, user, script, work)
         exec("root", "true")    # the first start, before the config is written
-        exec("root", WSL_CONF_SCRIPT)
+        exec("root", wsl_conf_script(; wslhost = host !== WINDOWS_HOST))
         Base.run(ignorestatus(wsl_cmd(host.prog, "--terminate", name)))
         steps = scenario(t; installer = wsl_path(installer),
             workload = workload === nothing ? nothing : wsl_path(workload),

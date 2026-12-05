@@ -11,6 +11,9 @@ decompressed); it is untested. The Windows x64 and Linux x64 packages were built
 
 ## To do
 
+- **openSUSE in the clean-room tests.** The pinned Tumbleweed image of `bysl cleanroom` is gone
+  from its server (404), so `opensuse-tumbleweed` is out of the default targets: a stable image
+  with a fixed checksum is needed to test the `zypper` install again.
 - **Clean-room install tests.** Every install bug so far was hidden by the state of the build
   machine (a Julia depot that held the artifacts, tools on the `PATH`, a used home folder, a warm
   file cache). A test set builds nothing new but installs the shipped file in a cold, greenfield

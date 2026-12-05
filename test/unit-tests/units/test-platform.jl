@@ -499,7 +499,18 @@ end
         tools = ["tar", "tail", "fuse3"]
         plain = Platform.sh_missing_tools(tools)
         offered = Platform.sh_missing_tools(tools; offer = true)
-        @test occursin("fuse3) command -v fusermount3 >/dev/null 2>&1 ;;", plain)
+        @test occursin(
+            "fuse3) command -v fusermount3 >/dev/null 2>&1 && " *
+            "have_lib 'libfuse3\\.so\\.[34]' ;;",
+            plain,
+        )
+        withlib = Platform.sh_missing_tools(["libatomic"])
+        @test occursin("libatomic) have_lib 'libatomic\\.so\\.1' ;;", withlib)
+        @test occursin("have_lib() {", plain) && occursin("ldconfig -p", plain)
+        for (m, names) in (:apt => ["libatomic1"], :dnf => ["libatomic"],
+            :pacman => ["gcc-libs"], :zypper => ["libatomic1"], :apk => ["libatomic"])
+            @test Platform.package_names("libatomic", m) == names
+        end
         @test occursin("apt:fuse3) pkgs=\"\$pkgs fuse3\" ;;", plain)
         # the offer is only in the text that asks for it, and only for the root managers
         @test !occursin("Install them now", plain)

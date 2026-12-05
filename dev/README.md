@@ -319,6 +319,13 @@ or below 2.31; no lzo, lz4, xz or zlib (lzo is GPL). Nothing is built into the r
    `libc.so.6` as `NEEDED`, and `objdump -T squashfuse | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1`
    must be 2.31 or lower (this build gives 2.14). Then set `BAYSOL_SQUASHFUSE` to the file and run
    `bysl pkg`. The build machine needs `readelf` (binutils).
+   The same file built against libfuse 3.18.3 (`libfuse3.so.4`, the version Fedora 45 ships)
+   is a second one: build libfuse with `meson setup build --prefix=PREFIX --libdir=lib
+   --buildtype=release -Dutils=false -Dexamples=false -Dtests=false -Duseroot=false
+   -Denable-io-uring=false`, point `PKG_CONFIG_PATH` at `PREFIX/lib/pkgconfig` for steps 4 to 7
+   and set `BAYSOL_SQUASHFUSE_FUSE4` to it (needed on x86-64). The `.run` carries both and
+   its launcher uses the first that loads. Built binaries: `squashfuse-0.6.5-x86_64` sha256
+   `1c803c66...2909`, `squashfuse-0.6.5-x86_64-fuse4` sha256 `b55c96d8...80be`.
 9. aarch64: the same steps with the `ubuntu-base-20.04.5-base-arm64.tar.gz` rootfs, on an arm64
    machine or in an arm64 chroot, with `libzstd.a` under `/usr/lib/aarch64-linux-gnu/`. Not built
    or tested yet.
@@ -659,7 +666,7 @@ systems. Its unit tests (`dev/test/test-cleanroom.jl`, group `cleanroom`) need n
 ```bash
 bysl cleanroom --help
 bysl cleanroom --dry-run --target ubuntu --installer FILE   # the plan and every command
-bysl cleanroom --installer FILE                             # ubuntu, fedora, opensuse-tumbleweed, debian
+bysl cleanroom --installer FILE                             # ubuntu, fedora, debian
 bysl cleanroom --target alpine --installer FILE             # the glibc check only
 bysl cleanroom --installer FILE --workload DIR --project SASDMJ9   # adds the short fit
 ```
@@ -682,11 +689,11 @@ The dry run lists every plan and exits 0.
 | arm64 and other systems | failed skips |
 
 Each Linux target runs as a non-root user with an empty environment (`env -i`): (a) the `.run`
-without `fuse3` exits 1 and names the install command and unpacks nothing; (b) `fuse3` is
+without `fuse3` exits 1 and names the install command and unpacks nothing; (b) what it names is
 installed as root and the `.run` unpacks with `--keep --no-setup`; (f) on a copy in the
 tester's home, the `.run` without `--keep` is removed after the install (exit 0); (g) on
 another copy, `--keep` keeps it; (c) `baysol version` in an empty home runs twice, the first
-and the next time are reported; (d) `baysol-tui --help`, then the short fit (`baysol run`, few
+and the next time are reported; (d) `baysol tui --help` (Windows: `baysol-tui.exe --help`), then the short fit (`baysol run`, few
 draws) when `--workload` is given; (e) the install is removed and the home must list as
 before. The Alpine (musl) target checks only that the `.run` stops and names glibc. The
 Windows Sandbox copies the `.exe` into a writable folder and runs that copy silently without

@@ -42,8 +42,8 @@ guest_installer = "/mnt/c/Users/Nathan/inst/baysol-0.5.2-linux-x64-squashfs.run"
             @test length(runs) == 1 && only(runs).kind === :skip
         end
     end
-    @test length(C.plan(:windows, :x86_64; installer = "x.run")) == 4
-    @test length(C.plan(:linux, :x86_64; nspawn = true)) == 4
+    @test length(C.plan(:windows, :x86_64; installer = "x.run")) == 3
+    @test length(C.plan(:linux, :x86_64; nspawn = true)) == 3
 end
 
 @testset "plan: the installer file decides the runs" begin
@@ -52,10 +52,10 @@ end
     @test only(exe).kind === :sandbox && isempty(only(exe).skip)
     run = C.plan(:windows, :x86_64; installer = "x.run")
     @test !any(r -> r.kind === :sandbox, run)
-    @test length(run) == 4 && all(r -> r.kind === :wsl, run)
+    @test length(run) == 3 && all(r -> r.kind === :wsl, run)
     # the dry run (no installer name) plans the Sandbox and every target
     dry = C.plan(:windows, :x86_64)
-    @test dry[1].kind === :sandbox && length(dry) == 5
+    @test dry[1].kind === :sandbox && length(dry) == 4
     # an .exe on a Linux host is not a run here; another name is not an installer
     linux = C.plan(:linux, :x86_64; installer = "x.exe", nspawn = true)
     @test length(linux) == 1 && occursin("Windows host", only(linux).skip)
@@ -65,14 +65,14 @@ end
 
 @testset "plan: a WSL host plans the WSL targets through wsl.exe" begin
     runs = C.plan(:linux, :x86_64; installer = "x.run", wsl = true)
-    @test length(runs) == 4 && all(r -> r.kind === :wsl, runs)
+    @test length(runs) == 3 && all(r -> r.kind === :wsl, runs)
     @test all(r -> isempty(r.skip), runs)
     @test [r.target for r in runs] == C.DEFAULT_TARGETS
     musl = C.plan(:linux, :x86_64; installer = "x.run", wsl = true, targets = ["alpine"])
     @test musl[1].kind === :musl && isempty(musl[1].skip)
     # the dry run plans the same, and a WSL host never plans nspawn or the Sandbox
     dry = C.plan(:linux, :x86_64; wsl = true)
-    @test all(r -> r.kind === :wsl, dry) && length(dry) == 4
+    @test all(r -> r.kind === :wsl, dry) && length(dry) == 3
     # an arm64 WSL host gets the processor reason on every target
     arm = C.plan(:linux, :aarch64; installer = "x.run", wsl = true)
     @test all(r -> occursin("needs an x86-64 host", r.skip), arm)
@@ -90,7 +90,7 @@ end
     @test [r.target for r in runs] == ["alpine"]
     @test runs[1].kind === :musl
     @test_throws Dev.Common.ToolError C.plan(:windows, :x86_64; targets = ["arch"])
-    @test C.DEFAULT_TARGETS == ["ubuntu", "fedora", "opensuse-tumbleweed", "debian"]
+    @test C.DEFAULT_TARGETS == ["ubuntu", "fedora", "debian"]
 end
 
 @testset "iswsl: the kernel release, and the system argument" begin
@@ -116,6 +116,20 @@ end
     @test cmd.exec == ["/mnt/c/Windows/System32/wsl.exe", "-l", "-q"]
     @test "WSL_UTF8=1" in cmd.env
     @test any(e -> startswith(e, "WSLENV=") && occursin("WSL_UTF8", e), cmd.env)
+    # a WSL host starts the Windows program from a drive folder, a Windows host as it is
+    @test cmd.dir == pwd() || cmd.dir == ""
+    wslcmd = C.wsl_cmd("/mnt/c/Windows/System32/wsl.exe", "-l"; wslhost = true)
+    @test wslcmd.dir == "/mnt/c" && "WSL_UTF8=1" in wslcmd.env
+    @test wslcmd.exec == ["/init", "/mnt/c/Windows/System32/wsl.exe",
+        "/mnt/c/Windows/System32/wsl.exe", "-l"]
+    @test C.wsl_cmd("wsl", "-l"; wslhost = false).dir in (pwd(), "")
+    # interop is shared by the whole VM: a WSL host's guests keep it on
+    @test occursin("enabled=false", C.wsl_conf_script(; wslhost = false))
+    @test !occursin("enabled=false", C.wsl_conf_script(; wslhost = true))
+    for w in (false, true)
+        @test count("[interop]", C.wsl_conf_script(; wslhost = w)) == 1
+        @test occursin("appendWindowsPath=false", C.wsl_conf_script(; wslhost = w))
+    end
     @test C.WINDOWS_HOST.prog == "wsl" && C.WINDOWS_HOST.windows("C:\\a") == "C:\\a"
     host = C.WslHost("wsl.exe", p -> "C:\\wsl\\" * basename(p))
     @test host.windows("/mnt/c/x/y") == "C:\\wsl\\y"
@@ -145,7 +159,7 @@ end
           "skipped: needs a Tart or UTM machine, not implemented\n"
     C.print_plan(out, C.plan(:linux, :x86_64; nspawn = false))
     lines = split(String(take!(out)), '\n'; keepempty = false)
-    @test length(lines) == 4
+    @test length(lines) == 3
     @test all(l -> startswith(l, "skipped: "), lines)
     C.print_plan(out, C.plan(:windows, :x86_64; installer = "x.exe", sandbox = true))
     text = String(take!(out))
@@ -167,7 +181,7 @@ end
     code = C.execute_plan(C.plan(:linux, :x86_64; nspawn = true), "x.run", mktempdir();
         io = out, wsl_run = runner, sandbox_run = runner)
     @test code == 1
-    @test count("FAILED (skipped): ", String(take!(out))) == 4
+    @test count("FAILED (skipped): ", String(take!(out))) == 3
     # a Windows host without the Sandbox fails on its .exe, and runs no WSL target
     off = C.plan(:windows, :x86_64; installer = "x.exe", sandbox = false)
     @test C.execute_plan(off, "x.exe", mktempdir(); io = out, wsl_run = runner,
@@ -180,7 +194,7 @@ end
     runs = C.plan(:windows, :x86_64; installer = "x.run")
     @test C.execute_plan(runs, "x.run", mktempdir(); io = out, wsl_run = ok,
         sandbox_run = no) == 0
-    @test length(seen) == 4
+    @test length(seen) == 3
     empty!(seen)
     @test C.execute_plan(C.plan(:windows, :x86_64; installer = "x.exe", sandbox = true),
         "x.exe", mktempdir(); io = out, wsl_run = ok, sandbox_run = no) == 1
@@ -231,21 +245,36 @@ end
 @testset "scenario: the install-command checks" begin
     steps = C.scenario(ubuntu; installer = guest_installer)
     a = stepnamed(steps, "(a)").check
-    @test a(1, "no terminal\nsudo apt-get install -y fuse3\n")[1] == true
+    # the header names what is missing and the command, in the manager's own shape
+    header(cmd) = "missing: fuse3 libatomic (the .run needs x)\ninstall them with: $cmd\n"
+    @test a(1, header("sudo apt-get install -y fuse3 libatomic1"))[1] == true
+    @test a(1, header("sudo apt-get install -y fuse3"))[1] == false   # libatomic is named
     @test a(0, "anything")[1] == false
-    @test a(1, "apt-get install -y fuse3 UNPACKED")[1] == false
+    @test a(1, header("apt-get install -y fuse3 libatomic1") * "UNPACKED")[1] == false
     @test a(1, "no install command here")[1] == false
+    @test C.expected_install(:apt, ["fuse3", "libatomic"]) ==
+          "apt-get install -y fuse3 libatomic1"
+    @test C.expected_install(:dnf, ["fuse3", "libatomic"]) ==
+          "dnf install -y fuse3 libatomic"
+    @test C.expected_install(:zypper, ["fuse3", "libatomic"]) ==
+          "zypper --non-interactive install fuse3 libatomic1"
+    @test C.expected_install(:apt, ["fuse3"]) == "apt-get install -y fuse3"
     b = stepnamed(steps, "(b) the").check
     @test b(0, "unpacked into /home/tester/baysol-clean/\n")[1] == true
     @test b(1, "unpacked into x")[1] == false
     fedora = C.scenario(C.target_named("fedora"); installer = guest_installer)
-    @test stepnamed(fedora, "(a)").check(1, "dnf install -y fuse3")[1] == true
-    @test stepnamed(fedora, "(b) install").script !=
-          stepnamed(steps, "(b) install").script
+    @test stepnamed(fedora, "(a)").check(
+        1, "missing: fuse3\ninstall them with: dnf install -y fuse3\n",
+    )[1] == true
+    # (b) runs the command the header printed, whatever it names: no package list in it
+    for s in (steps, fedora)
+        script = stepnamed(s, "(b) install").script
+        @test occursin("install them with: ", script) && occursin("sh -c ", script)
+        @test !occursin("fuse3", script) && !occursin("libatomic", script)
+    end
     suse = C.scenario(C.target_named("opensuse-tumbleweed"); installer = guest_installer)
-    @test occursin("zypper --non-interactive install fuse3",
-        stepnamed(suse, "(b) install").script)
     @test !occursin("apt-get", stepnamed(suse, "(b) install").script)
+    @test !occursin("apt-get", stepnamed(fedora, "(b) install").script)
     @test occursin("apt-get update", stepnamed(steps, "(b) install").script)
 end
 
@@ -257,7 +286,7 @@ end
     @test c(0, "TIME first 1200 ms rc=1\nTIME next 310 ms rc=0\nv0.5.2")[1] == false
     @test c(0, "TIME first 1 ms rc=0\nv0.5.2")[1] == false
     @test c(0, "TIME first 1 ms rc=0\nTIME next 1 ms rc=0\nnothing")[1] == false
-    d = stepnamed(steps, "(d) baysol-tui").check
+    d = stepnamed(steps, "(d) baysol tui").check
     @test d(0, "BAYSOL v0.5.2\nUsage: baysol-tui")[1] == true
     @test d(0, "nothing")[1] == false
 end
@@ -329,7 +358,7 @@ end
     steps = C.scenario(ubuntu; installer = guest_installer)
     text = C.describe(steps)
     @test occursin("== (a) the .run without fuse3 stops (as tester)", text)
-    @test occursin("apt-get install -y fuse3", text)
+    @test occursin("install them with: ", text) && occursin("apt-get update", text)
     @test !occursin(
         "skipped:",
         C.describe(
@@ -370,6 +399,24 @@ end
     t_bad = (file = "other.bin", url = t_good.url, sha256 = "0"^64)
     @test_throws Dev.Common.ToolError C.ensure_rootfs(t_bad, joinpath(work, "cache"))
     @test !isfile(joinpath(work, "cache", "rootfs", "other.bin"))
+end
+
+@testset "rootfs headers: a registry token, or none" begin
+    plain = (; file = "a", url = "u", sha256 = "0"^64)
+    @test isempty(C.rootfs_headers(plain; read = _ -> error("never reached")))
+    reg = (; file = "a", url = "u", sha256 = "0"^64, token_url = "https://t/x")
+    asked = String[]
+    read_token = u -> (push!(asked, u); "{\"token\":\"abc.def\",\"expires_in\":300}")
+    @test C.rootfs_headers(reg; read = read_token) == ["Authorization" => "Bearer abc.def"]
+    @test asked == ["https://t/x"]
+    @test_throws Dev.Common.ToolError C.rootfs_headers(reg; read = _ -> "{}")
+    # every target carries a 64-digit sum and a file name that says what it is
+    for t in C.LINUX_TARGETS
+        @test occursin(r"^[0-9a-f]{64}$", t.sha256)
+        @test !isempty(t.file) && startswith(t.url, "https://")
+    end
+    deb = C.target_named("debian")
+    @test hasproperty(deb, :token_url) && endswith(deb.url, deb.sha256)
 end
 
 @testset "the Sandbox starts on a desktop: directly, or through a task from session 0" begin

@@ -2880,6 +2880,14 @@ end
     write(devfile, "")
     fshims = Shims(joinpath(fuse_root, "shims"); log = joinpath(fuse_root, "shim.log"))
     fake!(fshims, joinpath(fuse_root, "fbin"), "fusermount3", [rule(["log"])])
+    # the libraries the header looks for (`ldconfig -p`)
+    fake!(fshims, joinpath(fuse_root, "fbin"), "ldconfig",
+        [rule([
+            "print",
+            "libfuse3.so.4 (libc6,x86-64) => /usr/lib64/libfuse3.so.4
+libatomic.so.1 (libc6,x86-64) => /usr/lib64/libatomic.so.1
+",
+        ])])
     ENV["PATH"] = tools_path(joinpath(fuse_root, "fbin"))
     write_fuse_run(f, p) = P.write_run(f, p; device = devfile)
     skip_dev = ncodeunits(P.linux_run_header(; device = devfile))
@@ -3276,7 +3284,7 @@ end
 
     # the header checks the FUSE device, then tar, tail and fuse3, before it unpacks
     # anything
-    @test P.RUN_TOOLS == ["tar", "tail", "gzip", "fuse3"]
+    @test P.RUN_TOOLS == ["tar", "tail", "gzip", "fuse3", "libatomic"]
     @test occursin("fusermount3", h) && occursin("Install them now with that", h)
     @test occursin("[ ! -e '/dev/fuse' ]", h)
     @test findfirst("'/dev/fuse'", h)[1] < findfirst("have_tool() {", h)[1]
@@ -3302,8 +3310,8 @@ end
         # stops (stdin is not a terminal: it asks nothing and unpacks nothing)
         empty = mkpath(joinpath(d, "empty"))
         code, so, se = run_sh(run_file, [Platform.posix_path(out)], empty)
-        @test code == 1 && occursin("missing: tar tail gzip fuse3", se) &&
-              occursin("FUSE (fusermount3)", se) && occursin("still missing:", se)
+        @test code == 1 && occursin("missing: tar tail gzip fuse3 libatomic", se) &&
+              occursin("FUSE (fusermount3, libfuse3)", se) && occursin("still missing:", se)
         @test !occursin("Install them now", se) && !occursin("unpacked", so)
         @test !isdir(out) && isfile(run_file)
         # no FUSE device: stops first, with the reason, though every tool is there
@@ -3312,6 +3320,17 @@ end
         for name in ("tar", "tail", "gzip", "fusermount3")
             fake!(shims, bin, name, [rule(["log"])])
         end
+        fake!(
+            shims,
+            bin,
+            "ldconfig",
+            [rule([
+                "print",
+                "libfuse3.so.4 (libc6,x86-64) => /usr/lib64/libfuse3.so.4
+libatomic.so.1 (libc6,x86-64) => /usr/lib64/libatomic.so.1
+",
+            ])],
+        )
         nodev_file = joinpath(d, "nodev.run")
         write(nodev_file, P.linux_run_header(; device = joinpath(d, "no-such-fuse")))
         code, so, se = run_sh(nodev_file, [Platform.posix_path(out)], tools_path(bin))
@@ -3407,6 +3426,25 @@ end
         ok = P.stage_squash_payload(bundle, joinpath(d, "dyn-ok"); run, tools = dyn,
             needed = lib, env = Dict("BAYSOL_ALLOW_DYNAMIC_SQUASHFUSE" => "1"))
         @test isfile(joinpath(ok, "baysol", "squashfuse"))
+        # a second squashfuse (libfuse3.so.4) is shipped beside the first, checked the same
+        fuse4 = joinpath(d, "squashfuse4")
+        write(fuse4, "#!/bin/sh\n")
+        two = (; mksquashfs = "/x/mksquashfs", squashfuse = fuse, squashfuse4 = fuse4)
+        s2 = P.stage_squash_payload(bundle, joinpath(d, "two"); run, tools = two,
+            needed = _ -> String[], env = Dict{String,String}())
+        @test isfile(joinpath(s2, "baysol", "squashfuse-fuse4"))
+        @test isfile(joinpath(s2, "baysol", "squashfuse"))
+        # none given: none shipped
+        @test !isfile(joinpath(ok, "baysol", "squashfuse-fuse4"))
+        err4 = try
+            P.stage_squash_payload(bundle, joinpath(d, "two-bad"); run, tools = two,
+                needed = p -> p == fuse4 ? ["liblzo2.so.2"] : String[],
+                env = Dict{String,String}())
+            nothing
+        catch e
+            e
+        end
+        @test err4 isa Dev.Common.ToolError && occursin("liblzo2.so.2", err4.message)
         # the payload holds the notices and the sources
         for name in ("squashfuse.txt", "zstd.txt", "NOTICE.txt", "SOURCES.txt")
             @test isfile(joinpath(ok, "baysol", "licenses", name))
@@ -3419,9 +3457,26 @@ end
         which = _ -> nothing,
         env = Dict("BAYSOL_SQUASHFUSE" => ""),
     ) ==
-          (; mksquashfs = nothing, squashfuse = nothing)
-    rows = P.squash_checks(:linux; find = () -> (; mksquashfs = "/m", squashfuse = nothing))
-    @test [r[1] for r in rows] == [true, false]
+          (; mksquashfs = nothing, squashfuse = nothing, squashfuse4 = nothing)
+    mktempdir() do d
+        f4 = joinpath(d, "fuse4")
+        write(f4, "x")
+        @test P.find_squash_tools(; which = _ -> nothing,
+            env = Dict("BAYSOL_SQUASHFUSE_FUSE4" => f4)).squashfuse4 == f4
+        @test P.find_squash_tools(; which = _ -> nothing,
+            env = Dict("BAYSOL_SQUASHFUSE_FUSE4" => joinpath(d, "none"))).squashfuse4 ===
+              nothing
+    end
+    none = () -> (; mksquashfs = "/m", squashfuse = nothing)
+    @test [r[1] for r in P.squash_checks(:linux; find = none, x64 = true)] ==
+          [true, false, false]
+    # the libfuse3.so.4 build is needed on x86-64 only
+    @test [r[1] for r in P.squash_checks(:linux; find = none, x64 = false)] ==
+          [true, false, true]
+    both = () -> (; mksquashfs = "/m", squashfuse = "/s", squashfuse4 = "/s4")
+    @test all(r[1] for r in P.squash_checks(:linux; find = both, x64 = true))
+    rows = P.squash_checks(:linux; find = none, x64 = true)
+    @test [r[1] for r in rows] == [true, false, false]
     @test isempty(P.squash_checks(:macos)) && isempty(P.squash_checks(:windows))
 end
 
@@ -3523,6 +3578,75 @@ end
         )
         @test p.exitcode == 1 && occursin("FUSE is needed", String(take!(err)))
         @test isempty(filter(startswith("m."), readdir(root)))
+    end
+end
+
+@testset "the squashfs launcher uses the squashfuse whose libfuse3 loads" begin
+    Sys.iswindows() && return
+    for tool in ("sh", "id", "kill", "ls", "mkdir", "rmdir", "cp", "rm")
+        Sys.which(tool) === nothing && return
+    end
+    mktempdir() do d
+        home = mkpath(joinpath(d, "install", "baysol"))
+        runtime = mkpath(joinpath(d, "runtime"))
+        log = joinpath(d, "log.txt")
+        prog = mkpath(joinpath(d, "prog"))
+        write(joinpath(prog, "baysol"), "#!/bin/sh\necho ran\n")
+        chmod(joinpath(prog, "baysol"), 0o755)
+        write(joinpath(home, "baysol.sqsh"), "image")
+        write(joinpath(home, "baysol"), P.LINUX_SQUASH_LAUNCHER)
+        chmod(joinpath(home, "baysol"), 0o755)
+        # a mounter: `-h` answers `help_rc` (127: its libfuse3 is not there), else it mounts
+        mounter(name, help_rc) = begin
+            f = joinpath(home, name)
+            write(
+                f,
+                "#!/bin/sh\n[ \"\$1\" = -h ] && exit $help_rc\n" *
+                "echo \"$name \$*\" >> \"$log\"\ncp -R \"$prog\"/. \"\$4\"\n",
+            )
+            chmod(f, 0o755)
+        end
+        fakebin = mkpath(joinpath(d, "bin"))
+        write(joinpath(fakebin, "fusermount3"),
+            "#!/bin/sh\nfor last; do :; done\nrm -rf \"\$last\"/*\nexit 0\n")
+        chmod(joinpath(fakebin, "fusermount3"), 0o755)
+        launch() = begin
+            err = IOBuffer()
+            out = IOBuffer()
+            p = run(
+                pipeline(
+                    ignorestatus(
+                        addenv(`sh $(joinpath(home, "baysol"))`,
+                            "XDG_RUNTIME_DIR" => runtime,
+                            "PATH" => fakebin * ":" * ENV["PATH"]),
+                    ); stdout = out, stderr = err),
+            )
+            return p.exitcode, String(take!(out)), String(take!(err))
+        end
+        mounted() = isfile(log) ? read(log, String) : ""
+        # libfuse3.so.3 is there: the first one mounts, the second is not asked
+        # (the real one prints its usage and ends with 254 for `-h`)
+        mounter("squashfuse", 254)
+        mounter("squashfuse-fuse4", 254)
+        code, out, _ = launch()
+        @test code == 0 && strip(out) == "ran"
+        @test occursin("squashfuse -o ro", mounted()) && !occursin("fuse4", mounted())
+        # its library is missing (127): the one for libfuse3.so.4 mounts
+        rm(log; force = true)
+        mounter("squashfuse", 127)
+        code, out, _ = launch()
+        @test code == 0 && strip(out) == "ran" &&
+              occursin("squashfuse-fuse4 -o ro", mounted())
+        # neither loads: the message names FUSE and nothing is mounted
+        rm(log; force = true)
+        mounter("squashfuse-fuse4", 126)
+        code, _, err = launch()
+        @test code == 1 && occursin("FUSE is needed", err) && mounted() == ""
+        # only the first build is there (another processor): it is used, no fuse4 needed
+        rm(joinpath(home, "squashfuse-fuse4"))
+        mounter("squashfuse", 254)
+        code, out, _ = launch()
+        @test code == 0 && strip(out) == "ran"
     end
 end
 
