@@ -106,6 +106,24 @@ function iswsl(system::Symbol = os(); release::AbstractString = kernel_release()
 end
 
 """
+    windows_session(system = os(); query = process_session_id) -> Union{Int,Nothing}
+
+The Windows session of this process: 0 for services, `ssh` and WMI (no desktop), 1 and up
+for a logged-on desktop. `nothing` on every other system or when Windows does not say.
+"""
+function windows_session(system::Symbol = os(); query = process_session_id)
+    return system === :windows ? query() : nothing
+end
+
+"The session id of this process (`ProcessIdToSessionId`), or `nothing`."
+function process_session_id()::Union{Int,Nothing}
+    id = Ref{UInt32}(0)
+    ok = ccall((:ProcessIdToSessionId, "kernel32"), stdcall, Int32,
+        (UInt32, Ref{UInt32}), UInt32(getpid()), id)
+    return ok == 0 ? nothing : Int(id[])
+end
+
+"""
     ismacosarm64() -> Bool
 
 Whether this is macOS on an aarch64 Julia: Apple Silicon running the native build.

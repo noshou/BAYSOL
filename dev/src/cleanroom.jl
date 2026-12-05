@@ -786,6 +786,36 @@ function run_wsl(t, installer::AbstractString, work::AbstractString;
     return ok
 end
 
+const SANDBOX_TASK = "baysol-cleanroom-sandbox"
+
+"""
+    sandbox_launch(config; session, exe, user) -> (; setup, teardown, wait)
+
+The commands that start the Sandbox on `config`. It opens only on a desktop, and a
+process of session 0 (a service, `ssh`, WMI: a detached build) has none: the Sandbox
+is then started through a one-off task of `user` on the interactive logon (`schtasks
+/IT`), and the task is deleted when the run is over. From a desktop session it is
+started directly.
+"""
+function sandbox_launch(config::AbstractString;
+    session = Platform.windows_session(), exe::AbstractString = sandbox_exe(),
+    user::AbstractString = string(get(ENV, "USERDOMAIN", ""), "\\",
+        get(ENV, "USERNAME", "")))
+    if session === nothing || session != 0
+        return (; setup = [`$exe $config`], teardown = Cmd[], wait = false)
+    end
+    task = SANDBOX_TASK
+    program = "\"$exe\" \"$config\""
+    return (;
+        setup = [
+            `schtasks /Create /TN $task /TR $program /SC ONCE /ST 00:00 /IT /RU $user /F`,
+            `schtasks /Run /TN $task`,
+        ],
+        teardown = [`schtasks /Delete /TN $task /F`],
+        wait = true,
+    )
+end
+
 """
     run_sandbox(installer, work; workload, project, io) -> Bool
 
@@ -809,10 +839,17 @@ function run_sandbox(installer::AbstractString, work::AbstractString;
         sandbox_xml(; installer_dir = dirname(installer), result_dir = result,
             workload_dir = workload),
     )
-    Base.run(`$(sandbox_exe()) $config`; wait = false)
+    launch = sandbox_launch(config)
+    for c in launch.setup
+        Base.run(c; wait = launch.wait)
+    end
     file = joinpath(result, "result.txt")
     done = () -> isfile(file) && occursin(r"(?m)^EXIT ", read(file, String))
-    timedwait(done, timeout; pollint = 2.0) === :ok ||
+    finished = timedwait(done, timeout; pollint = 2.0) === :ok
+    for c in launch.teardown
+        Base.run(ignorestatus(c))
+    end
+    finished ||
         (println(io, "FAIL    sandbox: no EXIT line in $timeout s"); return false)
     ok, detail = sandbox_result(read(file, String); fit)
     println(io, ok ? "ok      " : "FAIL    ", "sandbox: ", detail)

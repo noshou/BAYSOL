@@ -372,6 +372,34 @@ end
     @test !isfile(joinpath(work, "cache", "rootfs", "other.bin"))
 end
 
+@testset "the Sandbox starts on a desktop: directly, or through a task from session 0" begin
+    @test Platform.windows_session(:windows; query = () -> 0) == 0
+    @test Platform.windows_session(:windows; query = () -> 1) == 1
+    @test Platform.windows_session(:linux; query = () -> error("never reached")) ===
+          nothing
+    @test Platform.windows_session(:macos; query = () -> error("never reached")) ===
+          nothing
+    cfg = "C:\\w\\baysol-clean.wsb"
+    exe = "C:\\Windows\\System32\\WindowsSandbox.exe"
+    # a desktop session: the program itself, nothing to remove afterwards, not waited for
+    d = C.sandbox_launch(cfg; session = 1, exe, user = "PC\\me")
+    @test length(d.setup) == 1 && isempty(d.teardown) && !d.wait
+    @test d.setup[1].exec == [exe, cfg]
+    # session 0 (ssh, WMI, a detached build): a one-off task on the interactive logon
+    s = C.sandbox_launch(cfg; session = 0, exe, user = "PC\\me")
+    create, start = s.setup
+    @test s.wait && length(s.setup) == 2 && length(s.teardown) == 1
+    @test create.exec[1:2] == ["schtasks", "/Create"]
+    @test "/IT" in create.exec && "/F" in create.exec
+    @test create.exec[findfirst(==("/RU"), create.exec)+1] == "PC\\me"
+    @test occursin(exe, create.exec[findfirst(==("/TR"), create.exec)+1])
+    @test occursin(cfg, create.exec[findfirst(==("/TR"), create.exec)+1])
+    @test start.exec == ["schtasks", "/Run", "/TN", C.SANDBOX_TASK]
+    @test s.teardown[1].exec == ["schtasks", "/Delete", "/TN", C.SANDBOX_TASK, "/F"]
+    # an unknown session is treated as a desktop
+    @test length(C.sandbox_launch(cfg; session = nothing, exe, user = "x").setup) == 1
+end
+
 @testset "the Sandbox configuration text" begin
     host = "C:\\Users\\Nathan\\a&b <c>\\inst"
     text = C.sandbox_xml(; installer_dir = host, result_dir = "C:\\res",
