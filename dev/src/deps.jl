@@ -702,21 +702,9 @@ const ITEMS = Item[
                         "keg-only: add \$(brew --prefix llvm)/bin to the PATH" : "",
             ),
             linux = pkg_plan(os, "llvm-strip"))),
-    Item("upx",
-        "UPX, which packs the executables of the bundle (`bysl pkg` preflight on Linux " *
-        "and Windows; macOS ships a disk image instead; developers only: the setup " *
-        "wizard never needs it)", true,
-        () -> detect_program("upx"; version = ("--version",)),
-        os -> per(os;
-            windows = pkg_plan(os, "upx";
-                route = "or unzip a release of " *
-                        "https://github.com/upx/upx/releases and put upx.exe on the PATH",
-            ),
-            linux = pkg_plan(os, "upx"));
-        oses = [:linux, :windows]),
     Item("xz",
-        "xz, which compresses the Linux release archive (`.run`) (`bysl pkg` " *
-        "preflight on Linux; the tests build and unpack it on every system)", true,
+        "xz, which unpacks the Linux Node download (`.tar.xz`) of the `tui` stage of " *
+        "`bysl pkg` (preflight on Linux); the tests need it on every system", true,
         () -> detect_posix("xz"; version = ("--version",)),
         os -> per(os;
             windows = Plan(;

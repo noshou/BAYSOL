@@ -15,7 +15,7 @@ const P = Dev.PkgTool
 @testset "archive name" begin
     @test P.archive_name("0.5.0", "linux", "arm64") == "baysol-0.5.0-linux-arm64.run"
     @test P.archive_name("1.2.3", "windows", "x64") == "baysol-1.2.3-windows-x64.exe"
-    # the macOS archive is a disk image, Linux a .run script, Windows a 7-Zip SFX exe
+    # the macOS archive is a disk image, Linux a .run script, Windows an NSIS installer
     @test P.archive_name("0.5.2", "macos", "arm64") == "baysol-0.5.2-macos-arm64.dmg"
     @test occursin(
         Regex(
@@ -1733,16 +1733,18 @@ end
         "ENVIRON[\"M\"]",
         "rc=0\nif (( ! nosetup ))",
         "\"\$dest/BAYSOL.command\" setup --installer \"\$@\"\n    rc=\$?",
-        "if (( rc == 0 && ! keep )) && [[ -n \$img && -e \$img ]]",
+        "if (( rc == 0 && ! keep ))",
+        "if [[ -n \$img && -e \$img ]]",
         "echo \"Ejecting the BAYSOL image and deleting \$img ...\"",
         "while kill -0 \$me",
         "hdiutil detach \"\$mount\" -force",
         "rm -f \"\$img\"",
-        "&!\nfi\nexit \$rc",
+        "The disk image file was not found",
+        "fi\nexit \$rc",
     ]
     at = [first(findfirst(p, text)) for p in pieces]
     @test issorted(at) && allunique(at)
-    @test endswith(strip(text), "&!\nfi\nexit \$rc")
+    @test endswith(strip(text), "fi\nexit \$rc")
     # no fixed delay orders the eject: the job waits until this process has exited
     @test !occursin("sleep 3", text) && occursin("kill -0 \$me", text)
     @test all(length(l) <= 92 for l in split(text, '\n'))
@@ -2356,331 +2358,485 @@ end
 end
 
 @testset "the Windows installer: makensis, the script and the commands" begin
-    mktempdir() do d
-        none = Dict{String,String}()
-        nowhere(_) = nothing
-        @test P.find_makensis(; env = none, which = nowhere, program_dirs = [d]) ===
-              nothing
-        # in a Program Files folder
-        nsis = joinpath(mkpath(joinpath(d, "NSIS")), "makensis.exe")
-        write(nsis, "x")
-        @test P.find_makensis(;
-            env = none, which = nowhere, program_dirs = [dirname(nsis)],
-        ) == nsis
-        # on the PATH wins over the folders
-        @test P.find_makensis(;
-            env = none, which = n -> n == "makensis" ? "/p/makensis" : nothing,
-            program_dirs = [dirname(nsis)],
-        ) == "/p/makensis"
-        # the environment variable wins; a name that is no file is ignored
-        mine = joinpath(d, "mine.exe")
-        write(mine, "x")
-        @test P.find_makensis(;
-            env = Dict("BAYSOL_MAKENSIS" => mine), which = n -> "/p/makensis",
-            program_dirs = [],
-        ) == mine
-        @test P.find_makensis(;
-            env = Dict("BAYSOL_MAKENSIS" => joinpath(d, "nope")), which = nowhere,
-            program_dirs = [],
-        ) === nothing
-    end
-    verbatim(c) = c.flags & Base.UV_PROCESS_WINDOWS_VERBATIM_ARGUMENTS != 0
-    @test P.windows_installer_tools() == ["makensis"]
-    tarc = string(P.tar_create_command("/o/a.tar.xz", "/w/bundle"))
-    @test occursin("-cf /o/a.tar.xz -C /w/bundle baysol", tarc) &&
-          occursin("xz -9e -T0", tarc)
-    # Windows: GNU tar must not read `C:\...` as a file on the host `C`
-    forced(sys) = occursin("--force-local",
-        string(P.tar_create_command("/o/a.tar.xz", "/w/bundle"; system = sys)))
-    @test forced(:windows) && !forced(:linux) && !forced(:macos)
-    # the script: filled in, the settings and the rules of the installer
-    s = P.nsis_script("C:\\w\\bundle\\baysol\\", "C:\\o\\baysol-1.2.3-windows-x64.exe";
-        version = "1.2.3")
-    for part in ("SetCompressor /SOLID lzma", "SetCompressorDictSize 64",
-        "RequestExecutionLevel user", "InstallDir \"\$LOCALAPPDATA\\Programs\"",
-        "Page directory",
-        "OutFile \"C:\\o\\baysol-1.2.3-windows-x64.exe\"",
-        "File /r \"C:\\w\\bundle\\baysol\\*.*\"", "Name \"BAYSOL 1.2.3\"",
-        "\"--keep\"", "\"/KEEP\"", "SetErrorLevel 2", "Abort", "GetCommandLineW",
-        "ExecShell \"\" \"\$SYSDIR\\cmd.exe\" \$0 SW_HIDE", "del /F /Q \"\$EXEPATH\"",
-        "Function .onInstSuccess")
-        @test occursin(part, s)
-    end
-    @test !occursin(r"@(SOURCE|OUT|VERSION|BS)@", s)
-    # no uninstaller, registry, shortcuts or prompt of its own on the success path
-    for bad in ("WriteUninstaller", "WriteReg", "CreateShortCut", "MessageBox MB_YESNO")
-        @test !occursin(bad, s)
-    end
-    # the delete is only in .onInstSuccess, behind the keep switch
-    ok_part = split(s, "Function .onInstSuccess")[2]
-    @test occursin("\$Keep = 0", ok_part) && occursin("del /F", ok_part)
-    @test !occursin("del /F", split(s, "Function .onInstSuccess")[1])
-    c = string(P.nsis_create_command("makensis", "/w/installer.nsi"))
-    @test occursin("makensis -V2 /w/installer.nsi", c)
-    # the silent run: verbatim, /D= last and unquoted, another working directory
-    cmd = P.nsis_run_command("C:\\a b\\i.exe", "C:\\c d\\x"; keep = true, cwd = "/tmp")
-    @test cmd.exec == ["C:\\a b\\i.exe", "/S", "--keep", "/NOSETUP", "/D=C:\\c d\\x"]
-    @test verbatim(cmd) && cmd.dir == "/tmp"
-    @test P.nsis_run_command("i", "d"; keep = false).exec ==
-          ["i", "/S", "/NOSETUP", "/D=d"]
-    @test P.nsis_run_command("i", "d"; keep = false, nosetup = false).exec ==
-          ["i", "/S", "/D=d"]
-    # the autolaunch: the wizard runs after the files, as a waited console child, unless
-    # /S or /NOSETUP; the delete is scheduled only when it exited with 0, never with /KEEP
-    for part in ("\"/NOSETUP\"", "Var NoSetup", "Var Delete")
-        @test occursin(part, s)
-    end
-    files_at = first(findfirst("File /r", s))
-    child = "ExecWait '\"\$INSTDIR\\baysol\\bin\\baysol.exe\" setup --installer' \$5"
-    wait_at = first(findfirst(child, s))
-    fail_at = first(findfirst("StrCpy \$Delete 0", s))
-    done_at = first(findfirst("SectionEnd", s))
-    success_at = first(findfirst("Function .onInstSuccess", s))
-    sched_at = first(findfirst("ExecShell", s))
-    @test files_at < wait_at < fail_at < done_at < success_at < sched_at
-    section = s[files_at:done_at]
-    @test occursin("\${IfNot} \${Silent}\n  \${AndIf} \$NoSetup = 0", section)
-    @test occursin("\${If} \$5 != \"0\"", section)   # "error" (no start) is not 0 either
-    @test occursin("\${If} \$Keep = 0\n  \${AndIf} \$Delete = 1", ok_part)
-    @test !occursin(r"ping -n [3-9]|Sleep", s)       # no fixed delay in front of the delete
-    @test !occursin("MessageBox", split(s, "Function .onInstSuccess")[2])
-    @test !occursin(r"Page (custom|finish)|CheckBox|MUI_FINISHPAGE_RUN", s)  # no checkbox
-    @test all(length(l) <= 92 for l in split(s, '\n'))
-    # the hidden delete helper, run for real on Windows against a locked file: it retries
-    # until the file is really gone, which happens when the program that holds it has ended
-    helper = match(r"StrCpy \$0 '(for /L .*?)'\n    StrCpy \$1 '(.*?)'\n"s, s)
-    @test helper !== nothing
-    Platform.iswindows() || skipped("the hidden delete helper of the Windows installer",
-        "runs cmd.exe against a locked executable: Windows only")
-    if helper !== nothing && Platform.iswindows()
+    withenv("BAYSOL_ALLOW_DYNAMIC_SQUASHFUSE" => "1") do
         mktempdir() do d
-            locked = joinpath(d, "locked copy.exe")
-            ping = joinpath(get(ENV, "SystemRoot", "C:\\Windows"), "System32", "ping.exe")
-            cp(ping, locked)
-            line = replace(helper[1] * helper[2], "\$EXEPATH" => locked)
-            holder = run(pipeline(`$locked -n 4 127.0.0.1`; stdout = devnull); wait = false)
-            sleep(0.5)
-            @test process_running(holder) && isfile(locked)   # a running file cannot go
-            t0 = time()
-            hidden = run(
-                Cmd(Cmd(["cmd.exe", "/S", "/C", "\"" * line * "\""]);
-                    windows_verbatim = true); wait = false)
-            sleep(1.5)
-            @test isfile(locked) && process_running(holder)   # still held: still there
-            wait(holder)
-            wait(hidden)
-            @test !isfile(locked)                                # gone once released
-            @test success(hidden) && time() - t0 < 30            # bounded
-            # a file that is already gone: nothing to do, the helper ends at once
-            line2 = replace(helper[1] * helper[2], "\$EXEPATH" => joinpath(d, "none.exe"))
-            t1 = time()
-            @test success(
-                Cmd(Cmd(["cmd.exe", "/S", "/C", "\"" * line2 * "\""]);
-                    windows_verbatim = true),
-            )
-            @test time() - t1 < 10
+            none = Dict{String,String}()
+            nowhere(_) = nothing
+            @test P.find_makensis(; env = none, which = nowhere, program_dirs = [d]) ===
+                  nothing
+            # in a Program Files folder
+            nsis = joinpath(mkpath(joinpath(d, "NSIS")), "makensis.exe")
+            write(nsis, "x")
+            @test P.find_makensis(;
+                env = none, which = nowhere, program_dirs = [dirname(nsis)],
+            ) == nsis
+            # on the PATH wins over the folders
+            @test P.find_makensis(;
+                env = none, which = n -> n == "makensis" ? "/p/makensis" : nothing,
+                program_dirs = [dirname(nsis)],
+            ) == "/p/makensis"
+            # the environment variable wins; a name that is no file is ignored
+            mine = joinpath(d, "mine.exe")
+            write(mine, "x")
+            @test P.find_makensis(;
+                env = Dict("BAYSOL_MAKENSIS" => mine), which = n -> "/p/makensis",
+                program_dirs = [],
+            ) == mine
+            @test P.find_makensis(;
+                env = Dict("BAYSOL_MAKENSIS" => joinpath(d, "nope")), which = nowhere,
+                program_dirs = [],
+            ) === nothing
         end
-    end
-    # the sizes of a tree
-    mktempdir() do d
-        mkpath(joinpath(d, "a", "b"))
-        write(joinpath(d, "a", "b", "f"), "123")
-        write(joinpath(d, "g"), "12")
-        @test P.tree_sizes(d) == Dict("a/b/f" => 3, "g" => 2)
-        @test isempty(P.tree_sizes(joinpath(d, "nope")))
-    end
-    # the smoke test of the finished installer: a canned runner that behaves, or not
-    mktempdir() do d
-        bundle = mkpath(joinpath(d, "baysol"))
-        write(joinpath(bundle, "baysol.exe"), "exe")
-        write(joinpath(mkpath(joinpath(bundle, "lib")), "x.dll"), "dll")
-        exe = joinpath(d, "a.exe")
-        write(exe, "x")
-        function runner(; unpack = true, delete = true, ok = true, small = false,
-            keeps = true)
-            return function (cmd; timeout = 0)
-                args = cmd.exec
-                dest = args[end][4:end]
-                @test args[2] == "/S" && startswith(args[end], "/D=") && verbatim(cmd)
-                @test occursin(' ', args[1]) && occursin(' ', dest)
-                @test cmd.dir != d && isdir(cmd.dir)
-                if unpack
-                    mkpath(dest)
-                    cp(bundle, joinpath(dest, "baysol"))
-                    small && write(joinpath(dest, "baysol", "lib", "x.dll"), "d")
-                end
-                keep = "--keep" in args
-                (delete && !keep || !keeps && keep) && rm(args[1])
-                return (ok, "out", ok ? 0 : 2)
+        verbatim(c) = c.flags & Base.UV_PROCESS_WINDOWS_VERBATIM_ARGUMENTS != 0
+        @test P.windows_installer_tools() == ["makensis"]
+        # the script: filled in, the settings and the rules of the installer
+        s = P.nsis_script("C:\\w\\bundle\\baysol\\", "C:\\o\\baysol-1.2.3-windows-x64.exe";
+            version = "1.2.3")
+        # the installed files are compressed in place (compact.exe, LZX) after the copy
+        @test occursin("compact.exe", s) && occursin("/EXE:LZX", s)
+        for part in ("SetCompressor /SOLID lzma", "SetCompressorDictSize 64",
+            "RequestExecutionLevel user", "InstallDir \"\$LOCALAPPDATA\\Programs\"",
+            "Page directory",
+            "OutFile \"C:\\o\\baysol-1.2.3-windows-x64.exe\"",
+            "File /r \"C:\\w\\bundle\\baysol\\*.*\"", "Name \"BAYSOL 1.2.3\"",
+            "\"--keep\"", "\"/KEEP\"", "SetErrorLevel 2", "SetErrorLevel 3", "Abort",
+            "GetCommandLineW", "Function .onVerifyInstDir", "kernel32::GetVolumePathNameW",
+            "kernel32::GetVolumeInformationW", "BAYSOL needs an NTFS drive.",
+            "ExecShell \"\" \"\$SYSDIR\\cmd.exe\" \$0 SW_HIDE", "del /F /Q \"\$EXEPATH\"",
+            "Function .onInstSuccess")
+            @test occursin(part, s)
+        end
+        @test !occursin(r"@(SOURCE|OUT|VERSION|BS)@", s)
+        # no uninstaller, registry, shortcuts or prompt of its own on the success path
+        for bad in ("WriteUninstaller", "WriteReg", "CreateShortCut", "MessageBox MB_YESNO")
+            @test !occursin(bad, s)
+        end
+        # the delete is only in .onInstSuccess, behind the keep switch
+        ok_part = split(s, "Function .onInstSuccess")[2]
+        @test occursin("\$Keep = 0", ok_part) && occursin("del /F", ok_part)
+        @test !occursin("del /F", split(s, "Function .onInstSuccess")[1])
+        c = string(P.nsis_create_command("makensis", "/w/installer.nsi"))
+        @test occursin("makensis -V2 /w/installer.nsi", c)
+        # the silent run: verbatim, /D= last and unquoted, another working directory
+        cmd = P.nsis_run_command("C:\\a b\\i.exe", "C:\\c d\\x"; keep = true, cwd = "/tmp")
+        @test cmd.exec == ["C:\\a b\\i.exe", "/S", "--keep", "/NOSETUP", "/D=C:\\c d\\x"]
+        @test verbatim(cmd) && cmd.dir == "/tmp"
+        @test P.nsis_run_command("i", "d"; keep = false).exec ==
+              ["i", "/S", "/NOSETUP", "/D=d"]
+        @test P.nsis_run_command("i", "d"; keep = false, nosetup = false).exec ==
+              ["i", "/S", "/D=d"]
+        # the autolaunch: the wizard runs after the files, as a
+        # waited console child, unless /S or /NOSETUP; the delete
+        # is scheduled only when it exited with 0, never with /KEEP
+        for part in ("\"/NOSETUP\"", "Var NoSetup", "Var Delete")
+            @test occursin(part, s)
+        end
+        files_at = first(findfirst("File /r", s))
+        child = "ExecWait '\"\$INSTDIR\\baysol\\bin\\baysol.exe\" setup --installer' \$5"
+        wait_at = first(findfirst(child, s))
+        fail_at = first(findfirst("StrCpy \$Delete 0", s))
+        done_at = first(findfirst("SectionEnd", s))
+        success_at = first(findfirst("Function .onInstSuccess", s))
+        sched_at = first(findfirst("ExecShell", s))
+        @test files_at < wait_at < fail_at < done_at < success_at < sched_at
+        section = s[files_at:done_at]
+        @test occursin("\${IfNot} \${Silent}\n  \${AndIf} \$NoSetup = 0", section)
+        # "error" (no start) is not 0 either
+        @test occursin("\${If} \$5 != \"0\"", section)
+        @test occursin("\${If} \$Keep = 0\n  \${AndIf} \$Delete = 1", ok_part)
+        # no fixed delay in front of the delete
+        @test !occursin(r"ping -n [3-9]|Sleep", s)
+        @test !occursin("MessageBox", split(s, "Function .onInstSuccess")[2])
+        # no checkbox
+        @test !occursin(r"Page (custom|finish)|CheckBox|MUI_FINISHPAGE_RUN", s)
+        @test all(length(l) <= 92 for l in split(s, '\n'))
+        # NTFS: the directory page refuses another volume; a silent install into one stops
+        # in .onInit with status 3 before the section, which is where the folder is made
+        oninit = split(split(s, "Function .onInit")[2], "FunctionEnd")[1]
+        @test occursin("Call VolumeFs", oninit) && occursin("SetErrorLevel 3", oninit)
+        @test occursin("\${If} \${Silent}", oninit)
+        @test occursin("Call VolumeFs", split(s, "Function .onVerifyInstDir")[2])
+        @test findfirst("Call VolumeFs", s)[1] < findfirst("\nSection\n", s)[1]
+        # a folder that holds baysol: a silent install stops in .onInit with status 4
+        # before the section; the directory page does not accept it (its Next explains why)
+        @test occursin("SetErrorLevel 4", oninit)
+        @test occursin("\${FileExists} \"\$INSTDIR\\baysol\"", oninit)
+        @test findfirst("SetErrorLevel 4", s)[1] < findfirst("\nSection\n", s)[1]
+        verify = split(split(s, "Function .onVerifyInstDir")[2], "FunctionEnd")[1]
+        @test occursin("\${FileExists} \"\$INSTDIR\\baysol\"", verify)
+        @test occursin("already installed in \$INSTDIR", verify) &&
+              occursin("Abort", verify)
+        # the folder this run makes is recorded before it is made
+        @test findfirst("StrCpy \$Made 1", s)[1] < findfirst("CreateDirectory", s)[1]
+        # the hidden delete helper, run for real on Windows against
+        # a locked file: it retries until the file is really gone,
+        # which happens when the program that holds it has ended
+        helper = match(r"StrCpy \$0 '(for /L .*?)'\n    StrCpy \$1 '(.*?)'\n"s, s)
+        @test helper !== nothing
+        Platform.iswindows() ||
+            skipped("the hidden delete helper of the Windows installer",
+                "runs cmd.exe against a locked executable: Windows only")
+        if helper !== nothing && Platform.iswindows()
+            mktempdir() do d
+                locked = joinpath(d, "locked copy.exe")
+                ping =
+                    joinpath(get(ENV, "SystemRoot", "C:\\Windows"), "System32", "ping.exe")
+                cp(ping, locked)
+                line = replace(helper[1] * helper[2], "\$EXEPATH" => locked)
+                holder =
+                    run(pipeline(`$locked -n 4 127.0.0.1`; stdout = devnull); wait = false)
+                sleep(0.5)
+                @test process_running(holder) && isfile(locked)   # a running file cannot go
+                t0 = time()
+                hidden = run(
+                    Cmd(Cmd(["cmd.exe", "/S", "/C", "\"" * line * "\""]);
+                        windows_verbatim = true); wait = false)
+                sleep(1.5)
+                @test isfile(locked) && process_running(holder)   # still held: still there
+                wait(holder)
+                wait(hidden)
+                @test !isfile(locked)                                # gone once released
+                @test success(hidden) && time() - t0 < 30            # bounded
+                # a file that is already gone: nothing to do, the helper ends at once
+                line2 =
+                    replace(helper[1] * helper[2], "\$EXEPATH" => joinpath(d, "none.exe"))
+                t1 = time()
+                @test success(
+                    Cmd(Cmd(["cmd.exe", "/S", "/C", "\"" * line2 * "\""]);
+                        windows_verbatim = true),
+                )
+                @test time() - t1 < 10
             end
         end
-        smoke(; kw...) = P.nsis_smoke(exe, bundle; wait_gone = 1, kw...)
-        @test smoke(run = runner())[1]
-        @test !smoke(run = runner(delete = false))[1]            # stayed
-        @test !smoke(run = runner(keeps = false))[1]             # --keep deleted it
-        @test !smoke(run = runner(unpack = false))[1]            # nothing written
-        @test !smoke(run = runner(small = true))[1]              # a size differs
-        @test !smoke(run = runner(ok = false))[1]                # status 2
-        @test isfile(exe)   # only the copies are ever run or deleted
-    end
-    # the gates: the preflight rows and make_archive reach the installer on Windows only
-    @test [r[2] for r in P.installer_checks(:windows; find = () -> "/n/makensis")] ==
-          ["program makensis"]
-    @test P.installer_checks(:windows; find = () -> "/n/makensis")[1][1]
-    @test !P.installer_checks(:windows; find = () -> nothing)[1][1]
-    for os in (:linux, :macos)
-        @test isempty(P.installer_checks(os; find = () -> error("never reached")))
-    end
-    # make_archive per system, with canned runners
-    mktempdir() do d
-        asked = String[]
-        archive = joinpath(d, "a.run")
-        ok(cmd) = (push!(asked, string(cmd)); write(archive * ".payload", "x"); true)
-        never(_...) = error("the Windows installer is never reached on Linux")
-        P.make_archive(d, archive; os = :linux, run = ok, makensis = never, smoke = never)
-        @test length(asked) == 1 && startswith(asked[1], "`tar ") &&
-              occursin("xz -9e -T0", asked[1])
-        @test startswith(read(archive, String), P.linux_run_header()) &&
-              endswith(read(archive, String), "x") && !isfile(archive * ".payload")
-        rm(archive)
-        @test_throws Dev.Common.ToolError P.make_archive(
-            d, archive; os = :linux, run = _ -> true, makensis = never, smoke = never,
-        )
-        @test_throws Dev.Common.ToolError P.make_archive(
-            d, archive; os = :linux, run = _ -> false, makensis = never, smoke = never,
-        )
-        # Windows: compile, then test the installer; no makensis is an error, nothing is run
-        exe_path = joinpath(d, "baysol-1.2.3-windows-x64.exe")
-        folder = mkpath(joinpath(d, "bundle", "baysol"))
-        write(joinpath(folder, "baysol.exe"), "x")
-        asked = String[]
-        okw(cmd) = (push!(asked, string(cmd)); write(exe_path, "x"); true)
-        smoked = []
-        smoke_ok(f, b) = (push!(smoked, (f, b)); (true, ""))
-        P.make_archive(
-            d, exe_path; os = :windows, run = okw, makensis = () -> "/n/makensis",
-            smoke = smoke_ok,
-        )
-        @test length(asked) == 1 && occursin("/n/makensis -V2", asked[1]) &&
-              occursin("installer.nsi", asked[1])
-        @test smoked == [(exe_path, folder)]
-        script = read(joinpath(d, "installer.nsi"), String)
-        @test occursin("Name \"BAYSOL 1.2.3\"", script) &&
-              occursin(abspath(folder), script) && occursin(abspath(exe_path), script)
-        asked = String[]
-        @test_throws Dev.Common.ToolError P.make_archive(
-            d, exe_path; os = :windows, run = okw, makensis = () -> nothing,
-            smoke = smoke_ok,
-        )
-        @test isempty(asked)
-        # makensis fails, or writes no file: an error
-        @test_throws Dev.Common.ToolError P.make_archive(
-            d, exe_path; os = :windows, run = _ -> false, makensis = () -> "/n/m",
-            smoke = smoke_ok,
-        )
-        @test_throws Dev.Common.ToolError P.make_archive(
-            d, exe_path; os = :windows, run = _ -> true, makensis = () -> "/n/m",
-            smoke = smoke_ok,
-        )
-        # the smoke test of the installer fails: an error
-        @test_throws Dev.Common.ToolError P.make_archive(
-            d, exe_path; os = :windows, run = okw, makensis = () -> "/n/m",
-            smoke = (_, _) -> (false, "it stayed"),
-        )
-    end
-    # live, with a real makensis when there is one (a tiny bundle): the installer unpacks
-    # the same files, deletes itself, and keeps itself with --keep (the smoke test does it)
-    real = P.Platform.iswindows() ? P.find_makensis() : nothing
-    P.Platform.iswindows() && real === nothing &&
-        error("install makensis: run `bysl deps`")
-    P.Platform.iswindows() ||
-        skipped("the real NSIS installer", "makensis builds it on Windows")
-    if real !== nothing
+        # the sizes of a tree
         mktempdir() do d
-            work = joinpath(d, "work dir")
-            mkpath(joinpath(work, "bundle", "baysol", "sub"))
-            write(joinpath(work, "bundle", "baysol", "baysol.exe"), "x")
-            write(joinpath(work, "bundle", "baysol", "sub", "a.txt"), "y")
-            exe = joinpath(work, "baysol-0.0.1-windows-x64.exe")
-            P.make_archive(work, exe; os = :windows)   # includes the smoke test
-            @test isfile(exe) && filesize(exe) > 10_000
-            # a /D= folder NSIS cannot use is refused: status 2, the file stays, no folder
-            blocker = joinpath(d, "blocker")
-            write(blocker, "x")
-            inst = joinpath(d, "bad copy.exe")
-            cp(exe, inst)
-            ok, _, code = P.smoke_run(
-                P.nsis_run_command(inst, joinpath(blocker, "sub"); keep = false);
-                timeout = 120,
-            )
-            sleep(1)
-            @test !ok && code == 2 && isfile(inst) && !ispath(joinpath(blocker, "sub"))
+            mkpath(joinpath(d, "a", "b"))
+            write(joinpath(d, "a", "b", "f"), "123")
+            write(joinpath(d, "g"), "12")
+            @test P.tree_sizes(d) == Dict("a/b/f" => 3, "g" => 2)
+            @test isempty(P.tree_sizes(joinpath(d, "nope")))
         end
-    end
-    # unpack_shipped per system: the command it runs
-    mktempdir() do d
-        work = mkpath(joinpath(d, "work"))
-        src = joinpath(d, "a.run")
-        write(src, "x")
-        sh_word = "`env BAYSOL_IN_TERMINAL=1 sh "
-        for (os, word, n) in ((:linux, sh_word, 2), (:windows, " /S --keep ", 1))
-            log = String[]
-            run_(cmd) = begin
-                push!(log, string(cmd))
-                # a canned `.run`: removes its copy unless --keep
-                if os === :linux && !("--keep" in cmd.exec)
-                    rm(cmd.exec[4])
+        # the smoke test of the finished installer: a canned runner that behaves, or not
+        mktempdir() do d
+            bundle = mkpath(joinpath(d, "baysol"))
+            write(joinpath(bundle, "baysol.exe"), "exe")
+            write(joinpath(mkpath(joinpath(bundle, "lib")), "x.dll"), "dll")
+            exe = joinpath(d, "a.exe")
+            write(exe, "x")
+            function runner(; unpack = true, delete = true, ok = true, small = false,
+                keeps = true)
+                return function (cmd; timeout = 0)
+                    args = cmd.exec
+                    dest = args[end][4:end]
+                    @test args[2] == "/S" && startswith(args[end], "/D=") && verbatim(cmd)
+                    @test occursin(' ', args[1]) && occursin(' ', dest)
+                    @test cmd.dir != d && isdir(cmd.dir)
+                    if unpack
+                        mkpath(dest)
+                        cp(bundle, joinpath(dest, "baysol"))
+                        small && write(joinpath(dest, "baysol", "lib", "x.dll"), "d")
+                    end
+                    keep = "--keep" in args
+                    (delete && !keep || !keeps && keep) && rm(args[1])
+                    return (ok, "out", ok ? 0 : 2)
                 end
-                out = mkpath(joinpath(work, "shipped", "baysol"))
-                write(
-                    joinpath(mkpath(dirname(Platform.program(out, os))),
-                        basename(Platform.program(out, os))),
-                    "b",
-                )    # a Windows one is in bin
-                true
             end
-            P.unpack_shipped(src, work; os, run = run_)
-            @test length(log) == n && occursin(word, log[1])
+            smoke(; kw...) = P.nsis_smoke(exe, bundle; wait_gone = 1, kw...)
+            @test smoke(run = runner())[1]
+            @test !smoke(run = runner(delete = false))[1]            # stayed
+            @test !smoke(run = runner(keeps = false))[1]             # --keep deleted it
+            @test !smoke(run = runner(unpack = false))[1]            # nothing written
+            @test !smoke(run = runner(small = true))[1]              # a size differs
+            @test !smoke(run = runner(ok = false))[1]                # status 2
+            @test isfile(exe)   # only the copies are ever run or deleted
+        end
+        # the gates: the preflight rows and make_archive reach the installer on Windows only
+        @test [r[2] for r in P.installer_checks(:windows; find = () -> "/n/makensis")] ==
+              ["program makensis"]
+        @test P.installer_checks(:windows; find = () -> "/n/makensis")[1][1]
+        @test !P.installer_checks(:windows; find = () -> nothing)[1][1]
+        for os in (:linux, :macos)
+            @test isempty(P.installer_checks(os; find = () -> error("never reached")))
+        end
+        # make_archive per system, with canned runners
+        mktempdir() do d
+            asked = String[]
+            archive = joinpath(d, "a.run")
+            mkpath(joinpath(d, "bundle", "baysol"))
+            # the stand-in tools write their outputs:
+            # the image (the 4th word) and the archive
+            ok(cmd) = (push!(asked, string(cmd)); write(cmd.exec[3], "x"); true)
+            fuse = joinpath(d, "squashfuse")
+            write(fuse, "#!/bin/sh\n")
+            tools = (; mksquashfs = "/x/mksquashfs", squashfuse = fuse)
+            never(_...) = error("the Windows installer is never reached on Linux")
+            P.make_archive(d, archive; os = :linux, run = ok, makensis = never,
+                smoke = never,
+                squash_tools = () -> tools)
+            @test length(asked) == 2 && startswith(asked[1], "`mksquashfs ") &&
+                  startswith(asked[2], "`tar ") && !occursin("xz", asked[2])
+            @test startswith(read(archive, String), P.linux_run_header()) &&
+                  endswith(read(archive, String), "x") && !isfile(archive * ".payload")
+            rm(archive)
+            @test_throws Dev.Common.ToolError P.make_archive(
+                d, archive; os = :linux, run = _ -> true, makensis = never, smoke = never,
+                squash_tools = () -> tools,
+            )
+            @test_throws Dev.Common.ToolError P.make_archive(
+                d, archive; os = :linux, run = _ -> false, makensis = never, smoke = never,
+                squash_tools = () -> tools,
+            )
+            # Windows: compile, then test the installer;
+            # no makensis is an error, nothing is run
+            exe_path = joinpath(d, "baysol-1.2.3-windows-x64.exe")
+            folder = mkpath(joinpath(d, "bundle", "baysol"))
+            write(joinpath(folder, "baysol.exe"), "x")
+            asked = String[]
+            okw(cmd) = (push!(asked, string(cmd)); write(exe_path, "x"); true)
+            smoked = []
+            smoke_ok(f, b) = (push!(smoked, (f, b)); (true, ""))
+            P.make_archive(
+                d, exe_path; os = :windows, run = okw, makensis = () -> "/n/makensis",
+                smoke = smoke_ok,
+            )
+            @test length(asked) == 1 && occursin("/n/makensis -V2", asked[1]) &&
+                  occursin("installer.nsi", asked[1])
+            @test smoked == [(exe_path, folder)]
+            script = read(joinpath(d, "installer.nsi"), String)
+            @test occursin("Name \"BAYSOL 1.2.3\"", script) &&
+                  occursin(abspath(folder), script) && occursin(abspath(exe_path), script)
+            asked = String[]
+            @test_throws Dev.Common.ToolError P.make_archive(
+                d, exe_path; os = :windows, run = okw, makensis = () -> nothing,
+                smoke = smoke_ok,
+            )
+            @test isempty(asked)
+            # makensis fails, or writes no file: an error
+            @test_throws Dev.Common.ToolError P.make_archive(
+                d, exe_path; os = :windows, run = _ -> false, makensis = () -> "/n/m",
+                smoke = smoke_ok,
+            )
+            @test_throws Dev.Common.ToolError P.make_archive(
+                d, exe_path; os = :windows, run = _ -> true, makensis = () -> "/n/m",
+                smoke = smoke_ok,
+            )
+            # the smoke test of the installer fails: an error
+            @test_throws Dev.Common.ToolError P.make_archive(
+                d, exe_path; os = :windows, run = okw, makensis = () -> "/n/m",
+                smoke = (_, _) -> (false, "it stayed"),
+            )
+        end
+        # live, with a real makensis when there is one (a tiny bundle):
+        # the installer unpacks the same files, deletes itself, and
+        # keeps itself with --keep (the smoke test does it)
+        real = P.Platform.iswindows() ? P.find_makensis() : nothing
+        P.Platform.iswindows() && real === nothing &&
+            error("install makensis: run `bysl deps`")
+        P.Platform.iswindows() ||
+            skipped("the real NSIS installer", "makensis builds it on Windows")
+        if real !== nothing
+            mktempdir() do d
+                work = joinpath(d, "work dir")
+                mkpath(joinpath(work, "bundle", "baysol", "sub"))
+                mkpath(joinpath(work, "bundle", "baysol", "bin"))
+                write(joinpath(work, "bundle", "baysol", "bin", "baysol.exe"), "x")
+                write(joinpath(work, "bundle", "baysol", "sub", "a.txt"), "y")
+                exe = joinpath(work, "baysol-0.0.1-windows-x64.exe")
+                P.make_archive(work, exe; os = :windows)   # includes the smoke test
+                @test isfile(exe) && filesize(exe) > 10_000
+                # a /D= folder NSIS cannot use is refused:
+                # status 2, the file stays, no folder
+                blocker = joinpath(d, "blocker")
+                write(blocker, "x")
+                inst = joinpath(d, "bad copy.exe")
+                cp(exe, inst)
+                ok, _, code = P.smoke_run(
+                    P.nsis_run_command(inst, joinpath(blocker, "sub"); keep = false);
+                    timeout = 120,
+                )
+                sleep(1)
+                @test !ok && code == 2 && isfile(inst) && !ispath(joinpath(blocker, "sub"))
+                # an install into a folder that holds baysol: the first one
+                # installs (exit 0), the second is refused with status 4
+                # and writes or deletes nothing (sizes and times of every
+                # entry are compared before and after), the file stays
+                listing(root) = begin
+                    out = Tuple{String,Int,Float64}[]
+                    for (dir, subs, files) in walkdir(root)
+                        for f in vcat(subs, files)
+                            p = joinpath(dir, f)
+                            size = isdir(p) ? -1 : filesize(p)
+                            push!(out, (relpath(p, root), size, mtime(p)))
+                        end
+                    end
+                    sort!(out)
+                end
+                twice = joinpath(d, "twice folder")
+                inst2 = joinpath(d, "twice copy.exe")
+                cp(exe, inst2)
+                ok1, _, code1 = P.smoke_run(
+                    P.nsis_run_command(inst2, twice; keep = true);
+                    timeout = 120,
+                )
+                exe_there = joinpath(twice, "baysol", "bin", "baysol.exe")
+                @test ok1 && code1 == 0 && isfile(exe_there)
+                before = listing(twice)
+                ok2, _, code2 = P.smoke_run(
+                    P.nsis_run_command(inst2, twice; keep = true);
+                    timeout = 120,
+                )
+                @test !ok2 && code2 == 4 && isfile(inst2)
+                @test listing(twice) == before && length(before) > 3
+            end
+        end
+        # unpack_shipped per system: the command it runs
+        mktempdir() do d
+            work = mkpath(joinpath(d, "work"))
+            src = joinpath(d, "a.run")
+            write(src, "x")
+            sh_word = "`env BAYSOL_IN_TERMINAL=1 sh "
+            # Linux: the canned `.run` twice (the copy, then --keep), then the FUSE mount
+            for (os, word, n) in ((:linux, sh_word, 3), (:windows, " /S --keep ", 1))
+                log = String[]
+                run_(cmd) = begin
+                    push!(log, string(cmd))
+                    if os === :linux && !startswith(string(cmd), sh_word)
+                        # the mount: the program of the image appears at the mount point
+                        program = Platform.program(cmd.exec[end], :linux)
+                        mkpath(dirname(program))
+                        write(program, "b")
+                        return true
+                    end
+                    # a canned `.run`: removes its copy unless --keep
+                    if os === :linux && !("--keep" in cmd.exec)
+                        rm(cmd.exec[4])
+                    end
+                    out = mkpath(joinpath(work, "shipped", "baysol"))
+                    write(
+                        joinpath(mkpath(dirname(Platform.program(out, os))),
+                            basename(Platform.program(out, os))),
+                        "b",
+                    )    # a Windows one is in bin
+                    true
+                end
+                P.unpack_shipped(src, work; os, run = run_)
+                @test length(log) == n && occursin(word, log[1])
+                @test_throws Dev.Common.ToolError P.unpack_shipped(
+                    src, work; os, run = _ -> false,
+                )
+            end
+            # Linux: a copy that is still there after the run is an error
             @test_throws Dev.Common.ToolError P.unpack_shipped(
-                src, work; os, run = _ -> false,
+                src, work; os = :linux, run = _ -> true,
             )
         end
-        # Linux: a copy that is still there after the run is an error
-        @test_throws Dev.Common.ToolError P.unpack_shipped(
-            src, work; os = :linux, run = _ -> true,
-        )
+
     end
 end
 
-@testset "the shipped archive is unpacked like a user does it" begin
-    foreach(need_tool, ("sh", "tar", "xz", "tail"))
-    old_path = tools_on_path!()
-    mktempdir() do d
-        work = mkpath(joinpath(d, "work"))
-        # a real .run made like make_archive makes it (the archive of Linux, any system)
-        begin
-            bundle = mkpath(joinpath(d, "bundle"))
-            mkpath(joinpath(bundle, "baysol"))
-            write(Platform.program(joinpath(bundle, "baysol"), :linux), "x")
-            archive = joinpath(d, "a.run")
-            P.make_archive(d, archive; os = :linux)
-            @test isfile(archive)
-            out = P.unpack_shipped(archive, work; os = :linux)
-            @test out == joinpath(work, "shipped", "baysol") &&
-                  isfile(Platform.program(out, :linux))
-            # no program at all
-            empty = mkpath(joinpath(d, "bundle2", "baysol"))
-            write(joinpath(empty, "README"), "x")
-            archive2 = joinpath(d, "empty.run")
-            payload2 = joinpath(d, "empty.payload")
-            @test P.rc(P.tar_create_command(payload2, joinpath(d, "bundle2")))
-            P.write_run(archive2, payload2)
-            @test_throws Dev.Common.ToolError P.unpack_shipped(
-                archive2, work; os = :linux,
-            )
+# The live Windows installer: its program is a second NSIS build that exits with the
+# status in BAYSOL_TEST_EXIT. Silent (`/S`) runs skip the wizard, so only the delete and
+# `--keep` are checked here; the wizard's statuses need the GUI path (done by hand).
+const FAKE_EXIT_NSI = raw"""
+Unicode true
+RequestExecutionLevel user
+SilentInstall silent
+OutFile "@OUT@"
+Section
+SectionEnd
+Function .onInit
+  ReadEnvStr $0 BAYSOL_TEST_EXIT
+  SetErrorLevel $0
+  Quit
+FunctionEnd
+"""
+
+@testset "the Windows installer deletes itself: a live silent run" begin
+    if !Platform.iswindows()
+        skipped("the live Windows installer run", "NSIS and a Windows program")
+    else
+        nsis = P.find_makensis()
+        nsis === nothing && error("install makensis: run `bysl deps`")
+        mktempdir() do d
+            bundle = mkpath(joinpath(d, "bundle", "baysol"))
+            exe = joinpath(mkpath(joinpath(bundle, "bin")), "baysol.exe")
+            fake = joinpath(d, "fake.nsi")
+            write(fake, replace(FAKE_EXIT_NSI, "@OUT@" => exe))
+            run(P.nsis_create_command(nsis, fake))
+            cp(exe, joinpath(bundle, "baysol-tui.exe"))
+            write(joinpath(mkpath(joinpath(bundle, "lib")), "x.dll"), "dll")
+            installer = joinpath(d, "baysol-test-windows-x64.exe")
+            script = joinpath(d, "installer.nsi")
+            write(script, P.nsis_script(bundle, installer; version = "0.0.1"))
+            run(P.nsis_create_command(nsis, script))
+            @test isfile(installer)
+            # one run of a copy of the installer, then a bounded wait for its file
+            function live(; keep::Bool = false, nosetup::Bool = false)
+                copy = joinpath(mkpath(joinpath(d, "run-$(rand(UInt32))")), "inst.exe")
+                cp(installer, copy)
+                dest = joinpath(d, "dest $(rand(UInt32))")    # a folder with a space
+                cmd = P.nsis_run_command(copy, dest; keep, nosetup, cwd = d)
+                ok = success(cmd)
+                t0 = time()
+                while isfile(copy) && time() - t0 < 60
+                    sleep(0.5)
+                end
+                return (ok, copy, dest)
+            end
+            ok, copy, dest = live()
+            @test ok && !isfile(copy)                  # /S: installed and deleted
+            @test isfile(joinpath(dest, "baysol", "bin", "baysol.exe"))
+            ok, copy, _ = live(nosetup = true)
+            @test ok && !isfile(copy)                  # /NOSETUP: deleted at once
+            ok, copy, _ = live(keep = true)
+            @test ok && isfile(copy)                   # --keep: never deleted
         end
     end
-    restore_path!(old_path)
+end
+
+# the payload of a `.run`: a plain tar archive of the folder `baysol` in `dir`
+function tar_payload(payload, dir)
+    force = Platform.iswindows() ? ["--force-local"] : String[]    # GNU tar of Windows
+    return P.rc(`tar $force -czf $payload -C $dir baysol`)
+end
+
+@testset "the shipped archive is unpacked like a user does it" begin
+    withenv("BAYSOL_ALLOW_DYNAMIC_SQUASHFUSE" => "1") do
+        if !Platform.islinux()
+            skipped("the shipped .run is unpacked and its image mounted",
+                "Linux only: the SquashFS image is mounted through FUSE")
+            return
+        end
+        foreach(need_tool, ("sh", "tar", "tail", "mksquashfs", "squashfuse"))
+        old_path = tools_on_path!()
+        mktempdir() do d
+            work = mkpath(joinpath(d, "work"))
+            # a real .run made like make_archive makes it
+            begin
+                bundle = mkpath(joinpath(d, "bundle"))
+                mkpath(joinpath(bundle, "baysol"))
+                write(Platform.program(joinpath(bundle, "baysol"), :linux), "x")
+                archive = joinpath(d, "a.run")
+                P.make_archive(d, archive; os = :linux)
+                @test isfile(archive)
+                out = P.unpack_shipped(archive, work; os = :linux)
+                @test out == joinpath(work, "shipped", "baysol") &&
+                      isfile(Platform.program(out, :linux))
+                # no program at all
+                empty = mkpath(joinpath(d, "bundle2", "baysol"))
+                write(joinpath(empty, "README"), "x")
+                archive2 = joinpath(d, "empty.run")
+                payload2 = joinpath(d, "empty.payload")
+                @test tar_payload(payload2, joinpath(d, "bundle2"))
+                P.write_run(archive2, payload2)
+                @test_throws Dev.Common.ToolError P.unpack_shipped(
+                    archive2, work; os = :linux,
+                )
+            end
+        end
+        restore_path!(old_path)
+
+    end
 end
 
 @testset "the Linux .run file: header, build and a real run" begin
@@ -2692,13 +2848,13 @@ end
     @test !occursin(r"^skip=0\d"m, header)
     @test P.linux_run_header("a @SKIP@ b") == "a 5 b"
     @test_throws Dev.Common.ToolError P.linux_run_header("no placeholder")
-    @test count(==('\n'), header) < 220  # the install hints of every manager are in it
+    @test count(==('\n'), header) < 260  # the install hints of every manager are in it
     old_in_terminal = get(ENV, "BAYSOL_IN_TERMINAL", nothing)
     # the real runs below never relaunch (WSLg sets DISPLAY)
     ENV["BAYSOL_IN_TERMINAL"] = "1"
     # a tiny .run from a tiny payload: header, then the payload bytes, mode 755
     mktempdir() do d
-        payload = joinpath(d, "p.tar.xz")
+        payload = joinpath(d, "p.tar")
         bytes = UInt8[0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00, 0x00, 0xff, 0x0a]
         write(payload, bytes)
         run_file = joinpath(d, "a.run")
@@ -2713,18 +2869,28 @@ end
         end
     end
     sh = need_tool("sh")
-    foreach(need_tool, ("tar", "xz", "tail"))
+    foreach(need_tool, ("tar", "tail"))
     sp = Platform.posix_path
     shcmd(f, args...) = Cmd([sh, sp(f), String[sp(a) for a in args]...])
     old_path = tools_on_path!()
+    # a file stands for /dev/fuse and a stand-in fusermount3 is on the PATH: the header
+    # checks both, and the machine that runs the tests may have neither
+    fuse_root = mktempdir()
+    devfile = joinpath(fuse_root, "fuse-device")
+    write(devfile, "")
+    fshims = Shims(joinpath(fuse_root, "shims"); log = joinpath(fuse_root, "shim.log"))
+    fake!(fshims, joinpath(fuse_root, "fbin"), "fusermount3", [rule(["log"])])
+    ENV["PATH"] = tools_path(joinpath(fuse_root, "fbin"))
+    write_fuse_run(f, p) = P.write_run(f, p; device = devfile)
+    skip_dev = ncodeunits(P.linux_run_header(; device = devfile))
     begin
         mktempdir() do d
             bundle = mkpath(joinpath(d, "bundle", "baysol"))
             write(joinpath(bundle, "baysol"), "program")
-            payload = joinpath(d, "p.tar.xz")
-            @test P.rc(P.tar_create_command(payload, joinpath(d, "bundle")))
+            payload = joinpath(d, "p.tar")
+            @test tar_payload(payload, joinpath(d, "bundle"))
             good = joinpath(d, "good.run")
-            P.write_run(good, payload)
+            write_fuse_run(good, payload)
             fresh(name) = (f = joinpath(d, name); cp(good, f); f)
             read_ok(cmd) = success(pipeline(cmd; stdout = devnull, stderr = devnull))
             # unpack into DIR, then the file is gone
@@ -2752,12 +2918,12 @@ end
             # --help prints the usage and touches nothing
             f = fresh("four.run")
             out = read(shcmd(f, "--help"), String)
-            @test occursin("usage:", out) && occursin("tar -xJ", out) && isfile(f)
+            @test occursin("usage:", out) && occursin("tar -x", out) && isfile(f)
             # a corrupt payload: exit 1, the file stays
             f = joinpath(d, "bad.run")
-            P.write_run(f, payload)
+            write_fuse_run(f, payload)
             data = read(f)
-            data[skip+(length(data)-skip)÷2] ⊻= 0xff
+            data[end-7] ⊻= 0xff  # a byte of the gzip CRC32: the check fails
             write(f, data)
             err = joinpath(d, "err.txt")
             bad = run(
@@ -2773,10 +2939,10 @@ end
             fake_root = mkpath(joinpath(d, "fake-bundle"))
             wiz = Shims(joinpath(d, "wizard-shim"))
             fake!(wiz, joinpath(fake_root, "baysol"), "baysol")
-            fake_payload = joinpath(d, "fake.tar.xz")
-            @test P.rc(P.tar_create_command(fake_payload, fake_root))
+            fake_payload = joinpath(d, "fake.tar")
+            @test tar_payload(fake_payload, fake_root)
             fake_good = joinpath(d, "fake-good.run")
-            P.write_run(fake_good, fake_payload)
+            write_fuse_run(fake_good, fake_payload)
             fake_n = Ref(0)
             function with_child(args...; rc = 0, signal = "", good = fake_good)
                 fake_n[] += 1
@@ -2827,9 +2993,9 @@ end
             @test r.code == 0 && r.kept && isempty(r.log)
             # a failed unpack starts no wizard and keeps the file
             fake_bad = joinpath(d, "fake-bad.run")
-            P.write_run(fake_bad, fake_payload)
+            write_fuse_run(fake_bad, fake_payload)
             data = read(fake_bad)
-            data[skip+(length(data)-skip)÷2] ⊻= 0xff
+            data[end-7] ⊻= 0xff  # a byte of the gzip CRC32: the check fails
             write(fake_bad, data)
             r = with_child(; good = fake_bad)
             @test r.code == 1 && r.kept && isempty(r.log)
@@ -2838,10 +3004,10 @@ end
             dead_exe = joinpath(mkpath(joinpath(fake_dead, "baysol")), "baysol")
             write(dead_exe, "#!/bin/sh\n")
             chmod(dead_exe, 0o644)
-            dead_payload = joinpath(d, "dead.tar.xz")
-            @test P.rc(P.tar_create_command(dead_payload, fake_dead))
+            dead_payload = joinpath(d, "dead.tar")
+            @test tar_payload(dead_payload, fake_dead)
             dead_run = joinpath(d, "dead.run")
-            P.write_run(dead_run, dead_payload)
+            write_fuse_run(dead_run, dead_payload)
             if Platform.iswindows()
                 skipped("a wizard without the execute bit keeps the file",
                     "Git Bash starts any file that begins with #!; there is no mode bit")
@@ -2855,7 +3021,7 @@ end
 
             # --- relaunch in a terminal: PATH shims stand in for the mechanisms
             tool_dirs = isolated_tools(joinpath(d, "tools"),
-                ("sh", "env", "tail", "tar", "xz", "mktemp", "sed", "rm", "chmod",
+                ("sh", "env", "tail", "tar", "gzip", "mktemp", "sed", "rm", "chmod",
                     "mkdir", "cat"))
             logf = joinpath(d, "launch.log")
             # a launcher that records itself and its arguments, then runs the command
@@ -2878,7 +3044,10 @@ end
                 out = joinpath(d, "out.txt")
                 extra = setup ? String[] : ["--no-setup"]
                 cmd = addenv(shcmd(f, args..., extra...),
-                    "PATH" => join([tool_dirs; shims], Platform.PATH_SEP),
+                    "PATH" => join(
+                        [tool_dirs; shims; [joinpath(fuse_root, "fbin")]],
+                        Platform.PATH_SEP,
+                    ),
                     "HOME" => home,
                     "TERMINAL" => term, "DISPLAY" => display,
                     "WAYLAND_DISPLAY" => wayland, "BAYSOL_IN_TERMINAL" => guard,
@@ -2976,6 +3145,7 @@ end
         end
     end
     restore_path!(old_path)
+    rm(fuse_root; recursive = true, force = true)
     old_in_terminal === nothing ? delete!(ENV, "BAYSOL_IN_TERMINAL") :
     (ENV["BAYSOL_IN_TERMINAL"] = old_in_terminal)
 end
@@ -3088,154 +3258,109 @@ end
     end
 end
 
-@testset "tui_pack! is Linux only and needs upx" begin
-    mktempdir() do d
-        if Platform.islinux()
-            @test_throws Dev.Common.ToolError P.tui_pack!(d, d; which = _ -> nothing)
-        else
-            @test !P.tui_pack!(d, d)
-        end
-    end
-    @test occursin("lib/tui/node", P.TUI_PACK_SCRIPT)
-end
-
-@testset "upx_pack! refuses without upx and skips macOS" begin
-    mktempdir() do d
-        f = joinpath(d, "baysol")
-        write(f, "x"^100)
-        if Platform.ismacos()
-            @test P.upx_pack!([f]) == 0
-        else
-            @test_throws Dev.Common.ToolError P.upx_pack!([f]; which = _ -> nothing)
-            # a fake packer that halves the file
-            seen = String[]
-            fake(cmd) = (push!(seen, join(cmd.exec, " ")); write(f, "x"^50); true)
-            @test P.upx_pack!([f]; which = _ -> "upx", run = fake) == 50
-            # the method is --best --lzma
-            @test occursin("--best --lzma", only(seen))
-            @test !occursin("timeout", only(seen))
-            # several files at once: every file packed once, a failure is an error
-            g = joinpath(d, "second")
-            write(g, "y"^80)
-            both(cmd) = (write(cmd.exec[end], "z"^10); true)
-            @test P.upx_pack!([f, g]; which = _ -> "upx", run = both, jobs = 2) ==
-                  (50 + 80) - 20
-            @test_throws Dev.Common.ToolError P.upx_pack!(
-                [f];
-                which = _ -> "upx",
-                run = _ -> false,
-            )
-        end
-        @test P.upx_targets(d; windows = false) == [
-            joinpath(d, P.exe("baysol")),
-            joinpath(d, "lib", "pytools", P.exe("baysol-pytools")),
-        ]
-        # Windows: baysol.exe is a target again (see pe_prepare_for_upx!)
-        @test P.upx_targets(d; windows = true) == [
-            joinpath(d, "bin", "baysol.exe"),
-            joinpath(d, "lib", "pytools", P.exe("baysol-pytools")),
-            joinpath(d, "baysol-tui.exe"),
-        ]
-    end
-end
-
-@testset "pe_prepare_for_upx! lowers SizeOfInitializedData so UPX takes a Julia image" begin
-    # a minimal PE: DOS header (e_lfanew 0x40), "PE", COFF header, optional header with the
-    # magic at +0 and SizeOfInitializedData at +8
-    function pe_header(magic, initdata)
-        d = zeros(UInt8, 0x200)
-        put(o, v, n) =
-            for i in 0:(n-1)
-                d[o+i+1] = UInt8((v >> 8i) & 0xff)
-            end
-        put(0x3c, 0x40, 4)
-        d[0x41:0x44] = UInt8[0x50, 0x45, 0, 0]
-        put(0x40 + 24, magic, 2)
-        put(0x40 + 24 + 8, initdata, 4)
-        return d
-    end
-    field(path) = begin
-        d = read(path)
-        Int(d[0x40+24+8+1]) | Int(d[0x40+24+8+2]) << 8 | Int(d[0x40+24+8+3]) << 16 |
-        Int(d[0x40+24+8+4]) << 24
-    end
-    mktempdir() do dir
-        f = joinpath(dir, "a.exe")
-        # PE32+ with a 600 MB field (as `baysol.exe`):
-        # lowered to 64 KiB, nothing else changes
-        write(f, pe_header(0x020b, 665_839_104))
-        before = read(f)
-        @test P.pe_prepare_for_upx!(f)
-        @test field(f) == 0x10000
-        after = read(f)
-        @test length(after) == length(before)
-        @test after[1:(0x40+24+8)] == before[1:(0x40+24+8)]
-        @test after[(0x40+24+8+5):end] == before[(0x40+24+8+5):end]
-        # PE32 as well; a second call, a small field,
-        # a non-PE file, a missing file: no change
-        write(f, pe_header(0x010b, 5_000_000))
-        @test P.pe_prepare_for_upx!(f) && field(f) == 0x10000
-        @test !P.pe_prepare_for_upx!(f)
-        write(f, pe_header(0x020b, 1000))
-        @test !P.pe_prepare_for_upx!(f) && field(f) == 1000
-        write(f, "MZ but not a PE file at all, just text")
-        @test !P.pe_prepare_for_upx!(f)
-        @test !P.pe_prepare_for_upx!(joinpath(dir, "missing.exe"))
-        write(f, pe_header(0x0000, 665_839_104))      # no PE32 / PE32+ magic
-        @test !P.pe_prepare_for_upx!(f)
-    end
-    # upx_pack! runs `prepare` on each file before its packer, and only then
-    mktempdir() do dir
-        f = joinpath(dir, "x.exe")
-        write(f, "x"^100)
-        order = String[]
-        prepare(file) = (push!(order, "prepare " * basename(file)); false)
-        fake(cmd) = (push!(order, "upx " * basename(cmd.exec[end])); write(f, "x"^10); true)
-        if !Platform.ismacos()
-            @test P.upx_pack!([f]; which = _ -> "upx", run = fake, jobs = 1, prepare) == 90
-            @test order == ["prepare x.exe", "upx x.exe"]
-        end
-    end
-end
-
-@testset "the archive variants of Linux and Windows" begin
-    @test P.ARCHIVE_VARIANTS["linux"] == ["upx", "squashfs"]
-    @test P.ARCHIVE_VARIANTS["windows"] == ["upx", "compress"]
-    @test P.ARCHIVE_VARIANTS["macos"] == [""]
-    @test P.archive_name("0.5.2", "linux", "x64"; variant = "upx") ==
-          "baysol-0.5.2-linux-x64-upx.run"
-    @test P.archive_name("0.5.2", "linux", "arm64"; variant = "squashfs") ==
-          "baysol-0.5.2-linux-arm64-squashfs.run"
-    @test P.archive_name("0.5.2", "windows", "x64"; variant = "compress") ==
-          "baysol-0.5.2-windows-x64-compress.exe"
+@testset "the archive name of each system, one archive each" begin
+    @test P.archive_name("0.5.2", "linux", "x64") == "baysol-0.5.2-linux-x64.run"
+    @test P.archive_name("0.5.2", "linux", "arm64") == "baysol-0.5.2-linux-arm64.run"
+    @test P.archive_name("0.5.2", "windows", "x64") == "baysol-0.5.2-windows-x64.exe"
     @test P.archive_name("0.5.2", "macos", "arm64") == "baysol-0.5.2-macos-arm64.dmg"
-    @test all(v -> P.this_archive(v) isa String, P.archive_variants())
+    @test startswith(P.this_archive(), "baysol-$(P.semver())-$(P.archive_os())-")
 
-    # the headers: xz for upx, a plain tar for squashfs; both a fixed point of @SKIP@
-    up = P.linux_run_header(; variant = "upx")
-    sq = P.linux_run_header(; variant = "squashfs")
-    @test occursin("tar -xJf - -C", up) && occursin("sh, tail, tar and xz", up)
-    @test occursin("tar -xf - -C", sq) && !occursin("xz", replace(sq, "SquashFS" => ""))
-    for h in (up, sq)
-        m = match(r"skip=(\d+)", h)
-        @test m !== nothing && parse(Int, m[1]) == ncodeunits(h)
-        @test !occursin("@", replace(h, r"\$@|\"\$@\"|\$\{@" => ""))
+    # the header: a plain tar archive (the image is compressed already), a fixed point of
+    # @SKIP@
+    h = P.linux_run_header()
+    @test occursin("tar -xzf - -C", h) && occursin("sh, tail, tar, gzip and FUSE", h)
+    @test !occursin("xz-utils", h) && !occursin(r" xz", h)
+    m = match(r"skip=(\d+)", h)
+    @test m !== nothing && parse(Int, m[1]) == ncodeunits(h)
+    @test !occursin("@", replace(h, r"\$@|\"\$@\"|\$\{@" => ""))
+
+    # the header checks the FUSE device, then tar, tail and fuse3, before it unpacks
+    # anything
+    @test P.RUN_TOOLS == ["tar", "tail", "gzip", "fuse3"]
+    @test occursin("fusermount3", h) && occursin("Install them now with that", h)
+    @test occursin("[ ! -e '/dev/fuse' ]", h)
+    @test findfirst("'/dev/fuse'", h)[1] < findfirst("have_tool() {", h)[1]
+    sh = need_tool("sh")
+    mktempdir() do d
+        # a file stands for the FUSE device (the test machine may have none)
+        dev = joinpath(d, "fuse-device")
+        write(dev, "")
+        run_file = joinpath(d, "x.run")
+        write(run_file, P.linux_run_header(; device = dev))
+        @test success(`$sh -n $(Platform.posix_path(run_file))`)
+        out = joinpath(d, "out")
+        # runs the script `f` with the arguments and the PATH `path`: (status, out, err)
+        function run_sh(f, args, path)
+            so, se = joinpath(d, "stdout.txt"), joinpath(d, "stderr.txt")
+            cmd = addenv(`$sh $(Platform.posix_path(f)) $args`, "PATH" => path,
+                "BAYSOL_IN_TERMINAL" => "1")
+            code = run(pipeline(ignorestatus(cmd); stdin = devnull, stdout = so,
+                stderr = se)).exitcode
+            return code, read(so, String), read(se, String)
+        end
+        # nothing on the PATH: the header names tar, tail and fuse3 with the reason, and
+        # stops (stdin is not a terminal: it asks nothing and unpacks nothing)
+        empty = mkpath(joinpath(d, "empty"))
+        code, so, se = run_sh(run_file, [Platform.posix_path(out)], empty)
+        @test code == 1 && occursin("missing: tar tail gzip fuse3", se) &&
+              occursin("FUSE (fusermount3)", se) && occursin("still missing:", se)
+        @test !occursin("Install them now", se) && !occursin("unpacked", so)
+        @test !isdir(out) && isfile(run_file)
+        # no FUSE device: stops first, with the reason, though every tool is there
+        bin = joinpath(d, "fakebin")
+        shims = Shims(joinpath(d, "shims"); log = joinpath(d, "shim.log"))
+        for name in ("tar", "tail", "gzip", "fusermount3")
+            fake!(shims, bin, name, [rule(["log"])])
+        end
+        nodev_file = joinpath(d, "nodev.run")
+        write(nodev_file, P.linux_run_header(; device = joinpath(d, "no-such-fuse")))
+        code, so, se = run_sh(nodev_file, [Platform.posix_path(out)], tools_path(bin))
+        @test code == 1 && occursin("cannot be written", se) && !occursin("missing:", se)
+        @test !isdir(out) && isempty(shim_log(shims))
+        # all present: it unpacks (the fakes stand for tar and tail) and keeps the file
+        code, so, se = run_sh(run_file, ["--keep", "--no-setup",
+            Platform.posix_path(out)], tools_path(bin))
+        @test code == 0 && occursin("unpacked into", so) && occursin("kept", so)
+        @test isdir(out) && isfile(run_file)
+        logged = shim_log(shims)
+        @test any(startswith("tail "), logged) && any(startswith("tar "), logged)
+        # the install hint per distribution: the generated text, run without a terminal
+        osr = joinpath(d, "os-release")
+        for (id, head) in (("ubuntu", "apt-get install -y"), ("fedora", "dnf install -y"),
+            ("arch", "pacman -S --needed --noconfirm"),
+            ("opensuse-tumbleweed", "zypper --non-interactive install"),
+            ("alpine", "apk add"))
+            write(osr, "ID=$id\n")
+            text = Platform.sh_missing_tools(P.RUN_TOOLS;
+                osrelease = Platform.posix_path(osr), offer = true)
+            script = joinpath(d, "hint-$id")
+            write(script, "#!/bin/sh\n" * text)
+            @test success(`$sh -n $(Platform.posix_path(script))`)
+            code, so, se = run_sh(script, String[], empty)
+            @test code == 1 && occursin("$head tar coreutils gzip fuse3", se)
+            @test !occursin("Install them now", se)
+        end
     end
-    @test_throws Dev.Common.ToolError P.linux_run_header(; variant = "zip")
 
-    # the Windows installer: the compress variant runs compact.exe, the upx one does not
-    plain = P.nsis_script("C:/b/baysol", "C:/o/x.exe"; version = "0.5.2")
-    comp = P.nsis_script("C:/b/baysol", "C:/o/x.exe"; version = "0.5.2", compress = true)
-    @test !occursin("compact.exe", plain) && !occursin("@COMPRESS@", plain)
+    # the Windows installer always compresses the installed files (compact.exe), after the
+    # files are installed and before the setup
+    comp = P.nsis_script("C:/b/baysol", "C:/o/x.exe"; version = "0.5.2")
     @test occursin("compact.exe", comp) && occursin("/EXE:LZX", comp)
-    # the compression runs after the files are installed and before the setup
-    @test findfirst("File /r", comp)[1] < findfirst("compact.exe", comp)[1] <
+    @test !occursin("@COMPRESS@", comp)
+    @test findfirst("File /r", comp)[1] < findfirst("/EXE:LZX", comp)[1] <
           findfirst("setup --installer", comp)[1]
     @test !occursin("@BS@", comp)
+    # a compact.exe that cannot run or fails: the folder this run made is removed, status 3,
+    # and nothing goes on to the wizard
+    tail = comp[findfirst("/EXE:LZX", comp)[1]:end]
+    @test occursin("\$R0 != \"0\"", tail) && occursin("\$Made = 1", tail)
+    @test occursin("RMDir /r \"\$INSTDIR\\baysol\"", tail)
+    @test occursin("SetErrorLevel 3", tail)
+    @test findfirst("SetErrorLevel 3", tail)[1] < findfirst("setup --installer", tail)[1]
 
     # the squashfs payload: the launcher, the image, squashfuse (the tools are stand-ins)
     mktempdir() do d
-        bundle = mkpath(joinpath(d, "bundle-plain"))
+        bundle = mkpath(joinpath(d, "bundle"))
         mkpath(joinpath(bundle, "baysol"))
         write(joinpath(bundle, "baysol", "baysol"), "x")
         fuse = joinpath(d, "squashfuse")
@@ -3244,7 +3369,9 @@ end
         seen = String[]
         run(cmd) = (push!(seen, string(cmd)); write(cmd.exec[3], "img"); true)
         tools = (; mksquashfs = "/x/mksquashfs", squashfuse = fuse)
-        stage = P.stage_squash_payload(bundle, joinpath(d, "stage"); run, tools)
+        stage = P.stage_squash_payload(
+            bundle, joinpath(d, "stage"); run, tools, needed = _ -> String[],
+        )
         @test isfile(joinpath(stage, "baysol", "baysol.sqsh"))
         @test isfile(joinpath(stage, "baysol", "squashfuse"))
         @test read(joinpath(stage, "baysol", "baysol"), String) == P.LINUX_SQUASH_LAUNCHER
@@ -3263,6 +3390,30 @@ end
             bundle, joinpath(d, "s3"); run,
             tools = (; mksquashfs = "/x", squashfuse = nothing),
         )
+        # a squashfuse that needs a library outside the allowed set is refused, with the
+        # libraries named and the hint; the developer's variable lets it through
+        dyn = (; mksquashfs = "/x/mksquashfs", squashfuse = fuse)
+        lib = _ -> ["liblzo2.so.2"]
+        err = try
+            P.stage_squash_payload(bundle, joinpath(d, "dyn"); run, tools = dyn,
+                needed = lib, env = Dict{String,String}())
+            nothing
+        catch e
+            e
+        end
+        @test err isa Dev.Common.ToolError
+        @test occursin("liblzo2.so.2", err.message)
+        @test occursin("BAYSOL_SQUASHFUSE", err.message)
+        ok = P.stage_squash_payload(bundle, joinpath(d, "dyn-ok"); run, tools = dyn,
+            needed = lib, env = Dict("BAYSOL_ALLOW_DYNAMIC_SQUASHFUSE" => "1"))
+        @test isfile(joinpath(ok, "baysol", "squashfuse"))
+        # the payload holds the notices and the sources
+        for name in ("squashfuse.txt", "zstd.txt", "NOTICE.txt", "SOURCES.txt")
+            @test isfile(joinpath(ok, "baysol", "licenses", name))
+        end
+        sources = read(joinpath(ok, "baysol", "licenses", "SOURCES.txt"), String)
+        @test occursin("9ec44b8ee6309e09bdcdeba422edc745e876db1", sources)
+        @test occursin("libfuse3.so.3", sources) && occursin("configure", sources)
     end
     @test P.find_squash_tools(;
         which = _ -> nothing,
@@ -3272,6 +3423,46 @@ end
     rows = P.squash_checks(:linux; find = () -> (; mksquashfs = "/m", squashfuse = nothing))
     @test [r[1] for r in rows] == [true, false]
     @test isempty(P.squash_checks(:macos)) && isempty(P.squash_checks(:windows))
+end
+
+@testset "the dynamic libraries of a squashfuse (readelf output, fake runner)" begin
+    fake(dyn, ver) = cmd -> occursin("--version-info", string(cmd)) ? ver : dyn
+    static = fake("There is no dynamic section in this file.\n", "")
+    @test P.dynamic_libraries_problems("x"; run = static) == String[]
+    needed = """
+    Dynamic section at offset 0x2d00 contains 3 entries:
+     0x0000000000000001 (NEEDED)             Shared library: [libfuse3.so.3]
+     0x0000000000000001 (NEEDED)             Shared library: [libpthread.so.0]
+     0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+    """
+    ver =
+        "  0x0010:   Name: GLIBC_2.14  Flags: none  Version: 3\n" *
+        "  0x0020:   Name: GLIBC_2.2.5  Flags: none  Version: 2\n"
+    @test P.dynamic_libraries_problems("x"; run = fake(needed, ver)) == String[]
+    bad =
+        needed * "     0x0000000000000001 (NEEDED)   Shared library: [liblzo2.so.2]\n" *
+        "     0x0000000000000001 (NEEDED)   Shared library: [libzstd.so.1]\n"
+    lzo = P.dynamic_libraries_problems("x"; run = fake(bad, ver))
+    @test lzo == ["liblzo2.so.2", "libzstd.so.1"]
+    high = ver * "  0x0030:   Name: GLIBC_2.38  Flags: none  Version: 4\n"
+    probs = P.dynamic_libraries_problems("x"; run = fake(needed, high))
+    @test length(probs) == 1 && occursin("GLIBC_2.38", probs[1])
+    @test P.dynamic_libraries_problems("x"; run = fake("", "")) ==
+          ["not an ELF file that readelf can read"]
+    @test P.squash_library_allowed("libfuse3.so.3") && P.squash_library_allowed("libm.so.6")
+    @test P.squash_library_allowed("ld-linux-x86-64.so.2")
+    @test !P.squash_library_allowed("liblzo2.so.2")
+    @test !P.squash_library_allowed("libz.so.1")
+end
+
+@testset "the .run header stops on musl before anything is unpacked" begin
+    header = P.linux_run_header()
+    @test occursin("musl", header) && !occursin("@LIBC_CHECK@", header)
+    mktempdir() do d
+        file = joinpath(d, "header.sh")
+        write(file, header)
+        @test success(`$(need_tool("sh")) -n $file`)
+    end
 end
 
 @testset "the squashfs launcher mounts for the run and unmounts at exit" begin
@@ -3333,4 +3524,55 @@ end
         @test p.exitcode == 1 && occursin("FUSE is needed", String(take!(err)))
         @test isempty(filter(startswith("m."), readdir(root)))
     end
+end
+
+@testset "pkg: the clean-room rows of each host (injected probes)" begin
+    rows(os, arch; kw...) = P.cleanroom_checks(os, arch; kw...)
+    ok_all = (sandbox = true, exe = "/mnt/c/Windows/System32/wsl.exe", cache_ok = true)
+    # a Windows x64 host: the Sandbox, wsl.exe, the cache and the processor, all passing
+    win = rows(:windows, :x86_64; ok_all...)
+    @test all(first, win) && length(win) == 4
+    @test win[1][2] == "Windows Sandbox"
+    # the Sandbox off: the row fails with the exact enabling command and the reboot
+    off = rows(:windows, :x86_64; merge(ok_all, (sandbox = false,))...)
+    @test !first(off[1])
+    @test occursin(P.cleanroom_module().SANDBOX_ENABLE, off[1][3])
+    @test occursin("then reboot", off[1][3]) || occursin("reboot", off[1][3])
+    # no wsl.exe, a cache that cannot be written: each row fails with its own name
+    bad = rows(:windows, :x86_64; sandbox = true, exe = nothing, cache_ok = false)
+    @test [first(r) for r in bad] == [true, false, false, true]
+    @test occursin("interop", bad[2][3])
+    # a Windows arm64 host: the processor row fails
+    arm = rows(:windows, :aarch64; ok_all...)
+    @test !first(arm[end]) && occursin("needs an x86-64 host", arm[end][3])
+    # a WSL host: wsl.exe, the cache, the processor; no Sandbox row
+    wsl = rows(:linux, :x86_64; wsl = true, ok_all...)
+    @test length(wsl) == 3 && all(first, wsl)
+    @test !any(r -> r[2] == "Windows Sandbox", wsl)
+    @test !first(rows(:linux, :x86_64; wsl = true, exe = nothing, cache_ok = true)[1])
+    # a Linux host that is not WSL, and macOS: no runner, the row says why
+    lin = rows(:linux, :x86_64; ok_all...)
+    @test length(lin) == 1 && !first(lin[1])
+    @test occursin("build on a Windows host or write the Linux runner", lin[1][3])
+    mac = rows(:macos, :arm64; ok_all...)
+    @test length(mac) == 1 && !first(mac[1])
+    @test occursin("needs a Tart or UTM machine", mac[1][3])
+end
+
+@testset "pkg: the failed clean-room step names the fix, the archive is kept" begin
+    msg = P.cleanroom_message("/out/baysol-0.5.2-linux-x64.run", 1)
+    @test occursin("baysol-0.5.2-linux-x64.run", msg)
+    @test occursin("status 1", msg)
+    @test occursin("rerun `bysl pkg --resume`", msg)
+    @test occursin("the archive stays on disk", msg)
+    # a resumed build writes the archive again: the row says so, and is only ok then
+    cs = P.preflight(joinpath(mktempdir(), "x.run"); cleanroom = false)
+    @test first(cs[1]) == true      # the archive is new
+    here = joinpath(mktempdir(), "x.run")
+    write(here, "old")
+    @test !first(P.preflight(here; cleanroom = false)[1])
+    @test first(P.preflight(here; resume = true, cleanroom = false)[1])
+    # the rows of --stage (no clean-room step) and of a full build
+    @test !any(r -> occursin("clean-room", r[2]), P.preflight(here; cleanroom = false))
+    @test any(r -> occursin("clean-room", r[2]), P.preflight(here; cleanroom = true))
 end

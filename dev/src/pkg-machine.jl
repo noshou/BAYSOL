@@ -374,6 +374,7 @@ function program_env(env::AbstractVector, environ = ENV)::Vector{String}
     out = String[]
     for e in String.(env)
         key, value = split(e, "="; limit = 2)
+        isempty(key) && continue   # Windows: the per-drive `=C:=C:\dir` entries
         get(environ, key, nothing) == value || push!(out, e)
     end
     return out

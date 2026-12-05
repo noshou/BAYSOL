@@ -368,10 +368,10 @@ end
         # no package: nothing, never a guess
         @test ic("foot", :snap) === nothing && ic("foot", :brew) === nothing
         # the names read from the package indexes (verified-package-names report)
-        @test ic("7z", :apt)[end] == "7zip" && ic("upx", :apt)[end] == "upx-ucl"
+        @test ic("7z", :apt)[end] == "7zip"
         @test ic("7z", :pacman)[end] == "7zip" && ic("7z", :winget)[4] == "7zip.7zip"
         @test ic("pdftocairo", :winget)[4] == "oschwartz10612.Poppler"
-        @test ic("upx", :winget)[4] == "UPX.UPX" && ic("iterm2", :port)[end] == "iTerm2"
+        @test ic("iterm2", :port)[end] == "iTerm2"
         @test ic("node", :dnf)[(end-1):end] == ["nodejs24", "nodejs24-npm"]
         @test ic("node", :pacman)[(end-1):end] == ["nodejs-lts-krypton", "npm"]
         @test ic("node", :nix)[end] == "nixpkgs#nodejs_24" && ic("node", :apt) === nothing
@@ -379,8 +379,8 @@ end
         @test ic("makensis", :apt)[end] == "nsis"
         @test ic("pdftocairo", :zypper)[end] == "poppler-tools"
         @test ic("pdftocairo", :nix)[end] == "nixpkgs#poppler-utils"
-        # RHEL-likes: no foot, no upx; EPEL for 7zip
-        @test ic("upx", :dnf; rhel = true) === nothing && ic("upx", :dnf) !== nothing
+        # RHEL-likes: no foot; EPEL for 7zip
+        @test ic("foot", :dnf; rhel = true) === nothing && ic("foot", :dnf) !== nothing
         @test ic("foot", :yum; rhel = true) === nothing
         @test ic("git", :dnf; rhel = true) !== nothing
         @test occursin("EPEL 10", Platform.repo_note("7z", :dnf; rhel = true))
@@ -485,6 +485,48 @@ end
                   occursin("install the packages that provide: tar xz tail", err)
             # nothing is missing: the text does nothing
             @test success(`$sh -c $(Platform.sh_missing_tools(["sh"]))`)
+        end
+    end
+
+    @testset "the FUSE check of the squashfs .run header" begin
+        # fuse3 is found by its helper, and its names are those read from Repology
+        @test Platform.TOOL_PROGRAMS["fuse3"] == ["fusermount3"]
+        for (m, names) in (:apt => ["fuse3"], :dnf => ["fuse3"], :pacman => ["fuse3"],
+            :zypper => ["fuse3"], :apk => ["fuse3"], :xbps => ["fuse3"],
+            :nix => ["fuse3"], :emerge => ["sys-fs/fuse"], :guix => ["fuse"])
+            @test Platform.package_names("fuse3", m) == names
+        end
+        tools = ["tar", "tail", "fuse3"]
+        plain = Platform.sh_missing_tools(tools)
+        offered = Platform.sh_missing_tools(tools; offer = true)
+        @test occursin("fuse3) command -v fusermount3 >/dev/null 2>&1 ;;", plain)
+        @test occursin("apt:fuse3) pkgs=\"\$pkgs fuse3\" ;;", plain)
+        # the offer is only in the text that asks for it, and only for the root managers
+        @test !occursin("Install them now", plain)
+        @test occursin("Install them now with that command? [Y/n]", offered)
+        @test occursin("apt|dnf|yum|pacman|zypper|apk|xbps)", offered)
+        @test occursin("still missing:", offered)
+        # the reason given to the user
+        @test occursin("(the unpack needs tar tail fuse3)", plain)
+        @test occursin("(a reason)", Platform.sh_missing_tools(tools; needs = "a reason"))
+    end
+
+    @testset "the install command per distribution (the squashfs .run header)" begin
+        # the manager of each distribution, its install command and the package names of
+        # tar, tail (coreutils) and fuse3, as the generated text has them
+        text = Platform.sh_missing_tools(["tar", "tail", "fuse3"]; offer = true)
+        lines = split(text, '\n')
+        for (id, m, head) in (("ubuntu", :apt, "apt-get install -y"),
+            ("fedora", :dnf, "dnf install -y"),
+            ("arch", :pacman, "pacman -S --needed --noconfirm"),
+            ("opensuse-tumbleweed", :zypper, "zypper --non-interactive install"),
+            ("alpine", :apk, "apk add"))
+            # the ID is one word of a `case` pattern (`a|b|c)`), the manager its line's end
+            @test any(l -> occursin(id, l) && endswith(l, ") manager=$m ;;"), lines)
+            @test occursin("$m) cmd=\"$head\"; admin=1 ;;", text)
+            @test occursin("$m:tail) pkgs=\"\$pkgs coreutils\" ;;", text)
+            @test occursin("$m:tar) pkgs=\"\$pkgs tar\" ;;", text)
+            @test occursin("$m:fuse3) pkgs=\"\$pkgs fuse3\" ;;", text)
         end
     end
 

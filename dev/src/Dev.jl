@@ -17,6 +17,7 @@ include("cache.jl")
 include("fixtures.jl")
 include("fits.jl")
 include("pkg.jl")
+include("cleanroom.jl")
 include("pmv.jl")
 include("extract.jl")
 include("plots.jl")
@@ -49,6 +50,10 @@ const TASKS = [
     "fits" => (Fits, "The fitting tests: run, list, diagnose, profile"),
     "pkg" =>
         (PkgTool, "Build the packaged app: three executables, data, icons (this OS)"),
+    "cleanroom" => (
+        Cleanroom,
+        "Install the shipped installer on cold systems (WSL, Sandbox): fit, uninstall",
+    ),
     "audit" => (
         Audit,
         "Audit a built bundle: the libraries its binaries need, found or missing",

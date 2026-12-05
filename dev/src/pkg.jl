@@ -26,8 +26,7 @@ const WHO = "bysl pkg"
 const USAGE = """
 Build the packaged app for this system: ONE archive with the three executables, the runtime
 and the icons, one per system: `baysol-<semver>-linux-<arch>.run` (a self-extracting
-script with an `xz -9e` payload),
-`baysol-<semver>-windows-<arch>.exe` (a 7-Zip self-extracting archive, LZMA2 at the maximum)
+script with a SquashFS image), `baysol-<semver>-windows-<arch>.exe` (an NSIS installer)
 and `baysol-<semver>-macos-<arch>.dmg`.
 
     bysl pkg    [--out DIR] [--work DIR] [--workload DIR] [--stage NAME] [--resume]
@@ -55,6 +54,13 @@ and `baysol-<semver>-macos-<arch>.dmg`.
     --keep-work     keep the scratch folder after the archive is written
     --dry-run       print the plan and the preflight, build nothing
 
+    The last step of a full build is the clean-room install test of the archive (`bysl
+    cleanroom --installer ARCHIVE`): a failure fails the build, the archive stays, and
+    `--resume` writes it again. A skipped run fails it too. Its prerequisites are preflight
+    rows: a Windows host needs the Windows Sandbox, wsl.exe and the cache folder; a WSL host
+    needs wsl.exe. macOS and a Linux host that is not WSL have no runner: their full build
+    is refused before it starts. `--stage` builds no archive and runs no clean-room step.
+
     probe (macOS only) measures what transparent compression does to an UNPACKED bundle
     folder: it copies it plain and with `ditto --hfsCompression`, then reports allocated
     size, copy time, `baysol version` start time and `codesign --verify`; with --images it
@@ -65,20 +71,18 @@ and `baysol-<semver>-macos-<arch>.dmg`.
     `baysol`, `baysol-tui` and `baysol-pytools`. It changes nothing in DIR and removes its
     scratch folder.
 
-    Always: `baysol` and the Python launcher are UPX-packed (not on macOS; about 7 s
-    slower to start; needs `upx`; on Windows x86-64 `baysol-tui.exe` too, and the
-    SizeOfInitializedData field of the PE files is lowered first, else UPX refuses a
-    Julia image), on Linux the interface is a UPX-packed plain Node plus files (lib/tui)
-    instead of the Node single executable. The archive holds the bundle folder as it is
-    (unpack and run; the Windows .exe is an NSIS installer that unpacks the folder, runs
-    `baysol setup --installer` and deletes itself when that exits 0, `--keep` keeps it,
-    `/NOSETUP` skips the wizard, and needs `makensis` at build time: `BAYSOL_MAKENSIS`, or
-    on the PATH or in Program Files).
-    macOS: UPX cannot pack signed Mach-O files, so the archive is an
-    LZMA-compressed disk image (`baysol-<semver>-macos-<arch>.dmg`, `hdiutil create
-    -format ULMO`, macOS 10.15 and later): it shrinks the download only; the user copies
-    the folder `baysol` out of the mounted image (running from the image is slow, every
-    read is decompressed) and it is an ordinary folder.
+    Nothing is packed: the executables are the ones the stages built. Linux: the `.run`
+    holds a SquashFS image of the bundle (zstd), which the launcher mounts through FUSE
+    (`squashfuse`) for each run; it needs `mksquashfs` and `squashfuse` at build time.
+    Windows: the `.exe` is an NSIS installer that unpacks the folder, runs
+    `baysol setup --installer`, deletes itself when that exits 0 (`--keep` keeps it,
+    `/NOSETUP` skips the wizard), and compresses the installed files with `compact.exe`;
+    it needs `makensis` at build time: `BAYSOL_MAKENSIS`, or on the PATH or in Program
+    Files.
+    macOS: the archive is an LZMA-compressed disk image (`baysol-<semver>-macos-<arch>.dmg`,
+    `hdiutil create -format ULMO`, macOS 10.15 and later): it shrinks the download only;
+    the user copies the folder `baysol` out of the mounted image (running from the image is
+    slow, every read is decompressed) and it is an ordinary folder.
 
     Fixed for every build (no variable changes it): `--strip-metadata` and
     `--debug-info=0` for juliac, the Python and Julia prunes (dev/pytools-prune.txt), the
@@ -1098,30 +1102,15 @@ function semver()
 end
 
 """
-The variants of the archive of each system, in the order they are built (the
-first is the one the build log is named after): Linux `upx` (the executables
-UPX-packed, unpacked at every start) and `squashfs` (a SquashFS image mounted
-through FUSE for the length of a run); Windows `upx` and `compress` (the
-installer compresses the installed files with `compact.exe`, no unpacking at the
-start); macOS one archive (the disk image; the installer compresses with APFS).
-"""
-const ARCHIVE_VARIANTS = Dict(
-    "linux" => ["upx", "squashfs"],
-    "windows" => ["upx", "compress"],
-    "macos" => [""],
-)
+    archive_name(version, os, arch) -> String
 
+The name of the archive: `baysol-<semver>-<os>-<architecture>.<ext>`, `os` one of `linux`,
+`macos`, `windows` and `arch` one of `arm64`, `x64`. The extension is `run` on Linux (a
+self-extracting shell script), `exe` on Windows (an NSIS installer) and `dmg` on macOS (an
+LZMA-compressed disk image).
 """
-    archive_name(version, os, arch; variant = "") -> String
-
-The name of the archive: `baysol-<semver>-<os>-<architecture>[-<variant>].<ext>`, `os`
-one of `linux`, `macos`, `windows` and `arch` one of `arm64`, `x64`. The
-extension is `run` on Linux (a self-extracting shell script), `exe` on Windows (an NSIS
-installer) and `dmg` on macOS (an LZMA-compressed disk image).
-"""
-archive_name(version, os, arch; variant::AbstractString = "") =
-    "baysol-$version-$os-$arch" * (isempty(variant) ? "" : "-" * variant) * "." *
-    (os == "macos" ? "dmg" : os == "windows" ? "exe" : "run")
+archive_name(version, os, arch) =
+    "baysol-$version-$os-$arch." * (os == "macos" ? "dmg" : os == "windows" ? "exe" : "run")
 
 "The name of this system (`linux`, `macos` or `windows`) as the archives name it."
 function archive_os()
@@ -1129,13 +1118,10 @@ function archive_os()
     return os == "darwin" ? "macos" : os == "win" ? "windows" : os
 end
 
-"The variants of the archive of this system ([`ARCHIVE_VARIANTS`](@ref))."
-archive_variants() = ARCHIVE_VARIANTS[archive_os()]
-
-"The archive name of this system for the version in `Project.toml` (and the `variant`)."
-function this_archive(variant::AbstractString = "")
+"The archive name of this system for the version in `Project.toml`."
+function this_archive()
     _, arch = system_names()
-    return archive_name(semver(), archive_os(), arch; variant)
+    return archive_name(semver(), archive_os(), arch)
 end
 
 """
@@ -1881,8 +1867,8 @@ end
     build_cores(cores = Sys.CPU_THREADS) -> Int
 
 The cores a build may use: all but one (the driver, the system and the user keep a core),
-never below 1. It sets how many executables UPX packs at once
-and (within RAM, [`auto_juliac_threads`](@ref)) the Julia threads of the build.
+never below 1. It bounds the Julia threads of the build (within RAM,
+[`auto_juliac_threads`](@ref)).
 """
 build_cores(cores::Integer = Sys.CPU_THREADS)::Int = max(1, cores - 1)
 
@@ -3040,9 +3026,7 @@ function stage_bundle(work)
     ]
     install_jll_libraries(Platform.program(out), libs, out)
     mkpath(joinpath(out, "lib"))
-    # Linux: a packed Node and files instead of the executable
-    tui_pack!(out, work) ||
-        cp(joinpath(work, "tui", exe("baysol-tui")), joinpath(out, exe("baysol-tui")))
+    cp(joinpath(work, "tui", exe("baysol-tui")), joinpath(out, exe("baysol-tui")))
     cp(joinpath(work, "pytools", "baysol-pytools.dist"), joinpath(out, "lib", "pytools"))
     freed = prune_pytools(joinpath(out, "lib", "pytools"))
     note("  pytools: $(round(freed / 2^20; digits = 1)) MiB of unused numpy files left out")
@@ -3075,14 +3059,6 @@ function stage_bundle(work)
             joinpath(out, exe("baysol-tui")),
             joinpath(out, "lib", "pytools", exe("baysol-pytools")),
         ])
-    # The bundle before UPX. The `squashfs` and `compress` archives are made from it, since
-    # they pack nothing at the start. macOS packs nothing, so it has no second bundle.
-    plain = joinpath(work, "bundle-plain")
-    rm(plain; recursive = true, force = true)
-    Platform.ismacos() || cp(out, joinpath(mkpath(plain), "baysol"))
-    # Packs the executables in `upx_targets`: after every other binary edit, before signing
-    # (pkg-size.jl).
-    upx_pack!(upx_targets(out))
     # after everything that changes a binary
     Platform.ismacos() && sign_macos(macho_files(out))
     finish(work, "bundle")
@@ -3405,11 +3381,19 @@ if (( ! nosetup )); then
     rc=$?
     (( rc == 0 )) || echo "The setup did not finish (status $rc): image and file stay."
 fi
-if (( rc == 0 && ! keep )) && [[ -n $img && -e $img ]]; then
-    echo "Ejecting the BAYSOL image and deleting $img ..."
-    me=$$
-    ( cd /; while kill -0 $me 2>/dev/null; do sleep 0.2; done
-      hdiutil detach "$mount" -force; rm -f "$img" ) >/dev/null 2>&1 &!
+if (( rc == 0 && ! keep )); then
+    if [[ -n $img && -e $img ]]; then
+        echo "Ejecting the BAYSOL image and deleting $img ..."
+        me=$$
+        log="$HOME/baysol-install.log"
+        ( cd /; while kill -0 $me 2>/dev/null; do sleep 0.2; done
+          hdiutil detach "$mount" -force >> "$log" 2>&1
+          rm -f "$img" && echo "deleted $img" >> "$log" ||
+              echo "could not delete $img: delete it by hand" >> "$log" ) \
+              >/dev/null 2>&1 &!
+    else
+        echo "The disk image file was not found: delete the .dmg by hand."
+    fi
 fi
 exit $rc
 """
@@ -3465,35 +3449,56 @@ dmg_detach_command(mountpoint; force::Bool = false) =
     force ? `hdiutil detach -force $mountpoint` : `hdiutil detach $mountpoint`
 
 """
-The `tar` command that writes the xz-compressed tar archive `archive` from
-`bundle` (`xz -9e`, all cores): the payload of the Linux `.run` file.
-`--use-compress-program` is the long form of `-I`, which the `tar` of macOS
-(bsdtar) reads as a file. On Windows the GNU `tar` of Git for Windows reads
-`C:\\...` as a file on the host `C`, so `--force-local` goes first.
+The programs the header of the Linux `.run` needs besides `sh`: `tar` unpacks the payload (a
+plain tar archive: the image is zstd-compressed already), `tail` skips the header, and
+`fuse3` (`Platform.TOOL_PROGRAMS`: `fusermount3`) is what the launcher's `squashfuse`
+mounts the image with. A missing one is offered for install.
 """
-function tar_create_command(archive, bundle; system::Symbol = Platform.os())
-    xz = "--use-compress-program=" * "xz -9e -T0"       # GNU tar and the bsdtar of macOS
-    return system == :windows ?
-           `tar --force-local $xz -cf $archive -C $bundle baysol` :
-           `tar $xz -cf $archive -C $bundle baysol`
+const RUN_TOOLS = ["tar", "tail", "gzip", "fuse3"]
+
+"The reason the header gives when a tool is missing."
+const RUN_NEEDS = "the .run needs tar, tail, gzip and FUSE (fusermount3)"
+
+"""
+    fuse_device_check(device = "/dev/fuse") -> String
+
+The check of the header that the FUSE device is there and writable. No package fixes a
+missing device (a container, a kernel without the module), so it stops before any install
+is offered. `device` is quoted for the `sh` text.
+"""
+function fuse_device_check(device::AbstractString = "/dev/fuse")::String
+    quoted = "'" * replace(device, "'" => "'\''") * "'"
+    return replace(FUSE_DEVICE_TEMPLATE, "@DEVICE@" => quoted)
 end
 
-"The programs the `.run` header needs besides `sh` (ids of the table of `Platform`)."
-const RUN_TOOLS = ["tar", "xz", "tail"]
+const FUSE_DEVICE_TEMPLATE = raw"""
+    if [ ! -e @DEVICE@ ] || [ ! -w @DEVICE@ ]; then
+        echo "baysol: /dev/fuse is missing or cannot be written by this user." >&2
+        echo "BAYSOL mounts its program through FUSE. A container or a kernel without" >&2
+        echo "FUSE cannot run it, and no package installs that: nothing was unpacked." >&2
+        return 1
+    fi"""
 
 """
-The programs the header of the `squashfs` `.run`
-needs besides `sh` (the image is compressed).
+The part of the `.run` header that stops before anything is unpacked on a musl system
+(Alpine): the program is a glibc program, and the bundle has no musl build.
 """
-const SQUASH_RUN_TOOLS = ["tar", "tail"]
+const LINUX_LIBC_CHECK = raw"""
+if ldd --version 2>&1 | grep -qi musl; then
+    echo "BAYSOL needs a glibc system; this one is musl (Alpine). Nothing was unpacked." >&2
+    exit 1
+fi
+"""
 
 """
-The text a Linux `.run` file starts with: a POSIX `sh` script, then the xz-compressed tar
-archive follows as binary data. `@SKIP@` stands for the byte length of the script itself
-([`linux_run_header`](@ref)); the script ends with `exit`, so `sh` never reads the payload.
-It needs only `sh`, `tail`, `tar` and `xz`; when one of the last three is missing the
-script names it and the install command of the package manager of the machine
-(`Platform.sh_missing_tools`, generated into `@MISSING_TOOLS@`). After a successful
+The text a Linux `.run` file starts with: a POSIX `sh` script, then the tar archive of the
+SquashFS image follows as binary data. `@SKIP@` stands for the byte length of the script
+itself ([`linux_run_header`](@ref)); the script ends with `exit`, so `sh` never reads the
+payload. It needs `sh` and the programs of [`RUN_TOOLS`](@ref) (`tar`, `tail`, FUSE);
+before anything is unpacked the script checks the FUSE device ([`fuse_device_check`](@ref))
+and the programs (`Platform.sh_missing_tools`, generated into `@MISSING_TOOLS@`): a missing
+one is named with the install command of the package manager of the machine, offered at a
+terminal, and the script stops (status 1) when it is still missing. After a successful
 unpack it runs
 `<dir>/baysol/baysol setup --installer` in the foreground (the setup wizard, in the terminal
 the script has), waits for it to exit and removes the file only when it exited with status 0
@@ -3501,6 +3506,7 @@ the script has), waits for it to exit and removes the file only when it exited w
 never removes it. A failed unpack starts no wizard and keeps the file; so do the statuses
 23 (cancelled), 22 (uninstalled), 130, 1, a crash or a signal of the wizard.
 """
+
 const LINUX_RUN_HEADER = raw"""
 #!/bin/sh
 # BAYSOL self-extracting package: this script, then @PAYLOAD@.
@@ -3511,6 +3517,7 @@ const LINUX_RUN_HEADER = raw"""
 skip=@SKIP@
 self=$0
 [ -f "$self" ] || { echo "cannot find $self; start it as: sh FILE" >&2; exit 1; }
+@LIBC_CHECK@
 
 # a string as a .desktop Exec argument: quoted, with % and the Exec and file escapes
 dq() { printf '"%s"' "$(printf '%s' "$1" | sed -e 's/%/%%/g' \
@@ -3571,6 +3578,7 @@ unpack() {
         esac
         shift
     done
+@FUSE_DEVICE@
 @MISSING_TOOLS@
     mkdir -p -- "$dir" || return 1
     if ! tail -c +$((skip+1)) "$self" | tar @TARXF@ - -C "$dir"; then
@@ -3587,8 +3595,10 @@ unpack() {
     fi
     if [ "$keep" = 1 ]; then
         echo "kept $self"
+    elif rm -f -- "$self"; then
+        echo "removed $self"
     else
-        rm -f -- "$self" && echo "removed $self"
+        echo "could not remove $self (its folder is read-only?): delete it by hand" >&2
     fi
     echo "start BAYSOL with: $dir/baysol/baysol"
     return 0
@@ -3603,36 +3613,37 @@ exit $rc
 """
 
 """
-    linux_run_header(template = LINUX_RUN_HEADER; variant = "upx") -> String
+    linux_run_header(template = LINUX_RUN_HEADER) -> String
 
 `template` with `@SKIP@` replaced by the decimal byte length of the result (a fixed point:
 the number is part of the length; no zero padding, which `sh` would read as octal). The
-`variant` picks the payload the header unpacks: `"upx"` an xz-compressed tar archive of
-the folder `baysol` (needs `tar` and `xz`), `"squashfs"` a plain tar archive (the SquashFS
-image is compressed already) of the folder `baysol` with the mount launcher (needs `tar`).
+payload is a plain tar archive of the folder `baysol` (the SquashFS image is compressed
+already) with the mount launcher (needs `tar`, `tail` and FUSE). `device` is the FUSE
+device the header checks (a test uses a file for it).
 
 # Exceptions
-`ToolError` when `template` has no `@SKIP@`, the variant is unknown or the length does not
-settle.
+`ToolError` when `template` has no `@SKIP@` or the length does not settle.
 """
 function linux_run_header(
     template::AbstractString = LINUX_RUN_HEADER;
-    variant::AbstractString = "upx",
+    device::AbstractString = "/dev/fuse",
 )::String
     need(occursin("@SKIP@", template), "the .run header has no @SKIP@ placeholder")
-    need(variant in ("upx", "squashfs"), "unknown .run variant $variant")
-    squash = variant == "squashfs"
-    tools = squash ? SQUASH_RUN_TOOLS : RUN_TOOLS
     template = replace(
         template,
-        "@MISSING_TOOLS@" => Platform.sh_missing_tools(tools; leave = "return 1"),
-        "@PAYLOAD@" =>
-            squash ?
-            "a tar archive of the SquashFS image of the program and its launcher" :
-            "an xz-compressed tar archive",
-        "@NEEDS@" => squash ? "sh, tail and tar" : "sh, tail, tar and xz",
-        "@TARX@" => squash ? "-x" : "-xJ",
-        "@TARXF@" => squash ? "-xf" : "-xJf",
+        "@LIBC_CHECK@" => LINUX_LIBC_CHECK,
+        "@FUSE_DEVICE@" => fuse_device_check(device),
+        "@MISSING_TOOLS@" =>
+            Platform.sh_missing_tools(
+                RUN_TOOLS;
+                leave = "return 1",
+                offer = true,
+                needs = RUN_NEEDS,
+            ),
+        "@PAYLOAD@" => "a gzipped tar archive of the SquashFS image and its launcher",
+        "@NEEDS@" => "sh, tail, tar, gzip and FUSE",
+        "@TARX@" => "-xz",
+        "@TARXF@" => "-xzf",
     )
     n = 0
     for _ in 1:10
@@ -3645,17 +3656,17 @@ function linux_run_header(
 end
 
 """
-    write_run(run_file, payload; variant = "upx")
+    write_run(run_file, payload)
 
-Writes the self-extracting `run_file`: [`linux_run_header`](@ref) of the `variant` followed
-by the bytes of the tar archive `payload`, mode 755.
+Writes the self-extracting `run_file`: [`linux_run_header`](@ref) followed by the bytes of
+the tar archive `payload`, mode 755.
 """
 function write_run(
     run_file::AbstractString,
     payload::AbstractString;
-    variant::AbstractString = "upx",
+    device::AbstractString = "/dev/fuse",
 )
-    header = linux_run_header(; variant)
+    header = linux_run_header(; device)
     open(run_file, "w") do io
         write(io, header)
         open(p -> write(io, p), payload)
@@ -3790,17 +3801,209 @@ function squash_checks(os::Symbol = Platform.os(); find = find_squash_tools)
 end
 
 """
-    stage_squash_payload(bundle, dir; run = rc, tools = find_squash_tools()) -> String
+The oldest glibc the `squashfs` `.run` is built for: [`dynamic_libraries_problems`](@ref)
+refuses a squashfuse whose highest `GLIBC_` symbol version is newer. The squashfuse of
+`dev/README.md` is built on Ubuntu 20.04 (glibc 2.31). Nothing else in the tree states a
+glibc floor (`audit.jl` checks the libraries, not their versions).
+"""
+const SQUASH_GLIBC_FLOOR = v"2.31"
+
+"""
+    squash_library_allowed(name) -> Bool
+
+Whether a squashfuse may need the shared library `name`: the glibc family, the dynamic
+loader and libfuse3 (the system's, installed by the guided `fuse3` install).
+"""
+function squash_library_allowed(name::AbstractString)::Bool
+    prefixes = (
+        "libc.so.", "libm.so.", "libpthread.so.", "libdl.so.", "ld-linux",
+        "libfuse3.so.",
+    )
+    return any(p -> startswith(name, p), prefixes)
+end
+
+"The output of a command as text; an empty text when the command cannot run."
+squash_output(cmd::Cmd) =
+    try
+        read(ignorestatus(cmd), String)
+    catch
+        ""
+    end
+
+"""
+    dynamic_libraries_problems(path; run = squash_output) -> Vector{String}
+
+What makes the ELF file `path` need more than the system has: each `DT_NEEDED` library
+that [`squash_library_allowed`](@ref) refuses, and the highest `GLIBC_` symbol version
+when it is above [`SQUASH_GLIBC_FLOOR`](@ref). `run` takes the commands
+`readelf -d` and `readelf -W --version-info` and returns their output. An empty list is
+a file that needs only the allowed libraries; a file `readelf` cannot read is a problem.
+"""
+function dynamic_libraries_problems(path::AbstractString; run = squash_output)
+    needed = run(`readelf -d $path`)
+    if !occursin("Dynamic section", needed) && !occursin("no dynamic section", needed)
+        return ["not an ELF file that readelf can read"]
+    end
+    versions = run(`readelf -W --version-info $path`)
+    problems = String[]
+    for m in eachmatch(r"Shared library: \[([^\]]+)\]", needed)
+        squash_library_allowed(m.captures[1]) || push!(problems, m.captures[1])
+    end
+    glibc = [
+        VersionNumber(m.captures[1]) for m in eachmatch(r"GLIBC_(\d+(?:\.\d+)+)", versions)
+    ]
+    if !isempty(glibc) && maximum(glibc) > SQUASH_GLIBC_FLOOR
+        push!(problems, "GLIBC_$(maximum(glibc)) (above the floor $SQUASH_GLIBC_FLOOR)")
+    end
+    return problems
+end
+
+"""
+The files of `licenses/` in the payload: the notices of the two linked programs, the
+notice of what is not in the file, and the sources with the recipe that built it.
+"""
+const SQUASH_LICENSES = [
+    "squashfuse.txt" => raw"""
+squashfuse 0.6.5 (BSD-2-Clause), from https://github.com/vasi/squashfuse
+
+The squashfuse distribution as a whole is copyright Dave
+Vasilevsky and is subject to the copyright notice reproduced at
+the bottom of this file.
+
+The file squashfs_fs.h is copyright Phillip Lougher and, with his permission,
+subject to the same license.
+
+
+Copyright (c) 2012 Dave Vasilevsky <dave@vasilevsky.ca>
+                   Phillip Lougher <phillip@squashfs.org.uk>
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR(S) ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE AUTHOR(S) BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+""",
+    "zstd.txt" => raw"""
+zstd 1.4.4 (libzstd, linked statically), BSD License, from
+https://github.com/facebook/zstd
+Dual licensed by its authors as BSD-3-Clause or GPL-2.0; BAYSOL takes the BSD licence.
+
+BSD License
+
+For Zstandard software
+
+Copyright (c) 2016-present, Facebook, Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+ * Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+ * Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+ * Neither the name Facebook nor the names of its contributors may be used to
+   endorse or promote products derived from this software without specific
+   prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+""",
+    "NOTICE.txt" => raw"""
+The file squashfuse in this folder's parent is squashfuse 0.6.5 with libzstd 1.4.4
+linked into it. It is NOT linked with lzo, lz4, xz or zlib: no GPL code is in it.
+
+libfuse3 is not in this package. squashfuse loads the libfuse3.so.3 that the system
+provides (the guided `fuse3` install of BAYSOL puts it there). libfuse3 is licensed
+under the GNU LGPL version 2.1; its text is on the system (on Debian and Ubuntu:
+/usr/share/doc/libfuse3-3/copyright) and at https://github.com/libfuse/libfuse.
+The fusermount3 that unprivileged mounts use is a system program, not in this package.
+
+Whether this dynamic use of libfuse3 meets LGPL-2.1 for this package is to be checked
+by the owner.
+""",
+    "SOURCES.txt" => raw"""
+Sources and build of the squashfuse in this package
+
+squashfuse 0.6.5 (BSD-2-Clause)
+  source (sha256 9ec44b8ee6309e09bdcdeba422edc745e876db16136acacb74ecc7e7131e5763):
+  https://github.com/vasi/squashfuse/releases/download/0.6.5/squashfuse-0.6.5.tar.gz
+
+libzstd 1.4.4 (BSD-3-Clause, or GPL-2.0 at the user's option; BAYSOL takes BSD)
+  upstream source (sha256 59ef70ebb757ffe74a7b3fe9c305e2ba3350021a918d168a046c6300aeea9315):
+  https://github.com/facebook/zstd/releases/download/v1.4.4/zstd-1.4.4.tar.gz
+  the library: Ubuntu 20.04 libzstd-dev 1.4.4+dfsg-3ubuntu0.1 (libzstd.a)
+
+libfuse3: not in this package (the system's libfuse3.so.3, linked dynamically).
+
+Build (Ubuntu 20.04.5 amd64 base rootfs, glibc 2.31):
+1. Install the packages: build-essential pkg-config libfuse3-dev libzstd-dev.
+2. Download squashfuse-0.6.5.tar.gz from the source above and check its sha256.
+3. tar xzf squashfuse-0.6.5.tar.gz; cd squashfuse-0.6.5
+4. ./configure --without-xz --without-lzo --without-lz4 --without-zlib
+     pkgconfig_ZSTD_LIBS=/usr/lib/x86_64-linux-gnu/libzstd.a pkgconfig_ZSTD_CFLAGS=" "
+5. make
+6. strip --strip-all squashfuse
+7. Check: readelf -d squashfuse (NEEDED: libfuse3.so.3, libpthread.so.0, libc.so.6)
+   and objdump -T squashfuse (highest GLIBC_ version 2.31 or lower).
+""",
+]
+
+"""
+    stage_squash_payload(bundle, dir; run = rc, tools = find_squash_tools(),
+        needed = dynamic_libraries_problems, env = ENV) -> String
 
 Builds the payload folder of the `squashfs` `.run` in `dir`: `dir/baysol/` with the
-launcher (`baysol`), `baysol.sqsh` (the image of the folder `bundle/baysol`) and
-`squashfuse`. Returns `dir` (what the tar archive is made from).
+launcher (`baysol`), `baysol.sqsh` (the image of the folder `bundle/baysol`),
+`squashfuse` and `licenses/` ([`SQUASH_LICENSES`](@ref)). The squashfuse must pass
+`needed` (a list of problems, empty for a file that needs only the system's allowed
+libraries); `BAYSOL_ALLOW_DYNAMIC_SQUASHFUSE=1` in `env` lets a developer use another one.
+Returns `dir` (what the tar archive is made from).
 """
-function stage_squash_payload(bundle, dir; run = rc, tools = find_squash_tools())
+function stage_squash_payload(
+    bundle,
+    dir;
+    run = rc,
+    tools = find_squash_tools(),
+    needed = dynamic_libraries_problems,
+    env = ENV,
+)
     need(tools.mksquashfs !== nothing, "no mksquashfs found (squashfs-tools)")
     need(
         tools.squashfuse !== nothing,
-        "no squashfuse found (install it, or set BAYSOL_SQUASHFUSE to a static build)",
+        "no squashfuse found (install it, or set BAYSOL_SQUASHFUSE to a squashfuse " *
+        "built as in dev/README.md)",
+    )
+    problems = needed(tools.squashfuse)
+    need(
+        isempty(problems) || get(env, "BAYSOL_ALLOW_DYNAMIC_SQUASHFUSE", "") == "1",
+        "the squashfuse needs " * join(problems, ", ") *
+        " (set BAYSOL_SQUASHFUSE to a squashfuse built as in dev/README.md)",
     )
     out = mkpath(joinpath(dir, "baysol"))
     image = joinpath(out, "baysol.sqsh")
@@ -3811,6 +4014,10 @@ function stage_squash_payload(bundle, dir; run = rc, tools = find_squash_tools()
     need(isfile(image), "mksquashfs wrote no image")
     cp(tools.squashfuse, joinpath(out, "squashfuse"); force = true)
     chmod(joinpath(out, "squashfuse"), 0o755)
+    licenses = mkpath(joinpath(out, "licenses"))
+    for (name, text) in SQUASH_LICENSES
+        write(joinpath(licenses, name), text)
+    end
     launcher = joinpath(out, "baysol")
     write(launcher, LINUX_SQUASH_LAUNCHER)
     chmod(launcher, 0o755)
@@ -3832,7 +4039,16 @@ successful install then deletes the installer file without asking: a hidden `cmd
 deleted, so the delete succeeds when the installer has ended; the order comes from the
 file lock, the second is only the pace of the retries). `--keep` or `/KEEP` (any position)
 never deletes. A failure, also a `/D=` folder NSIS would silently replace by the default
-one, exits with status 2 and keeps the file.
+one, exits with status 2 and keeps the file. BAYSOL needs an NTFS volume (`compact.exe`
+compresses the files in place): the directory page does not accept a folder on another
+volume (its Next explains why), and a silent install into one exits with status 3 before
+anything is written. A folder that already holds `baysol` is never installed into: the
+directory page does not accept it (its Next explains why), and a silent install into one
+exits with status 4 before anything is written or deleted, so the earlier install is left
+alone (uninstall it with its setup wizard first). A `compact.exe` that cannot run or fails
+also exits with status 3,
+after the folder `baysol` that this run made is removed; the installer file is kept.
+Compression is a hard requirement: BAYSOL is never left installed uncompressed.
 """
 const NSIS_TEMPLATE = raw"""
 Unicode true
@@ -3847,7 +4063,9 @@ InstallDir "$LOCALAPPDATA@BS@Programs"
 AllowRootDirInstall true
 ShowInstDetails show
 BrandingText " "
-DirText "Creates the folder baysol below, runs the BAYSOL setup, then deletes this file."
+!define DIR_TEXT_1 "BAYSOL needs an NTFS drive."
+!define DIR_TEXT_2 "Creates the folder baysol, runs the setup, then deletes this file."
+DirText "${DIR_TEXT_1}$\n${DIR_TEXT_2}"
 
 !include "LogicLib.nsh"
 !include "WordFunc.nsh"
@@ -3861,6 +4079,7 @@ Page instfiles
 Var Keep
 Var NoSetup
 Var Delete
+Var Made
 
 Function .onInit
   ${GetParameters} $0
@@ -3910,10 +4129,62 @@ Function .onInit
       Abort
     ${EndIf}
   ${EndIf}
+  ; a silent install into a folder that is not on NTFS stops here, before anything is made
+  ${If} ${Silent}
+    StrCpy $0 $INSTDIR
+    Call VolumeFs
+    ${If} $1 != "NTFS"
+      SetErrorLevel 3
+      Abort
+    ${EndIf}
+  ${EndIf}
+  ; a silent install into a folder that already holds baysol stops here too: the earlier
+  ; install is left alone, nothing is written or deleted
+  ${If} ${Silent}
+    ${If} ${FileExists} "$INSTDIR@BS@baysol"
+      SetErrorLevel 4
+      Abort
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+; The folder chosen on the directory page must be on an NTFS volume (compact.exe) and must
+; not hold an earlier install of BAYSOL
+Function .onVerifyInstDir
+  StrCpy $0 $INSTDIR
+  Call VolumeFs
+  ${If} $1 != "NTFS"
+    MessageBox MB_OK|MB_ICONSTOP "BAYSOL needs NTFS: $INSTDIR is on $1, not NTFS."
+    Abort
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR@BS@baysol"
+    StrCpy $0 "BAYSOL is already installed in $INSTDIR.$\r$\n"
+    StrCpy $0 "$0Uninstall it with its setup wizard or choose another folder."
+    MessageBox MB_OK|MB_ICONSTOP $0
+    Abort
+  ${EndIf}
+FunctionEnd
+
+; VolumeFs: $0 in, a folder (it may not exist yet); $1 out, the file system of its volume,
+; "unknown" when Windows cannot tell
+!define VOL_ROOT_ARGS "w r0, w .r2, i 1024"
+!define VOL_INFO_ARGS "w r2, i 0, i 0, i 0, i 0, i 0, w .r4, i 1024"
+Function VolumeFs
+  StrCpy $1 "unknown"
+  System::Call 'kernel32::GetVolumePathNameW(${VOL_ROOT_ARGS}) i .r3'
+  ${If} $3 <> 0
+    System::Call 'kernel32::GetVolumeInformationW(${VOL_INFO_ARGS}) i .r3'
+    ${If} $3 <> 0
+      StrCpy $1 $4
+    ${EndIf}
+  ${EndIf}
 FunctionEnd
 
 Section
   ClearErrors
+  ${IfNot} ${FileExists} "$INSTDIR@BS@baysol"
+    StrCpy $Made 1
+  ${EndIf}
   CreateDirectory "$INSTDIR@BS@baysol"
   ${If} ${Errors}
   ${OrIfNot} ${FileExists} "$INSTDIR@BS@baysol@BS@*.*"
@@ -3965,34 +4236,44 @@ function installer_checks(os::Symbol = Platform.os(); find = find_makensis)
 end
 
 """
-The NSIS lines of the `-compress` installer, after the files are installed: `compact.exe`
+The NSIS lines of the installer, after the files are installed: `compact.exe`
 (part of Windows) compresses the installed folder in place with the transparent NTFS
 compression of executables (LZX, the most compact; Windows decompresses what is read, once
-per read, with no unpack at the start of the program). A folder that is not on NTFS (or a
-`compact` that fails) only leaves the files uncompressed, readable either way: it never
-fails the install.
+per read, with no unpack at the start of the program). A `compact.exe` that cannot run or
+exits with a status other than 0 fails the install: the reason is printed (and shown,
+unless silent), the folder `baysol` this run made is removed, the status is 3 and the
+installer file is kept. Nothing is left installed uncompressed.
 """
 const NSIS_COMPRESS = raw"""
   DetailPrint "Compressing the installed files (NTFS, LZX)"
   nsExec::ExecToLog '"$SYSDIR@BS@compact.exe" /C /EXE:LZX /S:"$INSTDIR@BS@baysol" /I /Q'
   Pop $R0
-  DetailPrint "compact.exe finished ($R0); the files are readable either way"
+  ${If} $R0 != "0"
+    DetailPrint "compact.exe failed ($R0): BAYSOL is not installed, the installer is kept"
+    ${IfNot} ${Silent}
+      MessageBox MB_OK|MB_ICONSTOP "compact.exe failed (status $R0).$\nNot installed."
+    ${EndIf}
+    ${If} $Made = 1
+      SetOutPath "$INSTDIR"
+      RMDir /r "$INSTDIR@BS@baysol"
+    ${EndIf}
+    SetErrorLevel 3
+    Abort
+  ${EndIf}
 """
 
 """
-    nsis_script(source, out; version = "", compress = false) -> String
+    nsis_script(source, out; version = "") -> String
 
 The NSIS script ([`NSIS_TEMPLATE`](@ref)) that packs the folder `source` into the
-installer `out`; with `compress` the installer compresses the installed files
-([`NSIS_COMPRESS`](@ref)).
+installer `out`; the installer compresses the installed files ([`NSIS_COMPRESS`](@ref)).
 """
 function nsis_script(
     source,
     out;
     version::AbstractString = "",
-    compress::Bool = false,
 )::String
-    s = replace(NSIS_TEMPLATE, "@COMPRESS@" => compress ? NSIS_COMPRESS : "")
+    s = replace(NSIS_TEMPLATE, "@COMPRESS@" => NSIS_COMPRESS)
     s = replace(s, "@SOURCE@" => rstrip(String(source), ['/', '\\']))
     s = replace(s, "@OUT@" => String(out), "@VERSION@" => String(version))
     return replace(s, "@BS@" => "\\")
@@ -4103,17 +4384,14 @@ function nsis_smoke(
 end
 
 """
-    make_archive(work, archive; os = this_os(), variant = "", run = rc,
+    make_archive(work, archive; os = this_os(), run = rc,
         makensis = find_makensis, smoke = nsis_smoke, squash_tools = find_squash_tools)
 
-Packs `<work>/bundle/baysol` into `archive`, the folder `baysol` at its top. The
-`variant` ([`ARCHIVE_VARIANTS`](@ref)) `squashfs` and `compress` take
-`<work>/bundle-plain` (the bundle before UPX) instead. Linux `upx`: a self-extracting
-`.run` (an `sh` header, [`LINUX_RUN_HEADER`](@ref), then the xz-compressed tar archive
-of [`tar_create_command`](@ref)); Linux `squashfs`: the same header with a tar archive
-of a SquashFS image, `squashfuse` and the launcher ([`stage_squash_payload`](@ref),
+Packs `<work>/bundle/baysol` into `archive`, the folder `baysol` at its top. Linux: a
+self-extracting `.run` (an `sh` header, [`LINUX_RUN_HEADER`](@ref), then a tar archive of
+a SquashFS image, `squashfuse` and the launcher, see [`stage_squash_payload`](@ref) and
 [`LINUX_SQUASH_LAUNCHER`](@ref)). Windows: an NSIS installer `.exe`
-([`nsis_script`](@ref); `compress` compresses the installed files with `compact.exe`)
+([`nsis_script`](@ref); the installer compresses the installed files with `compact.exe`)
 compiled by the `makensis` that `makensis()` finds, see [`find_makensis`](@ref)): it
 deletes itself after a successful install, `--keep` leaves it; `smoke(archive, folder)`
 runs copies of it, see [`nsis_smoke`](@ref). macOS: an LZMA-compressed disk image
@@ -4131,17 +4409,13 @@ function make_archive(
     work,
     archive;
     os::Symbol = this_os(),
-    variant::AbstractString = "",
     run = rc,
     makensis = find_makensis,
     smoke = nsis_smoke,
     squash_tools = find_squash_tools,
 )
-    # the variants that pack nothing at the start of the program take the bundle as it was
-    # before UPX (`stage_bundle`)
-    bundle = joinpath(work, variant in ("squashfs", "compress") ? "bundle-plain" : "bundle")
-    variant in ("squashfs", "compress") &&
-        need(isdir(bundle), "no folder $bundle (run the stage bundle first)")
+    bundle = joinpath(work, "bundle")
+    need(isdir(bundle), "no folder $bundle (run the stage bundle first)")
     if os === :macos
         ARCHIVER[] = "hdiutil (ULMO)"
         installer = joinpath(bundle, MACOS_INSTALLER_NAME)
@@ -4160,11 +4434,7 @@ function make_archive(
         version = something(match(r"^baysol-(.+)-windows-", basename(archive)), [""])[1]
         script = joinpath(work, "installer.nsi")
         rm(archive; force = true)
-        write(
-            script,
-            nsis_script(abspath(folder), abspath(archive); version,
-                compress = variant == "compress"),
-        )
+        write(script, nsis_script(abspath(folder), abspath(archive); version))
         need(
             run(nsis_create_command(compiler, script)),
             "makensis did not write the installer",
@@ -4172,29 +4442,22 @@ function make_archive(
         need(isfile(archive), "the installer was not written")
         ok, why = smoke(archive, folder)
         need(ok, "the installer fails its test: $why")
-    elseif variant == "squashfs"
+    else
         ARCHIVER[] = "SquashFS (zstd) and squashfuse in a self-extracting .run"
         payload = archive * ".payload"
         stage = joinpath(work, "squash-payload")
         rm(stage; recursive = true, force = true)
         try
             stage_squash_payload(bundle, stage; run, tools = squash_tools())
-            need(run(`tar -cf $payload -C $stage baysol`), "tar did not write the archive")
+            need(
+                run(`tar -cf $payload --use-compress-program="gzip -1" -C $stage baysol`),
+                "tar did not write the archive",
+            )
             need(isfile(payload), "tar wrote no archive")
-            write_run(archive, payload; variant = "squashfs")
+            write_run(archive, payload)
         finally
             rm(payload; force = true)
             rm(stage; recursive = true, force = true)
-        end
-    else
-        ARCHIVER[] = "tar + xz -9e (self-extracting .run)"
-        payload = archive * ".payload"
-        try
-            need(run(tar_create_command(payload, bundle)), "tar did not write the archive")
-            need(isfile(payload), "tar wrote no archive")
-            write_run(archive, payload; variant = "upx")
-        finally
-            rm(payload; force = true)
         end
     end
     need(isfile(archive), "the archive was not written")
@@ -4290,8 +4553,8 @@ tui_help_ok(text::AbstractString)::Bool =
     smoke_tui(bundle; timeout = 60, run = smoke_run) -> Bool
 
 Starts the built `baysol-tui` of the bundle folder with `--help`, which prints without a
-terminal: it proves the Node single executable (its injected blob, a UPX-packed or
-stripped file, the files beside a packed Node) starts, which `baysol version` does not.
+terminal: it proves the Node single executable (its injected blob, a stripped file) starts,
+which `baysol version` does not.
 
 # Returns
 True when it printed the help text.
@@ -4337,7 +4600,6 @@ function unpack_shipped(
     archive::AbstractString,
     work::AbstractString;
     os::Symbol = this_os(),
-    variant::AbstractString = "",
     run = rc,
 )::String
     dir = joinpath(work, "shipped")
@@ -4386,36 +4648,34 @@ function unpack_shipped(
         )
         need(isfile(kept), "the .run file did not stay with --keep")
         rm(scratch; recursive = true, force = true)
-        if variant == "squashfs"
-            # the program is the mounted image (read-only, as for a user: it must run
-            # without writing into its own folder); the launcher is smoked on its own
-            mount = joinpath(work, "shipped-mount")
-            rm(mount; recursive = true, force = true)
-            mkpath(mount)
-            fuse, image = joinpath(out, "squashfuse"), joinpath(out, "baysol.sqsh")
-            # the FUSE daemon must outlive this step: `rc` starts it in the cgroup of the
-            # step, which is stopped when the step ends, and the mount was gone for the
-            # smoke steps (`release_shipped` unmounts it at the end)
-            mounter = run === rc ? unaccounted : run
-            need(
-                mounter(`$fuse -o ro $image $mount`),
-                "mounting the SquashFS image failed (FUSE is needed)",
-            )
-            out = mount
-        end
+        # the program is the mounted image (read-only, as for a user: it must run
+        # without writing into its own folder); the launcher is smoked on its own
+        mount = joinpath(work, "shipped-mount")
+        rm(mount; recursive = true, force = true)
+        mkpath(mount)
+        fuse, image = joinpath(out, "squashfuse"), joinpath(out, "baysol.sqsh")
+        # the FUSE daemon must outlive this step: `rc` starts it in the cgroup of the
+        # step, which is stopped when the step ends, and the mount was gone for the
+        # smoke steps (`release_shipped` unmounts it at the end)
+        mounter = run === rc ? unaccounted : run
+        need(
+            mounter(`$fuse -o ro $image $mount`),
+            "mounting the SquashFS image failed (FUSE is needed)",
+        )
+        out = mount
     end
     need(isfile(Platform.program(out, os)), "the archive has no baysol program")
     return out
 end
 
 """
-    release_shipped(shipped; variant = "", run = rc)
+    release_shipped(shipped; os = this_os(), run = rc)
 
-Unmounts the image `unpack_shipped` mounted for the `squashfs` variant (nothing for any
-other).
+Unmounts the SquashFS image `unpack_shipped` mounted on Linux and removes the mount folder
+(nothing on macOS and Windows, where `shipped` is an ordinary folder).
 """
-function release_shipped(shipped::AbstractString; variant::AbstractString = "", run = rc)
-    variant == "squashfs" || return nothing
+function release_shipped(shipped::AbstractString; os::Symbol = this_os(), run = rc)
+    os === :linux || return nothing
     for tool in ("fusermount3", "fusermount"), flags in (["-u"], ["-u", "-z"])
         Platform.which(tool) === nothing && continue
         run(`$tool $flags -- $shipped`) && break
@@ -4806,12 +5066,99 @@ function preflight_programs(os::Symbol = Platform.os())
     return ["uv", "curl", "tar", "gcc", "npm"]
 end
 
-"The preflight lines `(ok, what, detail)` for the options."
-function preflight(archive; archives = [archive])
-    cs = Tuple{Bool,String,String}[]
-    for a in archives
-        push!(cs, (!ispath(a), "archive is new", a))
+"The clean-room module (`bysl cleanroom`): `Dev` includes it after this module."
+cleanroom_module() = getfield(parentmodule(@__MODULE__), :Cleanroom)
+
+"Whether `dir` can hold a file (the folder is created when missing)."
+function dir_writable(dir::AbstractString)::Bool
+    try
+        mkpath(dir)
+        probe = tempname(dir)
+        write(probe, "")
+        rm(probe)
+        return true
+    catch
+        return false
     end
+end
+
+"""
+    cleanroom_checks(os, arch; wsl, sandbox, exe, cache_ok) -> rows
+
+The rows (`(ok, what, detail)`) of the prerequisites of the build's last step on
+this host (`bysl cleanroom --installer`). A Windows host needs the Windows Sandbox
+(its enabling command when it is off), `wsl.exe`, the clean-room cache and an
+x86-64 processor; a WSL host needs `wsl.exe`, the cache and x86-64. Every other
+host has no runner (macOS, a Linux host that is not WSL): its row fails with the
+reason. The probes are arguments: `sandbox` (WindowsSandbox.exe exists), `exe` (the
+path of `wsl.exe`, or `nothing`) and `cache_ok` (the cache folder is writable).
+"""
+function cleanroom_checks(os::Symbol = Platform.os(), arch::Symbol = Platform.arch();
+    wsl::Bool = false, sandbox::Bool = false, exe = nothing,
+    cache_ok::Bool = false)::Vector{Tuple{Bool,String,String}}
+    cr = cleanroom_module()
+    if os === :macos
+        return [(false, "clean-room runner",
+            "no clean-room runner for this host: " * cr.MACOS_SKIP)]
+    end
+    if !(os === :windows || wsl)
+        return [(
+            false,
+            "clean-room runner",
+            "no clean-room runner for this host: build " *
+            "on a Windows host or write the Linux runner",
+        )]
+    end
+    x64 = arch === :x86_64
+    rows = Tuple{Bool,String,String}[]
+    if os === :windows
+        push!(
+            rows,
+            (sandbox, "Windows Sandbox",
+                sandbox ? "WindowsSandbox.exe" :
+                "not installed: enable it with `" *
+                cr.SANDBOX_ENABLE * "` in an administrator " *
+                "PowerShell, then reboot"),
+        )
+    end
+    push!(
+        rows,
+        (exe !== nothing, "program wsl.exe",
+            something(exe, "not reachable through interop")),
+    )
+    push!(
+        rows,
+        (cache_ok, "clean-room cache writable",
+            cache_ok ? "the cache folder" : "the cache folder cannot be written"),
+    )
+    push!(
+        rows,
+        (x64, "clean-room processor",
+            x64 ? "x86-64" : "needs an x86-64 host, this is $arch"),
+    )
+    return rows
+end
+
+"The message of a failed clean-room step: the status, the fix, and that the archive stays."
+function cleanroom_message(archive::AbstractString, status::Integer)::String
+    return "the clean-room install of $(basename(archive)) failed (status $status): fix " *
+           "it, then rerun `bysl pkg --resume` (the archive stays on disk until then)"
+end
+
+"`bysl cleanroom --installer ARCHIVE`, the last step of a build: its status (0: passed)."
+default_cleanroom(archive::AbstractString)::Int =
+    Int(cleanroom_module().run(["--installer", String(archive)]))
+
+"""
+    preflight(archive; resume = false, cleanroom = true) -> rows
+
+The preflight lines `(ok, what, detail)` for the options. `resume` lets an archive that is
+on disk be written again (a rerun after a failed clean-room step); `cleanroom` adds the
+rows of the clean-room prerequisites of this host (a full build only, not `--stage`).
+"""
+function preflight(archive; resume::Bool = false, cleanroom::Bool = true)
+    cs = Tuple{Bool,String,String}[(!ispath(archive) || resume,
+        resume ? "archive (--resume writes it again)" : "archive is new", archive)]
     if Platform.islinux()
         info = parse_meminfo(read("/proc/meminfo", String))
         mib = (get(info, "MemTotal", 0) + get(info, "SwapTotal", 0)) ÷ 1024
@@ -4830,11 +5177,6 @@ function preflight(archive; archives = [archive])
     for p in preflight_programs()
         w = Platform.which(p)
         push!(cs, (w !== nothing, "program $p", something(w, "not on PATH")))
-    end
-    # the packer is needed too (Linux and Windows; macOS cannot pack signed files)
-    if !Platform.ismacos()
-        upx = Platform.which("upx")
-        push!(cs, (upx !== nothing, "program upx", something(upx, "not on PATH")))
     end
     # the strip tool is needed, not optional: a build of hours must not end unstripped
     strip = Platform.find_tool(STRIP_TOOL)
@@ -4860,6 +5202,24 @@ function preflight(archive; archives = [archive])
         (isdir(joinpath(Common.root(), "node_modules")), "npm packages (node_modules)",
             "root of the checkout"),
     )
+    if cleanroom
+        # the build's last step needs its runner here: a full build never fails at its end
+        os = Platform.os()
+        wsl = Platform.iswsl(os)
+        runner = os === :windows || wsl
+        cache_ok = runner && dir_writable(cleanroom_module().default_cache(; wsl))
+        append!(
+            cs,
+            cleanroom_checks(
+                os,
+                Platform.arch();
+                wsl,
+                sandbox = os === :windows && cleanroom_module().sandbox_installed(),
+                exe = runner ? Platform.wsl_exe() : nothing,
+                cache_ok,
+            ),
+        )
+    end
     return cs
 end
 
@@ -5061,7 +5421,7 @@ end
 next_stage_seq() = (STAGE_SEQ[] += 1)
 
 "The tool's main program for the argument list `argv`; returns the exit status."
-function run(argv::Vector{String})::Int
+function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
     if any(a -> a in ("--help", "-h"), argv)
         usage(USAGE)
         return 0
@@ -5074,16 +5434,15 @@ function run(argv::Vector{String})::Int
         ["--dry-run", "--keep-work", "--resume"], argv)
     isempty(a.specs) || fail(WHO, "unexpected argument $(first(a.specs))")
     opts = Dict(a.opts)
-    variants = archive_variants()
     outdir = abspath(get(opts, "--out", pwd()))
-    archives = Dict(v => joinpath(outdir, this_archive(v)) for v in variants)
-    archive = archives[first(variants)]     # the one the report and the build log name
+    archive = joinpath(outdir, this_archive())
     work = abspath(
         get(opts, "--work", joinpath(Platform.cache_dir(), "baysol-pkg-work")),
     )
     only = get(opts, "--stage", nothing)
     only === nothing || only in STAGES || fail(WHO, "unknown stage $only")
-    cs = preflight(archive; archives = [archives[v] for v in variants])
+    resume = "--resume" in a.flags || only !== nothing
+    cs = preflight(archive; resume, cleanroom = only === nothing)
     for (ok, what, detail) in cs
         println(ok ? "ok  " : "FAIL", " ", rpad(what, 48), detail)
     end
@@ -5092,7 +5451,6 @@ function run(argv::Vector{String})::Int
     all(first, cs) || return 1
     # the report and the archive go there; `--out` may not exist yet
     mkpath(dirname(archive))
-    resume = "--resume" in a.flags || only !== nothing
     if !resume && ispath(work)
         looks_like_work(work) ||
             fail(WHO, "$work exists and is not this tool's folder (remove it yourself)")
@@ -5111,6 +5469,7 @@ function run(argv::Vector{String})::Int
     report = joinpath(dirname(archive), "baysol-pkg-report.txt")
     t_all = time()
     failed = false
+    clean = Ref(0)   # the status of the clean-room step (0 when it passed or did not run)
     cold = cold_env(work)
     for (k, v) in cold
         k == "JULIAUP_DEPOT_PATH" || mkpath(v)
@@ -5158,52 +5517,59 @@ function run(argv::Vector{String})::Int
             ) ||
             (failed = true)
     end
-    # a full run always ends with the archives, also when `--resume` found every
-    # stage done; each variant is unpacked into new files like a user does it (on
-    # macOS the disk image is mounted and the folder copied out; the squashfs
-    # variant is mounted) and the program, the interface, the frozen tools and real
-    # fits run from that copy (a stripped, packed image must still run every path)
+    # a full run always ends with the archive, also when `--resume` found every stage done;
+    # it is unpacked into new files like a user does it (on macOS the disk image is mounted
+    # and the folder copied out; on Linux the SquashFS image is mounted) and the program,
+    # the interface, the frozen tools and real fits run from that copy (a stripped image
+    # must still run every path)
     if !failed && only === nothing
-        for v in variants
-            archive_v = archives[v]
-            sfx = length(variants) > 1 ? " [$v]" : ""
+        failed ||
+            step("archive", () -> begin
+                rm(archive; force = true)   # a resumed build writes it again
+                make_archive(work, archive)
+            end; top = true) ||
+            (failed = true)
+        shipped = Ref("")
+        failed ||
+            step("unpack (shipped archive)",
+                () -> (shipped[] = unpack_shipped(archive, work); true); top = true) ||
+            (failed = true)
+        try
             failed ||
-                step("archive$sfx", () -> make_archive(work, archive_v; variant = v);
-                    top = true) || (failed = true)
-            shipped = Ref("")
+                step("smoke (baysol version)",
+                    () -> begin
+                        (archive_os() == "linux" || check_bundle_icons(shipped[])) &&
+                            smoke_test(shipped[]) && smoke_tui(shipped[])
+                    end; top = true) ||
+                (failed = true)
             failed ||
-                step("unpack (shipped archive)$sfx",
-                    () -> (shipped[] = unpack_shipped(archive_v, work; variant = v); true);
-                    top = true) ||
+                step("smoke fits", () -> smoke_fits(shipped[], work); top = true) ||
                 (failed = true)
-            try
-                failed ||
-                    step("smoke (baysol version)$sfx",
-                        () -> begin
-                            (v == "squashfs" || check_bundle_icons(shipped[])) &&
-                                smoke_test(shipped[]) && smoke_tui(shipped[])
-                        end; top = true) ||
-                    (failed = true)
-                failed ||
-                    step("smoke fits$sfx", () -> smoke_fits(shipped[], work); top = true) ||
-                    (failed = true)
-                failed ||
-                    step("smoke (frozen tools)$sfx", () -> smoke_pytools(shipped[]);
-                        top = true) ||
-                    (failed = true)
-            finally
-                release_shipped(shipped[]; variant = v)
-            end
-            failed || v != "squashfs" ||
-                step("smoke (launcher)$sfx",
-                    () -> smoke_launcher(joinpath(work, "shipped"), work); top = true) ||
+            failed ||
+                step("smoke (frozen tools)", () -> smoke_pytools(shipped[]); top = true) ||
                 (failed = true)
+        finally
+            release_shipped(shipped[])
         end
+        failed || archive_os() != "linux" ||
+            step("smoke (launcher)",
+                () -> smoke_launcher(joinpath(work, "shipped"), work); top = true) ||
+            (failed = true)
+        # the last step: the shipped archive installed on a cold system (`bysl cleanroom`);
+        # a skipped run fails it, and so does a run that throws (status 1)
+        failed ||
+            step("cleanroom", () -> begin
+                clean[] = 1
+                clean[] = Int(cleanroom(archive))
+                clean[] == 0
+            end; top = true, pattern = r"FAIL|skipped") ||
+            (failed = true)
     end
     close_build_monitor()
     note("total      $(round((time() - t_all) / 60; digits = 1)) min"; terminal = true)
     write_report(report, archive)
     println("report: ", report)
+    clean[] == 0 || fail(WHO, cleanroom_message(archive, clean[]))
     failed && return 1
     if only === nothing
         # the one record kept of a build (the step logs go with the scratch folder below)
@@ -5211,7 +5577,7 @@ function run(argv::Vector{String})::Int
             Common.root(),
             BUILD_LOG_DIR...,
             build_log_folder(),
-            replace(basename(archive), r"(-upx)?\.(run|exe|dmg)$" => ".LOG"),
+            replace(basename(archive), r"\.(run|exe|dmg)$" => ".LOG"),
         )
         try
             write_build_log(build_log, archive)
@@ -5226,7 +5592,7 @@ function run(argv::Vector{String})::Int
         catch e
             println("cleanup incomplete (remove $work yourself): ", sprint(showerror, e))
         end
-        foreach(v -> println("archive: ", archives[v]), variants)
+        println("archive: ", archive)
     end
     return 0
 end

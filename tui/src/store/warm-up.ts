@@ -2,14 +2,14 @@
 
 // Warm-up: `baysol serve` in the background while a project is open.
 //
-// The packaged `baysol` is UPX-packed and unpacks itself into memory at every start (a few
-// seconds, and nothing of it can be kept for the next start). So the interface starts one
-// `baysol serve` as soon as a project is opened; it unpacks and prints `ready`, then waits
-// for ONE JSON line on its input. `shift+r` hands the run to that process, which becomes
-// the run's process (the run screen watches it as it watches any run child), instead of
-// starting a new one. The process is killed when the project is closed, when another is
-// opened, on quit and on ^c, and it ends by itself when its input closes (the interface
-// crashed), so none is left behind to hold memory.
+// The packaged `baysol` takes a few seconds to start (its code is loaded at every
+// start, and nothing of it can be kept for the next start). So the interface starts
+// one `baysol serve` as soon as a project is opened; it unpacks and prints `ready`,
+// then waits for ONE JSON line on its input. `shift+r` hands the run to that process,
+// which becomes the run's process (the run screen watches it as it watches any run
+// child), instead of starting a new one. The process is killed when the project is
+// closed, when another is opened, on quit and on ^c, and it ends by itself when its
+// input closes (the interface crashed), so none is left behind to hold memory.
 
 import type { ChildProcess } from "node:child_process"
 import { signalGroup } from "./process-group.js"
