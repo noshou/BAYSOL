@@ -145,8 +145,10 @@ end
           (nothing, nothing)
     @test P.job_peak_commit(vcat(zeros(UInt64, 17), UInt64(2^30))) == 2^30
     @test P.working_set_peak(vcat(UInt64[0, 3*2^20], zeros(UInt64, 8))) == 3 * 2^20
-    @test P.bus_env(["A=1"], Dict("XDG_RUNTIME_DIR" => "/run/u", "PATH" => "x")) ==
-          ["A=1", "XDG_RUNTIME_DIR=/run/u"]
+    @test P.program_env(
+        ["A=1", "PATH=x", "XDG_RUNTIME_DIR=/s", "E=a=b"],
+        Dict("PATH" => "x", "XDG_RUNTIME_DIR" => "/run/u", "E" => "a=b"),
+    ) == ["A=1", "XDG_RUNTIME_DIR=/s"]
 
     # a command of a cgroup stage runs in the stage's slice, the rest of it unchanged
     acc = P.CgroupAccount("bysl_1_2.slice", "h", "/d", 0)
@@ -155,6 +157,10 @@ end
         "--slice=bysl_1_2.slice", "--"]
     @test wrapped.exec[7:end] == ["echo", "hi"]
     @test wrapped.dir == "/tmp" && acc.spawned == 1
+    # an environment of the command's own reaches the program through `env`, not systemd-run
+    withenv = P.stage_cmd(acc, addenv(`echo hi`, "XDG_RUNTIME_DIR" => "/scratch/x"))
+    @test withenv.exec[7:end] == ["env", "XDG_RUNTIME_DIR=/scratch/x", "echo", "hi"]
+    @test withenv.env === nothing
     # a `systemd-run` that expands `$NAME` gets each `$` doubled; one that does not, none
     rpath = Cmd(["patchelf", "--set-rpath", "\$ORIGIN/julia:\$ORIGIN"])
     @test P.stage_cmd(acc, rpath; expands = true).exec[end] ==

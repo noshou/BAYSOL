@@ -364,17 +364,17 @@ function systemd_show(unit::AbstractString, prop::AbstractString)
 end
 
 """
-    bus_env(env, environ = ENV) -> Vector{String}
+    program_env(env, environ = ENV) -> Vector{String}
 
-The environment of a spawn that sets its own (`addenv`): `systemd-run --user` finds the
-user manager through `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`, so these two are
-added from `environ` when `env` lacks them.
+The `NAME=value` entries of `env` (the environment of a command that sets its own, by
+`addenv`) that differ from `environ`: what the program must see in addition to the
+environment it inherits.
 """
-function bus_env(env::AbstractVector, environ = ENV)::Vector{String}
-    out = String.(env)
-    for key in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
-        any(startswith(e, key * "=") for e in out) && continue
-        haskey(environ, key) && push!(out, key * "=" * environ[key])
+function program_env(env::AbstractVector, environ = ENV)::Vector{String}
+    out = String[]
+    for e in String.(env)
+        key, value = split(e, "="; limit = 2)
+        get(environ, key, nothing) == value || push!(out, e)
     end
     return out
 end
@@ -401,9 +401,14 @@ function stage_cmd(
 )::Cmd
     acc.spawned += 1
     argv = ["systemd-run", "--user", "--scope", "--quiet", "--slice=" * acc.slice, "--"]
-    args = expands ? [replace(a, "\$" => "\$\$") for a in cmd.exec] : copy(cmd.exec)
-    c = Cmd(Cmd(vcat(argv, args)); ignorestatus = cmd.ignorestatus, dir = cmd.dir)
-    return cmd.env === nothing ? c : Cmd(c; env = bus_env(cmd.env))
+    # The environment the command sets for itself goes to the program through `env`, after
+    # the `--`: `systemd-run --user` finds the user manager through its own
+    # `XDG_RUNTIME_DIR`, so a command that overrides that variable (the launcher smoke
+    # test) must not hand the override to `systemd-run` itself.
+    extra = cmd.env === nothing ? String[] : program_env(cmd.env)
+    exec = isempty(extra) ? cmd.exec : vcat("env", extra, cmd.exec)
+    args = expands ? [replace(a, "\$" => "\$\$") for a in exec] : copy(exec)
+    return Cmd(Cmd(vcat(argv, args)); ignorestatus = cmd.ignorestatus, dir = cmd.dir)
 end
 
 stage_cmd(acc::StageAccount, cmd::Cmd)::Cmd = (acc.spawned += 1; cmd)
