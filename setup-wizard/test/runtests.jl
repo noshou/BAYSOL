@@ -339,10 +339,10 @@ winOr(win, other) = Platform.iswindows() ? win : other
         SetupWizard._installWindows!(Function[], made, joinpath(d, "bundle"), lnk,
             joinpath(d, "cfg", "baysol.ico"), ico; makeShortcut = stub, home = d)
         @test isfile(lnk) && isfile(joinpath(d, "cfg", "baysol.ico"))
-        @test seen[][2] == joinpath(d, "bundle", "baysol.exe")
+        @test seen[][2] == joinpath(d, "bundle", "bin", "baysol.exe")
         entries = [first(split(l, '\t')) => last(split(l, '\t')) for l in made]
         SetupWizard._removeManifest(entries, joinpath(d, "bundle"); os = :windows,
-            shortcutTarget = l -> joinpath(d, "bundle", "baysol.exe"))
+            shortcutTarget = l -> joinpath(d, "bundle", "bin", "baysol.exe"))
         @test !ispath(lnk) && !ispath(joinpath(d, "cfg", "baysol.ico")) &&
               !isdir(dirname(lnk))
     end
@@ -1423,7 +1423,7 @@ winOr(win, other) = Platform.iswindows() ? win : other
                 mkpath(joinpath(d, "b2"))]
             for b in bundles
                 write(joinpath(b, "baysol"), "")
-                write(joinpath(b, "baysol.exe"), "")
+                write(joinpath(mkpath(joinpath(b, "bin")), "baysol.exe"), "")
                 applyInstall(i, b; env = e, home = d)
                 applyInstall(i, b; env = e, home = d)
             end

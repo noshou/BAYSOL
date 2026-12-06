@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
 # `baysol serve`: the warm-up process of the terminal interface. The packaged executable
-# is UPX-packed and unpacks itself into memory at every start (a few seconds, and nothing
-# of it can be kept for the next start), so the interface starts this process as soon as a
+# takes a few seconds to start (its code is loaded at every start, and nothing of it can
+# be kept for the next start), so the interface starts this process as soon as a
 # project is opened. By the time the user presses `shift+r` it is loaded and waiting; the
 # run is handed to it over its standard input instead of starting a new process.
 

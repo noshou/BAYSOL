@@ -62,8 +62,6 @@ non_tex() = Dict(
     @test win["rdkit"] == :unavailable && win["ambertools"] == :unavailable
     @test mac["rdkit"] == :ok && lin["rdkit"] == :ok && lin["ambertools"] == :ok
     @test win["memory"] == :na && mac["memory"] == :na && lin["memory"] == :ok
-    # UPX packs on Linux and Windows; macOS ships a disk image and never needs it
-    @test mac["upx"] == :na && lin["upx"] == :ok && win["upx"] == :ok
     # the test shells and archivers apply to every system, PowerShell to Windows
     for n in ("bash", "zsh", "sh", "awk", "tar", "xz")
         @test win[n] == :ok && mac[n] == :ok && lin[n] == :ok
@@ -86,7 +84,7 @@ non_tex() = Dict(
     @test all(
         n -> byname(n).required,
         ["git", "node", "npm-packages", "7z", "uv", "curl",
-            "tar", "gcc", "llvm-strip", "upx", "xz", "makensis", "memory", "bash",
+            "tar", "gcc", "llvm-strip", "xz", "makensis", "memory", "bash",
             "zsh", "sh", "awk", "powershell"],
     )
 end
@@ -539,7 +537,7 @@ end
     end
     # a tool without a package: no command, a text with the tool and what it is for
     D.MANAGERS[:linux] = [:nix]
-    @test isempty(byname("upx").plan(:linux).fallbacks)
+    @test isempty(byname("llvm-strip").plan(:linux).fallbacks)
     D.MANAGERS[:linux] = Symbol[]
     plan = byname("git").plan(:linux)
     @test isempty(plan.commands) && isempty(plan.fallbacks)
@@ -553,11 +551,9 @@ end
     D.MANAGERS[:linux] = [:dnf]
     D.OSRELEASE[] = "ID=rocky\nID_LIKE=\"rhel centos fedora\"\n"
     try
-        @test isempty(byname("upx").plan(:linux).commands)
         @test occursin("EPEL 10", byname("7z").plan(:linux).route)
         @test !isempty(byname("git").plan(:linux).commands)
         D.OSRELEASE[] = "ID=fedora\n"
-        @test !isempty(byname("upx").plan(:linux).commands)
         @test !occursin("EPEL", byname("7z").plan(:linux).route)
     finally
         D.OSRELEASE[] = nothing
@@ -621,10 +617,11 @@ end
     # a tool that exists nowhere (no entry for the manager, nor flatpak): the route text
     D.MANAGERS[:linux] = [:apk, :flatpak]
     present[] = false
-    other = D.Item("upx", "UPX", true, probe, os -> D.pkg_plan(os, "mystery"))
+    other = D.Item("mystery", "a tool with no package", true, probe,
+        os -> D.pkg_plan(os, "mystery"))
     out = IOBuffer()
     @test D.install!(out, other, :linux; probe) == :no_route
-    @test says(String(take!(out)), "no command for this system", "no package of upx")
+    @test says(String(take!(out)), "no command for this system", "no package of mystery")
     # an administrator's first route is shown, never run, and no fallback runs after it
     if nonroot
         D.MANAGERS[:linux] = [:apt, :flatpak]
@@ -771,7 +768,7 @@ end
 @testset "every table tool of the items has a Linux entry, and no route names apt" begin
     tools = Set(Platform.package_tools())
     # the tool ids the items use
-    for id in ("git", "7z", "curl", "tar", "gcc", "llvm-strip", "upx", "xz", "pdftocairo",
+    for id in ("git", "7z", "curl", "tar", "gcc", "llvm-strip", "xz", "pdftocairo",
         "node", "makensis", "uv")
         @test id in tools
     end

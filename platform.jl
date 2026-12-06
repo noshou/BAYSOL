@@ -96,6 +96,34 @@ Whether this is Linux on an aarch64 Julia (the counterpart of [`islinuxx64`](@re
 islinuxarm64() = islinux() && isarm64()
 
 """
+    iswsl(system = os(); release = kernel_release()) -> Bool
+
+Whether this is Linux under WSL: the kernel release says `microsoft`. `false` on every other
+system. The Windows programs of a WSL machine are reached through [`wsl_exe`](@ref).
+"""
+function iswsl(system::Symbol = os(); release::AbstractString = kernel_release())::Bool
+    return system === :linux && occursin("microsoft", lowercase(release))
+end
+
+"""
+    windows_session(system = os(); query = process_session_id) -> Union{Int,Nothing}
+
+The Windows session of this process: 0 for services, `ssh` and WMI (no desktop), 1 and up
+for a logged-on desktop. `nothing` on every other system or when Windows does not say.
+"""
+function windows_session(system::Symbol = os(); query = process_session_id)
+    return system === :windows ? query() : nothing
+end
+
+"The session id of this process (`ProcessIdToSessionId`), or `nothing`."
+function process_session_id()::Union{Int,Nothing}
+    id = Ref{UInt32}(0)
+    ok = ccall((:ProcessIdToSessionId, "kernel32"), stdcall, Int32,
+        (UInt32, Ref{UInt32}), UInt32(getpid()), id)
+    return ok == 0 ? nothing : Int(id[])
+end
+
+"""
     ismacosarm64() -> Bool
 
 Whether this is macOS on an aarch64 Julia: Apple Silicon running the native build.
@@ -137,6 +165,19 @@ describe() = string(Sys.KERNEL, " ", Sys.MACHINE)
 The file name of the executable `name`: `name.exe` on Windows, `name` elsewhere.
 """
 exe(name::AbstractString) = iswindows() ? string(name, ".exe") : String(name)
+
+"""
+    program(bundle) -> String
+
+The path of the `baysol` program in the bundle folder `bundle`: `bundle\\bin\\baysol.exe` on
+Windows, `bundle/baysol` elsewhere. Julia looks for the artifact folders its libraries ask
+for in `../share/julia` of the folder of libjulia; on Windows that folder is the one of the
+program (there is no RUNPATH), so the program and its DLLs live in `bin` and the folders
+are in `share` of the bundle (on Linux and macOS libjulia is in `julia/`).
+"""
+program(bundle::AbstractString, system::Symbol = os()) =
+    system === :windows ? joinpath(bundle, "bin", "baysol.exe") :
+    joinpath(bundle, "baysol")
 
 "The separator of the entries of `PATH` and the like: `;` on Windows, `:` elsewhere."
 const PATH_SEP = iswindows() ? ';' : ':'
@@ -688,6 +729,34 @@ function read_osrelease()::String
     return ""
 end
 
+"The kernel release (`/proc/sys/kernel/osrelease`), or `\"\"` when there is none."
+function kernel_release()::String
+    file = "/proc/sys/kernel/osrelease"
+    isfile(file) || return ""
+    return try
+        strip(read(file, String))
+    catch
+        ""
+    end
+end
+
+"The folder of the Windows programs of a WSL machine (interop: `wsl.exe`, `cmd.exe`)."
+const WSL_WINDOWS_FOLDER = "/mnt/c/Windows/System32"
+
+"""
+    wsl_exe(; which = which, folder = WSL_WINDOWS_FOLDER) -> Union{String,Nothing}
+
+The path of the Windows `wsl.exe` that a WSL machine reaches through interop: the one on
+the `PATH`, else the one in `folder` (a WSL shell does not always have the Windows folders
+on its `PATH`). `nothing` when neither is there.
+"""
+function wsl_exe(; which = which, folder = WSL_WINDOWS_FOLDER)::Union{String,Nothing}
+    found = which("wsl.exe")
+    found === nothing || return found
+    file = joinpath(folder, "wsl.exe")
+    return isfile(file) ? file : nothing
+end
+
 "The words of `ID` and then of `ID_LIKE` in the os-release `text`, lower case."
 function osrelease_ids(text::AbstractString)::Vector{String}
     ids = String[]
@@ -817,6 +886,7 @@ const PACKAGE_ROWS = [
     "tail" =>
         "linux=coreutils; emerge=sys-apps/coreutils; brew=coreutils; " *
         "port=coreutils",
+    "gzip" => "linux=gzip; emerge=app-arch/gzip; brew=gzip; port=gzip",
     "xz" => "linux=xz; apt=xz-utils; emerge=app-arch/xz-utils; brew=xz; port=xz",
     "gcc" =>
         "apt=build-essential; dnf=gcc make; pacman=base-devel; zypper=gcc make; " *
@@ -826,9 +896,6 @@ const PACKAGE_ROWS = [
     "llvm-strip" =>
         "linux=llvm; emerge=llvm-core/llvm; brew=llvm; port=llvm-22; " *
         "winget=LLVM.LLVM; choco=llvm; scoop=llvm",
-    "upx" =>
-        "linux=upx; apt=upx-ucl; emerge=app-arch/upx; brew=upx; port=upx; " *
-        "winget=UPX.UPX; choco=upx; scoop=upx",
     "7z" =>
         "linux=7zip; nix=_7zz; emerge=app-arch/7zip; brew=sevenzip; port=7zip; " *
         "winget=7zip.7zip; choco=7zip; scoop=7zip",
@@ -858,6 +925,16 @@ const PACKAGE_ROWS = [
         "apt=flatpak; dnf=flatpak; pacman=flatpak; zypper=flatpak; " *
         "apk=flatpak; xbps=flatpak; emerge=sys-apps/flatpak; guix=flatpak",
     "snap" => "apt=snapd; dnf=snapd; emerge=app-containers/snapd",
+    # fuse3: `fusermount3`, the helper the `squashfs` .run needs at every start. Names read
+    # from Repology (libfuse) on 2026-12-04: fuse3 in Debian 13, Ubuntu 24.04, Fedora, Arch,
+    # openSUSE, Alpine, Void and nixpkgs; sys-fs/fuse (slot 3) in Gentoo; fuse in Guix. Not
+    # verified: Rocky/RHEL 10 (fuse3 assumed), the setuid bit of fusermount3 on Guix.
+    "fuse3" => "linux=fuse3; emerge=sys-fs/fuse; guix=fuse",
+    # libatomic: the library `baysol-tui` needs; apt, dnf, zypper, pacman and apk names are
+    # from memory, not verified against the indexes; xbps, emerge, guix and nix: none yet.
+    "libatomic" =>
+        "apt=libatomic1; dnf=libatomic; yum=libatomic; zypper=libatomic1; " *
+        "pacman=gcc-libs; apk=libatomic",
     "zsh" => "linux=zsh; emerge=app-shells/zsh; brew=zsh; port=zsh",
     "awk" => "linux=gawk; emerge=sys-apps/gawk; brew=gawk; port=gawk",
     "bash" => "linux=bash; emerge=app-shells/bash; brew=bash; port=bash",
@@ -889,9 +966,9 @@ const PACKAGE_ROWS = [
 
 """
 The tools that RHEL-likes (Rocky, Alma, RHEL 10) have no package for in their
-repositories (`foot`, `upx`): their install route is text only.
+repositories (`foot`): its install route is text only.
 """
-const RHEL_NONE = ("foot", "upx")
+const RHEL_NONE = ("foot",)
 
 """
 The tools that RHEL-likes have only in EPEL 10 (`dnf install epel-release`): `7z`, `uv` and
@@ -1074,9 +1151,46 @@ end
 const SH_MANAGERS = (:apt, :dnf, :yum, :pacman, :zypper, :apk, :xbps, :emerge, :guix,
     :nix, :brew)
 
+"""
+The programs a table tool is found by when they are not named like the tool; the tool is
+there when one of them is on the `PATH` (`fuse3`: its helper `fusermount3`).
+"""
+const TOOL_PROGRAMS = Dict("fuse3" => ["fusermount3"])
+
+"""
+The shared libraries a table tool needs besides its programs, as `grep -E` patterns of the
+file names (`fuse3`: the `libfuse3` of the `squashfuse` the `.run` carries, whichever
+major version the distribution has; `libatomic`: the library of `baysol-tui`). The tool
+is there when its programs are on the `PATH` and one pattern is found by `have_lib`.
+"""
+const TOOL_LIBRARIES =
+    Dict("fuse3" => ["libfuse3\\.so\\.[34]"], "libatomic" => ["libatomic\\.so\\.1"])
+
+"""
+The managers whose command the header offers to run (root, no build, no profile of its
+own); every other manager only prints the command.
+"""
+const SH_OFFER_MANAGERS = (:apt, :dnf, :yum, :pacman, :zypper, :apk, :xbps)
+
 const SH_MISSING_TEMPLATE = raw"""
-missing=
-for t in @TOOLS@; do command -v "$t" >/dev/null 2>&1 || missing="$missing $t"; done
+have_lib() {
+    PATH="$PATH:/sbin:/usr/sbin" ldconfig -p 2>/dev/null | grep -q -E "$1" && return 0
+    for d in /lib /lib64 /usr/lib /usr/lib64 /usr/lib/*-linux-gnu /lib/*-linux-gnu; do
+        ls "$d" 2>/dev/null | grep -q -E "^$1" && return 0
+    done
+    return 1
+}
+have_tool() {
+    case $1 in
+@ALIASES@
+        *) command -v "$1" >/dev/null 2>&1 ;;
+    esac
+}
+find_missing() {
+    missing=
+    for t in @TOOLS@; do have_tool "$t" || missing="$missing $t"; done
+}
+find_missing
 if [ -n "$missing" ]; then
     manager=
     for id in $(. @OSRELEASE@ >/dev/null 2>&1; echo "$ID $ID_LIKE"); do
@@ -1100,7 +1214,7 @@ if [ -n "$missing" ]; then
     case $manager in
 @COMMANDS@
     esac
-    echo "missing:$missing (the unpack needs @TOOLS@)" >&2
+    echo "missing:$missing (@NEEDS@)" >&2
     if [ -n "$cmd" ] && [ -n "$pkgs" ]; then
         sudo=
         if [ "$admin" = 1 ] && [ "$(id -u 2>/dev/null)" != 0 ]; then
@@ -1109,12 +1223,30 @@ if [ -n "$missing" ]; then
             else sudo="sudo "; fi
         fi
         echo "install them with: $sudo$cmd$pkgs" >&2
+@OFFER@
     else
         echo "install the packages that provide:$missing" >&2
     fi
-    @LEAVE@
+    if [ -n "$missing" ]; then
+        echo "still missing:$missing" >&2
+        @LEAVE@
+    fi
 fi
 """
+
+# The offer to run the install command: only at a terminal, only for `SH_OFFER_MANAGERS`,
+# the answer Enter takes yes; afterwards the tools are looked for again.
+const SH_OFFER_TEMPLATE = raw"""
+        case $manager in
+            @OFFERED@)
+                if [ -t 0 ] && [ -t 2 ]; then
+                    printf 'Install them now with that command? [Y/n] ' >&2
+                    read -r reply
+                    case $reply in
+                        ""|y|Y|yes|Yes|YES) if $sudo$cmd$pkgs; then find_missing; fi ;;
+                    esac
+                fi ;;
+        esac"""
 
 """
     sh_missing_tools(tools; osrelease = "/etc/os-release", leave = "exit 1") -> String
@@ -1122,10 +1254,26 @@ fi
 POSIX `sh` text that checks that the programs `tools` (ids of [`package_tools`](@ref))
 are on the `PATH` and, when some are not, prints their names and the install command of
 the detected manager (the decision of [`package_managers`](@ref): the `ID` and `ID_LIKE`
-of the file `osrelease`, else the manager programs on the `PATH`) and runs `leave`.
+of the file `osrelease`, else the manager programs on the `PATH`) and runs `leave`. A tool
+whose program is named otherwise is found by [`TOOL_PROGRAMS`](@ref) (`fuse3`:
+`fusermount3`). `needs` is the reason in the message. With `offer`, at a
+terminal and for the managers of [`SH_OFFER_MANAGERS`](@ref), the text asks "Install them
+now with that command? [Y/n]" (Enter is yes), runs the printed command, and looks for the
+tools again: `leave` runs only when some are still missing (the answer no, no terminal, a
+failed command, any other manager).
 """
 function sh_missing_tools(tools; osrelease::AbstractString = "/etc/os-release",
-    leave::AbstractString = "exit 1")::String
+    leave::AbstractString = "exit 1", offer::Bool = false,
+    needs::AbstractString = "the unpack needs " * join(tools, " "))::String
+    aliases = String[]
+    for t in tools
+        parts = String[]
+        haskey(TOOL_PROGRAMS, t) && push!(parts,
+            join(["command -v $p >/dev/null 2>&1" for p in TOOL_PROGRAMS[t]], " || "))
+        haskey(TOOL_LIBRARIES, t) && push!(parts,
+            join(["have_lib '$r'" for r in TOOL_LIBRARIES[t]], " || "))
+        isempty(parts) || push!(aliases, "        $t) " * join(parts, " && ") * " ;;")
+    end
     ids = String[]
     for m in SH_MANAGERS
         words = sort!([w for (w, x) in OSRELEASE_MANAGERS if x == m])
@@ -1155,7 +1303,10 @@ function sh_missing_tools(tools; osrelease::AbstractString = "/etc/os-release",
             "admin=$(m in ADMIN_MANAGERS ? 1 : 0) ;;",
         )
     end
+    offered = replace(SH_OFFER_TEMPLATE, "@OFFERED@" => join(SH_OFFER_MANAGERS, "|"))
     return replace(SH_MISSING_TEMPLATE,
+        "@OFFER@" => offer ? offered : "", "@ALIASES@" => join(aliases, "\n"),
+        "@NEEDS@" => needs,
         "@TOOLS@" => join(tools, " "), "@OSRELEASE@" => osrelease, "@LEAVE@" => leave,
         "@IDS@" => join(ids, "\n"), "@PROGRAMS@" => join(programs, "\n"),
         "@PACKAGES@" => join(packages, "\n"), "@COMMANDS@" => join(commands, "\n"))

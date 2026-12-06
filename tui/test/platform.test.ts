@@ -4,8 +4,10 @@
 // the executable name.
 
 import assert from "node:assert/strict"
+import { join } from "node:path"
 import { test } from "node:test"
 import {
+    bundleProgram,
     cacheFolder,
     defaultCache,
     defaultStructureCache,
@@ -33,6 +35,15 @@ test("the executable name has .exe only on Windows", () => {
     assert.equal(exeName(on("win32"), "baysol"), "baysol.exe")
     assert.equal(exeName(on("linux"), "baysol"), "baysol")
     assert.equal(exeName(on("darwin"), "baysol"), "baysol")
+})
+
+test("the program of a bundle is in bin on Windows only", () => {
+    assert.equal(
+        bundleProgram(on("win32"), "/b").replaceAll("\\", "/"),
+        "/b/bin/baysol.exe",
+    )
+    assert.equal(bundleProgram(on("linux"), "/b"), join("/b", "baysol"))
+    assert.equal(bundleProgram(on("darwin"), "/b"), join("/b", "baysol"))
 })
 
 test("readSystem reports this machine", () => {

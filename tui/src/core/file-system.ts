@@ -26,7 +26,7 @@ import {
 import { basename, dirname, join, resolve } from "node:path"
 import { lockSync } from "proper-lockfile"
 import {
-    exeName,
+    bundleProgram,
     findExecutable,
     isLinux,
     isMac,
@@ -796,7 +796,7 @@ export function runSetupWizard(env: NodeJS.ProcessEnv): {
             uninstalled: false,
         }
     }
-    const program = join(bundle, exeName(readSystem(), "baysol"))
+    const program = bundleProgram(readSystem(), bundle)
     if (!existsSync(program)) {
         return {
             problem:

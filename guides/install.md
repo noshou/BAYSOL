@@ -80,12 +80,12 @@ once; `--keep` never removes it; `--help` prints the usage. If unpacking fails (
 download, a full disk) the file stays, no wizard starts, and the error is printed. The file also
 stays when the wizard ends with 23 (cancelled or quit, nothing saved), 22 (uninstalled), 130
 (Ctrl+C) or 1 (an error, or no terminal), when it crashes or is killed, or when the terminal is
-closed. It needs only `sh`, `tail`, `tar`
-and `xz`. To unpack by hand, the archive starts after the shell script at the byte that `--help`
+closed. It needs only `sh`, `tail` and `tar`.
+To unpack by hand, the archive starts after the shell script at the byte that `--help`
 shows (`tail -c +N`):
 
 ```
-tail -c +N baysol-0.5.2-linux-arm64.run | tar -xJ
+tail -c +N baysol-0.5.2-linux-arm64.run | tar -xz
 ```
 
 **Double-click.** A file manager can start the `.run` too, but a downloaded file has no executable
