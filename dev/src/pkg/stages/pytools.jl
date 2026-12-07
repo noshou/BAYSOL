@@ -272,6 +272,17 @@ function build_pytools_linux(work)
     return
 end
 
+"""
+Fails the `pytools` stage when a frozen tool does not start, or on Linux when one of their
+files needs a glibc newer than the bundle may.
+"""
+function check_pytools(work)
+    dist = joinpath(work, "pytools", "baysol-pytools.dist")
+    Platform.islinux() && glibc_floor_step(dist)
+    start_pytools(joinpath(dist, exe("baysol-pytools")))
+    return
+end
+
 "Stage `pytools`: propka3 and pdb2pqr as one Nuitka standalone program."
 function stage_pytools(work)
     Platform.which("uv") === nothing && need(false, "uv is needed for the Python tools")
@@ -279,6 +290,7 @@ function stage_pytools(work)
     write(entry, "# SPDX-License-Identifier: LGPL-3.0-or-later\n\n" * PYTOOLS_ENTRY)
     if Platform.islinux()
         build_pytools_linux(work)
+        check_pytools(work)
         return finish(work, "pytools")
     end
     venv = joinpath(work, "pyvenv")
@@ -293,5 +305,6 @@ function stage_pytools(work)
         log = joinpath(work, "pytools.log"),
         env = Dict("PATH" => dirname(py) * Platform.PATH_SEP * ENV["PATH"]))
     need(ok, "Nuitka failed (see $(joinpath(work, "pytools.log")))")
+    check_pytools(work)
     finish(work, "pytools")
 end

@@ -371,6 +371,19 @@ end
     @test !P.looks_like_work(mktempdir())
 end
 
+@testset "a cold build reuses nothing compiled from the download store" begin
+    mktempdir() do store
+        built = ["uv-cache/sdists-v9/pypi/numpy", "squashfuse-aarch64"]
+        kept = ["uv-cache/wheels-v6", "uv-cache/archive-v0", "depot/packages", "rootfs"]
+        foreach(f -> mkpath(joinpath(store, f)), vcat(built, kept))
+        @test P.remove_built(store) == 2
+        @test !any(f -> ispath(joinpath(store, f)), built)
+        @test !ispath(joinpath(store, "uv-cache", "sdists-v9"))
+        @test all(f -> isdir(joinpath(store, f)), kept)
+        @test P.remove_built(joinpath(store, "none")) == 0
+    end
+end
+
 @testset "downloads survive, the compiled caches do not" begin
     base = mktempdir()
     work = mkpath(joinpath(base, "baysol-pkg-work"))

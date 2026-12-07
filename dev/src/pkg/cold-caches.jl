@@ -142,6 +142,31 @@ function rm_tree(path::AbstractString)
 end
 
 """
+    remove_built(store) -> Int
+
+Removes from the download store what was compiled from a download, so a cold build
+compiles it again: `uv`'s wheels built from source (`uv-cache/sdists-*`, which also holds
+the source archives; they are downloaded again) and the squashfuse programs. A numpy that
+one system compiled and a later build in the older system took from this cache needed the
+newer glibc.
+
+# Returns
+The number of folders removed.
+
+# Exceptions
+`IOError` when a folder cannot be removed.
+"""
+function remove_built(store::AbstractString)::Int
+    listed(dir, prefix) =
+        isdir(dir) ? filter(startswith(prefix), readdir(dir)) .|> n -> joinpath(dir, n) :
+        String[]
+    built = vcat(listed(joinpath(store, "uv-cache"), "sdists-"),
+        listed(store, "squashfuse-"))
+    foreach(rm_tree, built)
+    return length(built)
+end
+
+"""
     remove_caches(work) -> Int
 
 Deletes the cold caches of `COLD_CACHES` below `work` (never anything else there).

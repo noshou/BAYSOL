@@ -42,6 +42,7 @@ function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
         rm_tree(work)  # cold: nothing of an earlier build
     end
     mkpath(work)
+    resume || remove_built(download_store(work))  # cold: nothing compiled is reused
     workload = get(opts, "--workload", nothing)
     REAL_OUT[] = stdout
     empty!(REPORT)

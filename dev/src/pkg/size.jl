@@ -411,8 +411,11 @@ True when both answered with status 0 and some text.
 # Exceptions
 A `ToolError` naming the tool and what it printed when one does not.
 """
-function smoke_pytools(bundle::AbstractString; timeout::Real = 60)::Bool
-    program = joinpath(bundle, "lib", "pytools", exe("baysol-pytools"))
+smoke_pytools(bundle::AbstractString; timeout::Real = 60)::Bool = start_pytools(
+    joinpath(bundle, "lib", "pytools", exe("baysol-pytools")); timeout)
+
+"The same check of the frozen tools program at `program`; see [`smoke_pytools`](@ref)."
+function start_pytools(program::AbstractString; timeout::Real = 60)::Bool
     need(isfile(program), "the frozen tools are missing: $program")
     for tool in ("propka3", "pdb2pqr")
         ok, text = smoke_run(`$program $tool --help`; timeout)
