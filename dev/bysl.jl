@@ -10,7 +10,7 @@ const HERE = dirname(abspath(@__FILE__))
 const ROOT = dirname(HERE)
 
 # The one module that detects the operating system (shared by relative path).
-include(joinpath(ROOT, "platform.jl"))
+include(joinpath(ROOT, "platform", "platform.jl"))
 const PKG = HERE
 const JULIA_EXE = get(ENV, "JULIA", "julia")
 

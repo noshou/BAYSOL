@@ -6,7 +6,7 @@
 # The sandbox is removed when the wizard ends; what it wrote is listed first.
 
 const HERE = @__DIR__
-include(joinpath(HERE, "..", "platform.jl"))
+include(joinpath(HERE, "..", "platform", "platform.jl"))
 sandbox = mktempdir()
 bundle = mkpath(joinpath(sandbox, "bundle"))
 for f in ("baysol", joinpath("sysimage", "baysol.so"), "baysol.icns", "baysol.ico",

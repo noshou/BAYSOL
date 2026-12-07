@@ -7,10 +7,10 @@ hydration-shell contrasts) with the excluded-volume correction profiled out.
 module BAYSOL
 
 # The one module that detects the operating system. Every project in the repository
-# includes it by relative path (see platform.jl).
-include("../platform.jl")
+# includes it by relative path (see platform/).
+include("../platform/platform.jl")
 
-# Physical constants (a root file, like platform.jl and precompile.jl) and DataGrid are
+# Physical constants (a root file, like platform/ and precompile.jl) and DataGrid are
 # bound here, before the modules that import them by name.
 include("physical-constants.jl")
 include("data-grid/data-grid.jl")

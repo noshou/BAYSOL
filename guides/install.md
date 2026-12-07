@@ -63,12 +63,29 @@ also repairs the shortcuts and **uninstalls** (the app and caches, keeping your 
 
 ### Installing the packaged app on Linux
 
+**What the system must provide** (the table `MIN_VERSIONS` of `platform/`, which the `.run`
+header and the build read):
+
+| Dependency | Minimum | How it was measured |
+|------------|---------|---------------------|
+| glibc | 2.34 | the newest `GLIBC_` symbol version of any file of the bundle (the program `baysol`) |
+| libfuse | 3 (`libfuse3.so.3` or `.so.4`) | the squashfuse programs of the bundle, built against both |
+
+A system with an older glibc is refused by the `.run` before it unpacks anything, with a line
+that names the needed and the found version. Dependencies that are not in the table (libatomic,
+the kernel, LaTeX, poppler) have no measured minimum yet.
+
+The `.run` also stops, before it unpacks anything, on another processor than the package was
+built for, on musl (Alpine) and where the standard glibc loader is missing or does not work
+(NixOS). It also says so when the folder you unpack into does not allow running programs
+(a file system mounted `noexec`).
+
 The package is a single self-extracting file, `baysol-<version>-linux-<arch>.run`. Run it in a
 folder you can write to; it unpacks the folder `baysol` there and, once that worked, **deletes
 itself**:
 
 ```
-sh baysol-0.5.2-linux-arm64.run
+sh baysol-0.6.0-linux-arm64.run
 ./baysol/baysol
 ```
 
@@ -85,7 +102,7 @@ To unpack by hand, the archive starts after the shell script at the byte that `-
 shows (`tail -c +N`):
 
 ```
-tail -c +N baysol-0.5.2-linux-arm64.run | tar -xz
+tail -c +N baysol-0.6.0-linux-arm64.run | tar -xz
 ```
 
 **Double-click.** A file manager can start the `.run` too, but a downloaded file has no executable
@@ -150,16 +167,16 @@ installed the setup wizard offers iTerm2 later. Nothing is removed except what t
 installed and you agree to remove.
 
 **Disk space.** The image is compressed for the download; the installer's copy is stored with APFS
-compression. That saves less than the image (the ratio is not yet measured: `bysl pkg probe` on a Mac
-gives it). BAYSOL never writes inside this folder. Making it smaller still is an open item, see
+compression. That saves less than the image (the ratio is not yet measured). BAYSOL never writes
+inside this folder. Making it smaller still is an open item, see
 [Known bugs](known-bugs.md), macOS.
 
 **With curl** (a file it downloads is not marked, so nothing is blocked), once the package is
 attached to the release:
 
 ```
-curl -fLO https://github.com/noshou/BAYSOL/releases/download/v0.5.2/baysol-0.5.2-macos-arm64.dmg
-hdiutil attach baysol-0.5.2-macos-arm64.dmg
+curl -fLO https://github.com/noshou/BAYSOL/releases/download/v0.6.0/baysol-0.6.0-macos-arm64.dmg
+hdiutil attach baysol-0.6.0-macos-arm64.dmg
 "/Volumes/BAYSOL/Install BAYSOL.command"
 hdiutil detach /Volumes/BAYSOL
 ```

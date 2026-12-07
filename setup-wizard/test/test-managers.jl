@@ -43,9 +43,10 @@
             # the other managers' programs are not offered: Fedora never gets pacman
             others = which("dnf", "pacman", "apt-get", "zypper", "apk", "xbps-install",
                 "emerge", "guix", "nix", program)
+            mine = only(m for (m, p) in Platform.MANAGER_PROGRAMS if p == program)
             progs = Set(
                 r.manager for r in SetupWizard.routesFor(sixel, :linux, others;
-                    preferred = nothing, osrelease = release(id, like))
+                    preferred = nothing, osrelease = release(id, like), owns = ==(mine))
             )
             @test progs == Set([program])
         end

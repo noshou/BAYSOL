@@ -1,6 +1,6 @@
 # Known bugs
 
-Version 0.5.2 (`yãoonda`) is the second packaged pre-release. Linux ships a self-extracting
+Version 0.6.0 (`yãoonda`) is the second packaged pre-release. Linux ships a self-extracting
 `.run` file with a SquashFS image of the folder (mounted through FUSE for each run; the `.run`
 checks for `fuse3` and offers to install it before it unpacks anything). Windows ships an NSIS
 `.exe` whose installed files are compressed with NTFS (`compact.exe`; a volume that is not NTFS
@@ -11,24 +11,11 @@ decompressed); it is untested. The Windows x64 and Linux x64 packages were built
 
 ## To do
 
-- **openSUSE in the clean-room tests.** The pinned Tumbleweed image of `bysl cleanroom` is gone
-  from its server (404), so `opensuse-tumbleweed` is out of the default targets: a stable image
-  with a fixed checksum is needed to test the `zypper` install again.
-- **Clean-room install tests.** Every install bug so far was hidden by the state of the build
-  machine (a Julia depot that held the artifacts, tools on the `PATH`, a used home folder, a warm
-  file cache). A test set builds nothing new but installs the shipped file in a cold, greenfield
-  system and checks that BAYSOL starts, fits and uninstalls there. Gated by system (a Windows host
-  does not run Linux machines, a Linux host runs neither macOS nor Windows ones):
-  - Windows: Windows Sandbox, else a Hyper-V machine with a checkpoint (not checked whether
-    Sandbox is on here).
-  - Linux: a fresh WSL distribution imported from a root-file-system archive and deleted after
-    the run, one per distribution that lacks `fuse3` (Ubuntu, Fedora, Alpine, openSUSE), which
-    also tests the guided install of the requirement. A container needs `--device /dev/fuse` and
-    `SYS_ADMIN`, so it covers only part of the path.
-  - macOS (todo, needs Apple hardware): a fresh user account or a clean Tart or UTM machine on a
-    Mac; a Mac cannot be virtualised on other hardware.
-  - A restart of the machine gives a really cold file cache, which also gives honest first-start
-    figures.
+- **Rendered figures by default** (next release): once the figures are rendered and the terminal
+  can show them, they should be what the interface opens, not the Unicode plots.
+- **DPI of the figures** (next release): an input of the pipeline and a setting of the interface.
+- **Clean-room install tests, macOS** (needs Apple hardware): `bysl cleanroom` covers Linux and
+  the Windows Sandbox; macOS needs a fresh user account or a clean Tart or UTM machine on a Mac.
 - **A `.pkg` for macOS** instead of `Install BAYSOL.command` (future; the guided Installer.app
   route, signing and notarisation to be checked).
 - **The Linux interface is now the Node single executable** (`baysol-tui`, as on Windows).
@@ -72,7 +59,7 @@ now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
   file whole. `compact` with LZX takes 53 s on this machine; XPRESS8K takes 10 s and gives 359 MB
   (measured 5 December 2026, same start time).
 - *Quitting still leaves a window that says `[Process completed]`* (macOS). The launcher of the
-  package (`launcher` in `dev/src/pkg.jl`) should close its own Terminal window after a clean
+  package (`launcher` in `dev/src/pkg/`) should close its own Terminal window after a clean
   end, but the window stays. The cause is not confirmed. One fault found: the launcher takes the
   first window with its tty, and Terminal reports the old tty of a finished window even after a
   new one has the same, so it can pick the wrong window, or close it.
@@ -85,6 +72,18 @@ now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
 
 **The interface**
 
+- *Rendered (sixel) figures are unreliable* (reported by the owner, 6 December 2026; for the
+  release after 0.6.0, not looked into yet). Sixel behaves very temperamentally:
+  - they draw oddly and are laggy, above all when the terminal is resized;
+  - resizing the picture itself makes it blurry, and sometimes breaks the whole interface;
+  - they are sometimes blurry for no visible reason;
+  - they do not fit their space: they overflow on the right, past the box drawn around the plot,
+    and a row of pixels shows the terminal's background instead of the theme's. A likely simple
+    fix is to drop the box around rendered figures; alternatives are to be discussed first;
+  - zooming the terminal (`ctrl` and `+`) while a rendered figure is shown breaks the display
+    completely.
+- *Stray pixels sometimes appear after the terminal is resized* (still there, 6 December 2026;
+  the repaint of `tui/src/ui/screen-refresh.ts` has not cured it).
 - *The default Terminal font (SF Mono 11) makes the interface look bad.* The wizard suggests
   Menlo 14; the character and line spacing have to be set to 1.0 by hand.
 - *Terminal shows no sixel figures*; use iTerm2 or WezTerm. Installing Homebrew and iTerm2 from
@@ -99,11 +98,11 @@ now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
 
 - *The report of `bysl pkg` says `4 threads` for a Mac that has 8* (the macOS arm64 build of
   0.5.1 ran on a 16 GB M2, which Julia and the system report with 8 threads). The line of the
-  report that has the machine (`write_report` in `dev/src/pkg.jl`) prints `Sys.CPU_THREADS`; the
+  report that has the machine (`write_report` in `dev/src/pkg/`) prints `Sys.CPU_THREADS`; the
   cause of the wrong count is not known.
 - *`bysl pkg` is far too slow because it uses one or two cores of eight.* The stages and the fits
   run one after another (`one fit at a time` in the trace stage), each Julia process with a fixed
-  `--threads=4` (`dev/src/pkg.jl`), so one process works at a time: measured in the x86_64 build
+  `--threads=4` (`dev/src/pkg/`), so one process works at a time: measured in the x86_64 build
   on an 8-core M2, 100% to 200% of the 800% available. The arm64 macOS build took 159 min: the
   trace stage 58 min, juliac 39 min and the 7-Zip archive 46 min (the archive is deflate at
   maximum settings, which is probably single-threaded; not checked). For the next version: fits

@@ -10,7 +10,7 @@
 
 module BAYSOLRun
 
-include(joinpath(@__DIR__, "..", "..", "..", "platform.jl"))
+include(joinpath(@__DIR__, "..", "..", "..", "platform", "platform.jl"))
 
 using BAYSOL
 # JSON3 and SHA are dependencies of BAYSOL; they are taken through the modules that use

@@ -20,30 +20,68 @@ guest_installer = "/mnt/c/Users/Nathan/inst/baysol-0.5.2-linux-x64-squashfs.run"
 @testset "plan gating" begin
     systems = (:windows, :linux, :macos, :other)
     arches = (:x86_64, :aarch64)
-    for system in systems, arch in arches, nspawn in (false, true)
-        runs = C.plan(system, arch; installer = "x.run", nspawn)
+    for system in systems, arch in arches, userns in (false, true), wsl in (false, true)
+        runs = C.plan(system, arch; installer = "x.run", userns, wsl)
         kinds = Set(r.kind for r in runs)
         if system === :macos
             @test length(runs) == 1 && only(runs).kind === :skip
             @test only(runs).skip == "needs a Tart or UTM machine, not implemented"
         elseif system === :windows
-            # a .run on a Windows host: the WSL targets only, no Sandbox, no nspawn
-            @test !(:nspawn in kinds) && !(:sandbox in kinds)
+            # a .run on a Windows host: the WSL targets only, no Sandbox, no user namespace
+            @test !(:userns in kinds) && !(:sandbox in kinds)
             @test all(r -> r.kind in (:wsl, :musl), runs)
             @test all(r -> (isempty(r.skip)) == (arch === :x86_64), runs)
         elseif system === :linux
-            # a non-WSL Linux host never plans a Windows or a macOS run
-            @test all(r -> r.kind === :nspawn, runs)
-            @test all(r -> !isempty(r.skip), runs)   # the runner is not written
-            if arch === :x86_64 && !nspawn
-                @test all(r -> occursin("systemd-nspawn", r.skip), runs)
+            # a Linux host never plans a Windows or a macOS run; userns wins over wsl
+            @test !(:sandbox in kinds) && !(:skip in kinds)
+            if userns
+                @test all(r -> r.kind === :userns, runs)
+                @test all(r -> r.skip == "", runs)   # the arm64 skip is gone
+            elseif wsl
+                @test all(r -> r.kind in (:wsl, :musl), runs)
+                @test all(r -> (isempty(r.skip)) == (arch === :x86_64), runs)
+            else
+                @test all(r -> r.kind === :userns, runs)
+                @test all(r -> r.skip == C.USERNS_SKIP, runs)
             end
         else
             @test length(runs) == 1 && only(runs).kind === :skip
         end
     end
-    @test length(C.plan(:windows, :x86_64; installer = "x.run")) == 3
-    @test length(C.plan(:linux, :x86_64; nspawn = true)) == 3
+    n = length(C.DEFAULT_TARGETS)
+    importable = filter(C.importable, C.DEFAULT_TARGETS)
+    @test setdiff(C.DEFAULT_TARGETS, importable) == ["nixos"]
+    @test length(C.plan(:windows, :x86_64; installer = "x.run")) == length(importable)
+    @test length(C.plan(:linux, :x86_64; userns = true)) == n
+end
+
+@testset "plan: a Linux host plans its user-namespace runs" begin
+    for arch in (:x86_64, :aarch64)
+        runs = C.plan(:linux, arch; installer = "x.run", userns = true)
+        here = filter(n -> C.has_image(C.target_named(n), arch), C.DEFAULT_TARGETS)
+        @test [r.target for r in runs] == here
+        @test here == C.DEFAULT_TARGETS    # every target has an image of both
+        @test all(r -> r.kind === :userns && isempty(r.skip), runs)
+        # alpine is a musl target, and it is planned the same way on Linux
+        musl =
+            C.plan(:linux, arch; installer = "x.run", userns = true, targets = ["alpine"])
+        @test only(musl).kind === :userns && isempty(only(musl).skip)
+        # no user namespace: every target is a skip with the reason, on either processor
+        off = C.plan(:linux, arch; installer = "x.run", userns = false)
+        @test all(r -> r.kind === :userns && r.skip == C.USERNS_SKIP, off)
+        @test occursin("newuidmap", C.USERNS_SKIP) && occursin("subuid", C.USERNS_SKIP)
+    end
+    # the dry run (no installer) plans the same user-namespace runs
+    @test all(r -> r.kind === :userns, C.plan(:linux, :x86_64; userns = true))
+    # a WSL host that can make a user namespace uses it, not wsl.exe
+    @test all(r -> r.kind === :userns && isempty(r.skip),
+        C.plan(:linux, :x86_64; installer = "x.run", userns = true, wsl = true))
+    # a WSL host without user namespaces plans the wsl.exe runs, x86-64 only
+    wsl = C.plan(:linux, :x86_64; installer = "x.run", userns = false, wsl = true)
+    @test all(r -> r.kind in (:wsl, :musl) && isempty(r.skip), wsl)
+    @test [r.target for r in wsl] == filter(C.importable, C.DEFAULT_TARGETS)
+    arm = C.plan(:linux, :aarch64; installer = "x.run", userns = false, wsl = true)
+    @test all(r -> r.kind in (:wsl, :musl) && occursin("needs an x86-64 host", r.skip), arm)
 end
 
 @testset "plan: the installer file decides the runs" begin
@@ -52,12 +90,13 @@ end
     @test only(exe).kind === :sandbox && isempty(only(exe).skip)
     run = C.plan(:windows, :x86_64; installer = "x.run")
     @test !any(r -> r.kind === :sandbox, run)
-    @test length(run) == 3 && all(r -> r.kind === :wsl, run)
+    n = count(C.importable, C.DEFAULT_TARGETS)
+    @test length(run) == n && all(r -> r.kind in (:wsl, :musl), run)
     # the dry run (no installer name) plans the Sandbox and every target
     dry = C.plan(:windows, :x86_64)
-    @test dry[1].kind === :sandbox && length(dry) == 4
+    @test dry[1].kind === :sandbox && length(dry) == n + 1
     # an .exe on a Linux host is not a run here; another name is not an installer
-    linux = C.plan(:linux, :x86_64; installer = "x.exe", nspawn = true)
+    linux = C.plan(:linux, :x86_64; installer = "x.exe", userns = true)
     @test length(linux) == 1 && occursin("Windows host", only(linux).skip)
     @test occursin("must be a .exe or a .run",
         only(C.plan(:windows, :x86_64; installer = "x.tar.gz")).skip)
@@ -65,14 +104,15 @@ end
 
 @testset "plan: a WSL host plans the WSL targets through wsl.exe" begin
     runs = C.plan(:linux, :x86_64; installer = "x.run", wsl = true)
-    @test length(runs) == 3 && all(r -> r.kind === :wsl, runs)
+    n = count(C.importable, C.DEFAULT_TARGETS)
+    @test length(runs) == n && all(r -> r.kind in (:wsl, :musl), runs)
     @test all(r -> isempty(r.skip), runs)
-    @test [r.target for r in runs] == C.DEFAULT_TARGETS
+    @test [r.target for r in runs] == filter(C.importable, C.DEFAULT_TARGETS)
     musl = C.plan(:linux, :x86_64; installer = "x.run", wsl = true, targets = ["alpine"])
     @test musl[1].kind === :musl && isempty(musl[1].skip)
-    # the dry run plans the same, and a WSL host never plans nspawn or the Sandbox
+    # the dry run plans the same, and a WSL host never plans a user namespace or the Sandbox
     dry = C.plan(:linux, :x86_64; wsl = true)
-    @test all(r -> r.kind === :wsl, dry) && length(dry) == 3
+    @test all(r -> r.kind in (:wsl, :musl), dry) && length(dry) == n
     # an arm64 WSL host gets the processor reason on every target
     arm = C.plan(:linux, :aarch64; installer = "x.run", wsl = true)
     @test all(r -> occursin("needs an x86-64 host", r.skip), arm)
@@ -89,8 +129,21 @@ end
     runs = C.plan(:windows, :x86_64; targets = ["alpine"], installer = "x.run")
     @test [r.target for r in runs] == ["alpine"]
     @test runs[1].kind === :musl
-    @test_throws Dev.Common.ToolError C.plan(:windows, :x86_64; targets = ["arch"])
-    @test C.DEFAULT_TARGETS == ["ubuntu", "fedora", "debian"]
+    @test_throws Dev.Common.ToolError C.plan(:windows, :x86_64; targets = ["plan9"])
+    # every target of the table runs by default
+    @test sort(C.DEFAULT_TARGETS) == sort([t.name for t in C.LINUX_TARGETS])
+    # a target the installer turns away runs the refusal check only
+    for name in ("rocky-8", "nixos", "alpine", "void-musl")
+        @test C.refused(C.target_named(name))
+    end
+    @test !C.refused(C.target_named("almalinux-9"))
+    # the layers of an image, in the order of its manifest
+    a, b = "a"^64, "b"^64
+    manifest =
+        "{\"config\":{\"digest\":\"sha256:$("c"^64)\"}," *
+        "\"layers\":[{\"digest\":\"sha256:$a\"},{\"digest\":\"sha256:$b\"}]}"
+    @test C.layer_digests(manifest) == [a, b]
+    @test_throws Dev.Common.ToolError C.layer_digests("{}")
 end
 
 @testset "iswsl: the kernel release, and the system argument" begin
@@ -157,10 +210,13 @@ end
     C.print_plan(out, C.plan(:macos, :arm64; installer = "x"))
     @test String(take!(out)) ==
           "skipped: needs a Tart or UTM machine, not implemented\n"
-    C.print_plan(out, C.plan(:linux, :x86_64; nspawn = false))
+    C.print_plan(out, C.plan(:linux, :x86_64; userns = false))
     lines = split(String(take!(out)), '\n'; keepempty = false)
-    @test length(lines) == 3
-    @test all(l -> startswith(l, "skipped: "), lines)
+    @test length(lines) == length(C.DEFAULT_TARGETS)
+    @test all(l -> startswith(l, "skipped: ") && occursin(C.USERNS_SKIP, l), lines)
+    # with a user namespace the plan lines are runs, not skips
+    C.print_plan(out, C.plan(:linux, :x86_64; userns = true))
+    @test occursin(r"^run     ubuntu", String(take!(out)))
     C.print_plan(out, C.plan(:windows, :x86_64; installer = "x.exe", sandbox = true))
     text = String(take!(out))
     @test occursin(r"^run     sandbox", text)
@@ -177,11 +233,13 @@ end
     @test code == 1
     @test String(take!(out)) ==
           "FAILED (skipped): macos: needs a Tart or UTM machine, not implemented\n"
-    # a non-WSL Linux host: every target is a failed skip (no runner yet)
-    code = C.execute_plan(C.plan(:linux, :x86_64; nspawn = true), "x.run", mktempdir();
-        io = out, wsl_run = runner, sandbox_run = runner)
+    # a Linux host without a user namespace: every target is a failed skip, none runs
+    code = C.execute_plan(C.plan(:linux, :x86_64; userns = false), "x.run", mktempdir();
+        io = out, wsl_run = runner, sandbox_run = runner, userns_run = runner)
     @test code == 1
-    @test count("FAILED (skipped): ", String(take!(out))) == 3
+    text = String(take!(out))
+    @test count("FAILED (skipped): ", text) == length(C.DEFAULT_TARGETS)
+    @test occursin("FAILED (skipped): ubuntu: " * C.USERNS_SKIP, text)
     # a Windows host without the Sandbox fails on its .exe, and runs no WSL target
     off = C.plan(:windows, :x86_64; installer = "x.exe", sandbox = false)
     @test C.execute_plan(off, "x.exe", mktempdir(); io = out, wsl_run = runner,
@@ -194,11 +252,87 @@ end
     runs = C.plan(:windows, :x86_64; installer = "x.run")
     @test C.execute_plan(runs, "x.run", mktempdir(); io = out, wsl_run = ok,
         sandbox_run = no) == 0
-    @test length(seen) == 3
+    @test length(seen) == count(C.importable, C.DEFAULT_TARGETS)
     empty!(seen)
     @test C.execute_plan(C.plan(:windows, :x86_64; installer = "x.exe", sandbox = true),
         "x.exe", mktempdir(); io = out, wsl_run = ok, sandbox_run = no) == 1
     @test seen == ["sandbox"]
+end
+
+@testset "execute: the user-namespace runs (injected runner)" begin
+    out = IOBuffer()
+    seen = String[]
+    # every run passes: 0, each target once, in the plan's order
+    pass = (t, inst, cache; kw...) -> (push!(seen, t.name); true)
+    runs = C.plan(:linux, :x86_64; installer = "x.run", userns = true)
+    @test C.execute_plan(runs, "x.run", mktempdir(); io = out, userns_run = pass) == 0
+    @test seen == C.DEFAULT_TARGETS
+    # one run fails: 1, and the others still run
+    empty!(seen)
+    one = (t, inst, cache; kw...) -> (push!(seen, t.name); t.name != "fedora")
+    @test C.execute_plan(runs, "x.run", mktempdir(); io = out, userns_run = one) == 1
+    @test seen == C.DEFAULT_TARGETS
+    # a skipped run (no user namespace) is a FAILED (skipped) line and never runs
+    empty!(seen)
+    off = C.plan(:linux, :x86_64; installer = "x.run", userns = false)
+    @test C.execute_plan(off, "x.run", mktempdir(); io = out, userns_run = pass) == 1
+    @test isempty(seen)
+    @test occursin("FAILED (skipped): debian: " * C.USERNS_SKIP, String(take!(out)))
+end
+
+@testset "for_arch: the arm64 root file systems of every target" begin
+    for t in C.LINUX_TARGETS
+        C.has_image(t, :aarch64) || continue
+        # the amd64 host (and any other processor) keeps the table as it is
+        @test C.for_arch(t, :x86_64) === t
+        a = C.for_arch(t, :aarch64)
+        if hasproperty(a, :manifest)    # a stack of layers, pinned by its manifest
+            @test occursin(r"^[0-9a-f]{64}$", a.manifest)
+            @test !hasproperty(t, :manifest) || a.manifest != t.manifest
+            continue
+        end
+        @test occursin(r"arm64|aarch64", a.file)
+        @test startswith(a.url, "https://")
+        @test occursin(r"^[0-9a-f]{64}$", a.sha256)
+        @test a.sha256 != t.sha256
+        @test a.sha256 == t.arm64.sha256 && a.file == t.arm64.file
+        @test a.name == t.name && a.musl == t.musl && a.manager == t.manager
+        # a registry image is reached through a token, on both processors
+        @test hasproperty(a, :token_url) == hasproperty(t, :token_url)
+    end
+    deb = C.for_arch(C.target_named("debian"), :aarch64)
+    @test startswith(deb.url, "https://registry-1.docker.io/") &&
+          endswith(deb.url, deb.sha256)
+    @test deb.token_url == C.target_named("debian").arm64.token_url
+    @test occursin("arm64", C.for_arch(C.target_named("ubuntu"), :aarch64).file)
+end
+
+@testset "userns_prefix and userns_cmd: the words, pure" begin
+    @test C.userns_prefix(; root = true) == String[]
+    @test C.userns_prefix(; root = false) == ["unshare", "--map-root-user", "--map-auto"]
+    rootfs, host, work = "/r/root", "/h/inst", "/h/wl"
+    words(spec) = ["unshare", "--mount", "--pid", "--fork", "sh", "-c", C.USERNS_SCRIPT,
+        "sh", rootfs, spec, host, work]
+    prefix = ["unshare", "--map-root-user", "--map-auto"]
+    # root already: the script runs straight away, no prefix; "root" is the 0:0 spec
+    @test C.userns_cmd(rootfs, "root", host, work; root = true).exec == words("0:0")
+    # a user that is not root: the prefix, then the same words with the user as spec
+    @test C.userns_cmd(rootfs, "tester", host, work; root = false).exec ==
+          vcat(prefix, words("tester"))
+    # the root spec is 0:0 whatever the process, and a Cmd is what the caller runs
+    @test C.userns_cmd(rootfs, "root", host, work; root = false).exec ==
+          vcat(prefix, words("0:0"))
+    @test C.userns_cmd(rootfs, "root", host, work; root = true) isa Cmd
+end
+
+@testset "Platform.wsl_x64: x86-64 WSL only" begin
+    wsl2 = "5.15.153.1-microsoft-standard-WSL2"
+    @test Platform.wsl_x64(:linux; release = wsl2, processor = :x86_64)
+    @test !Platform.wsl_x64(:linux; release = wsl2, processor = :aarch64)
+    @test !Platform.wsl_x64(:linux; release = "6.8.0-45-generic", processor = :x86_64)
+    @test !Platform.wsl_x64(:linux; release = "", processor = :x86_64)
+    @test !Platform.wsl_x64(:windows; release = wsl2, processor = :x86_64)
+    @test !Platform.wsl_x64(:macos; release = wsl2, processor = :x86_64)
 end
 
 @testset "quoting and paths" begin
@@ -275,7 +409,8 @@ end
     suse = C.scenario(C.target_named("opensuse-tumbleweed"); installer = guest_installer)
     @test !occursin("apt-get", stepnamed(suse, "(b) install").script)
     @test !occursin("apt-get", stepnamed(fedora, "(b) install").script)
-    @test occursin("apt-get update", stepnamed(steps, "(b) install").script)
+    # the header's own command refreshes the apt index
+    @test !occursin("apt-get update", stepnamed(steps, "(b) install").script)
 end
 
 @testset "scenario: the version timing and the tui check" begin
@@ -296,6 +431,8 @@ end
     steps = C.scenario(ubuntu; installer = guest_installer, workload = wl)
     @test any(startswith(s.name, "copy the workload") for s in steps)
     fit = stepnamed(steps, "(d) short fit")
+    # `baysol run` refuses a run folder that is not there
+    @test occursin(r"mkdir -p [^\n]*fit-work/runs", fit.script)
     @test isempty(fit.skip)
     @test occursin("--n-samples 300 --ladder off", fit.script)
     @test fit.check(0, "RUN 0\nXLSX\n")[1] == true
@@ -347,7 +484,7 @@ end
     steps = C.scenario(alpine; installer = guest_installer)
     @test length(steps) == 3
     m = steps[end]
-    @test startswith(m.name, "(musl)")
+    @test startswith(m.name, "(refuse)")
     @test m.check(1, "this system is musl: needs glibc")[1] == true
     @test m.check(1, "exit 1: sh: not found")[1] == false
     @test m.check(1, "needs glibc UNPACKED")[1] == false
@@ -358,7 +495,8 @@ end
     steps = C.scenario(ubuntu; installer = guest_installer)
     text = C.describe(steps)
     @test occursin("== (a) the .run without fuse3 stops (as tester)", text)
-    @test occursin("install them with: ", text) && occursin("apt-get update", text)
+    # the printed command refreshes apt itself: the clean room adds nothing
+    @test occursin("install them with: ", text) && !occursin("apt-get update", text)
     @test !occursin(
         "skipped:",
         C.describe(
@@ -391,12 +529,15 @@ end
     src = joinpath(work, "src.bin")
     write(src, "rootfs bytes")
     good = C.sha256_file(src)
-    t_good = (file = "root.bin", url = "file:///" * replace(src, "\\" => "/"),
-        sha256 = good)
+    url = "file:///" * replace(src, "\\" => "/")
+    # every target carries an arm64 field too: for_arch reads it on an arm64 host
+    arm(file, sum) = (file = file, url = url, sha256 = sum)
+    t_good = (file = "root.bin", url = url, sha256 = good, arm64 = arm("root.bin", good))
     got = C.ensure_rootfs(t_good, joinpath(work, "cache"))
     @test isfile(got) && C.sha256_file(got) == good
     @test C.ensure_rootfs(t_good, joinpath(work, "cache")) == got   # kept, not fetched
-    t_bad = (file = "other.bin", url = t_good.url, sha256 = "0"^64)
+    t_bad = (file = "other.bin", url = url, sha256 = "0"^64,
+        arm64 = arm("other.bin", "0"^64))
     @test_throws Dev.Common.ToolError C.ensure_rootfs(t_bad, joinpath(work, "cache"))
     @test !isfile(joinpath(work, "cache", "rootfs", "other.bin"))
 end
@@ -412,6 +553,7 @@ end
     @test_throws Dev.Common.ToolError C.rootfs_headers(reg; read = _ -> "{}")
     # every target carries a 64-digit sum and a file name that says what it is
     for t in C.LINUX_TARGETS
+        hasproperty(t, :manifest) && continue    # layers, no single file
         @test occursin(r"^[0-9a-f]{64}$", t.sha256)
         @test !isempty(t.file) && startswith(t.url, "https://")
     end

@@ -247,7 +247,7 @@ function appRoot(system: System): string {
  * THE folder that holds BAYSOL's caches (`_cache`, `_structures`): `baysol` in the cache
  * home of the system. Where the system has one folder for data and caches (Windows) that
  * would lie inside the projects folder (`<data home>/baysol`), so the caches go to the
- * sibling `<data home>/baysol-cache`. Mirrors `Platform.cache_dir` in `platform.jl`; both
+ * sibling `<data home>/baysol-cache`. Mirrors `Platform.cache_dir` in `platform/`; both
  * tests pin the same paths, so the two cannot drift.
  */
 export function cacheFolder(system: System): string {
@@ -291,7 +291,7 @@ export function structureCache(system: System): string {
 
 /**
  * THE folder of every temporary file BAYSOL makes: `baysol` in the temporary folder of the
- * system (`Platform.tmp_dir` in `platform.jl`; both tests pin the same names). One folder
+ * system (`Platform.tmp_dir` in `platform/`; both tests pin the same names). One folder
  * per process lies below it ([[tmpProcessFolder]]); nothing in it matters after the program
  * ends, and the program sweeps the folders of dead processes at start.
  *

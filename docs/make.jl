@@ -27,7 +27,7 @@ const DOC_MODULES = [
 
 # Documented modules that have no module README of their own, the files at
 # the root: PhysicalConstants (physical-constants.jl in src/,
-# `api/physical-constants.md`) and Platform (platform.jl at the root of the
+# `api/physical-constants.md`) and Platform (platform/ at the root of the
 # repository, `api/platform.md`; its guide is a section of dev/README.md).
 const DOC_SUBMODULES = [BAYSOL.PhysicalConstants, BAYSOL.Platform]
 
@@ -227,7 +227,7 @@ makedocs(
     "API Reference" => vcat(
     [name => api_pages(name) for (name, _) in DOC_MODULES],
     # the root files without a README of their own: the physical constants (its page holds
-    # the table of constants) and the operating-system module (platform.jl at the root of
+    # the table of constants) and the operating-system module (platform/ at the root of
     # the repository: its guide is a section of dev/README.md)
     ["Physical constants" => "api/physical-constants.md", "Platform" => "api/platform.md"]
     )

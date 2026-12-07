@@ -1,0 +1,336 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+# The trace stage: the workload fits run at build time, on the built program's code.
+
+"The workload folder: `bysl fits export` of the entries of [`WORKLOAD`](@ref)."
+function workload_folder(work, given)
+    given === nothing || return given
+    dir = joinpath(work, "workload")
+    isdir(dir) ||
+        need(
+            run_step(
+                false,
+                ["bysl", "fits", "export", WORKLOAD..., "--out", dir,
+                    "--from", joinpath(work, "trace", "results")],
+            ),
+            "export of the workload projects")
+    return dir
+end
+
+"""
+    app_modules() -> Set{String}
+
+The names of the top-level modules the packaged program holds: `Base`, `Core` and every
+package of the manifest of `tui/julia` (the app's own packages, their dependencies and the
+standard libraries). A trace statement that names any other module (a test helper, JET, a
+test-only package) cannot be compiled into `baysol`.
+
+# Returns
+The names, as a `Set{String}`.
+
+# Exceptions
+An error when `tui/julia/Manifest.toml` cannot be read.
+"""
+function app_modules()::Set{String}
+    text = read(joinpath(Common.root(), "tui", "julia", "Manifest.toml"), String)
+    names = [m.captures[1] for m in eachmatch(r"^\[\[deps\.([^\]]+)\]\]"m, text)]
+    return Set(vcat(["Base", "Core"], names))
+end
+
+# `Char(0x67000000)` is how a trace file prints a `Char`. The constructor refuses it
+# (`CodePointError`), but `reinterpret(Char, ...)` gives the same value. Every fit's Printf
+# formats are written that way, so they are rewritten, not lost.
+const _CHAR_LITERAL = r"\bChar\((0x[0-9a-fA-F]+)\)"
+
+# The module a statement names: an identifier that starts with a capital letter and is
+# followed by a dot, not itself part of a longer name (`Base.string`, `Printf.Spec`).
+const _MODULE_NAME = r"(?<![\w.])([A-Z][A-Za-z0-9_]*)\."
+
+"""
+    merge_statements(lines; allowed = nothing) -> Vector{String}
+
+The `precompile(...)` statements of the `--trace-compile` files (`lines`, all files
+joined), first occurrence kept, in order. Statements that name code the packaged program
+does not hold are dropped: `Main.`, `Test.`, `Dev.`, the test scripts' closures, and, when
+`allowed` is a set of module names ([`app_modules`](@ref)), every module outside it (the
+test helper modules of the unit suite, JET, Aqua and the like). A printed `Char(0x...)` is
+rewritten to `reinterpret(Char, 0x...)` so that the statement can be evaluated.
+
+# Returns
+The statements, one `String` each.
+
+# Exceptions
+None.
+"""
+function merge_statements(lines; allowed = nothing)::Vector{String}
+    seen = Set{String}()
+    out = String[]
+    for l in lines
+        startswith(l, "precompile(") || continue
+        occursin(r"\b(Main|Test|Dev|PkgTool)\.", l) && continue
+        l = replace(l, _CHAR_LITERAL => s"reinterpret(Char, \1)")
+        allowed === nothing ||
+            all(m -> m.captures[1] in allowed, eachmatch(_MODULE_NAME, l)) || continue
+        l in seen && continue
+        push!(seen, l)
+        push!(out, l)
+    end
+    return out
+end
+
+"The environment of every program the trace stage runs: the frozen Python tools, 4 threads.
+The interface's
+runs read `BAYSOL_THREADS` (their launcher passes `--threads=auto,1` otherwise, which
+overrides `JULIA_NUM_THREADS`): with 8 threads two of five of them hung for ever under
+Rosetta 2, and the fits and command-line runs at 4 threads never did."
+function trace_env(work)
+    return Dict(
+        "BAYSOL_PYTOOLS" => joinpath(work, "pytools", "baysol-pytools.dist",
+            exe("baysol-pytools")), "JULIA_NUM_THREADS" => "4",
+        "BAYSOL_THREADS" => "4")
+end
+
+"Runs `cmd` with the environment `env`; true on status 0."
+function run_env(cmd::Cmd, env)
+    c = addenv(Cmd(cmd; dir = Common.root(), ignorestatus = true), env...)
+    # a step past its time, or silent with no CPU, is ended by PID and fails (see `watched`)
+    return watched(; name = current_step(), limit_min = step_timeout_min(),
+        hang_minutes = hang_min()) do
+        success(spawn_active(c))
+    end
+end
+
+"""
+    unpack_references(project) -> Int
+
+Unpacks `<project>/reference-fit.7z` (what `bysl fits export` writes and the interface
+reads) into `<project>/reference-fit/`, the folder the command line (`baysol run`) and
+`runProject` read, so a traced run takes the reference path a user's run takes. A project
+that has the folder, or no archive, is left alone.
+
+# Returns
+The number of files unpacked.
+
+# Exceptions
+A `ToolError` when no 7-Zip is found or the archive does not unpack.
+"""
+function unpack_references(project)::Int
+    archive = joinpath(project, "reference-fit.7z")
+    target = joinpath(project, "reference-fit")
+    (isfile(archive) && !isdir(target)) || return 0
+    sevenzip = find_7z()
+    need(sevenzip !== nothing, "no 7-Zip found to unpack $archive")
+    need(rc(`$sevenzip x -y -o$target $archive`), "unpacking $archive")
+    return length(readdir(target))
+end
+
+"""
+    check_no_skipped_reference(name)
+
+Fails the build when the log of the step `name` says a reference fit was skipped: the
+workload exists to compile that code, so a skip means it was not exercised.
+
+# Exceptions
+A `ToolError` naming the step, when its log has a "reference fit was skipped" line.
+"""
+function check_no_skipped_reference(name)
+    path = step_log(name)
+    isfile(path) || return nothing
+    occursin("reference fit was skipped", read(path, String)) &&
+        throw(ToolError("$WHO: $name skipped its reference fit (see $path)", 1))
+    return nothing
+end
+
+"""
+    trace_output_variants(work, dir, julia, env)
+
+Fits a copy of the first `WORKLOAD` entry (under `<dir>/projects/outputs`), with a second
+model so that the comparison is drawn, five times with other settings (`OUTPUT_DRIVER`),
+under `--trace-compile`; the trace is `<dir>/outputs/outputs.jl`, and `outputs.done` marks
+the step as finished. The rendered variants need `lualatex` and `pdftocairo`; without
+them the figures are written as `.tex` only. A failed driver is reported and does not stop
+the build.
+"""
+function trace_output_variants(work, dir, julia, env)
+    out = mkpath(joinpath(dir, "outputs"))
+    isfile(joinpath(out, "outputs.done")) && return nothing
+    project = joinpath(mkpath(joinpath(dir, "projects")), "outputs")
+    rm(project; recursive = true, force = true)
+    cp(joinpath(workload_folder(work, nothing), first(WORKLOAD)), project)
+    unpack_references(project)
+    models = joinpath(project, "models")
+    first_model = joinpath(models, only(filter(endswith(".pdb"), readdir(models))))
+    cp(first_model, replace(first_model, r"\.pdb$" => "-2.pdb"))
+    driver = joinpath(work, "output-driver.jl")
+    write(driver, OUTPUT_DRIVER)
+    compile =
+        Platform.which("lualatex") !== nothing && Platform.which("pdftocairo") !== nothing
+    label = "output variants $(first(WORKLOAD)) (rendered: $compile)"
+    ok = step(label,
+        () -> run_env(
+            `$julia --startup-file=no --threads=4
+            --trace-compile=$(joinpath(out, "outputs.jl"))
+            --project=$(joinpath(Common.root(), "tui", "julia")) $driver $project 20
+            $compile`,
+            env))
+    # a failed variant run is a build error, and a rerun must not skip it as done
+    ok || throw(ToolError("$WHO: the output variants failed (see $(step_log(label)))", 1))
+    check_no_skipped_reference(label)
+    write(joinpath(out, "outputs.done"), "")
+    return nothing
+end
+
+"""
+    trace_project_runs(work, dir, julia, env)
+
+Runs every project of [`WORKLOAD`](@ref) twice for real, each on its own copy under
+`<dir>/projects`, one program at a time: through the command line (`runProjectCli`, what
+`baysol run` calls) and through the code of the interface (`test/support/trace-run.ts`,
+which starts the run as the run screen does, with `BAYSOL_TRACE_COMPILE` set so the Julia
+child writes its trace). The traces go to `<dir>/runs`. `<name>.done` marks a run that
+ended, so an interrupted build resumes at the run it was in.
+"""
+function trace_project_runs(work, dir, julia, env)
+    root = Common.root()
+    runs = mkpath(joinpath(dir, "runs"))
+    projects = mkpath(joinpath(dir, "projects"))
+    workload = workload_folder(work, nothing)
+    node = Platform.which("node")
+    need(node !== nothing, "node is needed to run the interface's run code")
+    app = joinpath(root, "tui", "julia")
+    cli = "using BAYSOLRun; exit(BAYSOLRun.runProjectCli(ARGS; io = stderr))"
+    for id in WORKLOAD, how in ("cli", "tui")
+        name = "$id-$how"
+        isfile(joinpath(runs, name * ".done")) && continue
+        copy = joinpath(projects, name)
+        rm(copy; recursive = true, force = true)
+        cp(joinpath(workload, id), copy)
+        how == "cli" && unpack_references(copy)  # the interface reads the archive itself
+        step("$how run $id",
+            () -> if how == "cli"
+                run_env(
+                    `$julia --startup-file=no --threads=4
+                    --trace-compile=$(joinpath(runs, name * ".jl")) --project=$app -e $cli
+                    $copy --temperature 20`, env)
+            else
+                driver = joinpath(root, "tui", "test", "support", "trace-run.ts")
+                run_env(`$node --import tsx $driver $copy 20`,
+                    merge(env, Dict("BAYSOL_TRACE_COMPILE" => runs)))
+            end)
+        check_no_skipped_reference("$how run $id")
+        write(joinpath(runs, name * ".done"), "")
+    end
+    return nothing
+end
+
+"""
+    fit_pending(fits, results, id) -> Bool
+
+Whether the trace fit `id` has to run: it has no `<ID>.done` marker in `fits`, or it has
+one but no workbook (`*.xlsx`) in a folder named `id` below `results` (a marker left by an
+interrupted or failed run, or a scratch folder that lost its results).
+"""
+function fit_pending(
+    fits::AbstractString,
+    results::AbstractString,
+    id::AbstractString,
+)::Bool
+    isfile(joinpath(fits, id * ".done")) || return true
+    for (d, _, fs) in walkdir(results)
+        basename(d) == id && any(endswith(".xlsx"), fs) && return false
+    end
+    return true
+end
+
+"""
+Stage `trace`: runs everything once with `--trace-compile` (one file per program
+under `<work>/trace`), in this order, one program at a time: the fits of `TRACE_FITS`
+and every synthetic fit (`bysl fits run --scratch <work>/trace/results`, so their
+workbooks, LOGs and plots land in the scratch folder and the repository's stay
+untouched), the Julia tests of the TUI, then every project of `WORKLOAD`
+once through the command line and once through the interface's run code
+(`trace_project_runs`), and the output variants (`trace_output_variants`). A fit that
+fails is reported and does not stop the stage, but the stage ends in an error after
+everything ran unless every failed fit is in `TRACE_MAY_FAIL` ([`trace_failures`](@ref),
+a warning); one that finished before an interruption
+(its `<ID>.done` marker) is not run again. The merged statements are
+`<work>/statements.jl` (`merge_statements`, restricted to `app_modules`).
+"""
+function stage_trace(work)
+    root = Common.root()
+    julia = find_julia()
+    env = trace_env(work)
+    need(isfile(env["BAYSOL_PYTOOLS"]), "the trace stage needs the pytools stage first")
+    dir = mkpath(joinpath(work, "trace"))
+    fits = mkpath(joinpath(dir, "fits"))
+    # Workbooks, run logs and plots of the fits go here, not in the repository. The folder
+    # goes with the scratch folder (kept by `--keep-work`).
+    results = mkpath(joinpath(dir, "results"))
+    # One fit at a time. `<ID>.done` marks a fit that ended, well or not, so an interrupted
+    # build resumes at the fit it was in, and its partial trace is overwritten.
+    pending = filter(id -> fit_pending(fits, results, id),
+        vcat(TRACE_FITS, Common.synthetic_ids()))
+    note("  trace: $(length(pending)) fits to run")
+    failed = String[]
+    saturated = Dict{String,String}()
+    for id in pending
+        ok = step("fit $id",
+            () -> watched(; name = "fit $id", limit_min = fit_timeout_min(),
+                hang_minutes = hang_min()) do
+                withenv(env...) do
+                    Common.run_step(
+                        false,
+                        ["bysl", "fits", "run", id, "--trace-compile", fits,
+                            "--scratch", results, "--threads", "4"],
+                    )
+                end
+            end)
+        # Only a fit that passed is done. A resume runs a failed one again.
+        ok && write(joinpath(fits, id * ".done"), "")
+        if !ok
+            push!(failed, id)
+            # A saturated c1 is deterministic (the same seed saturates again): done.
+            c1 = c1_saturated(step_log("fit $id"))
+            c1 === nothing || (saturated[id] = c1; write(joinpath(fits, id * ".done"), ""))
+        end
+    end
+    tests = joinpath(dir, "tests")
+    mkpath(tests)
+    for f in sort(filter(endswith(".test.jl"), readdir(joinpath(root, "tui", "test"))))
+        out = joinpath(tests, "tui-" * f)
+        isfile(out) && continue
+        step("tui test $f",
+            () -> run_env(`$julia --startup-file=no --trace-compile=$out
+                --project=$(joinpath(root, "test")) $(joinpath(root, "tui", "test", f))`,
+                env))
+    end
+    trace_project_runs(work, dir, julia, env)
+    trace_output_variants(work, dir, julia, env)
+    lines = String[]
+    for (d, _, fs) in walkdir(dir), f in fs
+        endswith(f, ".jl") && append!(lines, eachline(joinpath(d, f)))
+    end
+    statements = merge_statements(lines; allowed = app_modules())
+    write(joinpath(work, "statements.jl"), join(statements, "\n") * "\n")
+    note("  trace: $(length(statements)) merged statements")
+    fatal, warned = trace_failures(failed; saturated = collect(keys(saturated)))
+    for id in warned
+        haskey(saturated, id) && note(
+            "  trace: WARNING, $id ended with c1 saturated (C1SaturatedError, c1 = " *
+            "$(saturated[id])): the model is not to be trusted, the build goes on";
+            terminal = true)
+    end
+    tolerated = filter(id -> !haskey(saturated, id), warned)
+    isempty(tolerated) || note(
+        "  trace: WARNING, tolerated failed fits (compile coverage only): " *
+        join(tolerated, ", "); terminal = true)
+    if !isempty(fatal)
+        # the partial work is kept: a resume reruns only the fits without a marker
+        throw(
+            ToolError(
+                "$WHO: trace fits failed: " * join(fatal, ", ") * " (logs: " *
+                join([step_log("fit $id") for id in fatal], ", ") * ")", 1),
+        )
+    end
+    finish(work, "trace")
+end

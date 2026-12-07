@@ -6,8 +6,7 @@ hydration-shell contrasts) with NUTS instead of fitting them to a single point. 
 curve, a 3D structure (PDB or mmCIF) and the buffer recipe. It returns the fit parameters with
 their uncertainties, not one best guess.
 
-**Current release: 0.5.2 (`yãoonda`)**, a pre-release. Built and checked on Linux (ARM). The
-macOS and Windows packages are still 0.5.1. See [Known bugs](guides/known-bugs.md).
+**Current release: 0.6.0 (`yãoonda`)**, a pre-release. See [Known bugs](guides/known-bugs.md).
 
 ## Where to start
 
@@ -99,3 +98,85 @@ bysl <tool> --help           # the usage of one tool
 ## What the numbers mean
 
 The reported parameters and uncertainties are conditional on the Gaussian scattering model, the measurement errors and the priors. The errors are not inflated, and no correlated discrepancy is modelled. So a systematic misfit shows up as a large χ², not as wider intervals.
+
+## Planned work
+
+No dates or promises. The details of every open problem are in [Known bugs](guides/known-bugs.md).
+
+### Bug fixes
+
+**Figures and the terminal interface**
+
+- [ ] Rendered (sixel) figures: lag and blur, a broken screen after a resize or a font zoom, overflow past the box.
+- [ ] Stray pixels left after the terminal is resized.
+- [ ] macOS: the window that stays after quitting, the clipped app icon, the look with the default Terminal font.
+
+**Installers**
+
+- [ ] Windows: refuse an existing `baysol` folder before anything is written.
+- [ ] Windows: lower the free space needed during the install.
+- [ ] macOS: a smaller installed folder.
+- [ ] Remove the build machine's paths from the program.
+
+**Fitting**
+
+- [ ] Review the entries whose excluded-volume correction c1 saturates, and validate the sampled c1 again.
+- [ ] Find out why some fits sit close to the convergence limits and depend on the seed or the CPU.
+
+### Additions
+
+- [ ] Rendered figures shown by default where the terminal can display them.
+- [ ] A DPI setting for the figures, in the package and in the interface.
+- [ ] A `.pkg` installer for macOS.
+- [ ] Clean-machine install tests for macOS.
+- [ ] A faster package build that uses more of the machine.
+- [ ] Comparison with CRYSOL3, FoXS and Pepsi-SAXS (before 1.0.0).
+
+### Further ahead
+
+- [ ] Ensemble modelling.
+- [ ] A distroless container image (below).
+
+## To do in a future release, after the bug fixes: a distroless container image
+
+A plan, not a feature: nothing here is built or tested yet. The image is a fourth, headless package beside the `.run`, `.exe` and `.dmg`, and does not replace them. It is a Linux image (`amd64` and `arm64`): macOS and Windows would run it in a Linux virtual machine, and a single native file for all three systems is not planned.
+
+**1. Trial by hand (do this first)**
+
+- [ ] Unpack the Linux bundle into a `distroless/cc` base with a glibc of 2.34 or newer, and pin the base by digest.
+- [ ] List what the base lacks with `bysl audit` on the bundle (`libatomic` is the likely one). Copy in only what is missing.
+- [ ] Run `baysol version`, then one `baysol run` of a small project with no network.
+- [ ] Go on only if both work and the fit gives the same results as the `.run` on the same machine with the same seed.
+
+**2. The image**
+
+- [ ] A `bysl` command (Julia, no shell scripts) that builds the image from a finished bundle, without compiling it again.
+- [ ] Copy the bundle in already unpacked: no `.run`, SquashFS, FUSE, setup wizard, icons or launcher script.
+- [ ] Set `BAYSOL_BUNDLE`, `BAYSOL_HOME` and `BAYSOL_CACHE`; run as a user that is not root.
+- [ ] Mount points for the data, cache and temporary folders; the root file system can be read-only.
+- [ ] Carry the licence texts of everything in the image.
+
+**3. What changes inside a container**
+
+- [ ] There is no shell: find every place that starts `sh` or `$SHELL` (`tui/src/core/terminal.ts`, `tui/src/core/file-system.ts`), and hide the action or fail with a clear message.
+- [ ] There is no LaTeX or poppler: check that a run which asks for compiled figures warns and still writes the `.tex` files.
+- [ ] Without network, a residue newer than the component table cannot be downloaded: check the error message.
+- [ ] Check the thread count under a CPU limit and the failure under a memory limit.
+- [ ] Check that files written to a mounted folder belong to the user, with Docker and with rootless Podman.
+
+**4. The terminal interface (decide after step 2)**
+
+- [ ] Choose between headless only (`baysol run`) and shipping `baysol-tui` too.
+- [ ] If shipped: it needs `docker run -it`, only sees mounted folders, and unpacks its native files into the cache folder. Check colours, keys, resizing and sixel figures.
+
+**5. Tests**
+
+- [ ] Both architectures, each built and run on its own hardware (the build does not cross-compile).
+- [ ] Docker, Podman and Apptainer (the image converted to a `.sif` file, run on a cluster without root).
+- [ ] Record the size of the image, as downloaded and as stored, and the start time (timing runs need a quiet machine).
+
+**6. Release**
+
+- [ ] Decide where the image is published, and sign it or publish its checksum.
+- [ ] Add a container section to [Install BAYSOL](guides/install.md): the run command with its mounts.
+- [ ] State there that a container does not make results identical across `arm64` and `x86_64` (see [Known bugs](guides/known-bugs.md)).

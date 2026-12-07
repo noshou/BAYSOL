@@ -956,7 +956,7 @@ renamed, so a reader never sees half a file.
 ```
 
 **Temporary files.** Every temporary file the interface makes lives under ONE root: `baysol` in the
-temporary folder of the system (`<tmp>/baysol`, `Platform.tmp_dir` in `platform.jl`, `tmpFolder` in
+temporary folder of the system (`<tmp>/baysol`, `Platform.tmp_dir` in `platform/`, `tmpFolder` in
 `src/core/environment.ts`). Each process has its own folder, `<tmp>/baysol/<pid>/`, and each purpose
 has a folder inside it:
 - `view`: the `.xlsx` copies the viewers open, capped in size.

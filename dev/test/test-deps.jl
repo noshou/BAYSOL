@@ -787,6 +787,8 @@ end
         end
     end
     D.MANAGERS[:linux] = [:apt]
-    source = read(joinpath(@__DIR__, "..", "src", "deps.jl"), String)
+    depsDir = joinpath(@__DIR__, "..", "src", "deps")
+    depsFiles = filter(endswith(".jl"), readdir(depsDir; join = true))
+    source = join(read.(depsFiles, String), "\n")
     @test !occursin("apt(", source) && !occursin("\"apt-get\"", source)
 end
