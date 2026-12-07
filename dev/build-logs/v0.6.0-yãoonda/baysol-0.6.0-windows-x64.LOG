@@ -1,0 +1,959 @@
+datetime        	2026-12-07 18:40:02 -0500
+version 	v0.6.0 yãoonda
+archive 	baysol-0.6.0-windows-x64.exe
+revision        	a10c2f71
+julia   	1.12.7
+juliacStrip     	metadata
+bundleBytes     	1000271576
+archiveBytes    	168118749
+macosDeploymentTarget   	none
+node    	26.13.1
+python  	3.12
+system  	win-x64, NT
+archiver        	NSIS (solid LZMA) C:\Users\Nathan\baysol-old\sfx-agent\nsis\nsis-3.13\makensis.exe
+buildPathStrings        	0
+minFreeDisk     	502569 MiB
+juliacDebugInfo 	--debug-info=0
+
+--- stages ---
+memory monitor ready: 10 ms tick (achieved p50 10.3 ms, p99 14.0 ms)
+julia packages tui/julia (cold depot) ok       460.3 s   peak RAM 4056 MiB (sampled 10 ms, p99 16.5 ms), per-process peaks summed 69733 MiB (partial: over 433 processes, not simultaneous), swap 89 MiB (partial: machine-wide pagefile in use; 89 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 5556 MiB (measured: job PeakJobMemoryUsed)
+julia packages test (cold depot) ok       346.2 s   peak RAM 4622 MiB (sampled 10 ms, p99 17.0 ms), per-process peaks summed 57995 MiB (partial: over 326 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 6333 MiB (measured: job PeakJobMemoryUsed)
+julia packages test/fitting_tests (cold depot) ok       247.1 s   peak RAM 4047 MiB (sampled 10 ms, p99 14.5 ms), per-process peaks summed 12291 MiB (partial: over 45 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 5824 MiB (measured: job PeakJobMemoryUsed)
+stage pytools ok       497.2 s   peak RAM 3504 MiB (sampled 10 ms, p99 14.5 ms), per-process peaks summed 149114 MiB (partial: over 1921 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 4012 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+stage tui  ok        73.4 s   peak RAM 898 MiB (sampled 10 ms, p99 15.0 ms), per-process peaks summed 1621 MiB (partial: over 12 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 2293 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+  trace: 48 fits to run
+  fit SASDMJ9                          ok        28.1 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 14.0 ms)
+  fit SASDAN8                          ok        28.3 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 14.0 ms)
+  fit SASDAH5                          ok        27.2 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 14.0 ms)
+  fit SASDVA2                          ok       386.3 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.4 ms)
+  fit SASDMC6                          ok        43.9 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.6 ms)
+  fit SASDUX3                          ok       724.8 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SASDX52                          ok        50.8 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SASDJ66                          ok        45.9 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SASDP74                          ok        96.4 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SASDG44                          ok        55.6 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
+  fit SASDAP8                          ok       786.5 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
+  fit SASDT65                          ok       207.0 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
+  fit SASDTV4                          ok       356.7 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
+  fit SASDCE8                          ok       324.8 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
+  fit SYN-1BNA-bsa-rna                 ok         7.9 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1BNA-ficoll70                ok         8.9 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1BNA-nacl2m                  ok         6.9 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1BNA-peg3350                 ok         8.4 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1BNA-pll                     ok         8.3 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1BNA-ternary                 ok         6.9 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1BNA-tmao1m                  ok         7.0 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1BNA-trna2                   ok         7.2 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1CRN-dna-rna                 ok         8.3 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1CRN-glycerol40              ok         7.9 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1CRN-ova50                   ok         7.5 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1CRN-peg400                  ok         8.7 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1CRN-pva                     ok         8.7 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1CRN-water                   ok         7.1 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1EHZ-argtris                 ok         8.6 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1EHZ-dnaduplex1              ok         8.8 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1EHZ-peg-bsa                 ok         8.8 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1EHZ-peg20000                ok         9.8 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1EHZ-pvp                     ok         9.1 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1EHZ-sucrose30               ok         7.6 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1EHZ-ubq30                   ok         8.0 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1UBQ-dextran70               ok         9.5 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1UBQ-dna24at1                ok         8.3 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1UBQ-imidazole300            ok         7.9 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1UBQ-lyz20                   ok         7.3 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1UBQ-nacl150                 ok         6.9 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-1UBQ-urea6m                  ok         6.9 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-6LYZ-bsa100                  ok         8.8 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-6LYZ-gdmcl4m                 ok         8.2 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-6LYZ-mgcl2kcl                ok         7.0 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-6LYZ-peg8000                 ok         8.5 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-6LYZ-pluronicf127            ok         8.5 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-6LYZ-rnaap24                 ok         7.5 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  fit SYN-6LYZ-ubq-dna                 ok         7.6 s   peak RAM n/a (no process spawned), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.0 ms)
+  tui test buffer.test.jl              ok        19.9 s   peak RAM 898 MiB (sampled 10 ms, p99 11.0 ms), per-process peaks summed 899 MiB (partial: over 2 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1223 MiB (measured: job PeakJobMemoryUsed)
+  tui test cli.test.jl                 ok        50.0 s   peak RAM 1895 MiB (sampled 10 ms, p99 11.1 ms), per-process peaks summed 1910 MiB (partial: over 3 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 2545 MiB (measured: job PeakJobMemoryUsed)
+  tui test run-project.test.jl         ok       154.2 s   peak RAM 1605 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 4352 MiB (partial: over 307 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 2282 MiB (measured: job PeakJobMemoryUsed)
+  tui test serve.test.jl               ok        18.3 s   peak RAM 1600 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 1922 MiB (partial: over 8 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 2474 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+  tui test settings-file.test.jl       ok        69.2 s   peak RAM 929 MiB (sampled 10 ms, p99 14.5 ms), per-process peaks summed 930 MiB (partial: over 2 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 1253 MiB (measured: job PeakJobMemoryUsed)
+  cli run SASDMJ9                      ok        47.9 s   peak RAM 1748 MiB (sampled 10 ms, p99 14.2 ms), per-process peaks summed 1849 MiB (partial: over 14 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 2567 MiB (measured: job PeakJobMemoryUsed)
+  tui run SASDMJ9                      ok        47.7 s   peak RAM 1830 MiB (sampled 10 ms, p99 14.2 ms), per-process peaks summed 2209 MiB (partial: over 36 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 2611 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+  cli run SASDAN8                      ok        48.9 s   peak RAM 2087 MiB (sampled 10 ms, p99 14.2 ms), per-process peaks summed 2189 MiB (partial: over 14 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 2800 MiB (measured: job PeakJobMemoryUsed)
+  tui run SASDAN8                      ok        48.1 s   peak RAM 2171 MiB (sampled 10 ms, p99 14.2 ms), per-process peaks summed 2502 MiB (partial: over 31 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 2828 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+  cli run SASDAH5                      ok        49.7 s   peak RAM 1932 MiB (sampled 10 ms, p99 14.2 ms), per-process peaks summed 2033 MiB (partial: over 14 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 2963 MiB (measured: job PeakJobMemoryUsed)
+  tui run SASDAH5                      ok        49.4 s   peak RAM 2017 MiB (sampled 10 ms, p99 14.2 ms), per-process peaks summed 2389 MiB (partial: over 35 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 3006 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+  cli run SASDVA2                      ok       699.7 s   peak RAM 3324 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 3460 MiB (partial: over 14 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 4942 MiB (measured: job PeakJobMemoryUsed)
+  tui run SASDVA2                      ok       751.0 s   peak RAM 3582 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 4583 MiB (partial: over 30 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 5044 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+  cli run SASDMC6                      ok        54.0 s   peak RAM 2169 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 2270 MiB (partial: over 14 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 2838 MiB (measured: job PeakJobMemoryUsed)
+  tui run SASDMC6                      ok        51.3 s   peak RAM 2201 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 2540 MiB (partial: over 32 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 2980 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+  output variants SASDMJ9 (rendered: false) ok        68.3 s   peak RAM 1744 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 2408 MiB (partial: over 72 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 2489 MiB (measured: job PeakJobMemoryUsed)
+  trace: 2064 merged statements
+stage trace ok      5678.1 s   peak RAM 3582 MiB (sampled 10 ms, p99 14.0 ms; highest of the nested steps), per-process peaks summed 40891 MiB (partial: over 705 processes, not simultaneous), swap 88 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 5044 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them; highest of the nested steps)
+  juliac (precompile, workload fits, compile, link) ok      2816.6 s   peak RAM 10657 MiB (sampled 10 ms, p99 15.0 ms), per-process peaks summed 77793 MiB (partial: over 542 processes, not simultaneous), swap 97 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 14520 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+  juliac: statements: 2053 compiled, 11 not
+  build paths: 882 strings overwritten in 1 file(s)
+stage julia ok      2831.3 s   peak RAM 10657 MiB (sampled 10 ms, p99 15.0 ms), per-process peaks summed 155616 MiB (partial: over 1088 processes, not simultaneous), swap 97 MiB (partial: machine-wide pagefile in use; 88 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 14520 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+  pytools: 2.3 MiB of unused numpy files left out
+  build paths: 0 strings overwritten in 1 file(s)
+  strip: 1 DLLs the tool refused lost their debug sections: libstdc++-6.dll
+  strip: 67 libraries, 2 executables, 1151.2 MiB -> 953.9 MiB (saved 197.3 MiB)
+stage bundle ok        13.8 s   peak RAM 1369 MiB (sampled 10 ms, p99 15.0 ms), per-process peaks summed 2521 MiB (partial: over 69 processes, not simultaneous), swap 97 MiB (partial: machine-wide pagefile in use; 97 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 741 MiB (measured: job PeakJobMemoryUsed)
+size (bundle) ok         0.1 s   peak RAM n/a (no process spawned), swap 97 MiB (partial: machine-wide pagefile in use; 97 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 5 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.0 ms)
+  build paths: no build path in the bundle (113 files read)
+build paths ok        10.6 s   peak RAM n/a (no process spawned), swap 97 MiB (partial: machine-wide pagefile in use; 97 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 5 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.0 ms)
+archive    ok       626.9 s   peak RAM 720 MiB (sampled 10 ms, p99 15.8 ms), per-process peaks summed 936 MiB (partial: over 12 processes, not simultaneous), swap 97 MiB (partial: machine-wide pagefile in use; 97 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 678 MiB (measured: job PeakJobMemoryUsed)
+unpack (shipped archive) ok        67.1 s   peak RAM 91 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 91 MiB (partial: over 3 processes, not simultaneous), swap 97 MiB (partial: machine-wide pagefile in use; 97 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 69 MiB (measured: job PeakJobMemoryUsed)
+smoke (baysol version) ok         1.9 s   peak RAM 619 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 697 MiB (partial: over 2 processes, not simultaneous), swap 97 MiB (partial: machine-wide pagefile in use; 97 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 895 MiB (measured: job PeakJobMemoryUsed)
+  smoke protein: ok (5.8 s)
+  smoke dna: ok (21.7 s)
+  smoke protein-dna: ok (7.5 s)
+  smoke recipe-sec: ok (5.8 s)
+  smoke recipe-everything: ok (6.4 s)
+  smoke recipe-customs: ok (7.7 s)
+  smoke custom-solutes: ok (15.0 s)
+  smoke sigma-1: ok (6.5 s)
+  smoke sigma-3-seed-fresh: ok (10.8 s)
+  smoke chains-thickness: ok (8.6 s)
+  smoke retry-ladder: ok (7.3 s)
+  smoke plots-tex-sizes: ok (5.8 s)
+smoke fits ok       110.1 s   peak RAM 2501 MiB (sampled 10 ms, p99 17.1 ms), per-process peaks summed 22588 MiB (partial: over 24 processes, not simultaneous), swap 97 MiB (partial: machine-wide pagefile in use; 97 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 4256 MiB (measured: job PeakJobMemoryUsed)
+smoke (frozen tools) ok         0.6 s   peak RAM 51 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 75 MiB (partial: over 2 processes, not simultaneous), swap 97 MiB (partial: machine-wide pagefile in use; 97 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 31 MiB (measured: job PeakJobMemoryUsed)
+cleanroom  ok        82.7 s   peak RAM n/a (no process spawned), swap 97 MiB (partial: machine-wide pagefile in use; 97 MiB at the start of the stage; sampled 10 ms, at most 251 MiB (the OS peak, not exceeded)), commit 0 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.3 ms)
+total      184.1 min
+
+--- step: stage trace ---
+$ bysl fits export SASDMJ9 SASDAN8 SASDAH5 SASDVA2 SASDMC6 --out C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\workload --from C:\Users\Nathan\A...
+bysl fits export: writing into C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\workload
+  SASDMJ9  written
+  SASDAN8  written
+  SASDAH5  written
+  SASDVA2  written
+  SASDMC6  written
+written 5, would write 0, exist 0, skipped 0
+
+--- step: fit SASDMJ9 ---
+   [0.33601, 0.33602)    0
+
+   [-1.31, -1.3 )    0
+
+   [1.79 , 1.795)    0
+   [1.795, 1.8  )    0
+   [1.8  , 1.805)    0
+   [1.805, 1.81 )    0
+   [1.81 , 1.815)    0
+   [1.815, 1.82 )    0
+   [1.82 , 1.825)    0
+
+Fit finished: reduced χ² = 0.86 on the measured points
+  ρₑ   0.3362  (0.3361–0.3362)
+  δρ₁  −1.074  (−1.195 – −0.995)
+  δρ₂  1.957  (1.892–1.994)
+  δρ₃  −5.435  (−10.3 – 1.121)
+  Checks:  converged (R̂ 1.005)
+           no divergent transitions
+           8 of 8 chains used
+  Results: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDMJ9\res.xlsx
+  Figures: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDMJ9\plots/
+  Log:     ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDMJ9\SASDMJ9.LOG
+Wall clock: 18.8 s
+$ bysl fits run SASDMJ9 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\baysol-...
+
+=== fit: SASDMJ9
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SASDMJ9.jl --project=C:\Users\Nathan\BAYSOL\t...
+
+--- step: fit SASDAN8 ---
+   [0.95, 1.0 )    0
+   [1.0 , 1.05)    0
+   [1.05, 1.1 )    0
+   [1.15, 1.2 )    0
+   [1.2 , 1.25)    0
+
+   [0.0205, 0.021 )    0
+
+   [1.2468, 1.247 )    0
+
+Fit finished: reduced χ² = 1.19 on the measured points
+  ρₑ   0.336  (0.3359–0.3361)
+  δρ₁  0.06694  (0.04606–0.09588)
+  δρ₂  −3.948  (−4.207 – −3.764)
+  δρ₃  2.552  (1.877–2.787)
+  Checks:  converged (R̂ 1.002)
+           no divergent transitions
+           8 of 8 chains used
+  Note: 2 posterior modes (see the modes sheet)
+  Results: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAN8\res.xlsx
+  Figures: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAN8\plots/
+  Log:     ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAN8\SASDAN8.LOG
+Wall clock: 21.5 s
+$ bysl fits run SASDAN8 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\baysol-...
+
+=== fit: SASDAN8
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SASDAN8.jl --project=C:\Users\Nathan\BAYSOL\t...
+
+--- step: fit SASDAH5 ---
+   [1.9875, 1.988 )    0
+   [1.988 , 1.9885)    0
+
+[ Info: 248 backbone-less polymer residue(s) of "hydrogenated.pdb" (248 atoms) kept as deposited, without hydrogens
+
+Fit finished: reduced χ² = 1.47 on the measured points
+  ρₑ   0.3376  (0.3373–0.3379)
+  δρ₁  1.997  (1.992–2)
+  δρ₂  1.954  (1.885–1.994)
+  δρ₃  −3.976  (−4.433 – −3.463)
+  Checks:  converged (R̂ 1.002)
+           no divergent transitions
+           8 of 8 chains used
+  Results: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAH5\res.xlsx
+  Figures: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAH5\plots/
+  Log:     ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAH5\SASDAH5.LOG
+Wall clock: 20.8 s
+$ bysl fits run SASDAH5 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\baysol-...
+
+=== fit: SASDAH5
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SASDAH5.jl --project=C:\Users\Nathan\BAYSOL\t...
+
+--- step: fit SASDVA2 ---
+   [0.353 , 0.3535)    0
+
+   [-1.55, -1.5 )    0
+
+[ Info: "SASDVA2_3ODQ": kept ligands from the HETATM records (HEM: 4 residue(s)); they scatter with the hydrogens the file gives, none are added
+
+   [-0.0042, -0.004 )    0
+
+   [1.3  , 1.305)    0
+
+Fit finished: reduced χ² = 1.18 on the measured points
+  ρₑ   0.3472  (0.3438–0.3496)
+  δρ₁  −0.07814  (−0.8099 – −0.01298)
+  δρ₂  0.614  (−4.196 – 0.3589)
+  δρ₃  −2.51  (−8.976 – 1.754)
+  Checks:  converged (R̂ 1.001)
+           0.1 % divergent transitions
+           12 of 12 chains used
+  Results: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDVA2\res.xlsx
+  Figures: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDVA2\plots/
+  Log:     ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDVA2\SASDVA2.LOG
+Wall clock: 379.8 s
+$ bysl fits run SASDVA2 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\baysol-...
+
+=== fit: SASDVA2
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SASDVA2.jl --project=C:\Users\Nathan\BAYSOL\t...
+
+--- step: fit SASDMC6 ---
+   [0.336175, 0.33618 )    0
+
+[ Info: "SASDMC6_fit1_model1": kept ligands from the HETATM records (K: 2 residue(s)); they scatter with the hydrogens the file gives, none are added
+
+   [-0.06 , -0.058)    0
+
+   [1.241 , 1.2415)    0
+   [1.2415, 1.242 )    0
+   [1.242 , 1.2425)    0
+   [1.2435, 1.244 )    0
+   [1.245 , 1.2455)    0
+
+Fit finished: reduced χ² = 3.17 on the measured points
+  ρₑ   0.3363  (0.3362–0.3363)
+  δρ₁  −0.0307  (−0.06029 – 0.01017)
+  δρ₂  0.2614  (−1.435 – 1.845)
+  δρ₃  −2.669  (−9.235 – 2.558)
+  Checks:  converged (R̂ 1.005)
+           0.0 % divergent transitions
+           8 of 8 chains used
+  Results: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDMC6\res.xlsx
+  Figures: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDMC6\plots/
+  Log:     ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDMC6\SASDMC6.LOG
+Wall clock: 37.0 s
+$ bysl fits run SASDMC6 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\baysol-...
+
+=== fit: SASDMC6
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SASDMC6.jl --project=C:\Users\Nathan\BAYSOL\t...
+
+--- step: fit SASDUX3 ---
+   [0.33538, 0.3354 )    0
+
+   [-0.0,  0.1)    0
+
+   [-3.2, -3.0)    0
+
+[ Info: pdb2pqr dropped 17 heavy atom(s) of "SASDUX3_fit1_model1.pdb"; restored from the input
+[ Info: "SASDUX3_fit1_model1": kept ligands from the HETATM records (ADP: 17 residue(s), MG: 17 residue(s)); they scatter with the hydrogens the file gives, ...
+   [20.5, 21.0)    0
+
+   [1.16, 1.18)    0
+   [1.18, 1.2 )    0
+   [1.2 , 1.22)    0
+
+Fit finished: reduced χ² = 0.91 on the measured points
+  ρₑ   0.3357  (0.3355–0.3358)
+  δρ₁  −0.1843  (−1.029 – 1.749)
+  δρ₂  −0.8022  (−1.899 – 1.626)
+  δρ₃  −1.551  (−9.36 – 2.317)
+  Checks:  converged (R̂ 1.006)
+           no divergent transitions
+           10 of 10 chains used
+  Note: 2 posterior modes (see the modes sheet)
+  Results: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDUX3\res_fit1.xlsx
+  Figures: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDUX3\plots/
+  Log:     ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDUX3\SASDUX3.LOG
+Wall clock: 717.4 s
+$ bysl fits run SASDUX3 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\baysol-...
+
+=== fit: SASDUX3
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SASDUX3.jl --project=C:\Users\Nathan\BAYSOL\t...
+
+--- step: fit SASDX52 ---
+   [-0.6 , -0.58)    0
+
+   [-8.5, -8.0)    0
+   [-7.5, -7.0)    0
+
+   [1.3e-8 , 1.35e-8)    0
+   [1.5e-8 , 1.55e-8)    0
+
+   [-0.0076, -0.0074)    0
+   [-0.0062, -0.006 )    0
+   [-0.006 , -0.0058)    0
+   [-0.005 , -0.0048)    0
+
+Fit finished: reduced χ² = 0.30 on the measured points
+  ρₑ   0.3406  (0.3402–0.341)
+  δρ₁  −0.1966  (−0.4281 – −0.1015)
+  δρ₂  −3.024  (−5.667 – −1.547)
+  δρ₃  1.42  (−1.34 – 2.713)
+  Checks:  converged (R̂ 1.004)
+           0.0 % divergent transitions
+           10 of 10 chains used
+  Note: 2 posterior modes (see the modes sheet)
+  Results: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDX52\res.xlsx
+  Figures: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDX52\plots/
+  Log:     ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDX52\SASDX52.LOG
+Wall clock: 43.5 s
+$ bysl fits run SASDX52 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\baysol-...
+
+=== fit: SASDX52
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SASDX52.jl --project=C:\Users\Nathan\BAYSOL\t...
+
+--- step: fit SASDJ66 ---
+   [0.33512, 0.33513)    0
+   [0.33514, 0.33515)    0
+   [0.33515, 0.33516)    0
+
+   [-0.1,  0.0)    0
+
+   [-5.4, -5.2)    0
+
+[ Info: pdb2pqr dropped 2 heavy atom(s) of "SASDJ66_fit1_model1.pdb"; restored from the input (2 H5T removed with the restored phosphorus)
+   [4.8e-5, 5.0e-5)    0
+   [5.2e-5, 5.4e-5)    0
+   [5.4e-5, 5.6e-5)    0
+   [5.6e-5, 5.8e-5)    0
+   [5.8e-5, 6.0e-5)    0
+
+   [-0.07, -0.06)    0
+   [-0.06, -0.05)    0
+   [-0.05, -0.04)    0
+   [-0.04, -0.03)    0
+   [-0.03, -0.02)    0
+   [-0.02, -0.01)    0
+   [ 0.01,  0.02)    0
+   [ 0.02,  0.03)    0
+
+   [1.22, 1.23)    0
+   [1.23, 1.24)    0
+   [1.24, 1.25)    0
+   [1.25, 1.26)    0
+   [1.26, 1.27)    0
+
+Fit finished: reduced χ² = 0.99 on the measured points
+  ρₑ   0.3353  (0.3352–0.3354)
+  δρ₁  −0.824  (−1.072 – 1.826)
+  δρ₂  −0.1672  (−2.632 – 1.681)
+  δρ₃  −1.655  (−8.822 – 2.447)
+  Checks:  converged (R̂ 1.007)
+           no divergent transitions
+           9 of 9 chains used
+  Note: c1 (excluded volume) sits on its bound
+  Note: 2 posterior modes (see the modes sheet)
+  Results: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDJ66\res_fit1.xlsx
+  Figures: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDJ66\plots/
+  Log:     ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDJ66\SASDJ66.LOG
+Wall clock: 38.7 s
+$ bysl fits run SASDJ66 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\baysol-...
+
+=== fit: SASDJ66
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SASDJ66.jl --project=C:\Users\Nathan\BAYSOL\t...
+
+--- step: fit SASDP74 ---
+   [-1.2, -1.1)    0
+   [-1.1, -1.0)    0
+
+   [1.251, 1.252)    0
+
+Fit finished: reduced χ² = 1.03 on the measured points
+  ρₑ   0.3361  (0.336–0.3361)
+  δρ₁  −0.1541  (−0.324 – −0.04225)
+  δρ₂  0.2259  (−0.4098 – 0.7387)
+  δρ₃  −8.549  (−10.87 – −2.741)
+  Checks:  converged (R̂ 1.003)
+           0.1 % divergent transitions
+           8 of 8 chains used
+  Results: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDP74\res.xlsx
+  Figures: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDP74\plots/
+  Log:     ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDP74\SASDP74.LOG
+Wall clock: 89.6 s
+$ bysl fits run SASDP74 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\baysol-...
+
+=== fit: SASDP74
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SASDP74.jl --project=C:\Users\Nathan\BAYSOL\t...
+
+--- step: fit SASDG44 ---
+   [-0.4, -0.2)    0
+   [-0.2,  0.0)    0
+   [ 0.0,  0.2)    0
+
+   [4.4e-5, 4.6e-5)    0
+
+   [1.195, 1.2  )    0
+   [1.2  , 1.205)    0
+   [1.205, 1.21 )    0
+   [1.21 , 1.215)    0
+   [1.215, 1.22 )    0
+   [1.22 , 1.225)    0
+
+Fit finished: reduced χ² = 0.34 on the measured points
+  ρₑ   0.3357  (0.3356–0.3358)
+  δρ₁  0.6515  (−3.406 – 1.711)
+  δρ₂  −2.163  (−3.034 – 1.45)
+  δρ₃  1.289  (−5.973 – 2.666)
+  Checks:  converged (R̂ 1.002)
+           no divergent transitions
+           9 of 9 chains used
+  Note: 2 posterior modes (see the modes sheet)
+  Results: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDG44\res.xlsx
+  Figures: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDG44\plots/
+  Log:     ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDG44\SASDG44.LOG
+Wall clock: 49.3 s
+$ bysl fits run SASDG44 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\baysol-...
+
+=== fit: SASDG44
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SASDG44.jl --project=C:\Users\Nathan\BAYSOL\t...
+
+--- step: fit SASDAP8 ---
+   [-0.7 , -0.65)    0
+   [-0.65, -0.6 )    0
+   [-0.6 , -0.55)    0
+   [-0.55, -0.5 )    0
+   [-0.5 , -0.45)    0
+   [-0.45, -0.4 )    0
+   [-0.4 , -0.35)    0
+   [-0.35, -0.3 )    0
+   [-0.3 , -0.25)    0
+   [-0.25, -0.2 )    0
+   [-0.2 , -0.15)    0
+   [-0.15, -0.1 )    0
+   [-0.1 , -0.05)    0
+   [-0.05,  0.0 )    0
+   [ 0.0 ,  0.05)    0
+   [ 0.05,  0.1 )    0
+   [ 0.1 ,  0.15)    0
+   [ 0.15,  0.2 )    0
+   [ 0.2 ,  0.25)    0
+   [ 0.25,  0.3 )    0
+   [ 0.3 ,  0.35)    0
+   [ 0.35,  0.4 )    0
+   [ 0.4 ,  0.45)    0
+   [ 0.45,  0.5 )    0
+   [ 0.5 ,  0.55)    0
+   [ 0.55,  0.6 )    0
+   [ 0.6 ,  0.65)    0
+   [ 0.65,  0.7 )    0
+
+   [1.262, 1.264)    0
+   [1.264, 1.266)    0
+   [1.266, 1.268)    0
+   [1.268, 1.27 )    0
+   [1.27 , 1.272)    0
+   [1.272, 1.274)    0
+   [1.274, 1.276)    0
+   [1.276, 1.278)    0
+   [1.278, 1.28 )    0
+   [1.28 , 1.282)    0
+   [1.282, 1.284)    0
+   [1.284, 1.286)    0
+   [1.286, 1.288)    0
+   [1.288, 1.29 )    0
+   [1.29 , 1.292)    0
+   [1.292, 1.294)    0
+
+Fit finished: reduced χ² = 0.85 on the measured points
+  ρₑ   0.3346  (0.3345–0.3346)
+  δρ₁  0.8805  (−0.8645 – 0.9458)
+  δρ₂  −0.2701  (−2.929 – 0.5772)
+  δρ₃  −1.491  (−8.846 – 2.52)
+  Checks:  converged (R̂ 1.004)
+           no divergent transitions
+           10 of 10 chains used
+  Note: c1 (excluded volume) sits on its bound
+  Note: 3 posterior modes (see the modes sheet)
+  Results: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAP8\res.xlsx
+  Figures: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAP8\plots/
+  Log:     ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAP8\SASDAP8.LOG
+Wall clock: 780.1 s
+$ bysl fits run SASDAP8 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\baysol-...
+
+=== fit: SASDAP8
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SASDAP8.jl --project=C:\Users\Nathan\BAYSOL\t...
+
+--- step: fit SASDT65 ---
+   [-1.2, -1.1)    0
+   [-1.1, -1.0)    0
+   [-1.0, -0.9)    0
+
+   [2.9e-9, 3.0e-9)    0
+   [3.0e-9, 3.1e-9)    0
+
+   [-0.00024 , -0.000235)    0
+
+   [1.224 , 1.2242)    0
+   [1.2242, 1.2244)    0
+   [1.2244, 1.2246)    0
+
+Fit finished: reduced χ² = 1.08 on the measured points
+  ρₑ   0.3404  (0.34–0.341)
+  δρ₁  1.074  (0.978–1.091)
+  δρ₂  −2.575  (−3.017 – −1.881)
+  δρ₃  −4.219  (−9.902 – −0.4304)
+  Checks:  converged (R̂ 1.006)
+           no divergent transitions
+           8 of 8 chains used
+  Note: 3 posterior modes (see the modes sheet)
+  Results: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDT65\res.xlsx
+  Figures: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDT65\plots/
+  Log:     ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDT65\SASDT65.LOG
+Wall clock: 200.4 s
+$ bysl fits run SASDT65 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\baysol-...
+
+=== fit: SASDT65
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SASDT65.jl --project=C:\Users\Nathan\BAYSOL\t...
+
+--- step: fit SASDTV4 ---
+   [0.33586, 0.33587)    0
+   [0.33587, 0.33588)    0
+
+   [0.118, 0.12 )    0
+   [0.164, 0.166)    0
+
+   [ 0.13,  0.14)    0
+   [ 0.18,  0.19)    0
+   [ 0.19,  0.2 )    0
+
+   [-4.7 , -4.65)    0
+   [-3.55, -3.5 )    0
+
+   [3.0e-7 , 3.05e-7)    0
+
+   [1.2115 , 1.21155)    0
+   [1.21155, 1.2116 )    0
+   [1.2116 , 1.21165)    0
+   [1.21165, 1.2117 )    0
+   [1.2117 , 1.21175)    0
+
+Fit finished: reduced χ² = 1.34 on the measured points
+  ρₑ   0.3357  (0.3356–0.3358)
+  δρ₁  0.1541  (0.1338–0.1602)
+  δρ₂  −0.1027  (−0.1093 – 0.05755)
+  δρ₃  −4.002  (−4.431 – −3.716)
+  Checks:  converged (R̂ 1.001)
+           no divergent transitions
+           8 of 8 chains used
+  Note: 2 posterior modes (see the modes sheet)
+  Results: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDTV4\res.xlsx
+  Figures: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDTV4\plots/
+  Log:     ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDTV4\SASDTV4.LOG
+Wall clock: 350.2 s
+$ bysl fits run SASDTV4 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\baysol-...
+
+=== fit: SASDTV4
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SASDTV4.jl --project=C:\Users\Nathan\BAYSOL\t...
+
+--- step: fit SASDCE8 ---
+   [1.9936, 1.9938)    0
+   [1.994 , 1.9942)    0
+
+   [-1.35, -1.34)    0
+
+[ Info: "SASDCE8_fit1_model1": kept ligands from the HETATM records (DOM: 4 residue(s), DTT: 4 residue(s)); they scatter with the hydrogens the file gives, n...
+   [1.45e-5 , 1.452e-5)    0
+   [1.452e-5, 1.454e-5)    0
+
+   [4.25 , 4.255)    0
+
+   [1.13225, 1.1323 )    0
+
+Fit finished: reduced χ² = 28.98 on the measured points
+  ρₑ   0.3361  (0.336–0.3362)
+  δρ₁  −0.3828  (−0.3858 – −0.38)
+  δρ₂  1.999  (1.997–2)
+  δρ₃  −1.495  (−1.574 – −1.41)
+  Checks:  converged (R̂ 1.003)
+           no divergent transitions
+           8 of 8 chains used
+  Results: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDCE8\res.xlsx
+  Figures: ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDCE8\plots/
+  Log:     ..\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDCE8\SASDCE8.LOG
+Wall clock: 317.9 s
+$ bysl fits run SASDCE8 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\baysol-...
+
+=== fit: SASDCE8
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SASDCE8.jl --project=C:\Users\Nathan\BAYSOL\t...
+
+--- step: fit SYN-1BNA-bsa-rna ---
+rho_e buffer = 0.33917774154861446 ± 0.00020219934304579833 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1BNA-bsa-rna --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Loca...
+
+=== fit: SYN-1BNA-bsa-rna
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1BNA-bsa-rna.jl --project=C:\Users\Nathan...
+
+--- step: fit SYN-1BNA-ficoll70 ---
+rho_e = 0.34414758020729047 +- 0.001137717073593733 e/A^3 (water 0.3332920001104711)
+wrote SYN-1BNA-ficoll70.profile.tsv and SYN-1BNA-ficoll70.solvent.txt
+$ bysl fits run SYN-1BNA-ficoll70 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Loc...
+
+=== fit: SYN-1BNA-ficoll70
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1BNA-ficoll70.jl --project=C:\Users\Natha...
+
+--- step: fit SYN-1BNA-nacl2m ---
+SYN-1BNA-nacl2m: ρₑ = 0.355944 ± 0.000227 e/Å³ (water 0.333292); I(q=0.01) = 4.965e+06
+wrote C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\synthetic_tests\SYN-1BNA-nacl2m\SYN-1BNA-nacl2m.profile.tsv and C:\Users\...
+$ bysl fits run SYN-1BNA-nacl2m --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local...
+
+=== fit: SYN-1BNA-nacl2m
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1BNA-nacl2m.jl --project=C:\Users\Nathan\...
+
+--- step: fit SYN-1BNA-peg3350 ---
+rho_e = 0.33577999802695835 +- 0.00018676084305456827 e/A^3 (water 0.3332920001104711)
+wrote SYN-1BNA-peg3350.profile.tsv and SYN-1BNA-peg3350.solvent.txt
+$ bysl fits run SYN-1BNA-peg3350 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Loca...
+
+=== fit: SYN-1BNA-peg3350
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1BNA-peg3350.jl --project=C:\Users\Nathan...
+
+--- step: fit SYN-1BNA-pll ---
+rho_e = 0.3333569459618606 +- 7.429832480754832e-6 e/A^3 (water 0.3332920001104711)
+wrote SYN-1BNA-pll.profile.tsv and SYN-1BNA-pll.solvent.txt
+$ bysl fits run SYN-1BNA-pll --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\ba...
+
+=== fit: SYN-1BNA-pll
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1BNA-pll.jl --project=C:\Users\Nathan\BAY...
+
+--- step: fit SYN-1BNA-ternary ---
+SYN-1BNA-ternary: ρₑ = 0.366941 ± 0.000497 e/Å³ (water 0.333292); I(q=0.01) = 4.7e+06
+wrote C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\synthetic_tests\SYN-1BNA-ternary\SYN-1BNA-ternary.profile.tsv and C:\User...
+$ bysl fits run SYN-1BNA-ternary --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Loca...
+
+=== fit: SYN-1BNA-ternary
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1BNA-ternary.jl --project=C:\Users\Nathan...
+
+--- step: fit SYN-1BNA-tmao1m ---
+SYN-1BNA-tmao1m: ρₑ = 0.334148 ± 0.000019 e/Å³ (water 0.333292); I(q=0.01) = 5.511e+06
+wrote C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\synthetic_tests\SYN-1BNA-tmao1m\SYN-1BNA-tmao1m.profile.tsv and C:\Users\...
+$ bysl fits run SYN-1BNA-tmao1m --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local...
+
+=== fit: SYN-1BNA-tmao1m
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1BNA-tmao1m.jl --project=C:\Users\Nathan\...
+
+--- step: fit SYN-1BNA-trna2 ---
+rho_e buffer = 0.3353159887914946 ± 2.3838474279177883e-5 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1BNA-trna2 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\...
+
+=== fit: SYN-1BNA-trna2
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1BNA-trna2.jl --project=C:\Users\Nathan\B...
+
+--- step: fit SYN-1CRN-dna-rna ---
+rho_e buffer = 0.33547430334674505 ± 2.557431616279682e-5 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1CRN-dna-rna --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Loca...
+
+=== fit: SYN-1CRN-dna-rna
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1CRN-dna-rna.jl --project=C:\Users\Nathan...
+
+--- step: fit SYN-1CRN-glycerol40 ---
+SYN-1CRN-glycerol40: ρₑ = 0.368702 ± 0.004969 e/Å³ (water 0.333292); I(q=0.01) = 1.589e+06
+wrote C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\synthetic_tests\SYN-1CRN-glycerol40\SYN-1CRN-glycerol40.profile.tsv and C...
+$ bysl fits run SYN-1CRN-glycerol40 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\L...
+
+=== fit: SYN-1CRN-glycerol40
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1CRN-glycerol40.jl --project=C:\Users\Nat...
+
+--- step: fit SYN-1CRN-ova50 ---
+rho_e buffer = 0.33882631187366924 ± 0.0001926500594765513 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1CRN-ova50 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\...
+
+=== fit: SYN-1CRN-ova50
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1CRN-ova50.jl --project=C:\Users\Nathan\B...
+
+--- step: fit SYN-1CRN-peg400 ---
+rho_e = 0.33797201573727836 +- 0.0003660375124122107 e/A^3 (water 0.3332920001104711)
+wrote SYN-1CRN-peg400.profile.tsv and SYN-1CRN-peg400.solvent.txt
+$ bysl fits run SYN-1CRN-peg400 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local...
+
+=== fit: SYN-1CRN-peg400
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1CRN-peg400.jl --project=C:\Users\Nathan\...
+
+--- step: fit SYN-1CRN-pva ---
+rho_e = 0.33559908760128326 +- 0.0001619506339633263 e/A^3 (water 0.3332920001104711)
+wrote SYN-1CRN-pva.profile.tsv and SYN-1CRN-pva.solvent.txt
+$ bysl fits run SYN-1CRN-pva --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\ba...
+
+=== fit: SYN-1CRN-pva
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1CRN-pva.jl --project=C:\Users\Nathan\BAY...
+
+--- step: fit SYN-1CRN-water ---
+SYN-1CRN-water: ρₑ = 0.333292 ± 0.000007 e/Å³ (water 0.333292); I(q=0.01) = 1.983e+06
+wrote C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\synthetic_tests\SYN-1CRN-water\SYN-1CRN-water.profile.tsv and C:\Users\Na...
+$ bysl fits run SYN-1CRN-water --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\...
+
+=== fit: SYN-1CRN-water
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1CRN-water.jl --project=C:\Users\Nathan\B...
+
+--- step: fit SYN-1EHZ-argtris ---
+[ Info: pdb2pqr dropped 1 heavy atom(s) of "hydrogenated.pdb.sanitized.pdb"; restored from the input (1 H5T removed with the restored phosphorus)
+[ Info: "1EHZ": kept ligands from the HETATM records (MG: 6 residue(s), MN: 3 residue(s)); they scatter with the hydrogens the file gives, none are added
+SYN-1EHZ-argtris: ρₑ = 0.343498 ± 0.000483 e/Å³ (water 0.333292); I(q=0.01) = 5.727e+07
+wrote C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\synthetic_tests\SYN-1EHZ-argtris\SYN-1EHZ-argtris.profile.tsv and C:\User...
+$ bysl fits run SYN-1EHZ-argtris --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Loca...
+
+=== fit: SYN-1EHZ-argtris
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1EHZ-argtris.jl --project=C:\Users\Nathan...
+
+--- step: fit SYN-1EHZ-dnaduplex1 ---
+[ Info: pdb2pqr dropped 1 heavy atom(s) of "hydrogenated.pdb.sanitized.pdb"; restored from the input (1 H5T removed with the restored phosphorus)
+[ Info: "1EHZ": kept ligands from the HETATM records (MG: 6 residue(s), MN: 3 residue(s)); they scatter with the hydrogens the file gives, none are added
+rho_e buffer = 0.33514921683090054 ± 1.972941765798761e-5 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1EHZ-dnaduplex1 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\L...
+
+=== fit: SYN-1EHZ-dnaduplex1
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1EHZ-dnaduplex1.jl --project=C:\Users\Nat...
+
+--- step: fit SYN-1EHZ-peg-bsa ---
+[ Info: "1EHZ": kept ligands from the HETATM records (MG: 6 residue(s), MN: 3 residue(s)); they scatter with the hydrogens the file gives, none are added
+rho_e buffer = 0.34150326285506355 ± 0.00027507096279849873 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1EHZ-peg-bsa --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Loca...
+
+=== fit: SYN-1EHZ-peg-bsa
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1EHZ-peg-bsa.jl --project=C:\Users\Nathan...
+
+--- step: fit SYN-1EHZ-peg20000 ---
+[ Info: pdb2pqr dropped 1 heavy atom(s) of "hydrogenated.pdb.sanitized.pdb"; restored from the input (1 H5T removed with the restored phosphorus)
+[ Info: "1EHZ": kept ligands from the HETATM records (MG: 6 residue(s), MN: 3 residue(s)); they scatter with the hydrogens the file gives, none are added
+rho_e = 0.3347957515987863 +- 0.00011246900661088047 e/A^3 (water 0.3332920001104711)
+wrote SYN-1EHZ-peg20000.profile.tsv and SYN-1EHZ-peg20000.solvent.txt
+$ bysl fits run SYN-1EHZ-peg20000 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Loc...
+
+=== fit: SYN-1EHZ-peg20000
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1EHZ-peg20000.jl --project=C:\Users\Natha...
+
+--- step: fit SYN-1EHZ-pvp ---
+[ Info: "1EHZ": kept ligands from the HETATM records (MG: 6 residue(s), MN: 3 residue(s)); they scatter with the hydrogens the file gives, none are added
+rho_e = 0.3361426192478593 +- 0.00016866997668645072 e/A^3 (water 0.3332920001104711)
+wrote SYN-1EHZ-pvp.profile.tsv and SYN-1EHZ-pvp.solvent.txt
+$ bysl fits run SYN-1EHZ-pvp --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\ba...
+
+=== fit: SYN-1EHZ-pvp
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1EHZ-pvp.jl --project=C:\Users\Nathan\BAY...
+
+--- step: fit SYN-1EHZ-sucrose30 ---
+[ Info: "1EHZ": kept ligands from the HETATM records (MG: 6 residue(s), MN: 3 residue(s)); they scatter with the hydrogens the file gives, none are added
+SYN-1EHZ-sucrose30: ρₑ = 0.367629 ± 0.000692 e/Å³ (water 0.333292); I(q=0.01) = 5.066e+07
+wrote C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\synthetic_tests\SYN-1EHZ-sucrose30\SYN-1EHZ-sucrose30.profile.tsv and C:\...
+$ bysl fits run SYN-1EHZ-sucrose30 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Lo...
+
+=== fit: SYN-1EHZ-sucrose30
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1EHZ-sucrose30.jl --project=C:\Users\Nath...
+
+--- step: fit SYN-1EHZ-ubq30 ---
+[ Info: "1EHZ": kept ligands from the HETATM records (MG: 6 residue(s), MN: 3 residue(s)); they scatter with the hydrogens the file gives, none are added
+rho_e buffer = 0.33730647660060004 ± 0.00011726962508149166 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1EHZ-ubq30 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\...
+
+=== fit: SYN-1EHZ-ubq30
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1EHZ-ubq30.jl --project=C:\Users\Nathan\B...
+
+--- step: fit SYN-1UBQ-dextran70 ---
+rho_e = 0.34422382074483726 +- 0.0006894755035753597 e/A^3 (water 0.3332920001104711)
+wrote SYN-1UBQ-dextran70.profile.tsv and SYN-1UBQ-dextran70.solvent.txt
+$ bysl fits run SYN-1UBQ-dextran70 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Lo...
+
+=== fit: SYN-1UBQ-dextran70
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1UBQ-dextran70.jl --project=C:\Users\Nath...
+
+--- step: fit SYN-1UBQ-dna24at1 ---
+rho_e buffer = 0.3351450995462893 ± 1.9075992202162742e-5 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1UBQ-dna24at1 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Loc...
+
+=== fit: SYN-1UBQ-dna24at1
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1UBQ-dna24at1.jl --project=C:\Users\Natha...
+
+--- step: fit SYN-1UBQ-imidazole300 ---
+SYN-1UBQ-imidazole300: ρₑ = 0.339638 ± 0.000090 e/Å³ (water 0.333292); I(q=0.01) = 5.771e+06
+wrote C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\synthetic_tests\SYN-1UBQ-imidazole300\SYN-1UBQ-imidazole300.profile.tsv a...
+$ bysl fits run SYN-1UBQ-imidazole300 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData...
+
+=== fit: SYN-1UBQ-imidazole300
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1UBQ-imidazole300.jl --project=C:\Users\N...
+
+--- step: fit SYN-1UBQ-lyz20 ---
+rho_e buffer = 0.33660231829287657 ± 8.262081537167792e-5 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1UBQ-lyz20 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local\...
+
+=== fit: SYN-1UBQ-lyz20
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1UBQ-lyz20.jl --project=C:\Users\Nathan\B...
+
+--- step: fit SYN-1UBQ-nacl150 ---
+SYN-1UBQ-nacl150: ρₑ = 0.334991 ± 0.000018 e/Å³ (water 0.333292); I(q=0.01) = 5.945e+06
+wrote C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\synthetic_tests\SYN-1UBQ-nacl150\SYN-1UBQ-nacl150.profile.tsv and C:\User...
+$ bysl fits run SYN-1UBQ-nacl150 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Loca...
+
+=== fit: SYN-1UBQ-nacl150
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1UBQ-nacl150.jl --project=C:\Users\Nathan...
+
+--- step: fit SYN-1UBQ-urea6m ---
+SYN-1UBQ-urea6m: ρₑ = 0.360468 ± 0.000553 e/Å³ (water 0.333292); I(q=0.01) = 5.025e+06
+wrote C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\synthetic_tests\SYN-1UBQ-urea6m\SYN-1UBQ-urea6m.profile.tsv and C:\Users\...
+$ bysl fits run SYN-1UBQ-urea6m --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local...
+
+=== fit: SYN-1UBQ-urea6m
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-1UBQ-urea6m.jl --project=C:\Users\Nathan\...
+
+--- step: fit SYN-6LYZ-bsa100 ---
+rho_e buffer = 0.34303950502034714 ± 0.0004028769539690595 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-6LYZ-bsa100 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Local...
+
+=== fit: SYN-6LYZ-bsa100
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-6LYZ-bsa100.jl --project=C:\Users\Nathan\...
+
+--- step: fit SYN-6LYZ-gdmcl4m ---
+SYN-6LYZ-gdmcl4m: ρₑ = 0.363706 ± 0.000633 e/Å³ (water 0.333292); I(q=0.01) = 1.342e+07
+wrote C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\synthetic_tests\SYN-6LYZ-gdmcl4m\SYN-6LYZ-gdmcl4m.profile.tsv and C:\User...
+$ bysl fits run SYN-6LYZ-gdmcl4m --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Loca...
+
+=== fit: SYN-6LYZ-gdmcl4m
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-6LYZ-gdmcl4m.jl --project=C:\Users\Nathan...
+
+--- step: fit SYN-6LYZ-mgcl2kcl ---
+SYN-6LYZ-mgcl2kcl: ρₑ = 0.335024 ± 0.000024 e/Å³ (water 0.333292); I(q=0.01) = 1.619e+07
+wrote C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\synthetic_tests\SYN-6LYZ-mgcl2kcl\SYN-6LYZ-mgcl2kcl.profile.tsv and C:\Us...
+$ bysl fits run SYN-6LYZ-mgcl2kcl --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Loc...
+
+=== fit: SYN-6LYZ-mgcl2kcl
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-6LYZ-mgcl2kcl.jl --project=C:\Users\Natha...
+
+--- step: fit SYN-6LYZ-peg8000 ---
+rho_e = 0.33729717980583046 +- 0.00029937947452887405 e/A^3 (water 0.3332920001104711)
+wrote SYN-6LYZ-peg8000.profile.tsv and SYN-6LYZ-peg8000.solvent.txt
+$ bysl fits run SYN-6LYZ-peg8000 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Loca...
+
+=== fit: SYN-6LYZ-peg8000
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-6LYZ-peg8000.jl --project=C:\Users\Nathan...
+
+--- step: fit SYN-6LYZ-pluronicf127 ---
+rho_e = 0.33541195257786394 +- 0.00011863272141966358 e/A^3 (water 0.3332920001104711)
+wrote SYN-6LYZ-pluronicf127.profile.tsv and SYN-6LYZ-pluronicf127.solvent.txt
+$ bysl fits run SYN-6LYZ-pluronicf127 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData...
+
+=== fit: SYN-6LYZ-pluronicf127
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-6LYZ-pluronicf127.jl --project=C:\Users\N...
+
+--- step: fit SYN-6LYZ-rnaap24 ---
+rho_e buffer = 0.3351562852204394 ± 1.917172674797576e-5 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-6LYZ-rnaap24 --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Loca...
+
+=== fit: SYN-6LYZ-rnaap24
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-6LYZ-rnaap24.jl --project=C:\Users\Nathan...
+
+--- step: fit SYN-6LYZ-ubq-dna ---
+rho_e buffer = 0.33669293309037 ± 7.9704016855889e-5 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-6LYZ-ubq-dna --trace-compile C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\Nathan\AppData\Loca...
+
+=== fit: SYN-6LYZ-ubq-dna
+$ julia --startup-file=no --trace-compile=C:\Users\Nathan\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SYN-6LYZ-ubq-dna.jl --project=C:\Users\Nathan...
+
+--- step: size (bundle) ---
+bundle 953.9 MiB in 113 files
+
+--- step: smoke (baysol version) ---
+v0.6.0 yãoonda
+
+--- step: cleanroom ---
+WARNING: Task may not run because /ST is earlier than current time.
+SUCCESS: The scheduled task "baysol-cleanroom-sandbox" has successfully been created.
+SUCCESS: Attempted to run the scheduled task "baysol-cleanroom-sandbox".
+SUCCESS: The scheduled task "baysol-cleanroom-sandbox" was successfully deleted.
+run     sandbox                sandbox
+ok      sandbox: install, self-delete, version, TUI and fit ran (INSTALL SELFDELETE VERSION TUI FIT EXIT)
+
+--- size ---
+total	bundle	1000271576
+archive	compressed	168118749
+component	baysol (Julia code, compiled in)	673338368
+component	Node and TUI (baysol-tui)	109649408
+component	libLLVM	78857728
+component	Python tools (lib/pytools)	69459506
+component	Julia runtime and JLL libraries (julia/)	68902912
+component	other (launcher, icon, licence)	63466
+component	artifact markers (share/)	188
+kind	executable	810750464
+kind	shared library	188716248
+kind	other	802286
+kind	data (.json/.tsv/.7z/...)	2578
+largest	bin/baysol.exe	673338368
+largest	baysol-tui.exe	109649408
+largest	bin/libLLVM-18jl.dll	78857728
+largest	bin/libopenblas64_.dll	34708480
+largest	lib/pytools/baysol-pytools.exe	27762688
+largest	lib/pytools/numpy.libs/libscipy_openblas64_-4e39871015dc1470c682dc512497ee22.dll	20589568
+largest	lib/pytools/python312.dll	6931968
+largest	bin/libcrypto-3-x64.dll	5428224
+largest	lib/pytools/libcrypto-3.dll	5217280
+largest	lib/pytools/numpy/_core/_multiarray_umath.pyd	3855872
+largest	bin/libjulia-internal.dll	3414528
+largest	bin/libgfortran-5.dll	3314176
+largest	bin/libstdc++-6.dll	2239488
+largest	bin/libcholmod.dll	2235904
+largest	bin/libjulia-codegen.dll	1820160
+largest	bin/libsqlite3-0.dll	1239040
+largest	bin/libssl-3-x64.dll	1213440
+largest	bin/libblastrampoline-5.dll	1208832
+largest	lib/pytools/unicodedata.pyd	1140592
+largest	bin/libmlir_c_runner_utils.dll	1051136
+largest	bin/libumfpack.dll	805888
+largest	lib/pytools/libssl-3.dll	780800
+largest	bin/libcurl-4.dll	754176
+largest	bin/libpcre2-8-0.dll	672256
+largest	bin/libpcre2-8.dll	672256
+largest	bin/libgmp-10.dll	610304
+largest	bin/libgmp.dll	610304
+largest	bin/libpcre2-16-0.dll	602112
+largest	bin/libpcre2-16.dll	602112
+largest	bin/libpcre2-32-0.dll	569344
+artifact	artifacts/b2cc1ddc8dc0352437303efa0dc880a14f972a29	47
+artifact	artifacts/c1bc0753f7d08c4dcb1f132c45ca0cc509294c81	47
+artifact	artifacts/d9ba205e5a16ced8fbf43cd4e63584142435dbd2	47
+artifact	artifacts/e0bdb37e5b9d5005d93e4b869c947678f67fb5cf	47
+pyPackage	(files in lib/pytools)	43273944
+pyPackage	numpy.libs	21144064
+pyPackage	numpy	3968512
+pyPackage	pdb2pqr	503149
+pyPackage	charset_normalizer	331776
+pyPackage	certifi	223646
+pyPackage	propka	14415
+extra	licence files	7652
+
+--- machine ---
+cpu     	Intel(R) Core(TM) i5-8400 CPU @ 2.80GHz
+threads 	6
+buildThreads    	4
+ram     	16317 MiB
+swap    	unknown
