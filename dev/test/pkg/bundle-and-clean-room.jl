@@ -327,6 +327,7 @@ libatomic.so.1 (libc6,x86-64) => /usr/lib64/libatomic.so.1
     script = P.squashfuse_guest_script()
     @test occursin("gcc -dumpmachine", script) && !occursin("x86_64", script)
     @test occursin("build squashfuse-fuse4", script)
+    @test occursin("cp -a ", script) && !occursin("cp -r ", script)    # keep file times
     none = () -> (; mksquashfs = "/m", squashfuse = nothing)
     fine = _ -> String[]
     env = Dict{String,String}()

@@ -68,7 +68,9 @@ function squashfuse_guest_script()::String
             "tar --no-same-owner -xzf /mnt/host/$fuse.tar.gz",
             "zstd=/usr/lib/\$(gcc -dumpmachine)/libzstd.a",
             "build() {",
-            "    rm -rf sf && cp -r $sf sf && cd sf",
+            # -a keeps the file times: with new ones `configure` can look older than its
+            # sources, and `make` then wants autoconf
+            "    rm -rf sf && cp -a $sf sf && cd sf",
             "    ./configure --without-xz --without-lzo --without-lz4 --without-zlib " *
             "pkgconfig_ZSTD_LIBS=\$zstd pkgconfig_ZSTD_CFLAGS=' '",
             "    make -j\$(nproc) && strip --strip-all squashfuse",
