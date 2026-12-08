@@ -494,6 +494,8 @@ end
 
 end
 
+using Dev
+
 @testset "no Julia file of dev/ over the line limit" begin
     mktempdir() do dir
         long, short = joinpath(dir, "long.jl"), joinpath(dir, "short.jl")
@@ -503,5 +505,14 @@ end
               [(long, Dev.Fmt.MAX_DEV_FILE_LINES + 1)]
         # a file outside the folder is not held to it
         @test isempty(Dev.Fmt.long_dev_files([long]; dev = joinpath(dir, "sub")))
+        # a path relative to the root, as `code_files` gives it
+        Dev.Common.ROOT_OVERRIDE[] = dir
+        try
+            @test isempty(Dev.Fmt.long_dev_files(["long.jl"];
+                dev = joinpath(dir, "dev")))
+            @test first.(Dev.Fmt.long_dev_files(["long.jl"]; dev = dir)) == ["long.jl"]
+        finally
+            Dev.Common.ROOT_OVERRIDE[] = nothing
+        end
     end
 end

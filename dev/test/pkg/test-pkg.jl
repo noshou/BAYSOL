@@ -2,9 +2,9 @@
 
 # The tests of `bysl pkg`, in the order they run.
 
-# the loader the headers that a test RUNS look for: macOS has none, so the check is left
-# out there (the header itself refuses a system without it, tested as text)
-const RUN_LOADER = Platform.ismacos() ? nothing : Platform.glibc_loader()
+# the loader the headers that a test RUNS look for: only Linux has one, so the check is
+# left out elsewhere (the header itself refuses a system without it, tested as text)
+const RUN_LOADER = Platform.islinux() ? Platform.glibc_loader() : nothing
 
 """
 Damages the bytes of a `.run` file so that its unpack fails: a byte of the gzip CRC32,

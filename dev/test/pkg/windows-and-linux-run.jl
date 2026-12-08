@@ -552,8 +552,11 @@ libatomic.so.1 (libc6,x86-64) => /usr/lib64/libatomic.so.1
     begin
         mktempdir() do d
             bundle = mkpath(joinpath(d, "bundle", "baysol"))
-            write(joinpath(bundle, "baysol"), "program")
-            chmod(joinpath(bundle, "baysol"), 0o755)    # the header checks it can run
+            # the header checks the program can run: mode 755 on Unix, the `#!` line for
+            # the `sh` of Git on Windows, which has no mode
+            program = "#!/bin/sh\nexit 0\n"
+            write(joinpath(bundle, "baysol"), program)
+            chmod(joinpath(bundle, "baysol"), 0o755)
             payload = joinpath(d, "p.tar")
             @test tar_payload(payload, joinpath(d, "bundle"))
             good = joinpath(d, "good.run")
@@ -564,9 +567,10 @@ libatomic.so.1 (libc6,x86-64) => /usr/lib64/libatomic.so.1
             f = fresh("one.run")
             dest = joinpath(d, "dest one")      # a folder name with a space
             @test read_ok(shcmd(f, "--no-setup", dest))
-            @test read(joinpath(dest, "baysol", "baysol"), String) == "program"
+            @test read(joinpath(dest, "baysol", "baysol"), String) == program
             # a program that cannot run (as on a noexec file system): said, file kept
             noexec = joinpath(d, "noexec")
+            write(joinpath(bundle, "baysol"), "program")
             chmod(joinpath(bundle, "baysol"), 0o644)
             flat = joinpath(d, "flat.tar")
             @test tar_payload(flat, joinpath(d, "bundle"))

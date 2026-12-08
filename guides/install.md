@@ -115,8 +115,10 @@ the file manager started it in (usually the file's folder, else your home folder
 until you press Enter, so you can read where `baysol` went. If no terminal can be opened, the file
 stays and one line is written to `~/baysol-install.log`; run it with `sh FILE` instead.
 
-The file is compressed for the download only; the unpacked folder is larger (see **Disk space**
-under macOS and [Known bugs](known-bugs.md) for the open install-size item).
+**Disk space.** The installed folder is the read-only SquashFS image (`baysol.sqsh`, zstd) plus
+two small helpers, so it takes about as much as the download: 205 MiB on linux-arm64 (measured
+from the 0.6.0 `.run`), about 215 MiB on linux-x64 (the `.run` is 215 MiB there; the image itself
+was not read). It is mounted through FUSE while `baysol` runs and is never unpacked to disk.
 
 ### Installing the packaged app on Windows
 
@@ -138,7 +140,9 @@ windowed install and removes the `.exe` at once. Add `--keep` (or `/KEEP`) anywh
 written) the `.exe` stays and the exit status is 2. Start `baysol.exe` from the `baysol` folder.
 The program is **not signed**, so Windows SmartScreen warns that it is from an
 unknown publisher: choose *More info*, then *Run anyway*, and only for a file you got from the BAYSOL
-releases page. The unpacked folder is larger than the download.
+releases page. **Disk space:** the installer compresses the folder with NTFS (`compact /EXE:LZX`);
+it takes about 257 MB on disk (Explorer's "Size on disk"; "Size" shows the 1.0 GB it would take
+uncompressed), and about 1 GB must be free while the installer runs.
 
 ### Installing the packaged app on macOS (Apple Silicon)
 
@@ -166,8 +170,10 @@ else Homebrew if it is installed, else MacPorts. The command is shown first; Mac
 installed the setup wizard offers iTerm2 later. Nothing is removed except what the installer itself
 installed and you agree to remove.
 
-**Disk space.** The image is compressed for the download; the installer's copy is stored with APFS
-compression. That saves less than the image (the ratio is not yet measured). BAYSOL never writes
+**Disk space.** The installer's copy is stored with APFS compression, which saves less than the
+download image. With `applesauce` the install takes about 200 MB (owner's figure, 2026-12-08). The
+default `ditto --hfsCompression` size is not measured; the 0.6.0 build logs and `known-bugs.md` say
+it leaves `baysol` (about 635 MiB) uncompressed, which still has to be checked on a Mac. BAYSOL never writes
 inside this folder. Making it smaller still is an open item, see
 [Known bugs](known-bugs.md), macOS.
 

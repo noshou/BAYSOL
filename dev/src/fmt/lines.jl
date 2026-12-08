@@ -128,8 +128,12 @@ The Julia files of `files` inside the folder `dev` that have more lines than
 `MAX_DEV_FILE_LINES`, as `(file, lines)`.
 """
 function long_dev_files(files; dev = in_root("dev"))
-    inside(f) = endswith(f, ".jl") && !startswith(relpath(f, dev), "..")
-    counts = [(f, length(readlines(f))) for f in files if inside(f)]
+    # absolute first: on Windows `relpath` of a relative path is not relative to `dev`
+    function inside(f)
+        from = relpath(abspath(in_root(f)), abspath(dev))
+        return endswith(f, ".jl") && !startswith(from, "..") && !isabspath(from)
+    end
+    counts = [(f, length(readlines(in_root(f)))) for f in files if inside(f)]
     return filter(c -> last(c) > MAX_DEV_FILE_LINES, counts)
 end
 
