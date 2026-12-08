@@ -22,7 +22,7 @@ mounts vanish with it; the network is the host's.
 const USERNS_SCRIPT = """
 R="\$1"; U="\$2"; H="\$3"; W="\$4"
 rm -f "\$R/etc/resolv.conf"; cp /etc/resolv.conf "\$R/etc/resolv.conf"
-[ -e "\$R/etc/mtab" ] || ln -s /proc/self/mounts "\$R/etc/mtab"
+[ -e "\$R/etc/mtab" ] || [ -L "\$R/etc/mtab" ] || ln -s /proc/self/mounts "\$R/etc/mtab"
 # the root is a mount point, as on a real system: pacman asks which one holds its cache
 mount --bind "\$R" "\$R" || exit 97
 mkdir -p "\$R/dev" "\$R/proc"

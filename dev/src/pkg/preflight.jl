@@ -35,20 +35,21 @@ function dir_writable(dir::AbstractString)::Bool
 end
 
 """
-    cleanroom_checks(os, arch; wsl, sandbox, exe, cache_ok) -> rows
+    cleanroom_checks(os, arch; userns, sandbox, exe, cache_ok) -> rows
 
 The rows (`(ok, what, detail)`) of the prerequisites of the build's last step on
 this host (`bysl cleanroom --installer`). A Windows host needs the Windows Sandbox
 (its enabling command when it is off), `wsl.exe`, the clean-room cache and an
-x86-64 processor. A Linux host needs the cache and user namespaces (`unshare`,
-`newuidmap`, a subuid range); without them, on x86-64 WSL, `wsl.exe` and the cache
-do the job. macOS has no runner: its row fails with the reason, as does a Linux host
-with neither. The probes are arguments: `userns` (a user namespace can be made), `wsl`
-(the x86-64 WSL route applies), `sandbox` (WindowsSandbox.exe exists), `exe` (the
-path of `wsl.exe`, or `nothing`) and `cache_ok` (the cache folder is writable).
+x86-64 processor. A Linux host, WSL included, needs the cache and user namespaces
+(`unshare`, `newuidmap`, a subuid range): the `wsl.exe` runs of a WSL host read the
+installer from `/mnt/c`, which an image without `mount` cannot mount, so a build does
+not use them. macOS has no runner: its row fails with the reason. The probes are
+arguments: `userns` (a user namespace can be made), `sandbox` (WindowsSandbox.exe
+exists), `exe` (the path of `wsl.exe`, or `nothing`) and `cache_ok` (the cache folder
+is writable).
 """
 function cleanroom_checks(os::Symbol = Platform.os(), arch::Symbol = Platform.arch();
-    wsl::Bool = false, userns::Bool = false, sandbox::Bool = false, exe = nothing,
+    userns::Bool = false, sandbox::Bool = false, exe = nothing,
     cache_ok::Bool = false)::Vector{Tuple{Bool,String,String}}
     cr = cleanroom_module()
     if os === :macos
@@ -62,22 +63,20 @@ function cleanroom_checks(os::Symbol = Platform.os(), arch::Symbol = Platform.ar
                 cache_ok ? "the cache folder" : "the cache folder cannot be written"),
         ]
     end
-    if !(os === :windows || wsl)
+    if os !== :windows
         return [(false, "clean-room runner",
             "no clean-room runner for this host: " * cr.USERNS_SKIP)]
     end
     x64 = arch === :x86_64
     rows = Tuple{Bool,String,String}[]
-    if os === :windows
-        push!(
-            rows,
-            (sandbox, "Windows Sandbox",
-                sandbox ? "WindowsSandbox.exe" :
-                "not installed: enable it with `" *
-                cr.SANDBOX_ENABLE * "` in an administrator " *
-                "PowerShell, then reboot"),
-        )
-    end
+    push!(
+        rows,
+        (sandbox, "Windows Sandbox",
+            sandbox ? "WindowsSandbox.exe" :
+            "not installed: enable it with `" *
+            cr.SANDBOX_ENABLE * "` in an administrator " *
+            "PowerShell, then reboot"),
+    )
     push!(
         rows,
         (exe !== nothing, "program wsl.exe",
@@ -175,15 +174,14 @@ function preflight(archive; resume::Bool = false, cleanroom::Bool = true,
         # the build's last step needs its runner here: a full build never fails at its end
         os = Platform.os()
         userns = os === :linux && cleanroom_module().userns_available()
-        wsl = !userns && Platform.wsl_x64()   # the wsl.exe route: x86-64 WSL only
-        runner = os === :windows || wsl || userns
-        cache_ok = runner && dir_writable(cleanroom_module().default_cache(; wsl))
+        runner = os === :windows || userns
+        cache_ok =
+            runner && dir_writable(cleanroom_module().default_cache(; wsl = false))
         append!(
             cs,
             cleanroom_checks(
                 os,
                 Platform.arch();
-                wsl,
                 userns,
                 sandbox = os === :windows && cleanroom_module().sandbox_installed(),
                 exe = runner ? Platform.wsl_exe() : nothing,

@@ -37,10 +37,10 @@ and `baysol-<semver>-macos-<arch>.dmg`.
     cleanroom --installer ARCHIVE`): a failure fails the build, the archive stays, and
     `--resume` writes it again. A skipped run fails it too. Its prerequisites are preflight
     rows: a Windows host needs the Windows Sandbox, wsl.exe and the cache folder; a Linux
-    host needs the cache folder and user namespaces (unshare, newuidmap, a /etc/subuid
-    range), or wsl.exe on x86-64 WSL. macOS has no runner: its full build is refused before
-    it starts, as is a Linux host with neither. `--stage` builds no archive and runs no
-    clean-room step.
+    host, WSL included, needs the cache folder and user namespaces (unshare, newuidmap, a
+    /etc/subuid range). macOS has no runner: its full build is refused before it starts,
+    as is a Linux host without them. `--stage` builds no archive and runs no clean-room
+    step.
 
     Nothing is packed: the executables are the ones the stages built. Linux: the `.run`
     holds a SquashFS image of the bundle (zstd), which the launcher mounts through FUSE

@@ -732,10 +732,10 @@ The build's last step is `bysl cleanroom --installer ARCHIVE` (see `bysl pkg`): 
 fails the build, the archive stays, and `bysl pkg --resume` writes it again. Its prerequisites
 are preflight rows of `bysl pkg`: a Windows host needs the Windows Sandbox (with the enabling
 command and "then reboot" when it is off), `wsl.exe` and the cache folder writable; a Linux
-host needs the cache and user namespaces, or `wsl.exe` on x86-64 WSL. A macOS host has no
-runner, and neither does a Linux host with neither, so their full build is refused at
-preflight, before any stage runs (`--stage` runs no clean-room step and no preflight row
-of it).
+host, WSL included, needs the cache and user namespaces (on WSL: the `uidmap` package). A
+macOS host has no runner, and neither does a Linux host without user namespaces, so their
+full build is refused at preflight, before any stage runs (`--stage` runs no clean-room step
+and no preflight row of it).
 
 ## Requirements
 

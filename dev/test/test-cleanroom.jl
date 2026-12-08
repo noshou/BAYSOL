@@ -165,7 +165,7 @@ end
 end
 
 @testset "the WSL command line and the host paths" begin
-    cmd = C.wsl_cmd("/mnt/c/Windows/System32/wsl.exe", "-l", "-q")
+    cmd = C.wsl_cmd("/mnt/c/Windows/System32/wsl.exe", "-l", "-q"; wslhost = false)
     @test cmd.exec == ["/mnt/c/Windows/System32/wsl.exe", "-l", "-q"]
     @test "WSL_UTF8=1" in cmd.env
     @test any(e -> startswith(e, "WSLENV=") && occursin("WSL_UTF8", e), cmd.env)

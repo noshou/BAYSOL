@@ -638,11 +638,6 @@ end
     # a Windows arm64 host: the processor row fails
     arm = rows(:windows, :aarch64; ok_all...)
     @test !first(arm[end]) && occursin("needs an x86-64 host", arm[end][3])
-    # a WSL host: wsl.exe, the cache, the processor; no Sandbox row
-    wsl = rows(:linux, :x86_64; wsl = true, ok_all...)
-    @test length(wsl) == 3 && all(first, wsl)
-    @test !any(r -> r[2] == "Windows Sandbox", wsl)
-    @test !first(rows(:linux, :x86_64; wsl = true, exe = nothing, cache_ok = true)[1])
     # a Linux host with a user namespace: the runner row and the cache row, both ok
     ns = rows(:linux, :x86_64; userns = true, cache_ok = true)
     @test length(ns) == 2 && all(first, ns)
@@ -650,7 +645,8 @@ end
     @test !first(rows(:linux, :x86_64; userns = true, cache_ok = false)[2])
     # the processor does not matter on Linux now: arm64 runs in user namespaces too
     @test all(first, rows(:linux, :aarch64; userns = true, cache_ok = true))
-    # a Linux host that is neither WSL nor able to make a user namespace: the row says why
+    # a Linux host, WSL too (wsl.exe there or not), that cannot make a user namespace:
+    # the row says why
     lin = rows(:linux, :x86_64; ok_all...)
     @test length(lin) == 1 && !first(lin[1])
     @test occursin(P.cleanroom_module().USERNS_SKIP, lin[1][3])

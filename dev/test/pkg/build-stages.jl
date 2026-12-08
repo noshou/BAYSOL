@@ -355,8 +355,9 @@ end
     @test env["JULIA_DEPOT_PATH"] == joinpath("/w/baysol-pkg-work", "depot")
     @test startswith(env["BAYSOL_CACHE"], "/w/baysol-pkg-work")
     # the downloads are kept between builds: the uv cache is in the store beside the work
-    @test env["UV_CACHE_DIR"] == joinpath("/w", P.DOWNLOAD_STORE, "uv-cache")
-    @test P.download_store("/w/baysol-pkg-work/") == joinpath("/w", P.DOWNLOAD_STORE)
+    store = joinpath(abspath("/w"), P.DOWNLOAD_STORE)    # abspath: `\w` on Windows
+    @test env["UV_CACHE_DIR"] == joinpath(store, "uv-cache")
+    @test P.download_store("/w/baysol-pkg-work/") == store
     @test "uv-cache" ∉ P.COLD_CACHES && "depot" in P.COLD_CACHES
     dir = mkpath(joinpath(mktempdir(), "baysol-pkg-work"))
     @test_throws Dev.Common.ToolError P.remove_caches(dir)        # not ours yet
