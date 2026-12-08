@@ -110,6 +110,7 @@ No dates or promises. The details of every open problem are in [Known bugs](guid
 - [ ] Rendered (sixel) figures: lag and blur, a broken screen after a resize or a font zoom, overflow past the box.
 - [ ] Stray pixels left after the terminal is resized.
 - [ ] macOS: the window that stays after quitting, the clipped app icon, the look with the default Terminal font.
+- [ ] macOS: in the built-in Terminal the setup wizard's logo is badly drawn and its clock does not update properly (iTerm2 is fine).
 
 **Installers**
 
