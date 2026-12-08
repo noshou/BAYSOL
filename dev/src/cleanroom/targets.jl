@@ -34,8 +34,9 @@ namespaces, through wsl.exe). A Linux host (x86-64 or arm64, WSL or not) runs th
 in rootless user namespaces (`unshare --map-root-user --map-auto`: a root file system
 unpacked, entered with chroot; needs util-linux, `newuidmap` and a /etc/subuid range, no
 sudo, no container runtime). A skipped run is a FAILURE (`FAILED (skipped)`), so a run
-that cannot happen on this host exits 1. The dry run lists every plan and exits 0. macOS
-is not implemented.
+that cannot happen on this host exits 1. The dry run lists every plan and exits 0. A macOS
+host runs a .dmg under `sandbox-exec`: an empty home, the builder's home and tools hidden,
+the same macOS as the host.
 """
 
 "The blob store of Docker Hub, and an anonymous pull token for a repository of it."

@@ -2,7 +2,10 @@
 
 # The plan: the runs this host can make, the skip reasons, the printed plan.
 
-"One planned run: `kind` is :wsl, :musl, :userns, :sandbox or :skip; `skip` the reason."
+"""
+One planned run: `kind` is :wsl, :musl, :userns,
+:sandbox, :macos or :skip; `skip` the reason.
+"""
 struct Run
     target::String
     kind::Symbol
@@ -31,7 +34,6 @@ end
 const USERNS_SKIP =
     "needs unprivileged user namespaces: util-linux unshare, newuidmap (the uidmap " *
     "or shadow-utils package) and a range for this user in /etc/subuid"
-const MACOS_SKIP = "needs a Tart or UTM machine, not implemented"
 const SANDBOX_ENABLE =
     "Enable-WindowsOptionalFeature -Online " *
     "-FeatureName Containers-DisposableClientVM -All"
@@ -80,15 +82,15 @@ has_image(t, arch::Symbol)::Bool = arch !== :aarch64 || hasproperty(t, :arm64)
     plan(system, arch; targets, installer, userns, wsl, sandbox) -> Vector{Run}
 
 The runs this host can do. The file decides: an `.exe` is planned in the Windows Sandbox
-(a Windows host only), a `.run` in the WSL targets (a Windows host, or an x86-64 WSL host
-without user namespaces: `wsl` is true there); an empty `installer` (the dry run) plans
-both. A Linux host (x86-64 or arm64) plans its targets in user namespaces (`userns`), each
-with the root file system of its processor; a host that cannot make one gets the skip
-reason that names what is missing. A macOS host plans one skipped line; any other system
-plans nothing. A Windows host runs only on x86-64 (an arm64 one gets the skip reasons).
-`userns` tells whether the host can make a user namespace (see [`userns_available`](@ref))
-and `sandbox` whether the Windows Sandbox is (a missing Sandbox is a skip with its enabling
-command). Every skip is a failure of the run.
+(a Windows host only), a `.run` in the WSL targets (a Windows host, or an x86-64 WSL
+host without user namespaces: `wsl` is true there); an empty `installer` (the dry run)
+plans both. A Linux host (x86-64 or arm64) plans its targets in user namespaces
+(`userns`), each with the root file system of its processor; a host that cannot make one
+gets the skip reason that names what is missing. A macOS host plans one sandboxed run of
+a `.dmg`; any other system plans nothing. A Windows host runs only on x86-64 (an arm64
+one gets the skip reasons). `userns` tells whether the host can make a user namespace
+(see [`userns_available`](@ref)) and `sandbox` whether the Windows Sandbox is (a missing
+Sandbox is a skip with its enabling command). Every skip is a failure of the run.
 """
 function plan(system::Symbol = Platform.os(), arch::Symbol = Platform.arch();
     targets = nothing, installer::AbstractString = "", userns::Bool = false,
@@ -99,7 +101,11 @@ function plan(system::Symbol = Platform.os(), arch::Symbol = Platform.arch();
         String.(targets)
     foreach(target_named, names)
     inst = basename(installer)
-    system === :macos && return [Run("macos", :skip, MACOS_SKIP, inst)]
+    if system === :macos
+        isempty(inst) || lowercase(splitext(inst)[2]) == ".dmg" ||
+            return [Run("installer", :skip, "the installer must be a .dmg", inst)]
+        return [Run("macos", :macos, "", inst)]
+    end
     system in (:windows, :linux) ||
         return [Run(string(system), :skip, "no clean-room run on this system", inst)]
     x64 = arch === :x86_64

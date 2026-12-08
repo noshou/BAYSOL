@@ -43,18 +43,19 @@ this host (`bysl cleanroom --installer`). A Windows host needs the Windows Sandb
 x86-64 processor. A Linux host, WSL included, needs the cache and user namespaces
 (`unshare`, `newuidmap`, a subuid range): the `wsl.exe` runs of a WSL host read the
 installer from `/mnt/c`, which an image without `mount` cannot mount, so a build does
-not use them. macOS has no runner: its row fails with the reason. The probes are
-arguments: `userns` (a user namespace can be made), `sandbox` (WindowsSandbox.exe
-exists), `exe` (the path of `wsl.exe`, or `nothing`) and `cache_ok` (the cache folder
-is writable).
+not use them. macOS needs `sandbox-exec`. The probes are arguments: `userns` (a user
+namespace can be made), `sandbox` (WindowsSandbox.exe exists), `exe` (the path of
+`wsl.exe`, or `nothing`), `cache_ok` (the cache folder is writable) and `sandbox_exec`
+(`sandbox-exec` exists).
 """
 function cleanroom_checks(os::Symbol = Platform.os(), arch::Symbol = Platform.arch();
     userns::Bool = false, sandbox::Bool = false, exe = nothing,
-    cache_ok::Bool = false)::Vector{Tuple{Bool,String,String}}
+    cache_ok::Bool = false, sandbox_exec::Bool = false)::Vector{Tuple{Bool,String,String}}
     cr = cleanroom_module()
     if os === :macos
-        return [(false, "clean-room runner",
-            "no clean-room runner for this host: " * cr.MACOS_SKIP)]
+        return [(sandbox_exec, "clean-room runner",
+            sandbox_exec ? "sandbox-exec (this macOS, empty home, build tools hidden)" :
+            "no clean-room runner for this host: $(cr.SANDBOX_EXEC) is missing")]
     end
     if os === :linux && userns
         return [
@@ -186,6 +187,7 @@ function preflight(archive; resume::Bool = false, cleanroom::Bool = true,
                 sandbox = os === :windows && cleanroom_module().sandbox_installed(),
                 exe = runner ? Platform.wsl_exe() : nothing,
                 cache_ok,
+                sandbox_exec = os === :macos && isfile(cleanroom_module().SANDBOX_EXEC),
             ),
         )
     end

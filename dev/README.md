@@ -701,8 +701,19 @@ only (Talos, Flatcar, distroless, Guix System). The Nix image is a stack of laye
 | Windows x86-64, `.run` | each WSL target: `wsl --import` of a fresh distribution `baysol-clean-<target>`, removed in a `finally` |
 | x86-64 WSL that cannot make user namespaces, `.run` | the WSL targets through `/mnt/c/Windows/System32/wsl.exe`; the installer and the workload are copied to the Windows side first (the distributions read the Windows drives only); `--cache` is on the Windows side (default: the `cleanroom` folder of `%LOCALAPPDATA%\baysol-cache\_structures`) |
 | Linux (x86-64 or arm64, WSL or not), `.run` | each target in a rootless user namespace (below) |
-| macOS | one failed line: `needs a Tart or UTM machine, not implemented` |
+| macOS, `.dmg` | one sandboxed run on the host (below) |
 | Windows arm64 and other systems | failed skips |
+
+**macOS** (`dev/src/cleanroom/macos.jl`) is not a clean machine: it is the host's macOS with
+`sandbox-exec` hiding the builder's home, `/opt`, `/usr/local`, `/Applications`, TeX and the
+Command Line Tools, an empty environment and an empty home in a temporary folder. It marks the `.dmg` as downloaded,
+runs `Install BAYSOL.command --no-setup` (with and without `--keep`, and once more into the
+same folder, which must be refused), checks that the mark is cleared and every installed
+binary has a valid signature and the package's architecture, then runs `baysol version`, `baysol-tui --help` and the short
+fit. Gatekeeper's own prompt cannot be driven: the ad-hoc signed download is rejected and
+the user must approve it. Not covered: the setup wizard, the installer's Homebrew,
+applesauce and iTerm2 branches (each is answered no), the host's preferences, keychain,
+privacy permissions and daemons, and older versions of macOS.
 
 The Linux runner unpacks the target's root file system (the `arm64` file on an arm64 host)
 with `unshare --map-root-user --map-auto tar`, device nodes left out. Each step then runs in

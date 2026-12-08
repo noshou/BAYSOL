@@ -14,8 +14,11 @@ decompressed); it is untested. The Windows x64 and Linux x64 packages were built
 - **Rendered figures by default** (next release): once the figures are rendered and the terminal
   can show them, they should be what the interface opens, not the Unicode plots.
 - **DPI of the figures** (next release): an input of the pipeline and a setting of the interface.
-- **Clean-room install tests, macOS** (needs Apple hardware): `bysl cleanroom` covers Linux and
-  the Windows Sandbox; macOS needs a fresh user account or a clean Tart or UTM machine on a Mac.
+- **macOS: the main program is not compressed on disk** without `applesauce`:
+  `ditto --hfsCompression` leaves `baysol` (about 635 MiB) as it is, and the installer only
+  notes it. It skipped a 600 MiB file of zeros and compressed a 400 MiB one.
+- **Clean-room install tests, macOS**: `bysl cleanroom` runs the `.dmg` in a sandbox on the
+  build Mac only; a clean machine (Tart or UTM) and an older macOS are untested.
 - **A `.pkg` for macOS** instead of `Install BAYSOL.command` (future; the guided Installer.app
   route, signing and notarisation to be checked).
 - **The Linux interface is now the Node single executable** (`baysol-tui`, as on Windows).

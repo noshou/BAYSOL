@@ -151,7 +151,7 @@ The runners are arguments, so the tests need no VM.
 function execute_plan(runs::Vector{Run}, installer::AbstractString, cache::AbstractString;
     workload = nothing, project::AbstractString = "SASDMJ9", host::WslHost = WINDOWS_HOST,
     io::IO = stdout, wsl_run = run_wsl, sandbox_run = run_sandbox,
-    userns_run = run_userns)::Int
+    userns_run = run_userns, macos_run = run_macos)::Int
     failed = false
     for r in runs
         if !isempty(r.skip)
@@ -164,6 +164,8 @@ function execute_plan(runs::Vector{Run}, installer::AbstractString, cache::Abstr
         elseif r.kind === :userns
             failed |=
                 !userns_run(target_named(r.target), installer, cache; workload, project, io)
+        elseif r.kind === :macos
+            failed |= !macos_run(installer, cache; workload, project, io)
         elseif r.kind === :sandbox
             failed |= !sandbox_run(installer, cache; workload, project, io)
         else
@@ -208,6 +210,11 @@ end
 
 "Prints the commands of every run that would go, with no run (the dry run)."
 function dry_run(runs::Vector{Run}, installer::AbstractString, workload, project)::Int
+    if any(r -> r.kind === :macos && isempty(r.skip), runs)
+        println("== macos in a sandbox")
+        file = installer == "" ? "<installer>" : installer
+        print(describe(macos_scenario("<temp>"; installer = file, workload, project)))
+    end
     for r in runs
         r.kind === :userns && isempty(r.skip) || continue
         t = for_arch(target_named(r.target))

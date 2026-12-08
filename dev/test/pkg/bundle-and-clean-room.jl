@@ -650,9 +650,9 @@ end
     lin = rows(:linux, :x86_64; ok_all...)
     @test length(lin) == 1 && !first(lin[1])
     @test occursin(P.cleanroom_module().USERNS_SKIP, lin[1][3])
-    mac = rows(:macos, :arm64; ok_all...)
-    @test length(mac) == 1 && !first(mac[1])
-    @test occursin("needs a Tart or UTM machine", mac[1][3])
+    mac = rows(:macos, :arm64; sandbox_exec = true)
+    @test length(mac) == 1 && first(mac[1])
+    @test !first(rows(:macos, :arm64; ok_all...)[1])
 end
 
 @testset "pkg: the failed clean-room step names the fix, the archive is kept" begin

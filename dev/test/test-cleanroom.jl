@@ -24,8 +24,9 @@ guest_installer = "/mnt/c/Users/Nathan/inst/baysol-0.5.2-linux-x64-squashfs.run"
         runs = C.plan(system, arch; installer = "x.run", userns, wsl)
         kinds = Set(r.kind for r in runs)
         if system === :macos
+            # a .run is not a macOS installer
             @test length(runs) == 1 && only(runs).kind === :skip
-            @test only(runs).skip == "needs a Tart or UTM machine, not implemented"
+            @test only(runs).skip == "the installer must be a .dmg"
         elseif system === :windows
             # a .run on a Windows host: the WSL targets only, no Sandbox, no user namespace
             @test !(:userns in kinds) && !(:sandbox in kinds)
@@ -207,9 +208,9 @@ end
 
 @testset "plan lines" begin
     out = IOBuffer()
-    C.print_plan(out, C.plan(:macos, :arm64; installer = "x"))
-    @test String(take!(out)) ==
-          "skipped: needs a Tart or UTM machine, not implemented\n"
+    C.print_plan(out, C.plan(:macos, :arm64; installer = "x.run"))
+    @test String(take!(out)) == "skipped: the installer must be a .dmg\n"
+    @test only(C.plan(:macos, :aarch64; installer = "x.dmg")).kind === :macos
     C.print_plan(out, C.plan(:linux, :x86_64; userns = false))
     lines = split(String(take!(out)), '\n'; keepempty = false)
     @test length(lines) == length(C.DEFAULT_TARGETS)
@@ -228,11 +229,11 @@ end
     runner = (args...; kw...) -> error("a skipped run must not run")
     out = IOBuffer()
     # macOS and an arm64 Windows host: each skip prints the FAILED line, nothing runs
-    code = C.execute_plan(C.plan(:macos, :arm64; installer = "x"), "x", mktempdir();
+    code = C.execute_plan(C.plan(:macos, :arm64; installer = "x.run"), "x", mktempdir();
         io = out, wsl_run = runner, sandbox_run = runner)
     @test code == 1
     @test String(take!(out)) ==
-          "FAILED (skipped): macos: needs a Tart or UTM machine, not implemented\n"
+          "FAILED (skipped): installer: the installer must be a .dmg\n"
     # a Linux host without a user namespace: every target is a failed skip, none runs
     code = C.execute_plan(C.plan(:linux, :x86_64; userns = false), "x.run", mktempdir();
         io = out, wsl_run = runner, sandbox_run = runner, userns_run = runner)
@@ -692,4 +693,33 @@ end
     else
         Helpers.skipped("cleanroom dry run", "the WSL plan needs a Windows x86-64 host")
     end
+end
+
+@testset "the macOS sandbox runner" begin
+    profile = C.macos_profile(C.macos_hidden("/Users/me"))
+    @test occursin("(allow default)", profile)
+    @test occursin("file-test-existence (subpath \"/Users/me\")", profile)
+    steps = C.macos_scenario("/t"; installer = "/b/x.dmg", workload = "/w", home = "/h")
+    @test all(s -> isempty(s.skip), steps)
+    @test count(s -> occursin("Install BAYSOL.command", s.script), steps) == 4
+    cmd = C.macos_command("true", "/t", "/t/p.sb")
+    @test cmd.exec[1:3] == ["/usr/bin/env", "-i", "HOME=/t/home"]
+    @test C.SANDBOX_EXEC in cmd.exec
+    x64 = C.macos_scenario("/t"; installer = "baysol-1-macos-x64.dmg", home = "/h")
+    @test occursin("grep -q x86_64", x64[6].script)
+    @test occursin("grep -q arm64", steps[6].script)
+    @test cmd.dir == "/t/home"
+    installed = steps[3].check
+    said(note) = "RC 0\nINSTALLED\nMARKS 0\nKEPT\n" * note
+    @test installed(0, said(""))[1]
+    @test installed(0, said("note: baysol is stored uncompressed"))[1]
+    @test !installed(0, said("note: baysol-tui is stored uncompressed"))[1]
+    bare = C.macos_scenario("/t"; installer = "x.dmg", home = "/h")
+    @test count(s -> !isempty(s.skip), bare) == 1   # no workload: no fit
+    # a run whose every command fails is a failed run, and leaves nothing behind
+    dmg = tempname() * ".dmg"
+    write(dmg, "")
+    out = IOBuffer()
+    @test !C.run_macos(dmg, mktempdir(); io = out, runner = _ -> (1, ""))
+    @test occursin("FAIL    macos: the build machine is out of reach", String(take!(out)))
 end
