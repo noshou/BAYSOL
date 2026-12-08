@@ -481,11 +481,12 @@ found, then, for each package manager found (`Platform.package_managers`, the us
 package for. A command that needs administrator rights is a route with `admin` set.
 """
 function routesFor(item::DepItem, os::Symbol, which; preferred = Platform.preference(),
+    owns = m -> Platform.owns_shell(m; which),
     osrelease::AbstractString =
     os == :linux ? Platform.read_osrelease() : "")::Vector{Route}
     found(r) = (which(r.manager)::Union{String,Nothing}) !== nothing
     routes = Route[r for r in item.routes if r.os == os && found(r)]
-    for m in Platform.package_managers(os; preferred, osrelease, which),
+    for m in Platform.package_managers(os; preferred, which, owns),
         tool in get(item.tools, os, String[])
 
         cmds = Platform.install_commands(tool, m; rhel = Platform.rhel_like(osrelease))
@@ -628,8 +629,9 @@ or is a manual step) nothing is asked: the command or the instruction is shown a
 """
 function offerInstall(io::IO, item::DepItem, os::Symbol; which = _find,
     runner = _runCommand, ask = _askChoice, preferred = Platform.preference(),
+    owns = m -> Platform.owns_shell(m; which),
     osrelease::AbstractString = os == :linux ? Platform.read_osrelease() : "")::String
-    routes = routesFor(item, os, which; preferred, osrelease)
+    routes = routesFor(item, os, which; preferred, osrelease, owns)
     route = isempty(routes) ? nothing : first(routes)
     manual = manualText(item, os)
     println(io, item.name, ": ", item.why)
@@ -650,7 +652,7 @@ function offerInstall(io::IO, item::DepItem, os::Symbol; which = _find,
                 "run it. Run:")
             println(io, "    ", routeText(route))
         end
-        managers = Platform.package_managers(os; preferred, osrelease, which)
+        managers = Platform.package_managers(os; preferred, which, owns)
         for tool in get(item.tools, os, String[])
             note = Platform.app_note(os, tool, managers; which)
             isempty(note) || println(io, "  ", note)
@@ -661,7 +663,7 @@ function offerInstall(io::IO, item::DepItem, os::Symbol; which = _find,
     font = item.id == "font"  # a setting, nothing is installed
     println(io, "  Command: ", routeText(route))
     rhel = Platform.rhel_like(osrelease)
-    ms = Platform.package_managers(os; preferred, osrelease, which)
+    ms = Platform.package_managers(os; preferred, which, owns)
     for tool in get(item.tools, os, String[]), m in first(ms, 1)
         note = Platform.repo_note(tool, m; rhel)
         isempty(note) || println(io, "  ", note)

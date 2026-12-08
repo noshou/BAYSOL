@@ -12,7 +12,7 @@ module SetupWizard
 using REPL.TerminalMenus: RadioMenu, MultiSelectMenu, request
 using REPL.Terminals: TTYTerminal, raw!
 
-include(joinpath(@__DIR__, "..", "..", "platform.jl"))
+include(joinpath(@__DIR__, "..", "..", "platform", "platform.jl"))
 include(joinpath(@__DIR__, "deps.jl"))  # the optional-dependency check
 
 export formatClock, startClock, stopClock!, pauseClock!, resumeClock!, clockTick!,

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# The operating-system module (platform.jl, the one place that detects the system): the
+# The operating-system module (platform/, the one place that detects the system): the
 # predicates agree with each other, and the helpers give what their system uses.
 include(joinpath(@__DIR__, "..", "testsetup.jl"))
 
@@ -237,57 +237,54 @@ end
     @test occursin(r"[+-]\d{4}$", BAYSOL.Pipeline._logStamp())
 end
 
-# The package managers: detection from fake os-release text and a fake `which`, so every
-# system is tested on any machine.
+# The package managers: detection from a fake `which` and a fake package database, so
+# every system is tested on any machine. No distribution name is read.
 @testset "package managers" begin
     fake(names...) = n -> n in names ? "/fake/bin/$n" : nothing
     release(id, like = "") =
         "NAME=\"x\"\nID=$id\n" * (isempty(like) ? "" : "ID_LIKE=\"$like\"\n")
-    managers(text, programs...; kw...) =
-        Platform.package_managers(:linux; osrelease = text, which = fake(programs...),
-            kw...)
-    pm(text, programs...) = Platform.package_manager(
-        :linux; osrelease = text, which = fake(programs...))
+    managers(mine, programs...; kw...) = Platform.package_managers(
+        :linux; which = fake(programs...), owns = ==(mine), kw...)
+    pm(mine, programs...) = Platform.package_manager(
+        :linux; which = fake(programs...), owns = ==(mine))
 
-    @testset "the native manager of each distribution" begin
-        @test pm(release("debian"), "apt-get") == :apt
-        @test pm(release("ubuntu", "debian"), "apt-get") == :apt
-        @test pm(release("linuxmint", "ubuntu debian"), "apt-get") == :apt
-        @test pm(release("fedora"), "dnf") == :dnf
-        @test pm(release("rocky", "rhel centos fedora"), "dnf", "yum") == :dnf
-        @test pm(release("centos", "rhel fedora"), "yum") == :yum  # no dnf: yum
-        @test pm(release("arch"), "pacman") == :pacman
-        @test pm(release("manjaro", "arch"), "pacman") == :pacman
-        @test pm(release("opensuse-tumbleweed", "opensuse suse"), "zypper") == :zypper
-        @test pm(release("alpine"), "apk") == :apk
-        @test pm(release("nixos"), "nix") == :nix
-        @test pm(release("void"), "xbps-install") == :xbps
-        @test pm(release("gentoo"), "emerge") == :emerge
-        @test pm(release("guix"), "guix") == :guix
-        # the os-release text decides before the programs found
-        @test pm(release("fedora"), "dnf", "apt-get", "pacman") == :dnf
-        # an unknown distribution: the manager that is found, else unknown
-        @test pm(release("mystery"), "zypper") == :zypper
-        @test pm(release("mystery")) == :unknown && pm("") == :unknown
-        # nix and brew only when no other manager is there
-        @test pm("", "nix", "apt-get") == :apt && pm("", "nix") == :nix
-        @test pm("", "brew") == :brew && pm("", "brew", "dnf") == :dnf
-        @test pm("ID=\"fedora\"\r\n", "dnf") == :dnf
+    @testset "the native manager is the one the system has" begin
+        for m in (:apt, :dnf, :pacman, :zypper, :apk, :xbps, :emerge, :guix, :nix, :brew)
+            @test pm(:none, Platform.MANAGER_PROGRAMS[m]) == m
+        end
+        @test pm(:none, "dnf", "yum") == :dnf && pm(:none, "yum") == :yum
+        # several: the one whose database installed the shell
+        @test pm(:dnf, "dnf", "apt-get", "pacman") == :dnf
+        @test pm(:pacman, "dnf", "apt-get", "pacman") == :pacman
+        # none claims it: the order of the table, nix and brew last
+        @test pm(:none, "nix", "apt-get") == :apt && pm(:none, "brew", "dnf") == :dnf
+        @test pm(:none) == :unknown
+    end
+
+    @testset "which database owns the shell" begin
+        which = n -> "/usr/bin/$n"
+        asked = String[]
+        # the database knows the file only without `/usr`, as on a merged system
+        yes = cmd -> (push!(asked, join(cmd.exec, " ")); startswith(cmd.exec[end], "/bin/"))
+        @test Platform.owns_shell(:apt; which, run = yes)
+        @test length(asked) == 2 && all(startswith("dpkg -S "), asked)
+        @test !Platform.owns_shell(:nix; which, run = yes)    # no database to ask
+        @test !Platform.owns_shell(:apt; which = _ -> nothing, run = yes)
     end
 
     @testset "Linux: the native manager, then flatpak and snap, never another native" begin
-        fed = release("fedora")
-        @test managers(fed, "dnf", "pacman", "apt-get", "nix") == [:dnf]
-        @test managers(fed, "dnf", "snap", "flatpak") == [:dnf, :flatpak, :snap]
-        @test managers(fed, "dnf", "snap") == [:dnf, :snap]
-        @test managers(fed, "dnf", "snap", "flatpak"; preferred = :snap) ==
+        @test managers(:dnf, "dnf", "pacman", "apt-get", "nix") == [:dnf]
+        @test managers(:dnf, "dnf", "snap", "flatpak") == [:dnf, :flatpak, :snap]
+        @test managers(:dnf, "dnf", "snap") == [:dnf, :snap]
+        @test managers(:dnf, "dnf", "snap", "flatpak"; preferred = :snap) ==
               [:dnf, :snap, :flatpak]
-        @test managers(fed, "dnf", "flatpak"; preferred = :apt) == [:dnf, :flatpak]
-        @test managers(fed, "dnf"; preferred = :flatpak) == [:dnf]
+        @test managers(:dnf, "dnf", "flatpak"; preferred = :apt) == [:dnf, :flatpak]
+        @test managers(:dnf, "dnf"; preferred = :flatpak) == [:dnf]
         @test managers("", "snap") == [:snap] && pm("", "snap") == :snap
         snap = Dict("BAYSOL_PACKAGE_MANAGER" => "snap")
-        @test managers(fed, "dnf"; env = snap) == [:dnf]
-        @test managers(fed, "dnf", "snap", "flatpak"; env = snap) == [:dnf, :snap, :flatpak]
+        @test managers(:dnf, "dnf"; env = snap) == [:dnf]
+        @test managers(:dnf, "dnf", "snap", "flatpak"; env = snap) ==
+              [:dnf, :snap, :flatpak]
     end
 
     @testset "macOS and Windows: the preferred manager first" begin
@@ -437,50 +434,53 @@ end
                 @test occursin("$m:$t) pkgs=\"\$pkgs $(join(names, " "))\"", text)
             end
         end
-        # the os-release words are those of the Julia table
-        for (word, m) in Platform.OSRELEASE_MANAGERS
-            @test occursin(word, text) && occursin("manager=$m", text)
-        end
         sh = Sys.which("sh")
-        if sh !== nothing
-            # run it: the file is a fake os-release, PATH holds no program, so all three are
-            # missing and the message names the command of the manager
-            dir = mktempdir()
-            file = joinpath(dir, "os-release")
-            function message(id, like = "")
-                write(file, release(id, like))
-                script = Platform.sh_missing_tools(tools;
-                    osrelease = replace(file, '\\' => '/'))
+        if sh !== nothing && !Sys.iswindows()
+            # run it: PATH holds only the manager's program, so all three tools are missing
+            # and the message names the command of that manager
+            function message(programs...)
+                dir = mktempdir()
+                for p in (programs..., "sudo")
+                    write(joinpath(dir, p), "#!/bin/sh\n")
+                    chmod(joinpath(dir, p), 0o755)
+                end
+                script = Platform.sh_missing_tools(tools)
                 err = IOBuffer()
                 cmd = addenv(`$sh -c $script`, "PATH" => dir)
                 ok = success(pipeline(ignorestatus(cmd); stderr = err, stdout = devnull))
                 return ok, String(take!(err))
             end
-            for (id, like, expected) in (
-                ("debian", "", "sudo apt-get install -y tar xz-utils coreutils"),
-                ("ubuntu", "debian", "sudo apt-get install -y tar xz-utils coreutils"),
-                ("linuxmint", "ubuntu debian", "sudo apt-get install -y tar xz-utils"),
-                ("fedora", "", "sudo dnf install -y tar xz coreutils"),
-                ("rocky", "rhel centos fedora", "sudo dnf install -y tar xz coreutils"),
-                ("arch", "", "sudo pacman -S --needed --noconfirm tar xz coreutils"),
-                ("manjaro", "arch", "sudo pacman -S --needed --noconfirm tar xz"),
-                ("opensuse-leap", "opensuse suse",
-                    "sudo zypper --non-interactive install tar xz coreutils"),
-                ("alpine", "", "sudo apk add tar xz coreutils"),
-                ("void", "", "sudo xbps-install -Sy tar xz coreutils"),
-                ("gentoo", "",
+            for (program, expected) in (
+                ("apt-get", "sudo apt-get install -y tar xz-utils coreutils"),
+                ("dnf", "sudo dnf install -y tar xz coreutils"),
+                ("pacman", "sudo pacman -S --needed --noconfirm tar xz coreutils"),
+                ("zypper", "sudo zypper --non-interactive install tar xz coreutils"),
+                ("apk", "sudo apk add tar xz coreutils"),
+                ("xbps-install", "sudo xbps-install -Sy tar xz coreutils"),
+                ("emerge",
                     "sudo emerge --ask=n --noreplace app-arch/tar app-arch/xz-utils"),
-                ("guix", "", "guix install tar xz coreutils"),
-                ("nixos", "",
+                ("guix", "guix install tar xz coreutils"),
+                ("nix",
                     "nix profile install nixpkgs#gnutar nixpkgs#xz nixpkgs#coreutils"),
             )
-                ok, err = message(id, like)
+                ok, err = message(program)
                 @test !ok
                 @test occursin("missing: tar xz tail", err) && occursin(expected, err)
                 @test !occursin("apt-get", err) || startswith(expected, "sudo apt-get")
             end
-            # an unknown distribution: the names of the tools, no command
-            ok, err = message("mystery")
+            # several managers: the one whose database installed the shell
+            dir = mktempdir()
+            for (name, body) in (("apt-get", ""), ("dpkg", "exit 1"), ("dnf", ""),
+                ("rpm", "exit 0"), ("sudo", ""))
+                write(joinpath(dir, name), "#!/bin/sh\n$body\n")
+                chmod(joinpath(dir, name), 0o755)
+            end
+            err = IOBuffer()
+            cmd = addenv(`$sh -c $(Platform.sh_missing_tools(tools))`, "PATH" => dir)
+            run(pipeline(ignorestatus(cmd); stderr = err, stdout = devnull))
+            @test occursin("sudo dnf install -y", String(take!(err)))
+            # no manager at all: the names of the tools, no command
+            ok, err = message()
             @test !ok && occursin("missing: tar xz tail", err) &&
                   occursin("install the packages that provide: tar xz tail", err)
             # nothing is missing: the text does nothing
@@ -523,22 +523,22 @@ end
     end
 
     @testset "the install command per distribution (the squashfs .run header)" begin
-        # the manager of each distribution, its install command and the package names of
-        # tar, tail (coreutils) and fuse3, as the generated text has them
+        # each manager's program, install command and the package names of tar, tail
+        # (coreutils) and fuse3, as the generated text has them; no distribution is named
         text = Platform.sh_missing_tools(["tar", "tail", "fuse3"]; offer = true)
         lines = split(text, '\n')
-        for (id, m, head) in (("ubuntu", :apt, "apt-get install -y"),
-            ("fedora", :dnf, "dnf install -y"),
-            ("arch", :pacman, "pacman -S --needed --noconfirm"),
-            ("opensuse-tumbleweed", :zypper, "zypper --non-interactive install"),
-            ("alpine", :apk, "apk add"))
-            # the ID is one word of a `case` pattern (`a|b|c)`), the manager its line's end
-            @test any(l -> occursin(id, l) && endswith(l, ") manager=$m ;;"), lines)
-            @test occursin("$m) cmd=\"$head\"; admin=1 ;;", text)
+        for (m, head) in ((:apt, "apt-get install -y"), (:dnf, "dnf install -y"),
+            (:pacman, "pacman -S --needed --noconfirm"),
+            (:zypper, "zypper --non-interactive install"), (:apk, "apk add"))
+            program = Platform.MANAGER_PROGRAMS[m]
+            @test any(l -> startswith(l, "    for p in ") &&
+                           occursin(" $program:$m", l), lines)
+            @test occursin("$m) cmd=\"$head\"; admin=1; refresh=", text)
             @test occursin("$m:tail) pkgs=\"\$pkgs coreutils\" ;;", text)
             @test occursin("$m:tar) pkgs=\"\$pkgs tar\" ;;", text)
             @test occursin("$m:fuse3) pkgs=\"\$pkgs fuse3\" ;;", text)
         end
+        @test !occursin("os-release", text) && !occursin("ID_LIKE", text)
     end
 
     @testset "the zsh text of the macOS installer" begin
@@ -558,4 +558,14 @@ end
         end
         @test Platform.zsh_word("a b") == "'a b'" && Platform.zsh_word("x-y") == "x-y"
     end
+end
+
+@testset "the minimum-version table" begin
+    # one table, two groups: what a user's system must provide, and what the build uses
+    @test keys(Platform.MIN_VERSIONS) == (:system, :build)
+    system, build = Platform.MIN_VERSIONS.system, Platform.MIN_VERSIONS.build
+    @test system.glibc isa VersionNumber && system.fuse isa Integer && system.fuse >= 3
+    @test build.glibc isa VersionNumber
+    # the build image is never newer than what a user's system must provide
+    @test build.glibc <= system.glibc
 end

@@ -11,7 +11,7 @@
 # that part in a fresh module, which defines the functions and constants and runs nothing.
 
 # the fixtures, unpacked from their archives on demand (the same code `bysl fixtures` uses)
-isdefined(@__MODULE__, :FixtureStore) || include(joinpath(@__DIR__, "fixture-store.jl"))
+isdefined(@__MODULE__, :FixtureStore) || include(joinpath(@__DIR__, "fixtures", "store.jl"))
 
 # Scripts whose `seed*` entry point is not `seed<Id>(run)` (RUNS) or
 # `seed<Id>()` (single run): id => (module, tag) -> Seed. No fitting test needs one now

@@ -347,7 +347,7 @@ const ALKYL_ETHOXYLATE_V0_REL_UNC = 0.02
 `n`-carbon chain), `ϕ° = MALTOSIDE_V0_BASE + `[`ALKYL_ETHOXYLATE_V0_PER_CH2`](@ref)`·n`,
 monomer (infinite dilution). It is the 3D-RISM estimate for decyl maltoside, 380.47
 (3D-RISM 368.9 plus the Bayesian group correction fitted to 88 measured solutes,
-`dev/src/pmv.jl`), minus 10 CH₂ of 15.93 each."
+`dev/src/pmv/`), minus 10 CH₂ of 15.93 each."
 const MALTOSIDE_V0_BASE = 221.17
 
 "Chain length at which the maltoside and LMNG schemes were calculated: decyl maltoside,

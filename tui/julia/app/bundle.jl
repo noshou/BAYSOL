@@ -4,7 +4,7 @@
 # environment the other programs and the package read, the threads, and the start of the
 # terminal interface. Only the standard library and the two packages of the entry.
 
-# The one place that detects the system (`platform.jl` of the repository), by way of the
+# The one place that detects the system (`platform/` of the repository), by way of the
 # setup wizard that holds it, so that the entry includes no file of its own.
 const Platform = SetupWizard.Platform
 

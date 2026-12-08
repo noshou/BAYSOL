@@ -1,0 +1,362 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+# The Windows installer: the NSIS template, its tool checks and the NSIS run.
+
+"""
+The NSIS script of the Windows installer, a template: `@SOURCE@` is the folder `baysol` to
+pack, `@OUT@` the installer file, `@VERSION@` the version, `@BS@` a backslash. One file
+(no zip); no uninstaller, no registry, no shortcuts (the setup wizard owns those). Default
+folder: the folder of the `.exe`, changeable on the directory page or with `/D=`; the
+installer makes `baysol` in it. `/S` is silent. After the files are installed, unless `/S`
+or `/NOSETUP` (any position), it runs `<dir>aysolaysol.exe setup --installer` with
+`ExecWait` (a console program in its own window) and keeps the file unless the exit status
+is 0 (setup accepted: 23 cancelled, 22 uninstalled, 130, 1, a crash and a program that
+cannot start all keep it). The finish page has no checkbox: the switch is the option. A
+successful install then deletes the installer file without asking: a hidden `cmd` retries
+`del /F /Q` on it up to 60 times, 1 s apart, until it is gone (a running file cannot be
+deleted, so the delete succeeds when the installer has ended; the order comes from the
+file lock, the second is only the pace of the retries). `--keep` or `/KEEP` (any position)
+never deletes. A failure, also a `/D=` folder NSIS would silently replace by the default
+one, exits with status 2 and keeps the file. BAYSOL needs an NTFS volume (`compact.exe`
+compresses the files in place): the directory page does not accept a folder on another
+volume (its Next explains why), and a silent install into one exits with status 3 before
+anything is written. A folder that already holds `baysol` is never installed into: the
+directory page does not accept it (its Next explains why), and a silent install into one
+exits with status 4 before anything is written or deleted, so the earlier install is left
+alone (uninstall it with its setup wizard first). A `compact.exe` that cannot run or fails
+also exits with status 3,
+after the folder `baysol` that this run made is removed; the installer file is kept.
+Compression is a hard requirement: BAYSOL is never left installed uncompressed.
+"""
+const NSIS_TEMPLATE = raw"""
+Unicode true
+ManifestDPIAware true
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+SetCompressorDictSize 64
+Name "BAYSOL @VERSION@"
+Caption "BAYSOL @VERSION@ setup"
+OutFile "@OUT@"
+InstallDir "$LOCALAPPDATA@BS@Programs"
+AllowRootDirInstall true
+ShowInstDetails show
+BrandingText " "
+!define DIR_TEXT_1 "BAYSOL needs an NTFS drive."
+!define DIR_TEXT_2 "Creates the folder baysol, runs the setup, then deletes this file."
+DirText "${DIR_TEXT_1}$\n${DIR_TEXT_2}"
+
+!include "LogicLib.nsh"
+!include "WordFunc.nsh"
+!include "FileFunc.nsh"
+!insertmacro GetParameters
+!insertmacro WordFind
+
+Page directory
+Page instfiles
+
+Var Keep
+Var NoSetup
+Var Delete
+Var Made
+
+Function .onInit
+  ${GetParameters} $0
+  StrCpy $Keep 0
+  StrCpy $NoSetup 0
+  StrCpy $Delete 1
+  ClearErrors
+  ${WordFind} $0 " " "#" $2
+  ${If} ${Errors}
+    StrCpy $2 1
+  ${EndIf}
+  StrCpy $3 1
+  ${While} $3 <= $2
+    ${WordFind} $0 " " "+$3" $4
+    ${If} $4 == "--keep"
+    ${OrIf} $4 == "/KEEP"
+      StrCpy $Keep 1
+    ${EndIf}
+    ${If} $4 == "/NOSETUP"
+      StrCpy $NoSetup 1
+    ${EndIf}
+    IntOp $3 $3 + 1
+  ${EndWhile}
+  ; NSIS drops a /D= folder it cannot use and takes the default: refuse instead
+  System::Call 'kernel32::GetCommandLineW()w.r6'
+  ClearErrors
+  ${WordFind} $6 "/D=" "E+1}" $7
+  ${IfNot} ${Errors}
+    StrCpy $8 $7 1 -1
+    ${While} $8 == " "
+      StrCpy $7 $7 -1
+      StrCpy $8 $7 1 -1
+    ${EndWhile}
+    ${If} $8 == "@BS@"
+      StrCpy $7 $7 -1
+    ${EndIf}
+    StrCpy $8 $INSTDIR 1 -1
+    ${If} $8 == "@BS@"
+      StrCpy $9 $INSTDIR -1
+    ${Else}
+      StrCpy $9 $INSTDIR
+    ${EndIf}
+    ${If} $7 != $9
+      SetErrorLevel 2
+      IfSilent +2
+      MessageBox MB_OK|MB_ICONSTOP "Cannot use the folder $7"
+      Abort
+    ${EndIf}
+  ${EndIf}
+  ; a silent install into a folder that is not on NTFS stops here, before anything is made
+  ${If} ${Silent}
+    StrCpy $0 $INSTDIR
+    Call VolumeFs
+    ${If} $1 != "NTFS"
+      SetErrorLevel 3
+      Abort
+    ${EndIf}
+  ${EndIf}
+  ; a silent install into a folder that already holds baysol stops here too: the earlier
+  ; install is left alone, nothing is written or deleted
+  ${If} ${Silent}
+    ${If} ${FileExists} "$INSTDIR@BS@baysol"
+      SetErrorLevel 4
+      Abort
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+; The folder chosen on the directory page must be on an NTFS volume (compact.exe) and must
+; not hold an earlier install of BAYSOL
+Function .onVerifyInstDir
+  StrCpy $0 $INSTDIR
+  Call VolumeFs
+  ${If} $1 != "NTFS"
+    MessageBox MB_OK|MB_ICONSTOP "BAYSOL needs NTFS: $INSTDIR is on $1, not NTFS."
+    Abort
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR@BS@baysol"
+    StrCpy $0 "BAYSOL is already installed in $INSTDIR.$\r$\n"
+    StrCpy $0 "$0Uninstall it with its setup wizard or choose another folder."
+    MessageBox MB_OK|MB_ICONSTOP $0
+    Abort
+  ${EndIf}
+FunctionEnd
+
+; VolumeFs: $0 in, a folder (it may not exist yet); $1 out, the file system of its volume,
+; "unknown" when Windows cannot tell
+!define VOL_ROOT_ARGS "w r0, w .r2, i 1024"
+!define VOL_INFO_ARGS "w r2, i 0, i 0, i 0, i 0, i 0, w .r4, i 1024"
+Function VolumeFs
+  StrCpy $1 "unknown"
+  System::Call 'kernel32::GetVolumePathNameW(${VOL_ROOT_ARGS}) i .r3'
+  ${If} $3 <> 0
+    System::Call 'kernel32::GetVolumeInformationW(${VOL_INFO_ARGS}) i .r3'
+    ${If} $3 <> 0
+      StrCpy $1 $4
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+Section
+  ClearErrors
+  ${IfNot} ${FileExists} "$INSTDIR@BS@baysol"
+    StrCpy $Made 1
+  ${EndIf}
+  CreateDirectory "$INSTDIR@BS@baysol"
+  ${If} ${Errors}
+  ${OrIfNot} ${FileExists} "$INSTDIR@BS@baysol@BS@*.*"
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
+  SetOutPath "$INSTDIR@BS@baysol"
+  SetOverwrite on
+  ClearErrors
+  File /r "@SOURCE@@BS@*.*"
+  ${If} ${Errors}
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
+@COMPRESS@  ${IfNot} ${Silent}
+  ${AndIf} $NoSetup = 0
+    DetailPrint "Starting the BAYSOL setup"
+    ExecWait '"$INSTDIR@BS@baysol@BS@bin@BS@baysol.exe" setup --installer' $5
+    ${If} $5 != "0"
+      StrCpy $Delete 0
+      DetailPrint "The setup did not finish ($5): this file is kept"
+    ${EndIf}
+  ${EndIf}
+SectionEnd
+
+Function .onInstSuccess
+  ${If} $Keep = 0
+  ${AndIf} $Delete = 1
+    SetOutPath "$WINDIR"
+    StrCpy $0 'for /L %i in (1,1,60) do if exist "$EXEPATH"'
+    StrCpy $1 ' (del /F /Q "$EXEPATH" 2>nul & ping -n 2 127.0.0.1 >nul)'
+    StrCpy $0 '/S /C "$0$1"'
+    ExecShell "" "$SYSDIR@BS@cmd.exe" $0 SW_HIDE
+  ${EndIf}
+FunctionEnd
+"""
+
+"""
+    installer_checks(os = Platform.os(); find = find_makensis) -> Vector
+
+The preflight rows `(ok, name, detail)` of the Windows installer's tools
+([`windows_installer_tools`](@ref)): `program makensis` on `:windows`, no row on any other
+system.
+"""
+function installer_checks(os::Symbol = Platform.os(); find = find_makensis)
+    os === :windows || return Tuple{Bool,String,String}[]
+    found = find()
+    return [(found !== nothing, "program makensis", something(found, "not found"))]
+end
+
+"""
+The NSIS lines of the installer, after the files are installed: `compact.exe`
+(part of Windows) compresses the installed folder in place with the transparent NTFS
+compression of executables (LZX, the most compact; Windows decompresses what is read, once
+per read, with no unpack at the start of the program). A `compact.exe` that cannot run or
+exits with a status other than 0 fails the install: the reason is printed (and shown,
+unless silent), the folder `baysol` this run made is removed, the status is 3 and the
+installer file is kept. Nothing is left installed uncompressed.
+"""
+const NSIS_COMPRESS = raw"""
+  DetailPrint "Compressing the installed files (NTFS, LZX)"
+  nsExec::ExecToLog '"$SYSDIR@BS@compact.exe" /C /EXE:LZX /S:"$INSTDIR@BS@baysol" /I /Q'
+  Pop $R0
+  ${If} $R0 != "0"
+    DetailPrint "compact.exe failed ($R0): BAYSOL is not installed, the installer is kept"
+    ${IfNot} ${Silent}
+      MessageBox MB_OK|MB_ICONSTOP "compact.exe failed (status $R0).$\nNot installed."
+    ${EndIf}
+    ${If} $Made = 1
+      SetOutPath "$INSTDIR"
+      RMDir /r "$INSTDIR@BS@baysol"
+    ${EndIf}
+    SetErrorLevel 3
+    Abort
+  ${EndIf}
+"""
+
+"""
+    nsis_script(source, out; version = "") -> String
+
+The NSIS script ([`NSIS_TEMPLATE`](@ref)) that packs the folder `source` into the
+installer `out`; the installer compresses the installed files ([`NSIS_COMPRESS`](@ref)).
+"""
+function nsis_script(
+    source,
+    out;
+    version::AbstractString = "",
+)::String
+    s = replace(NSIS_TEMPLATE, "@COMPRESS@" => NSIS_COMPRESS)
+    s = replace(s, "@SOURCE@" => rstrip(String(source), ['/', '\\']))
+    s = replace(s, "@OUT@" => String(out), "@VERSION@" => String(version))
+    return replace(s, "@BS@" => "\\")
+end
+
+"The command that compiles the NSIS `script` (quiet: errors and warnings only)."
+nsis_create_command(makensis, script) = `$makensis -V2 $script`
+
+"""
+    windows_installer_tools() -> Vector{String}
+
+The programs the Windows installer is built with, by name (the list is the same on every
+system; only a Windows build needs them).
+"""
+windows_installer_tools() = ["makensis"]
+
+"""
+    nsis_run_command(exe, dest; keep = true, nosetup = true, cwd = pwd()) -> Cmd
+
+The installer `exe` started silently into the folder `dest` from the folder `cwd`:
+`exe /S [--keep] [/NOSETUP] /D=dest`. The command line is verbatim (NSIS wants `/D=`
+last and unquoted, spaces in `dest` included).
+"""
+function nsis_run_command(exe, dest; keep::Bool = true, nosetup::Bool = true, cwd = pwd())
+    args = String[exe, "/S"]
+    keep && push!(args, "--keep")
+    nosetup && push!(args, "/NOSETUP")
+    push!(args, "/D=" * dest)
+    return Cmd(Cmd(args); windows_verbatim = true, dir = cwd)
+end
+
+"""
+    tree_sizes(root) -> Dict{String,Int}
+
+Every file below `root` as a path relative to it (with `/`) and its size in bytes.
+"""
+function tree_sizes(root::AbstractString)::Dict{String,Int}
+    d = Dict{String,Int}()
+    isdir(root) || return d
+    for (dir, _, files) in walkdir(root), f in files
+        p = joinpath(dir, f)
+        d[replace(relpath(p, root), '\\' => '/')] = filesize(p)
+    end
+    return d
+end
+
+"""
+    nsis_smoke(exe, bundle; timeout = 900, wait_gone = 30, run = smoke_run)
+        -> (ok, message)
+
+Runs copies of the finished installer `exe` silently from another working directory into
+folders with spaces in their names. The first copy (`/S /D=...`) must unpack a folder
+`baysol` with the same files and sizes as `bundle` and then be gone within `wait_gone`
+seconds; the second (`/S --keep /D=...`) must unpack the same and stay. The original `exe`
+is never run.
+
+# Returns
+`ok` and a text that says what failed (or what was seen).
+
+# Exceptions
+None: a failure is `ok = false`.
+"""
+function nsis_smoke(
+    exe,
+    bundle;
+    timeout::Real = 900,
+    wait_gone::Real = 30,
+    run = smoke_run,
+)
+    want = tree_sizes(bundle)
+    mktempdir(dirname(abspath(exe))) do scratch
+        cwd = mkpath(joinpath(scratch, "other cwd"))
+        for keep in (false, true)
+            tag = keep ? "keep" : "delete"
+            inst = joinpath(scratch, "setup copy $tag.exe")
+            dest = joinpath(scratch, "dest folder $tag")
+            cp(exe, inst)
+            ok, out, code = run(nsis_run_command(inst, dest; keep, cwd); timeout)
+            ok || return (false, "the installer ended with status $code: $out")
+            got = tree_sizes(joinpath(dest, "baysol"))
+            if got != want
+                miss = length(setdiff(keys(want), keys(got)))
+                return (
+                    false,
+                    "the installed folder differs: $miss files missing " *
+                    "or sizes differ ($(length(got)) of $(length(want)))",
+                )
+            end
+            t0 = time()
+            while !keep && isfile(inst) && time() - t0 < wait_gone
+                sleep(0.25)
+            end
+            keep && sleep(min(wait_gone, 6))   # long enough for a delete to show
+            if keep != isfile(inst)
+                return (
+                    false,
+                    keep ? "the installer deleted itself despite --keep" :
+                    "the installer did not delete itself in $wait_gone s",
+                )
+            end
+        end
+        return (
+            true,
+            "installed the same $(length(want)) files, deleted itself, " *
+            "kept itself with --keep",
+        )
+    end
+end

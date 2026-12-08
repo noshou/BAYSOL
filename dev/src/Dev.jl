@@ -5,26 +5,26 @@
 # dispatches to nested modules.
 module Dev
 
-# The only module that detects the operating system (platform.jl, by relative path).
-include(joinpath(@__DIR__, "..", "..", "platform.jl"))
+# The only module that detects the operating system (platform/, by relative path).
+include(joinpath(@__DIR__, "..", "..", "platform", "platform.jl"))
 
 include("common.jl")
 include("report.jl")
-include("fmt.jl")
+include("fmt/fmt.jl")
 include("harvest.jl")
-include("results.jl")
+include("results/results.jl")
 include("cache.jl")
-include("fixtures.jl")
-include("fits.jl")
-include("pkg.jl")
-include("cleanroom.jl")
-include("pmv.jl")
+include("fixtures/fixtures.jl")
+include("fits/fits.jl")
+include("pkg/pkg.jl")
+include("cleanroom/cleanroom.jl")
+include("pmv/pmv.jl")
 include("extract.jl")
 include("plots.jl")
 include("vis.jl")
 include("assets.jl")
 include("audit.jl")
-include("deps.jl")
+include("deps/deps.jl")
 include("checks.jl")
 include("test.jl")
 include("server.jl")

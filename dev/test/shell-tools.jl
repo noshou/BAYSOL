@@ -104,7 +104,15 @@ np(p) = begin
     m === nothing ? String(p) : string(uppercase(m[1]), ":", something(m[2], "/"))
 end
 const args = String[np(a) for a in ARGS[3:end]]
-logline(text) = open(io -> println(io, text), spec["log"], "a")
+# O_APPEND, one write: the two programs of a pipeline (`tail | tar`) log at the same time,
+# and `open(.., "a")` only seeks to the end, so one line could overwrite the other
+function logline(text)
+    flags = Base.Filesystem.JL_O_WRONLY | Base.Filesystem.JL_O_APPEND |
+            Base.Filesystem.JL_O_CREAT
+    f = Base.Filesystem.open(spec["log"], flags, 0o644)
+    write(f, string(text, "\n"))
+    close(f)
+end
 function fill(t)
     t = replace(t, "{tool}" => tool, "{args}" => join(args, " "))
     for (i, a) in enumerate(args)

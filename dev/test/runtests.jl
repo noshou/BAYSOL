@@ -8,7 +8,14 @@ using Dev: Platform
 include("helpers.jl")
 
 names = ARGS
-files = sort(filter(f -> startswith(f, "test-") && endswith(f, ".jl"), readdir(@__DIR__)))
+# The test files: test-*.jl in this folder, and test-<name>.jl in the folder <name> (a tool
+# with several test files). Their paths are relative to this folder; sorted by file name.
+rootFiles = filter(f -> startswith(f, "test-") && endswith(f, ".jl"), readdir(@__DIR__))
+folderFiles = [
+    joinpath(d, "test-$d.jl") for d in readdir(@__DIR__)
+    if isfile(joinpath(@__DIR__, d, "test-$d.jl"))
+]
+files = sort(vcat(rootFiles, folderFiles); by = basename)
 files = filter(f -> isempty(names) || any(n -> occursin(n, f), names), files)
 isempty(files) && (println(stderr, "bysl test: no test file matches"); exit(2))
 

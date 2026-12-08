@@ -1,0 +1,1138 @@
+datetime        	2026-12-08 04:12:09 -0500
+version 	v0.6.0 yãoonda
+archive 	baysol-0.6.0-linux-x64.run
+revision        	327a26e7
+julia   	1.12.7
+juliacStrip     	metadata
+bundleBytes     	1034802081
+archiveBytes    	225527448
+macosDeploymentTarget   	none
+node    	26.13.1
+python  	3.12
+system  	linux-x64, Ubuntu 24.04.5 LTS
+archiver        	SquashFS (zstd) and squashfuse in a self-extracting .run
+buildPathStrings        	0
+juliacDebugInfo 	--debug-info=0
+
+--- stages ---
+julia packages tui/julia (cold depot) ok       464.2 s   peak RAM 4883 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+julia packages test (cold depot) ok       352.8 s   peak RAM 4446 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+julia packages test/fitting_tests (cold depot) ok       268.0 s   peak RAM 4366 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+squashfuse ok        73.2 s   peak RAM n/a (no process spawned)
+stage pytools ok       335.5 s   peak RAM 26 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+stage tui  ok        62.3 s   peak RAM 1244 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  trace: 48 fits to run
+  fit SASDMJ9                          ok        25.8 s   peak RAM n/a (no process spawned)
+  fit SASDAN8                          ok        39.8 s   peak RAM n/a (no process spawned)
+  fit SASDAH5                          ok        25.7 s   peak RAM n/a (no process spawned)
+  fit SASDVA2                          ok       525.3 s   peak RAM n/a (no process spawned)
+  fit SASDMC6                          ok       183.0 s   peak RAM n/a (no process spawned)
+  fit SASDUX3                          ok       782.6 s   peak RAM n/a (no process spawned)
+  fit SASDX52                          ok        72.1 s   peak RAM n/a (no process spawned)
+  fit SASDJ66                          ok        22.1 s   peak RAM n/a (no process spawned)
+  fit SASDP74                          ok       123.9 s   peak RAM n/a (no process spawned)
+  fit SASDG44                          ok        51.5 s   peak RAM n/a (no process spawned)
+  fit SASDAP8                          ok       424.9 s   peak RAM n/a (no process spawned)
+  fit SASDT65                          ok       280.7 s   peak RAM n/a (no process spawned)
+  fit SASDTV4                          ok       565.3 s   peak RAM n/a (no process spawned)
+  fit SASDCE8                          ok       409.1 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-bsa-rna                 ok         8.9 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-ficoll70                ok         8.3 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-nacl2m                  ok         6.3 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-peg3350                 ok         7.9 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-pll                     ok         7.9 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-ternary                 ok         6.3 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-tmao1m                  ok         6.3 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-trna2                   ok         6.7 s   peak RAM n/a (no process spawned)
+  fit SYN-1CRN-dna-rna                 ok         7.5 s   peak RAM n/a (no process spawned)
+  fit SYN-1CRN-glycerol40              ok         7.0 s   peak RAM n/a (no process spawned)
+  fit SYN-1CRN-ova50                   ok         6.7 s   peak RAM n/a (no process spawned)
+  fit SYN-1CRN-peg400                  ok         8.1 s   peak RAM n/a (no process spawned)
+  fit SYN-1CRN-pva                     ok         7.9 s   peak RAM n/a (no process spawned)
+  fit SYN-1CRN-water                   ok         6.3 s   peak RAM n/a (no process spawned)
+  fit SYN-1EHZ-argtris                 ok         7.6 s   peak RAM n/a (no process spawned)
+  fit SYN-1EHZ-dnaduplex1              ok         8.1 s   peak RAM n/a (no process spawned)
+  fit SYN-1EHZ-peg-bsa                 ok         8.3 s   peak RAM n/a (no process spawned)
+  fit SYN-1EHZ-peg20000                ok         9.3 s   peak RAM n/a (no process spawned)
+  fit SYN-1EHZ-pvp                     ok         8.6 s   peak RAM n/a (no process spawned)
+  fit SYN-1EHZ-sucrose30               ok         7.1 s   peak RAM n/a (no process spawned)
+  fit SYN-1EHZ-ubq30                   ok         7.5 s   peak RAM n/a (no process spawned)
+  fit SYN-1UBQ-dextran70               ok         8.9 s   peak RAM n/a (no process spawned)
+  fit SYN-1UBQ-dna24at1                ok         7.6 s   peak RAM n/a (no process spawned)
+  fit SYN-1UBQ-imidazole300            ok         7.2 s   peak RAM n/a (no process spawned)
+  fit SYN-1UBQ-lyz20                   ok         6.8 s   peak RAM n/a (no process spawned)
+  fit SYN-1UBQ-nacl150                 ok         6.3 s   peak RAM n/a (no process spawned)
+  fit SYN-1UBQ-urea6m                  ok         6.3 s   peak RAM n/a (no process spawned)
+  fit SYN-6LYZ-bsa100                  ok         8.2 s   peak RAM n/a (no process spawned)
+  fit SYN-6LYZ-gdmcl4m                 ok         7.6 s   peak RAM n/a (no process spawned)
+  fit SYN-6LYZ-mgcl2kcl                ok         6.4 s   peak RAM n/a (no process spawned)
+  fit SYN-6LYZ-peg8000                 ok         8.0 s   peak RAM n/a (no process spawned)
+  fit SYN-6LYZ-pluronicf127            ok         8.0 s   peak RAM n/a (no process spawned)
+  fit SYN-6LYZ-rnaap24                 ok         6.9 s   peak RAM n/a (no process spawned)
+  fit SYN-6LYZ-ubq-dna                 ok         7.0 s   peak RAM n/a (no process spawned)
+  tui test buffer.test.jl              ok        18.1 s   peak RAM 532 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui test cli.test.jl                 ok        42.7 s   peak RAM 1219 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui test run-project.test.jl         ok       146.6 s   peak RAM 1155 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui test serve.test.jl               ok        15.5 s   peak RAM 908 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui test settings-file.test.jl       ok        37.5 s   peak RAM 567 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  cli run SASDMJ9                      ok        44.6 s   peak RAM 1331 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui run SASDMJ9                      ok        48.2 s   peak RAM 1461 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  cli run SASDAN8                      ok        48.4 s   peak RAM 1730 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui run SASDAN8                      ok        49.4 s   peak RAM 1782 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  cli run SASDAH5                      ok        46.7 s   peak RAM 1541 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui run SASDAH5                      ok        48.7 s   peak RAM 1589 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  cli run SASDVA2                      ok       301.0 s   peak RAM 3109 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui run SASDVA2                      ok       470.2 s   peak RAM 3157 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  cli run SASDMC6                      ok       242.4 s   peak RAM 2772 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui run SASDMC6                      ok       372.1 s   peak RAM 2947 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  output variants SASDMJ9 (rendered: true) ok       388.7 s   peak RAM 1348 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  trace: 2067 merged statements
+stage trace ok      6118.7 s   peak RAM 3157 MiB (measured: cgroup memory.peak, page cache included; highest of the nested steps), swap 0 MiB (measured: cgroup memory.swap.peak)
+  juliac (precompile, workload fits, compile, link) ok      3790.3 s   peak RAM 12817 MiB (measured: cgroup memory.peak, page cache included), swap 1008 MiB (measured: cgroup memory.swap.peak)
+  juliac: statements: 2056 compiled, 11 not
+  build paths: 871 strings overwritten in 1 file(s)
+stage julia ok      3798.8 s   peak RAM 12817 MiB (measured: cgroup memory.peak, page cache included; highest of the nested steps), swap 1008 MiB (measured: cgroup memory.swap.peak; highest of the nested steps)
+  pytools: 3.5 MiB of unused numpy files left out
+  build paths: 0 strings overwritten in 1 file(s)
+  strip: 45 libraries, 2 executables, 1142.5 MiB -> 986.9 MiB (saved 155.7 MiB)
+stage bundle ok        43.8 s   peak RAM 2286 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+size (bundle) ok         0.1 s   peak RAM n/a (no process spawned)
+glibc floor ok         1.9 s   peak RAM n/a (no process spawned)
+  build paths: no build path in the bundle (83 files read)
+build paths ok         4.0 s   peak RAM n/a (no process spawned)
+archive    ok        60.9 s   peak RAM 1322 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+unpack (shipped archive) ok         4.2 s   peak RAM 447 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+smoke (baysol version) ok         2.9 s   peak RAM 1030 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  smoke protein: ok (6.3 s)
+  smoke dna: ok (19.3 s)
+  smoke protein-dna: ok (7.2 s)
+  smoke recipe-sec: ok (5.5 s)
+  smoke recipe-everything: ok (6.0 s)
+  smoke recipe-customs: ok (7.1 s)
+  smoke custom-solutes: ok (15.5 s)
+  smoke sigma-1: ok (6.3 s)
+  smoke sigma-3-seed-fresh: ok (11.4 s)
+  smoke chains-thickness: ok (8.2 s)
+  smoke retry-ladder: ok (7.5 s)
+  smoke plots-tex-sizes: ok (5.6 s)
+smoke fits ok       107.0 s   peak RAM 2003 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+smoke (frozen tools) ok         0.6 s   peak RAM 69 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  launcher: ok (v0.6.0 yãoonda)
+smoke (launcher) ok         2.4 s   peak RAM 1090 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+cleanroom  ok       682.9 s   peak RAM n/a (no process spawned)
+total      206.4 min
+
+--- step: squashfuse ---
+rootfs squashfuse-0.6.5.tar.gz sha256 9ec44b8ee6309e09bdcdeba422edc745e876db16136acacb74ecc7e7131e5763
+rootfs fuse-3.18.3.tar.gz sha256 bcd19582c5e30f7fe45dd86a5540e998590aa01903afc7ebcbeea6c8ac5421ee
+rootfs ubuntu-base-20.04.5-base-amd64.tar.gz sha256 60e216b60947653dc8989be3821380268315b99b2959c29882781541bfe5a426
+
+--- step: stage pytools ---
+rootfs ubuntu-base-20.04.5-base-amd64.tar.gz sha256 60e216b60947653dc8989be3821380268315b99b2959c29882781541bfe5a426
+
+--- step: stage trace ---
+$ bysl fits export SASDMJ9 SASDAN8 SASDAH5 SASDVA2 SASDMC6 --out /home/nathan/.cache/baysol/baysol-pkg-work/workload --from /home/nathan/.cache/baysol/baysol...
+bysl fits export: writing into /home/nathan/.cache/baysol/baysol-pkg-work/workload
+  SASDMJ9  written
+  SASDAN8  written
+  SASDAH5  written
+  SASDVA2  written
+  SASDMC6  written
+written 5, would write 0, exist 0, skipped 0
+
+--- step: fit SASDMJ9 ---
+   [0.33626, 0.33627)    0
+   [0.33627, 0.33628)    0
+
+   [-1.31, -1.3 )    0
+   [-0.94, -0.93)    0
+   [-0.93, -0.92)    0
+
+   [1.79 , 1.795)    0
+   [1.795, 1.8  )    0
+   [1.8  , 1.805)    0
+   [1.805, 1.81 )    0
+   [1.81 , 1.815)    0
+   [1.815, 1.82 )    0
+   [1.85 , 1.855)    0
+
+   [1.12e-5, 1.14e-5)    0
+
+   [0.098, 0.1  )    0
+
+Fit finished: reduced χ² = 0.86 on the measured points
+  ρₑ   0.3362  (0.3361–0.3362)
+  δρ₁  −1.079  (−1.192 – −0.9911)
+  δρ₂  1.964  (1.893–1.994)
+  δρ₃  −5.942  (−10.21 – 0.9331)
+  Checks:  converged (R̂ 1.004)
+           no divergent transitions
+           8 of 8 chains used
+  Results: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDMJ9/res.xlsx
+  Figures: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDMJ9/plots/
+  Log:     ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDMJ9/SASDMJ9.LOG
+Wall clock: 17.8 s
+$ bysl fits run SASDMJ9 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace/resu...
+
+=== fit: SASDMJ9
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SASDMJ9.jl --project=/home/nathan/BAYSOL/test/fitting_tests -...
+
+--- step: fit SASDAN8 ---
+   [0.33616, 0.33617)    0
+   [0.33617, 0.33618)    0
+
+   [0.13 , 0.135)    0
+
+   [-4.5 , -4.48)    0
+   [-4.48, -4.46)    0
+   [-4.46, -4.44)    0
+   [-4.44, -4.42)    0
+
+   [1.0 , 1.05)    0
+   [1.1 , 1.15)    0
+   [1.15, 1.2 )    0
+
+   [-30.5, -30.0)    0
+
+   [1.2406, 1.2408)    0
+   [1.2408, 1.241 )    0
+
+Fit finished: reduced χ² = 1.19 on the measured points
+  ρₑ   0.336  (0.3359–0.3361)
+  δρ₁  0.0667  (0.04624–0.0973)
+  δρ₂  −3.946  (−4.217 – −3.768)
+  δρ₃  2.518  (1.906–2.788)
+  Checks:  converged (R̂ 1.003)
+           no divergent transitions
+           8 of 8 chains used
+  Note: 2 posterior modes (see the modes sheet)
+  Results: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAN8/res.xlsx
+  Figures: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAN8/plots/
+  Log:     ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAN8/SASDAN8.LOG
+Wall clock: 33.8 s
+$ bysl fits run SASDAN8 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace/resu...
+
+=== fit: SASDAN8
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SASDAN8.jl --project=/home/nathan/BAYSOL/test/fitting_tests -...
+
+--- step: fit SASDAH5 ---
+   [0.3369 , 0.33695)    0
+   [0.337  , 0.33705)    0
+
+   [1.987 , 1.9875)    0
+
+   [1.78, 1.79)    0
+   [1.8 , 1.81)    0
+   [1.81, 1.82)    0
+
+[ Info: 248 backbone-less polymer residue(s) of "hydrogenated.pdb" (248 atoms) kept as deposited, without hydrogens
+   [0.0584, 0.0586)    0
+   [0.0586, 0.0588)    0
+   [0.0588, 0.059 )    0
+
+Fit finished: reduced χ² = 1.47 on the measured points
+  ρₑ   0.3376  (0.3373–0.3379)
+  δρ₁  1.997  (1.993–2)
+  δρ₂  1.954  (1.888–1.994)
+  δρ₃  −3.94  (−4.451 – −3.457)
+  Checks:  converged (R̂ 1.003)
+           no divergent transitions
+           8 of 8 chains used
+  Results: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAH5/res.xlsx
+  Figures: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAH5/plots/
+  Log:     ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAH5/SASDAH5.LOG
+Wall clock: 20.1 s
+$ bysl fits run SASDAH5 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace/resu...
+
+=== fit: SASDAH5
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SASDAH5.jl --project=/home/nathan/BAYSOL/test/fitting_tests -...
+
+--- step: fit SASDVA2 ---
+[ Info: "SASDVA2_3ODQ": kept ligands from the HETATM records (HEM: 4 residue(s)); they scatter with the hydrogens the file gives, none are added
+   [-0.0038, -0.0037)    0
+
+Fit finished: reduced χ² = 1.18 on the measured points
+  ρₑ   0.3469  (0.3438–0.3496)
+  δρ₁  −0.06776  (−0.8077 – −0.01228)
+  δρ₂  0.6188  (−4.196 – 0.2906)
+  δρ₃  −2.401  (−9.002 – 1.751)
+  Checks:  converged (R̂ 1.001)
+           0.0 % divergent transitions
+           12 of 12 chains used
+  Results: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDVA2/res.xlsx
+  Figures: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDVA2/plots/
+  Log:     ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDVA2/SASDVA2.LOG
+Wall clock: 519.6 s
+$ bysl fits run SASDVA2 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace/resu...
+
+=== fit: SASDVA2
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SASDVA2.jl --project=/home/nathan/BAYSOL/test/fitting_tests -...
+
+--- step: fit SASDMC6 ---
+   [0.33638, 0.33639)    0
+
+[ Info: "SASDMC6_fit1_model1": kept ligands from the HETATM records (K: 2 residue(s)); they scatter with the hydrogens the file gives, none are added
+   [4.0e-5, 4.1e-5)    0
+
+   [-0.068, -0.066)    0
+
+   [1.24  , 1.2405)    0
+   [1.2415, 1.242 )    0
+
+Fit finished: reduced χ² = 3.17 on the measured points
+  ρₑ   0.3363  (0.3362–0.3363)
+  δρ₁  −0.02848  (−0.06023 – 0.008878)
+  δρ₂  0.345  (−1.432 – 1.841)
+  δρ₃  −2.317  (−9.316 – 2.468)
+  Checks:  converged (R̂ 1.001)
+           0.0 % divergent transitions
+           8 of 8 chains used
+  Results: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDMC6/res.xlsx
+  Figures: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDMC6/plots/
+  Log:     ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDMC6/SASDMC6.LOG
+Wall clock: 176.8 s
+$ bysl fits run SASDMC6 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace/resu...
+
+=== fit: SASDMC6
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SASDMC6.jl --project=/home/nathan/BAYSOL/test/fitting_tests -...
+
+--- step: fit SASDUX3 ---
+   [ 0.1,  0.2)    0
+
+   [-3.8, -3.6)    0
+
+[ Info: pdb2pqr dropped 17 heavy atom(s) of "SASDUX3_fit1_model1.pdb"; restored from the input
+[ Info: "SASDUX3_fit1_model1": kept ligands from the HETATM records (ADP: 17 residue(s), MG: 17 residue(s)); they scatter with the hydrogens the file gives, ...
+   [9.5e-5  , 0.0001  )    0
+
+   [ 4.5,  5.0)    0
+
+   [1.18, 1.2 )    0
+   [1.2 , 1.22)    0
+
+Fit finished: reduced χ² = 0.91 on the measured points
+  ρₑ   0.3357  (0.3355–0.3358)
+  δρ₁  −0.1869  (−1.003 – 1.781)
+  δρ₂  −0.8332  (−1.847 – 1.668)
+  δρ₃  −1.509  (−9.073 – 2.37)
+  Checks:  converged (R̂ 1.002)
+           no divergent transitions
+           10 of 10 chains used
+  Note: 2 posterior modes (see the modes sheet)
+  Results: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDUX3/res_fit1.xlsx
+  Figures: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDUX3/plots/
+  Log:     ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDUX3/SASDUX3.LOG
+Wall clock: 775.6 s
+$ bysl fits run SASDUX3 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace/resu...
+
+=== fit: SASDUX3
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SASDUX3.jl --project=/home/nathan/BAYSOL/test/fitting_tests -...
+
+--- step: fit SASDX52 ---
+   [0.34135, 0.3414 )    0
+
+   [-0.66, -0.64)    0
+   [-0.64, -0.62)    0
+
+   [-7.4, -7.2)    0
+   [-0.4, -0.2)    0
+
+   [1.8e-8 , 1.85e-8)    0
+
+Fit finished: reduced χ² = 0.29 on the measured points
+  ρₑ   0.3406  (0.3402–0.341)
+  δρ₁  −0.3382  (−0.4374 – −0.1019)
+  δρ₂  −4.732  (−5.709 – −1.588)
+  δρ₃  −5.777  (−2.127 – 2.693)
+  Checks:  converged (R̂ 1.003)
+           0.1 % divergent transitions
+           10 of 10 chains used
+  Note: 2 posterior modes (see the modes sheet)
+  Results: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDX52/res.xlsx
+  Figures: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDX52/plots/
+  Log:     ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDX52/SASDX52.LOG
+Wall clock: 65.4 s
+$ bysl fits run SASDX52 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace/resu...
+
+=== fit: SASDX52
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SASDX52.jl --project=/home/nathan/BAYSOL/test/fitting_tests -...
+
+--- step: fit SASDJ66 ---
+   [0.33515, 0.33516)    0
+
+   [-1.5, -1.4)    0
+   [-0.2, -0.1)    0
+
+   [-5.4, -5.2)    0
+   [-5.2, -5.0)    0
+   [-5.0, -4.8)    0
+
+[ Info: pdb2pqr dropped 2 heavy atom(s) of "SASDJ66_fit1_model1.pdb"; restored from the input (2 H5T removed with the restored phosphorus)
+   [3.6e-5, 3.8e-5)    0
+   [3.8e-5, 4.0e-5)    0
+   [4.6e-5, 4.8e-5)    0
+
+   [ 0.02,  0.03)    0
+   [ 0.03,  0.04)    0
+
+   [1.22, 1.23)    0
+   [1.23, 1.24)    0
+   [1.24, 1.25)    0
+   [1.25, 1.26)    0
+   [1.26, 1.27)    0
+
+Fit finished: reduced χ² = 0.99 on the measured points
+  ρₑ   0.3353  (0.3352–0.3354)
+  δρ₁  −0.8457  (−1.073 – 1.811)
+  δρ₂  0.1881  (−2.546 – 1.71)
+  δρ₃  −2.725  (−9.087 – 2.504)
+  Checks:  converged (R̂ 1.007)
+           no divergent transitions
+           8 of 8 chains used
+  Note: c1 (excluded volume) sits on its bound
+  Note: 2 posterior modes (see the modes sheet)
+  Results: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDJ66/res_fit1.xlsx
+  Figures: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDJ66/plots/
+  Log:     ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDJ66/SASDJ66.LOG
+Wall clock: 15.7 s
+$ bysl fits run SASDJ66 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace/resu...
+
+=== fit: SASDJ66
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SASDJ66.jl --project=/home/nathan/BAYSOL/test/fitting_tests -...
+
+--- step: fit SASDP74 ---
+   [-1.2, -1.1)    0
+   [-1.1, -1.0)    0
+
+   [1.251, 1.252)    0
+
+Fit finished: reduced χ² = 1.03 on the measured points
+  ρₑ   0.3361  (0.336–0.3361)
+  δρ₁  −0.1541  (−0.324 – −0.04225)
+  δρ₂  0.2259  (−0.4098 – 0.7387)
+  δρ₃  −8.55  (−10.87 – −2.741)
+  Checks:  converged (R̂ 1.003)
+           0.1 % divergent transitions
+           8 of 8 chains used
+  Results: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDP74/res.xlsx
+  Figures: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDP74/plots/
+  Log:     ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDP74/SASDP74.LOG
+Wall clock: 117.9 s
+$ bysl fits run SASDP74 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace/resu...
+
+=== fit: SASDP74
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SASDP74.jl --project=/home/nathan/BAYSOL/test/fitting_tests -...
+
+--- step: fit SASDG44 ---
+   [0.33554, 0.33555)    0
+
+   [-0.4, -0.2)    0
+   [-0.2,  0.0)    0
+   [ 0.0,  0.2)    0
+   [ 0.2,  0.4)    0
+
+   [-10.5, -10.0)    0
+
+   [4.2e-5, 4.4e-5)    0
+
+   [1.2 , 1.21)    0
+   [1.21, 1.22)    0
+
+Fit finished: reduced χ² = 0.34 on the measured points
+  ρₑ   0.3357  (0.3356–0.3358)
+  δρ₁  0.6947  (−3.382 – 1.7)
+  δρ₂  −2.172  (−3.104 – 1.442)
+  δρ₃  1.439  (−6.325 – 2.667)
+  Checks:  converged (R̂ 1.002)
+           0.0 % divergent transitions
+           8 of 8 chains used
+  Note: 2 posterior modes (see the modes sheet)
+  Results: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDG44/res.xlsx
+  Figures: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDG44/plots/
+  Log:     ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDG44/SASDG44.LOG
+Wall clock: 45.9 s
+$ bysl fits run SASDG44 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace/resu...
+
+=== fit: SASDG44
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SASDG44.jl --project=/home/nathan/BAYSOL/test/fitting_tests -...
+
+--- step: fit SASDAP8 ---
+   [0.334515, 0.33452 )    0
+   [0.33452 , 0.334525)    0
+
+   [-0.65, -0.6 )    0
+   [-0.6 , -0.55)    0
+   [-0.55, -0.5 )    0
+   [-0.5 , -0.45)    0
+   [-0.45, -0.4 )    0
+   [-0.4 , -0.35)    0
+   [-0.35, -0.3 )    0
+   [-0.3 , -0.25)    0
+   [-0.25, -0.2 )    0
+   [-0.2 , -0.15)    0
+   [-0.15, -0.1 )    0
+   [-0.1 , -0.05)    0
+   [-0.05,  0.0 )    0
+   [-0.0 ,  0.05)    0
+   [ 0.05,  0.1 )    0
+   [ 0.1 ,  0.15)    0
+   [ 0.15,  0.2 )    0
+   [ 0.2 ,  0.25)    0
+   [ 0.25,  0.3 )    0
+   [ 0.3 ,  0.35)    0
+   [ 0.35,  0.4 )    0
+   [ 0.4 ,  0.45)    0
+   [ 0.45,  0.5 )    0
+   [ 0.5 ,  0.55)    0
+   [ 0.55,  0.6 )    0
+   [ 0.6 ,  0.65)    0
+   [ 0.65,  0.7 )    0
+
+   [0.0001  , 0.000101)    0
+
+   [1.26 , 1.262)    0
+   [1.262, 1.264)    0
+   [1.264, 1.266)    0
+   [1.266, 1.268)    0
+   [1.268, 1.27 )    0
+   [1.27 , 1.272)    0
+   [1.272, 1.274)    0
+   [1.274, 1.276)    0
+   [1.276, 1.278)    0
+   [1.278, 1.28 )    0
+   [1.28 , 1.282)    0
+   [1.282, 1.284)    0
+   [1.284, 1.286)    0
+   [1.286, 1.288)    0
+   [1.288, 1.29 )    0
+   [1.29 , 1.292)    0
+   [1.292, 1.294)    0
+
+Fit finished: reduced χ² = 0.85 on the measured points
+  ρₑ   0.3346  (0.3345–0.3346)
+  δρ₁  0.8874  (−0.8658 – 0.944)
+  δρ₂  −0.4043  (−2.919 – 0.5944)
+  δρ₃  −1.828  (−8.901 – 2.5)
+  Checks:  converged (R̂ 1.004)
+           no divergent transitions
+           10 of 10 chains used
+  Note: c1 (excluded volume) sits on its bound
+  Note: 2 posterior modes (see the modes sheet)
+  Results: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAP8/res.xlsx
+  Figures: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAP8/plots/
+  Log:     ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAP8/SASDAP8.LOG
+Wall clock: 419.2 s
+$ bysl fits run SASDAP8 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace/resu...
+
+=== fit: SASDAP8
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SASDAP8.jl --project=/home/nathan/BAYSOL/test/fitting_tests -...
+
+--- step: fit SASDT65 ---
+   [0.3395 , 0.33955)    0
+   [0.33955, 0.3396 )    0
+
+Fit finished: reduced χ² = 1.08 on the measured points
+  ρₑ   0.3404  (0.34–0.341)
+  δρ₁  1.076  (0.9782–1.091)
+  δρ₂  −2.626  (−3.025 – −1.873)
+  δρ₃  −3.515  (−9.996 – −0.6046)
+  Checks:  converged (R̂ 1.003)
+           no divergent transitions
+           8 of 8 chains used
+  Results: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDT65/res.xlsx
+  Figures: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDT65/plots/
+  Log:     ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDT65/SASDT65.LOG
+Wall clock: 274.6 s
+$ bysl fits run SASDT65 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace/resu...
+
+=== fit: SASDT65
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SASDT65.jl --project=/home/nathan/BAYSOL/test/fitting_tests -...
+
+--- step: fit SASDTV4 ---
+   [0.17 , 0.172)    0
+   [0.172, 0.174)    0
+
+   [ 0.15,  0.16)    0
+   [ 0.16,  0.17)    0
+   [ 0.18,  0.19)    0
+
+   [-5.05, -5.0 )    0
+   [-5.0 , -4.95)    0
+   [-4.9 , -4.85)    0
+   [-4.85, -4.8 )    0
+   [-4.8 , -4.75)    0
+
+   [5.0e-7, 5.1e-7)    0
+
+   [-0.0135, -0.013 )    0
+
+   [1.21135, 1.2114 )    0
+   [1.21165, 1.2117 )    0
+
+Fit finished: reduced χ² = 1.34 on the measured points
+  ρₑ   0.3357  (0.3356–0.3358)
+  δρ₁  0.1559  (0.1347–0.1603)
+  δρ₂  −0.09133  (−0.1113 – 0.05482)
+  δρ₃  −4.115  (−4.418 – −3.748)
+  Checks:  converged (R̂ 1.004)
+           no divergent transitions
+           8 of 8 chains used
+  Note: 2 posterior modes (see the modes sheet)
+  Results: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDTV4/res.xlsx
+  Figures: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDTV4/plots/
+  Log:     ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDTV4/SASDTV4.LOG
+Wall clock: 559.4 s
+$ bysl fits run SASDTV4 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace/resu...
+
+=== fit: SASDTV4
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SASDTV4.jl --project=/home/nathan/BAYSOL/test/fitting_tests -...
+
+--- step: fit SASDCE8 ---
+   [0.33592, 0.33593)    0
+
+   [1.993 , 1.9932)    0
+   [1.9932, 1.9934)    0
+   [1.9934, 1.9936)    0
+   [1.9942, 1.9944)    0
+   [1.9946, 1.9948)    0
+
+   [-1.65, -1.64)    0
+   [-1.64, -1.63)    0
+   [-1.35, -1.34)    0
+   [-1.33, -1.32)    0
+
+[ Info: "SASDCE8_fit1_model1": kept ligands from the HETATM records (DOM: 4 residue(s), DTT: 4 residue(s)); they scatter with the hydrogens the file gives, n...
+   [1.446e-5, 1.448e-5)    0
+   [1.45e-5 , 1.452e-5)    0
+   [1.452e-5, 1.454e-5)    0
+   [1.514e-5, 1.516e-5)    0
+   [1.516e-5, 1.518e-5)    0
+   [1.518e-5, 1.52e-5 )    0
+
+   [4.115, 4.12 )    0
+   [4.12 , 4.125)    0
+   [4.24 , 4.245)    0
+   [4.25 , 4.255)    0
+
+   [1.13225, 1.1323 )    0
+   [1.1323 , 1.13235)    0
+
+Fit finished: reduced χ² = 28.98 on the measured points
+  ρₑ   0.3361  (0.336–0.3362)
+  δρ₁  −0.3828  (−0.3858 – −0.3798)
+  δρ₂  1.999  (1.997–2)
+  δρ₃  −1.494  (−1.572 – −1.406)
+  Checks:  converged (R̂ 1.003)
+           no divergent transitions
+           8 of 8 chains used
+  Results: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDCE8/res.xlsx
+  Figures: ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDCE8/plots/
+  Log:     ../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDCE8/SASDCE8.LOG
+Wall clock: 402.9 s
+$ bysl fits run SASDCE8 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace/resu...
+
+=== fit: SASDCE8
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SASDCE8.jl --project=/home/nathan/BAYSOL/test/fitting_tests -...
+
+--- step: fit SYN-1BNA-bsa-rna ---
+rho_e buffer = 0.33917774154861446 ± 0.00020219934304579833 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1BNA-bsa-rna --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/t...
+
+=== fit: SYN-1BNA-bsa-rna
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1BNA-bsa-rna.jl --project=/home/nathan/BAYSOL/test/fittin...
+
+--- step: fit SYN-1BNA-ficoll70 ---
+rho_e = 0.34414758020729047 +- 0.001137717073593733 e/A^3 (water 0.3332920001104711)
+wrote SYN-1BNA-ficoll70.profile.tsv and SYN-1BNA-ficoll70.solvent.txt
+$ bysl fits run SYN-1BNA-ficoll70 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/...
+
+=== fit: SYN-1BNA-ficoll70
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1BNA-ficoll70.jl --project=/home/nathan/BAYSOL/test/fitti...
+
+--- step: fit SYN-1BNA-nacl2m ---
+SYN-1BNA-nacl2m: ρₑ = 0.355944 ± 0.000227 e/Å³ (water 0.333292); I(q=0.01) = 4.965e+06
+wrote /home/nathan/.cache/baysol/baysol-pkg-work/trace/results/test/synthetic_tests/SYN-1BNA-nacl2m/SYN-1BNA-nacl2m.profile.tsv and /home/nathan/.cache/bayso...
+$ bysl fits run SYN-1BNA-nacl2m --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/tr...
+
+=== fit: SYN-1BNA-nacl2m
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1BNA-nacl2m.jl --project=/home/nathan/BAYSOL/test/fitting...
+
+--- step: fit SYN-1BNA-peg3350 ---
+rho_e = 0.33577999802695835 +- 0.00018676084305456827 e/A^3 (water 0.3332920001104711)
+wrote SYN-1BNA-peg3350.profile.tsv and SYN-1BNA-peg3350.solvent.txt
+$ bysl fits run SYN-1BNA-peg3350 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/t...
+
+=== fit: SYN-1BNA-peg3350
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1BNA-peg3350.jl --project=/home/nathan/BAYSOL/test/fittin...
+
+--- step: fit SYN-1BNA-pll ---
+rho_e = 0.3333569459618606 +- 7.429832480754832e-6 e/A^3 (water 0.3332920001104711)
+wrote SYN-1BNA-pll.profile.tsv and SYN-1BNA-pll.solvent.txt
+$ bysl fits run SYN-1BNA-pll --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace...
+
+=== fit: SYN-1BNA-pll
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1BNA-pll.jl --project=/home/nathan/BAYSOL/test/fitting_te...
+
+--- step: fit SYN-1BNA-ternary ---
+SYN-1BNA-ternary: ρₑ = 0.366941 ± 0.000497 e/Å³ (water 0.333292); I(q=0.01) = 4.7e+06
+wrote /home/nathan/.cache/baysol/baysol-pkg-work/trace/results/test/synthetic_tests/SYN-1BNA-ternary/SYN-1BNA-ternary.profile.tsv and /home/nathan/.cache/bay...
+$ bysl fits run SYN-1BNA-ternary --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/t...
+
+=== fit: SYN-1BNA-ternary
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1BNA-ternary.jl --project=/home/nathan/BAYSOL/test/fittin...
+
+--- step: fit SYN-1BNA-tmao1m ---
+SYN-1BNA-tmao1m: ρₑ = 0.334148 ± 0.000019 e/Å³ (water 0.333292); I(q=0.01) = 5.511e+06
+wrote /home/nathan/.cache/baysol/baysol-pkg-work/trace/results/test/synthetic_tests/SYN-1BNA-tmao1m/SYN-1BNA-tmao1m.profile.tsv and /home/nathan/.cache/bayso...
+$ bysl fits run SYN-1BNA-tmao1m --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/tr...
+
+=== fit: SYN-1BNA-tmao1m
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1BNA-tmao1m.jl --project=/home/nathan/BAYSOL/test/fitting...
+
+--- step: fit SYN-1BNA-trna2 ---
+rho_e buffer = 0.3353159887914946 ± 2.3838474279177883e-5 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1BNA-trna2 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/tra...
+
+=== fit: SYN-1BNA-trna2
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1BNA-trna2.jl --project=/home/nathan/BAYSOL/test/fitting_...
+
+--- step: fit SYN-1CRN-dna-rna ---
+rho_e buffer = 0.33547430334674505 ± 2.557431616279682e-5 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1CRN-dna-rna --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/t...
+
+=== fit: SYN-1CRN-dna-rna
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1CRN-dna-rna.jl --project=/home/nathan/BAYSOL/test/fittin...
+
+--- step: fit SYN-1CRN-glycerol40 ---
+SYN-1CRN-glycerol40: ρₑ = 0.368702 ± 0.004969 e/Å³ (water 0.333292); I(q=0.01) = 1.589e+06
+wrote /home/nathan/.cache/baysol/baysol-pkg-work/trace/results/test/synthetic_tests/SYN-1CRN-glycerol40/SYN-1CRN-glycerol40.profile.tsv and /home/nathan/.cac...
+$ bysl fits run SYN-1CRN-glycerol40 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-wor...
+
+=== fit: SYN-1CRN-glycerol40
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1CRN-glycerol40.jl --project=/home/nathan/BAYSOL/test/fit...
+
+--- step: fit SYN-1CRN-ova50 ---
+rho_e buffer = 0.33882631187366924 ± 0.0001926500594765513 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1CRN-ova50 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/tra...
+
+=== fit: SYN-1CRN-ova50
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1CRN-ova50.jl --project=/home/nathan/BAYSOL/test/fitting_...
+
+--- step: fit SYN-1CRN-peg400 ---
+rho_e = 0.33797201573727836 +- 0.0003660375124122107 e/A^3 (water 0.3332920001104711)
+wrote SYN-1CRN-peg400.profile.tsv and SYN-1CRN-peg400.solvent.txt
+$ bysl fits run SYN-1CRN-peg400 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/tr...
+
+=== fit: SYN-1CRN-peg400
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1CRN-peg400.jl --project=/home/nathan/BAYSOL/test/fitting...
+
+--- step: fit SYN-1CRN-pva ---
+rho_e = 0.33559908760128326 +- 0.0001619506339633263 e/A^3 (water 0.3332920001104711)
+wrote SYN-1CRN-pva.profile.tsv and SYN-1CRN-pva.solvent.txt
+$ bysl fits run SYN-1CRN-pva --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace...
+
+=== fit: SYN-1CRN-pva
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1CRN-pva.jl --project=/home/nathan/BAYSOL/test/fitting_te...
+
+--- step: fit SYN-1CRN-water ---
+SYN-1CRN-water: ρₑ = 0.333292 ± 0.000007 e/Å³ (water 0.333292); I(q=0.01) = 1.983e+06
+wrote /home/nathan/.cache/baysol/baysol-pkg-work/trace/results/test/synthetic_tests/SYN-1CRN-water/SYN-1CRN-water.profile.tsv and /home/nathan/.cache/baysol/...
+$ bysl fits run SYN-1CRN-water --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/tra...
+
+=== fit: SYN-1CRN-water
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1CRN-water.jl --project=/home/nathan/BAYSOL/test/fitting_...
+
+--- step: fit SYN-1EHZ-argtris ---
+[ Info: pdb2pqr dropped 1 heavy atom(s) of "hydrogenated.pdb.sanitized.pdb"; restored from the input (1 H5T removed with the restored phosphorus)
+[ Info: "1EHZ": kept ligands from the HETATM records (MG: 6 residue(s), MN: 3 residue(s)); they scatter with the hydrogens the file gives, none are added
+SYN-1EHZ-argtris: ρₑ = 0.343498 ± 0.000483 e/Å³ (water 0.333292); I(q=0.01) = 5.727e+07
+wrote /home/nathan/.cache/baysol/baysol-pkg-work/trace/results/test/synthetic_tests/SYN-1EHZ-argtris/SYN-1EHZ-argtris.profile.tsv and /home/nathan/.cache/bay...
+$ bysl fits run SYN-1EHZ-argtris --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/t...
+
+=== fit: SYN-1EHZ-argtris
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1EHZ-argtris.jl --project=/home/nathan/BAYSOL/test/fittin...
+
+--- step: fit SYN-1EHZ-dnaduplex1 ---
+[ Info: pdb2pqr dropped 1 heavy atom(s) of "hydrogenated.pdb.sanitized.pdb"; restored from the input (1 H5T removed with the restored phosphorus)
+[ Info: "1EHZ": kept ligands from the HETATM records (MG: 6 residue(s), MN: 3 residue(s)); they scatter with the hydrogens the file gives, none are added
+rho_e buffer = 0.33514921683090054 ± 1.972941765798761e-5 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1EHZ-dnaduplex1 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-wor...
+
+=== fit: SYN-1EHZ-dnaduplex1
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1EHZ-dnaduplex1.jl --project=/home/nathan/BAYSOL/test/fit...
+
+--- step: fit SYN-1EHZ-peg-bsa ---
+[ Info: "1EHZ": kept ligands from the HETATM records (MG: 6 residue(s), MN: 3 residue(s)); they scatter with the hydrogens the file gives, none are added
+rho_e buffer = 0.34150326285506355 ± 0.00027507096279849873 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1EHZ-peg-bsa --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/t...
+
+=== fit: SYN-1EHZ-peg-bsa
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1EHZ-peg-bsa.jl --project=/home/nathan/BAYSOL/test/fittin...
+
+--- step: fit SYN-1EHZ-peg20000 ---
+[ Info: pdb2pqr dropped 1 heavy atom(s) of "hydrogenated.pdb.sanitized.pdb"; restored from the input (1 H5T removed with the restored phosphorus)
+[ Info: "1EHZ": kept ligands from the HETATM records (MG: 6 residue(s), MN: 3 residue(s)); they scatter with the hydrogens the file gives, none are added
+rho_e = 0.3347957515987863 +- 0.00011246900661088047 e/A^3 (water 0.3332920001104711)
+wrote SYN-1EHZ-peg20000.profile.tsv and SYN-1EHZ-peg20000.solvent.txt
+$ bysl fits run SYN-1EHZ-peg20000 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/...
+
+=== fit: SYN-1EHZ-peg20000
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1EHZ-peg20000.jl --project=/home/nathan/BAYSOL/test/fitti...
+
+--- step: fit SYN-1EHZ-pvp ---
+[ Info: "1EHZ": kept ligands from the HETATM records (MG: 6 residue(s), MN: 3 residue(s)); they scatter with the hydrogens the file gives, none are added
+rho_e = 0.3361426192478593 +- 0.00016866997668645072 e/A^3 (water 0.3332920001104711)
+wrote SYN-1EHZ-pvp.profile.tsv and SYN-1EHZ-pvp.solvent.txt
+$ bysl fits run SYN-1EHZ-pvp --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/trace...
+
+=== fit: SYN-1EHZ-pvp
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1EHZ-pvp.jl --project=/home/nathan/BAYSOL/test/fitting_te...
+
+--- step: fit SYN-1EHZ-sucrose30 ---
+[ Info: "1EHZ": kept ligands from the HETATM records (MG: 6 residue(s), MN: 3 residue(s)); they scatter with the hydrogens the file gives, none are added
+SYN-1EHZ-sucrose30: ρₑ = 0.367629 ± 0.000692 e/Å³ (water 0.333292); I(q=0.01) = 5.066e+07
+wrote /home/nathan/.cache/baysol/baysol-pkg-work/trace/results/test/synthetic_tests/SYN-1EHZ-sucrose30/SYN-1EHZ-sucrose30.profile.tsv and /home/nathan/.cache...
+$ bysl fits run SYN-1EHZ-sucrose30 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work...
+
+=== fit: SYN-1EHZ-sucrose30
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1EHZ-sucrose30.jl --project=/home/nathan/BAYSOL/test/fitt...
+
+--- step: fit SYN-1EHZ-ubq30 ---
+[ Info: "1EHZ": kept ligands from the HETATM records (MG: 6 residue(s), MN: 3 residue(s)); they scatter with the hydrogens the file gives, none are added
+rho_e buffer = 0.33730647660060004 ± 0.00011726962508149166 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1EHZ-ubq30 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/tra...
+
+=== fit: SYN-1EHZ-ubq30
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1EHZ-ubq30.jl --project=/home/nathan/BAYSOL/test/fitting_...
+
+--- step: fit SYN-1UBQ-dextran70 ---
+rho_e = 0.34422382074483726 +- 0.0006894755035753597 e/A^3 (water 0.3332920001104711)
+wrote SYN-1UBQ-dextran70.profile.tsv and SYN-1UBQ-dextran70.solvent.txt
+$ bysl fits run SYN-1UBQ-dextran70 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work...
+
+=== fit: SYN-1UBQ-dextran70
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1UBQ-dextran70.jl --project=/home/nathan/BAYSOL/test/fitt...
+
+--- step: fit SYN-1UBQ-dna24at1 ---
+rho_e buffer = 0.3351450995462893 ± 1.9075992202162742e-5 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1UBQ-dna24at1 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/...
+
+=== fit: SYN-1UBQ-dna24at1
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1UBQ-dna24at1.jl --project=/home/nathan/BAYSOL/test/fitti...
+
+--- step: fit SYN-1UBQ-imidazole300 ---
+SYN-1UBQ-imidazole300: ρₑ = 0.339638 ± 0.000090 e/Å³ (water 0.333292); I(q=0.01) = 5.771e+06
+wrote /home/nathan/.cache/baysol/baysol-pkg-work/trace/results/test/synthetic_tests/SYN-1UBQ-imidazole300/SYN-1UBQ-imidazole300.profile.tsv and /home/nathan/...
+$ bysl fits run SYN-1UBQ-imidazole300 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-w...
+
+=== fit: SYN-1UBQ-imidazole300
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1UBQ-imidazole300.jl --project=/home/nathan/BAYSOL/test/f...
+
+--- step: fit SYN-1UBQ-lyz20 ---
+rho_e buffer = 0.33660231829287657 ± 8.262081537167792e-5 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-1UBQ-lyz20 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/tra...
+
+=== fit: SYN-1UBQ-lyz20
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1UBQ-lyz20.jl --project=/home/nathan/BAYSOL/test/fitting_...
+
+--- step: fit SYN-1UBQ-nacl150 ---
+SYN-1UBQ-nacl150: ρₑ = 0.334991 ± 0.000018 e/Å³ (water 0.333292); I(q=0.01) = 5.945e+06
+wrote /home/nathan/.cache/baysol/baysol-pkg-work/trace/results/test/synthetic_tests/SYN-1UBQ-nacl150/SYN-1UBQ-nacl150.profile.tsv and /home/nathan/.cache/bay...
+$ bysl fits run SYN-1UBQ-nacl150 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/t...
+
+=== fit: SYN-1UBQ-nacl150
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1UBQ-nacl150.jl --project=/home/nathan/BAYSOL/test/fittin...
+
+--- step: fit SYN-1UBQ-urea6m ---
+SYN-1UBQ-urea6m: ρₑ = 0.360468 ± 0.000553 e/Å³ (water 0.333292); I(q=0.01) = 5.025e+06
+wrote /home/nathan/.cache/baysol/baysol-pkg-work/trace/results/test/synthetic_tests/SYN-1UBQ-urea6m/SYN-1UBQ-urea6m.profile.tsv and /home/nathan/.cache/bayso...
+$ bysl fits run SYN-1UBQ-urea6m --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/tr...
+
+=== fit: SYN-1UBQ-urea6m
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-1UBQ-urea6m.jl --project=/home/nathan/BAYSOL/test/fitting...
+
+--- step: fit SYN-6LYZ-bsa100 ---
+rho_e buffer = 0.34303950502034714 ± 0.0004028769539690595 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-6LYZ-bsa100 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/tr...
+
+=== fit: SYN-6LYZ-bsa100
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-6LYZ-bsa100.jl --project=/home/nathan/BAYSOL/test/fitting...
+
+--- step: fit SYN-6LYZ-gdmcl4m ---
+SYN-6LYZ-gdmcl4m: ρₑ = 0.363706 ± 0.000633 e/Å³ (water 0.333292); I(q=0.01) = 1.342e+07
+wrote /home/nathan/.cache/baysol/baysol-pkg-work/trace/results/test/synthetic_tests/SYN-6LYZ-gdmcl4m/SYN-6LYZ-gdmcl4m.profile.tsv and /home/nathan/.cache/bay...
+$ bysl fits run SYN-6LYZ-gdmcl4m --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/t...
+
+=== fit: SYN-6LYZ-gdmcl4m
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-6LYZ-gdmcl4m.jl --project=/home/nathan/BAYSOL/test/fittin...
+
+--- step: fit SYN-6LYZ-mgcl2kcl ---
+SYN-6LYZ-mgcl2kcl: ρₑ = 0.335024 ± 0.000024 e/Å³ (water 0.333292); I(q=0.01) = 1.619e+07
+wrote /home/nathan/.cache/baysol/baysol-pkg-work/trace/results/test/synthetic_tests/SYN-6LYZ-mgcl2kcl/SYN-6LYZ-mgcl2kcl.profile.tsv and /home/nathan/.cache/b...
+$ bysl fits run SYN-6LYZ-mgcl2kcl --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/...
+
+=== fit: SYN-6LYZ-mgcl2kcl
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-6LYZ-mgcl2kcl.jl --project=/home/nathan/BAYSOL/test/fitti...
+
+--- step: fit SYN-6LYZ-peg8000 ---
+rho_e = 0.33729717980583046 +- 0.00029937947452887405 e/A^3 (water 0.3332920001104711)
+wrote SYN-6LYZ-peg8000.profile.tsv and SYN-6LYZ-peg8000.solvent.txt
+$ bysl fits run SYN-6LYZ-peg8000 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/t...
+
+=== fit: SYN-6LYZ-peg8000
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-6LYZ-peg8000.jl --project=/home/nathan/BAYSOL/test/fittin...
+
+--- step: fit SYN-6LYZ-pluronicf127 ---
+rho_e = 0.33541195257786394 +- 0.00011863272141966358 e/A^3 (water 0.3332920001104711)
+wrote SYN-6LYZ-pluronicf127.profile.tsv and SYN-6LYZ-pluronicf127.solvent.txt
+$ bysl fits run SYN-6LYZ-pluronicf127 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-w...
+
+=== fit: SYN-6LYZ-pluronicf127
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-6LYZ-pluronicf127.jl --project=/home/nathan/BAYSOL/test/f...
+
+--- step: fit SYN-6LYZ-rnaap24 ---
+rho_e buffer = 0.3351562852204394 ± 1.917172674797576e-5 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-6LYZ-rnaap24 --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/t...
+
+=== fit: SYN-6LYZ-rnaap24
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-6LYZ-rnaap24.jl --project=/home/nathan/BAYSOL/test/fittin...
+
+--- step: fit SYN-6LYZ-ubq-dna ---
+rho_e buffer = 0.33669293309037 ± 7.9704016855889e-5 e/A^3 (water 0.3332920001104711)
+$ bysl fits run SYN-6LYZ-ubq-dna --trace-compile /home/nathan/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/nathan/.cache/baysol/baysol-pkg-work/t...
+
+=== fit: SYN-6LYZ-ubq-dna
+$ julia --startup-file=no --trace-compile=/home/nathan/.cache/baysol/baysol-pkg-work/trace/fits/SYN-6LYZ-ubq-dna.jl --project=/home/nathan/BAYSOL/test/fittin...
+
+--- step: size (bundle) ---
+bundle 986.9 MiB in 83 files
+
+--- step: smoke (baysol version) ---
+v0.6.0 yãoonda
+
+--- step: cleanroom ---
+tar: Removing leading `/' from member names   (x 68)
+run     ubuntu                 userns
+run     fedora                 userns
+run     debian                 userns
+run     almalinux              userns
+run     rocky                  userns
+run     opensuse-tumbleweed    userns
+run     arch                   userns
+run     gentoo                 userns
+run     slackware              userns
+run     void                   userns
+run     void-musl              userns
+run     alpine                 userns
+run     rocky-8                userns
+run     almalinux-9            userns
+run     amazonlinux            userns
+run     ubuntu-22.04           userns
+run     debian-12              userns
+run     ubi-minimal            userns
+run     nixos                  userns
+rootfs ubuntu-base-24.04.5-base-amd64.tar.gz sha256 e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86
+ok      prepare the tester user (0.2 s): exit 0
+ok      copy the installer (0.2 s): exit 0
+ok      copy the workload (0.0 s): exit 0
+ok      home before the install (0.0 s): listed
+ok      (a) the .run without fuse3 stops (0.0 s): exit 1, names: apt-get install -y fuse3 libatomic1
+ok      (b) install what the .run names, as root (8.1 s): exit 0
+ok      (b) the .run unpacks with --keep --no-setup (1.9 s): exit 0
+ok      (f) the .run without --keep removes itself (2.1 s): removed itself after the install (exit 0)
+ok      (g) the .run with --keep keeps itself (2.2 s): kept (exit 0)
+ok      (c) baysol version in an empty home (4.5 s): first 2271 ms, next 2224 ms
+ok      (d) baysol tui --help (2.8 s): the title and Usage
+ok      (d) short fit (baysol run) (11.5 s): the fit wrote its results
+ok      (h) the image mounts ro,nodev,nosuid, no device or suid file (0.1 s): ro,nodev,nosuid
+ok      (e) remove the install (0.1 s): the home is as it was
+removed ubuntu: gone
+rootfs Fedora-WSL-Base-45-1.4.x86_64.wsl sha256 d20e476140d4cb121b85b1ad2b8fd6bf9fc2750140a7212ad4051ae3c6bd1e23
+ok      prepare the tester user (0.3 s): exit 0
+ok      copy the installer (0.2 s): exit 0
+ok      copy the workload (0.0 s): exit 0
+... 192 lines left out ...
+ok      copy the installer (0.1 s): exit 0
+ok      copy the workload (0.0 s): exit 0
+ok      home before the install (0.0 s): listed
+ok      (a) the .run without fuse3 stops (0.0 s): exit 1, names: apt-get install -y fuse3 libatomic1
+ok      (b) install what the .run names, as root (8.9 s): exit 0
+ok      (b) the .run unpacks with --keep --no-setup (2.0 s): exit 0
+ok      (f) the .run without --keep removes itself (2.1 s): removed itself after the install (exit 0)
+ok      (g) the .run with --keep keeps itself (2.0 s): kept (exit 0)
+ok      (c) baysol version in an empty home (4.7 s): first 2453 ms, next 2188 ms
+ok      (d) baysol tui --help (2.7 s): the title and Usage
+ok      (d) short fit (baysol run) (11.9 s): the fit wrote its results
+ok      (h) the image mounts ro,nodev,nosuid, no device or suid file (0.1 s): ro,nodev,nosuid
+ok      (e) remove the install (0.1 s): the home is as it was
+removed ubuntu-22.04: gone
+rootfs debian-bookworm-amd64-b1dd3d11.tar.gz sha256 b1dd3d113aab1041fd80cc61d9db7ffbc058f756bf46fc149a0d9aa8b85935f4
+ok      prepare the tester user (0.8 s): exit 0
+ok      copy the installer (0.1 s): exit 0
+ok      copy the workload (0.0 s): exit 0
+ok      home before the install (0.0 s): listed
+ok      (a) the .run without fuse3 stops (0.0 s): exit 1, names: apt-get install -y fuse3 libatomic1
+ok      (b) install what the .run names, as root (3.7 s): exit 0
+ok      (b) the .run unpacks with --keep --no-setup (1.9 s): exit 0
+ok      (f) the .run without --keep removes itself (2.2 s): removed itself after the install (exit 0)
+ok      (g) the .run with --keep keeps itself (2.2 s): kept (exit 0)
+ok      (c) baysol version in an empty home (4.7 s): first 2486 ms, next 2218 ms
+ok      (d) baysol tui --help (2.8 s): the title and Usage
+ok      (d) short fit (baysol run) (11.4 s): the fit wrote its results
+ok      (h) the image mounts ro,nodev,nosuid, no device or suid file (0.1 s): ro,nodev,nosuid
+ok      (e) remove the install (0.1 s): the home is as it was
+removed debian-12: gone
+rootfs ubi9-minimal-amd64-37e6ece7.tar.gz sha256 37e6ece709553a41a568adc6b7d6d403df708d1face1f93b2dc00120a1047c16
+ok      prepare the tester user (0.3 s): exit 0
+ok      copy the installer (0.1 s): exit 0
+ok      copy the workload (0.0 s): exit 0
+ok      home before the install (0.0 s): listed
+ok      (a) the .run without fuse3 stops (0.0 s): exit 1, names: tar gzip fuse3 libatomic
+ok      (b) install by the system's own means, as root (2.9 s): exit 0
+ok      (b) the .run unpacks with --keep --no-setup (1.9 s): exit 0
+ok      (f) the .run without --keep removes itself (2.3 s): removed itself after the install (exit 0)
+ok      (g) the .run with --keep keeps itself (2.2 s): kept (exit 0)
+ok      (c) baysol version in an empty home (4.8 s): first 2492 ms, next 2293 ms
+ok      (d) baysol tui --help (2.9 s): the title and Usage
+ok      (d) short fit (baysol run) (11.3 s): the fit wrote its results
+ok      (h) the image mounts ro,nodev,nosuid, no device or suid file (0.1 s): ro,nodev,nosuid
+ok      (e) remove the install (0.1 s): the home is as it was
+removed ubi-minimal: gone
+rootfs layer-5c0c30e362c59df8.tar.gz sha256 5c0c30e362c59df84b4edc71262b3ecca8e5beb0a4da9f0905056bc18624ec41
+rootfs layer-6287c0aa9c2936d9.tar.gz sha256 6287c0aa9c2936d95de16464317c36fa5db8dd405dfb3cd15d245ca5dc49a2e6
+rootfs layer-b9ada02d5bec29b6.tar.gz sha256 b9ada02d5bec29b651038229c759c60fa62020c15e871e610114a042f9dac81a
+rootfs layer-31c20842b94aa8c8.tar.gz sha256 31c20842b94aa8c838349aeb0addc8e4c9ccf016a437f69c6c7319cec6663152
+rootfs layer-83c9547e59bb2035.tar.gz sha256 83c9547e59bb20357f14042269ed72715826478413f3e46ae521f8e0e253b43d
+rootfs layer-c0cd9b30663ef2ab.tar.gz sha256 c0cd9b30663ef2abc688604c492c91b64bdd10b2798b58ac5629a1b4029fb9bc
+rootfs layer-cd2c226b217cafe0.tar.gz sha256 cd2c226b217cafe031e2a012e610333d513e289c1cafebc4bccea17eb81de7db
+rootfs layer-690b8496122d9cca.tar.gz sha256 690b8496122d9ccad0e2823c201867f1c813a1113998e32890a2e1a5a3777ff5
+rootfs layer-cb88875ad9fee3d5.tar.gz sha256 cb88875ad9fee3d5afc7215ea9d49c558f8f755adba300c4de6f7a6033e67ef3
+rootfs layer-438e0b25ca75c287.tar.gz sha256 438e0b25ca75c287ffaa2d242f0bf3f2b1d722a925b2ad8fa8f21fa4ba9830e8
+rootfs layer-6abbc297594ec7b5.tar.gz sha256 6abbc297594ec7b5d10a88c2adc4ae0046ab9bccd6e75a0037301de5a4392480
+rootfs layer-8a5443c17f50001b.tar.gz sha256 8a5443c17f50001b4e7bf659460a1ed979efb07a68f7d96d80b5f2f364875d20
+rootfs layer-764fc769f85e170a.tar.gz sha256 764fc769f85e170aa0b25a9bea64347ca0f66be1c31a604e8d69297d63321366
+rootfs layer-d0eecd39d394d380.tar.gz sha256 d0eecd39d394d38061e98912fb3c489bb5b4c6ceafb438a1252819102b317c65
+rootfs layer-231fb72a21ee6369.tar.gz sha256 231fb72a21ee636972d3bed6ead12147565673313990e182ec61c0846dbeab6c
+rootfs layer-a7873d37d9839659.tar.gz sha256 a7873d37d983965929568834f1add6236bac37e4ce22f8786cebf211191ff35c
+rootfs layer-87d2aae174d8e4e1.tar.gz sha256 87d2aae174d8e4e15bd0d245dfec8d216ad7c48880f5998a455d845d1b10c66b
+rootfs layer-d93077a70e89ae67.tar.gz sha256 d93077a70e89ae6724a40e116ea2d6d6988129b38bd4c01845115eca7022ec85
+rootfs layer-4b761f35e0fa2571.tar.gz sha256 4b761f35e0fa257121639caf23e88b93cc4b42820dd54122c7a29b3f5026b866
+rootfs layer-ed545485f31faad8.tar.gz sha256 ed545485f31faad8e7b9b9b5fefee9a51ed857eee6b4330730f8173585d20322
+rootfs layer-fe0ab521b6263d70.tar.gz sha256 fe0ab521b6263d706f2feeb443467b6b4488e84c1959133131e3b04c181edd34
+rootfs layer-6797b60ec3f3edf7.tar.gz sha256 6797b60ec3f3edf79227b7552353d1ed7fbe933ab2256cdb2d574986d6f3298f
+rootfs layer-84a5e2798af6921d.tar.gz sha256 84a5e2798af6921d6057faa866435678bb64c76812f00a0c56e7a0ae1df7e14b
+rootfs layer-9cf42558305b434c.tar.gz sha256 9cf42558305b434c1817ca019b1e06c0c4efb75af9a8924098b99e0b13fad8df
+rootfs layer-d52e0f16876603ae.tar.gz sha256 d52e0f16876603ae913d99d8354a60f2b5a19dd02526df2f9bcfbfdf77f3aa69
+rootfs layer-44547d335dd5874e.tar.gz sha256 44547d335dd5874e8512333abb86b7db3efcb4b25e8528c76e350ab78c2e1cbb
+rootfs layer-b7950cb43bf164f1.tar.gz sha256 b7950cb43bf164f1115f4248b5242adbe173a00335e0a0c8120b2f1f77e32e4c
+rootfs layer-f5851f5908c232c4.tar.gz sha256 f5851f5908c232c43beb16225e85ea2e1dd8e08d4d3ff2e6e5bc3d612fef7207
+rootfs layer-959122bf84df0cb6.tar.gz sha256 959122bf84df0cb6b28a4bffb38d26100c1a7fd87f78a6b320d43bc48fb932cb
+rootfs layer-ece816636fc07692.tar.gz sha256 ece816636fc076927d2e6ac1649a0129a2ee211dda1bedb763a08106b66de2f8
+rootfs layer-72dc0b327932b512.tar.gz sha256 72dc0b327932b51273f37c562cdf6ab2a350315659f5bbdb4f00e2c702d55014
+rootfs layer-65b39909a500b283.tar.gz sha256 65b39909a500b2832b640adc5e037dc851933d4d511cf79074d122d1a6354cd9
+rootfs layer-7c43407be38b7b30.tar.gz sha256 7c43407be38b7b3075186a7eca1e17ee55cc49d33083dd4f81047b980dc4e34e
+rootfs layer-12c1c2d7809b64d0.tar.gz sha256 12c1c2d7809b64d0cfd88558c56862c69ec128ea63184810003286792f6f060b
+rootfs layer-07c9f8956d8a1713.tar.gz sha256 07c9f8956d8a1713855a31f7ef3c4c5f8070787c8741f575f7d08c01e2ab3d0f
+rootfs layer-bc926f6779efbdba.tar.gz sha256 bc926f6779efbdba0b412fa3dcd0c9a1b43890f62082cda9fe7af733758d4969
+rootfs layer-90f60b78df10fc36.tar.gz sha256 90f60b78df10fc362c8a6ffd39cf37e47d094784359110c3c06b425e3f235ca7
+rootfs layer-ec6636fb58a2acb7.tar.gz sha256 ec6636fb58a2acb7dd19a4a085f0fc0f115304d426a438dc8d3e05fb5502fff4
+rootfs layer-33c27fd16aae2fbd.tar.gz sha256 33c27fd16aae2fbd9de30cb0023b8fd2af819a4c6b14aca7b47863301b48a496
+rootfs layer-0b1c022de84cdc87.tar.gz sha256 0b1c022de84cdc87ccbc3c4660a3406f3c018afae0cc6f74f2f3d11e391d80f1
+rootfs layer-6802ae325fb5c9b8.tar.gz sha256 6802ae325fb5c9b81579d4e02657fc7b30c0f5ef02d9a19bcdbf83d796df8bd8
+rootfs layer-24278eacce1a1702.tar.gz sha256 24278eacce1a170225bdd0f4088db3a514acd23905197f69fa681cf85057cf11
+rootfs layer-488a500729e34b61.tar.gz sha256 488a500729e34b61c4e9345e0fcfd4671c0297ea6a0d9d77d965f108e42d4c40
+rootfs layer-7d05a64bb834f179.tar.gz sha256 7d05a64bb834f179bca6bf31bf7d92ed4bc8cf565cb3c57b928d39fe59eba3b8
+rootfs layer-2e02a8cc620a8096.tar.gz sha256 2e02a8cc620a809667daddfe1ed8e90b352ec7de24c7708c4d471b310878a6a8
+rootfs layer-90bea8b473a2b65d.tar.gz sha256 90bea8b473a2b65dad72bc397e1b1c6de42f88e9c7b42feeb1d73050d3f78671
+rootfs layer-57383f2ce83e40dc.tar.gz sha256 57383f2ce83e40dce446ad211b57f77df404ab5042bf62ccc0109e3d30536e06
+rootfs layer-0168e63236397bc7.tar.gz sha256 0168e63236397bc7ca5e6032db40691de36cf1ab3ad053046937d850c2c06ab2
+rootfs layer-ce7c628981279a1f.tar.gz sha256 ce7c628981279a1f140b51020915173e4622dc992bfeef880c1a2363e95dd4d6
+rootfs layer-82920ed49fad5177.tar.gz sha256 82920ed49fad5177a6e8989160c737f2a152b122e1aa7f22425bf9e52781b340
+rootfs layer-b75c9bb535fca7d9.tar.gz sha256 b75c9bb535fca7d9e673da4cd21174e07a2e18679aa70e60ba7030fc8f726fe5
+rootfs layer-97435b501a60f478.tar.gz sha256 97435b501a60f47858c0695a108f18d8d137f028bad636ca84d52c31f5129a03
+rootfs layer-370aec05ccb13eb8.tar.gz sha256 370aec05ccb13eb8c93d562a266d51b34adbabdf6a01d02282df025913f6eeb6
+rootfs layer-8a21eae7b8206d1b.tar.gz sha256 8a21eae7b8206d1bd506208d54b60880f30523baa3882822eb24e7cd516c22c0
+rootfs layer-c2c8a44552c27158.tar.gz sha256 c2c8a44552c27158c4248dcb47a6fdc351ed7994eeccf4066e398d7979f094d1
+rootfs layer-051f22d306b87e71.tar.gz sha256 051f22d306b87e71a7c69e978219b4da41d1681b8cbb537bc37661e1d266073f
+rootfs layer-e6985b95fcc21f6d.tar.gz sha256 e6985b95fcc21f6d81bf467f6f81c3e1363eb755bae2784382cd1a1365a2fc16
+rootfs layer-17a4cd0e1b9bd366.tar.gz sha256 17a4cd0e1b9bd366637303d0f30ffce35923fe6471475964ae097483bddfbc4a
+rootfs layer-0f1d091e52132411.tar.gz sha256 0f1d091e52132411122f4ed0f129bc31aee43815c1eeece9064eb7fd5c409abc
+rootfs layer-0788e5db8dbf26b2.tar.gz sha256 0788e5db8dbf26b2fd88683fe94f40f73d683bfd20b90b2ad1b799fb86598e59
+rootfs layer-f407805e984c49eb.tar.gz sha256 f407805e984c49eb5d7fc904aed9ef91507a162389937015baefa209cc2f55b4
+rootfs layer-f75e8376040a5212.tar.gz sha256 f75e8376040a5212d717b15a5a40f914a77f4f7913c42cc3d8c1ed53ef11d8e4
+rootfs layer-0b583a62d209ec03.tar.gz sha256 0b583a62d209ec032fe5bfdffcc0c03e3349b28d9b8161e446d72b4a2c4391a0
+rootfs layer-42d7280070bbbabd.tar.gz sha256 42d7280070bbbabdfcdb4e547929691781ebfd736a0f0a4946359300b805cefc
+rootfs layer-17245990a86724dd.tar.gz sha256 17245990a86724dd8b3708db11a8cd6be288227b35022f08d5eb84fd70ab937a
+rootfs layer-0aba0c4da4b1861e.tar.gz sha256 0aba0c4da4b1861e2cc4caf09e84c87f63f3f2b504b17557c8f12db3688612d1
+rootfs layer-a1f3d7d61dd7f995.tar.gz sha256 a1f3d7d61dd7f99539405a2edb4bad5431020d18cac9b7121e6e1461391c840d
+rootfs layer-4460f43b093ca4bc.tar.gz sha256 4460f43b093ca4bc79f137cc425354dd57f3ceaaa66bd13cdea132eb71797e13
+rootfs layer-f890f2639346ac7c.tar.gz sha256 f890f2639346ac7cd4e20366eff496c16803dbb38cadd12098ef911bb34838f7
+ok      prepare the tester user (0.0 s): exit 0
+ok      copy the installer (0.3 s): exit 0
+ok      copy the workload (0.0 s): exit 0
+ok      (refuse) the .run stops and names glibc (0.0 s): exit 1, names glibc
+removed nixos: gone
+
+--- size ---
+total	bundle	1034802081
+archive	compressed	225527448
+component	baysol (Julia code, compiled in)	681487104
+component	Node and TUI (baysol-tui)	127207360
+component	libLLVM	96955976
+component	Julia runtime and JLL libraries (julia/)	65287800
+component	Python tools (lib/pytools)	63115154
+component	other (launcher, icon, licence)	748546
+component	artifact markers (share/)	141
+kind	executable	837701752
+kind	shared library	98654456
+kind	other	98443295
+kind	data (.json/.tsv/.7z/...)	2578
+largest	baysol	681487104
+largest	baysol-tui	127207360
+largest	julia/julia/libLLVM.so.18.1jl	96955976
+largest	julia/julia/libopenblas64_.so	34627408
+largest	lib/pytools/baysol-pytools	29007288
+largest	lib/pytools/libpython3.12.so.1.0	20987864
+largest	lib/pytools/numpy/_core/_multiarray_umath.so	9843944
+largest	julia/julia/libcrypto.so.3	5755504
+largest	julia/julia/libjulia-internal.so.1.12	3624816
+largest	julia/julia/libgfortran.so.5	3173528
+largest	julia/julia/libstdc++.so.6	2879584
+largest	julia/julia/libcholmod.so.5	2081456
+largest	lib/pytools/numpy/linalg/_umath_linalg.so	1995720
+largest	julia/julia/libblastrampoline.so.5	1950720
+largest	julia/julia/libjulia-codegen.so.1.12	1930432
+largest	julia/julia/libsqlite3.so	1367664
+largest	julia/julia/libssl.so.3	1138360
+largest	julia/julia/libcurl.so.4	861152
+largest	julia/julia/libumfpack.so.6	786872
+largest	julia/julia/libgmp.so.10	660448
+largest	julia/julia/libpcre2-8.so	658776
+largest	icons/hicolor/512x512@2/baysol.png	532052
+largest	julia/julia/libmpfr.so.6	525616
+largest	julia/julia/libspqr.so.4	393992
+largest	julia/julia/libssh2.so.1	346112
+largest	julia/julia/libgomp.so.1	339688
+largest	julia/julia/libquadmath.so.0	289312
+largest	lib/pytools/charset_normalizer/md.so	269776
+largest	julia/julia/libRmath-julia.so	239896
+largest	lib/pytools/certifi/cacert.pem	223646
+artifact	artifacts/09b351e89a85e07e957194a647765403d4ee1bcb	47
+artifact	artifacts/32a70768bc7028e4079c6a4e04fcdcc721f12526	47
+artifact	artifacts/71cbf48ffdd1367a0dc0fcecac0613fa6083a5dd	47
+pyPackage	(files in lib/pytools)	50109640
+pyPackage	numpy	11839664
+pyPackage	pdb2pqr	503149
+pyPackage	charset_normalizer	424640
+pyPackage	certifi	223646
+pyPackage	propka	14415
+extra	licence files	7652
+duplicateSameName	baysol.png x4: icons/hicolor/128x128/baysol.png ; icons/hicolor/256x256/baysol.png ; icons/hicolor/512x512/baysol.png	732495
+duplicateSameName	libgcc_s.so.1 x2: julia/julia/libgcc_s.so.1 ; lib/pytools/libgcc_s.so.1	301304
+
+--- machine ---
+cpu     	Intel(R) Core(TM) i5-8400 CPU @ 2.80GHz
+threads 	6
+buildThreads    	4
+ram     	13978 MiB
+swap    	32768 MiB
