@@ -321,7 +321,7 @@ function linux_run_header(
 end
 
 """
-    write_run(run_file, payload)
+    write_run(run_file, payload; device, loader)
 
 Writes the self-extracting `run_file`: [`linux_run_header`](@ref) followed by the bytes of
 the tar archive `payload`, mode 755.
@@ -330,8 +330,9 @@ function write_run(
     run_file::AbstractString,
     payload::AbstractString;
     device::AbstractString = "/dev/fuse",
+    loader::Union{AbstractString,Nothing} = Platform.glibc_loader(),
 )
-    header = linux_run_header(; device)
+    header = linux_run_header(; device, loader)
     open(run_file, "w") do io
         write(io, header)
         open(p -> write(io, p), payload)

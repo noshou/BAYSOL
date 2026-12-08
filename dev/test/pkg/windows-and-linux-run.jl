@@ -546,8 +546,9 @@ libatomic.so.1 (libc6,x86-64) => /usr/lib64/libatomic.so.1
 ",
         ])])
     ENV["PATH"] = tools_path(joinpath(fuse_root, "fbin"))
-    write_fuse_run(f, p) = P.write_run(f, p; device = devfile)
-    skip_dev = ncodeunits(P.linux_run_header(; device = devfile))
+    write_fuse_run(f, p) = P.write_run(f, p; device = devfile, loader = RUN_LOADER)
+    skip_dev =
+        ncodeunits(P.linux_run_header(; device = devfile, loader = RUN_LOADER))
     begin
         mktempdir() do d
             bundle = mkpath(joinpath(d, "bundle", "baysol"))
@@ -602,7 +603,7 @@ libatomic.so.1 (libc6,x86-64) => /usr/lib64/libatomic.so.1
             f = joinpath(d, "bad.run")
             write_fuse_run(f, payload)
             data = read(f)
-            data[end-7] ⊻= 0xff  # a byte of the gzip CRC32: the check fails
+            damage!(data)  # the unpack fails
             write(f, data)
             err = joinpath(d, "err.txt")
             bad = run(
@@ -674,7 +675,7 @@ libatomic.so.1 (libc6,x86-64) => /usr/lib64/libatomic.so.1
             fake_bad = joinpath(d, "fake-bad.run")
             write_fuse_run(fake_bad, fake_payload)
             data = read(fake_bad)
-            data[end-7] ⊻= 0xff  # a byte of the gzip CRC32: the check fails
+            damage!(data)  # the unpack fails
             write(fake_bad, data)
             r = with_child(; good = fake_bad)
             @test r.code == 1 && r.kept && isempty(r.log)
