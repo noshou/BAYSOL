@@ -127,6 +127,7 @@ No dates or promises. The details of every open problem are in [Known bugs](guid
 
 - [ ] Rendered figures shown by default where the terminal can display them.
 - [ ] A DPI setting for the figures, in the package and in the interface.
+- [ ] An updater: first a check for a newer version, then an update that swaps the install folder and keeps the old one (macOS and Linux, then Windows). Needs published, signed releases; the network check can be turned off.
 - [ ] A `.pkg` installer for macOS.
 - [ ] Clean-machine install tests for macOS.
 - [ ] A faster package build that uses more of the machine.
