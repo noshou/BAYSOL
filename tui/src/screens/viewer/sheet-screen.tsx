@@ -45,6 +45,7 @@ import {
     shownCells,
     VIEWER_LIMITS,
     zoomLevels,} from "../../store/view/view.js"
+import { useCellSize } from "../../ui/cell-size.js"
 import { Frame } from "../../ui/frame.js"
 import { type Design, type LegendItem, legendFor, legendOf } from "../../ui/grid.js"
 import { Prompt, useNote } from "../../ui/input.js"
@@ -58,7 +59,6 @@ import {
     useTerminalSize,
 } from "../../ui/interaction.js"
 import { PagerLine, PagerPrompt, pageKey, usePager } from "../../ui/pager.js"
-import { useCellSize } from "../../ui/cell-size.js"
 import { hideSixelNow, SixelArea } from "../../ui/sixel-view.js"
 import { Bar, linesOf, Panel, Rule, useTheme } from "../../ui/theme.js"
 import { type GraphicTarget, useCacheEntry, useGraphicFrame } from "./graphics.js"

@@ -93,18 +93,19 @@ now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
 
 **The interface**
 
-- *Rendered (sixel) figures are unreliable* (reported by the owner, 6 December 2026; for the
-  release after 0.6.0, not looked into yet). Sixel behaves very temperamentally:
-  - they draw oddly and are laggy, above all when the terminal is resized;
-  - resizing the picture itself makes it blurry, and sometimes breaks the whole interface;
-  - they are sometimes blurry for no visible reason;
-  - they do not fit their space: they overflow on the right, past the box drawn around the plot,
-    and a row of pixels shows the terminal's background instead of the theme's. A likely simple
-    fix is to drop the box around rendered figures; alternatives are to be discussed first;
-  - zooming the terminal (`ctrl` and `+`) while a rendered figure is shown breaks the display
-    completely.
-- *Stray pixels sometimes appear after the terminal is resized* (still there, 6 December 2026;
-  the repaint of `tui/src/ui/screen-refresh.ts` has not cured it).
+- *Rendered (sixel) figures: fixed in code, not checked on a real terminal* (reported by the
+  owner, 6 December 2026). The cause of most symptoms was a cell size asked once at start-up.
+  Now the cell size is asked again after each resize has settled (250 ms), the text view shows
+  meanwhile, and one picture is made for the final size (nothing is scaled). A picture that is
+  larger than its area is never drawn, nothing is written outside the terminal, the area is
+  filled with the theme's colour before the picture, the box around rendered figures is gone,
+  and the painter forgets its picture on a resize. Only unit tests with fake terminals ran.
+  Still to check on a real terminal (iTerm2, WezTerm, Windows Terminal): resize by dragging,
+  zoom with `ctrl` and `+`, no blur, no pixel row in the terminal's background colour, and
+  that the terminal answers the cell size query after a resize (else the old size is kept).
+- *Stray pixels sometimes appear after the terminal is resized* (6 December 2026). The painter
+  now forgets its picture on a resize and the picture is made again only when the size has
+  settled; not checked on a real terminal.
 - *The default Terminal font (SF Mono 11) makes the interface look bad.* The wizard suggests
   Menlo 14; the character and line spacing have to be set to 1.0 by hand.
 - *Terminal shows no sixel figures*; use iTerm2 or WezTerm. Installing Homebrew and iTerm2 from
