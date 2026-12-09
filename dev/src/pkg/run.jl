@@ -47,7 +47,7 @@ function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
     REAL_OUT[] = stdout
     empty!(REPORT)
     empty!(STEP_LOGS)
-    reset_machine_state()   # pkg/machine/ (the daemon keeps the module between runs)
+    reset_machine_state()   # pkg/machine/ (the state of this process)
     # pkg/machine/monitor.jl: opened once; the build goes on when it answers
     open_build_monitor()
     LOG_DIR[] = mkpath(joinpath(work, "logs"))

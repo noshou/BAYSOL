@@ -27,6 +27,7 @@ include("audit.jl")
 include("deps/deps.jl")
 include("checks.jl")
 include("test.jl")
+include("jobs.jl")
 include("server.jl")
 
 

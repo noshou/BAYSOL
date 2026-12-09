@@ -222,8 +222,9 @@ end
 """
     reset_machine_state()
 
-Clears what a run of this file remembers (the chosen archiver, the scan total, the lowest
-free disk, the watchdog's kills), because the dev daemon keeps the module between runs.
+Clears what a run of this file remembers (the chosen archiver, the
+scan total, the lowest free disk, the watchdog's kills), because a
+test or a tool may call the module twice in one process.
 """
 function reset_machine_state()::Nothing
     ARCHIVER_PATH[] = nothing

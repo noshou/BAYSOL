@@ -717,7 +717,7 @@ end
     open_build_monitor(; os = Platform.os(), reader = monitor_reader(os))
 
 Opens the monitor of the build that starts now ([`MONITOR`](@ref)): any monitor of an
-earlier build in this daemon is closed first, the one-line answer
+earlier build in this process is closed first, the one-line answer
 (`memory monitor ready: ...`, or the exact reason it could not open) is printed, and the
 build goes on in both cases. A system with no reader needs no monitor and prints nothing.
 """

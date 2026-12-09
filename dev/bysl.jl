@@ -4,7 +4,6 @@
 # The launcher of the dev tools, one script for Linux, macOS and Windows:
 
 using Sockets
-using SHA
 
 const HERE = dirname(abspath(@__FILE__))
 const ROOT = dirname(HERE)
@@ -14,19 +13,19 @@ include(joinpath(ROOT, "platform", "platform.jl"))
 const PKG = HERE
 const JULIA_EXE = get(ENV, "JULIA", "julia")
 
-# One daemon per checkout and user: its state folder and socket are named after both.
-const KEY = bytes2hex(sha256(ROOT))[1:12]
+# One daemon per user, for every checkout and
+# worktree: it holds the lock of the heavy tools.
 const USER = Platform.user_id()
 const STATE_DIR =
-    Platform.iswindows() ? joinpath(Platform.runtime_home(), "bysl", KEY) :
-    joinpath(Platform.runtime_home(), "bysl-$USER-$KEY")
+    Platform.iswindows() ? joinpath(Platform.runtime_home(), "bysl") :
+    joinpath(Platform.runtime_home(), "bysl-$USER")
 const SOCKET =
-    Platform.iswindows() ? "\\\\.\\pipe\\bysl-$USER-$KEY" : joinpath(STATE_DIR, "sock")
+    Platform.iswindows() ? "\\\\.\\pipe\\bysl-$USER" : joinpath(STATE_DIR, "sock")
 const STARTED_FILE = joinpath(STATE_DIR, "started")
 const LOG_FILE = joinpath(STATE_DIR, "log")
 
-# The tools that start long Julia processes run in a process of their own.
-const OWN_PROCESS = ("fits", "docs", "unit", "test", "precommit", "vis", "assets", "pkg",
+# The memory-heavy tools: the daemon runs one at a time (the list of `Jobs.HEAVY`).
+const HEAVY = ("fits", "docs", "unit", "test", "precommit", "vis", "assets", "pkg",
     "cleanroom")
 
 # Runs the tool in a fresh Julia process, with this terminal, and exits with its status.
@@ -53,11 +52,25 @@ end
 
 alive() = ask("PING") == "pong"
 
-# Has a tool source changed since the daemon started?
+# The lines the daemon answers to `message`.
+function ask_lines(message::String)
+    s = Sockets.connect(SOCKET)
+    println(s, message)
+    lines = readlines(s)
+    close(s)
+    return lines
+end
+
+# Is a command running or waiting in the daemon? Then it is left alone.
+busy() = ask("BUSY") != "no"
+
+# Has a tool source of the checkout the daemon runs from changed since it started?
 function stale()
     isfile(STARTED_FILE) || return false
     started = mtime(STARTED_FILE)
-    for target in (joinpath(PKG, "src"), joinpath(PKG, "Project.toml"))
+    lines = readlines(STARTED_FILE)
+    pkg = length(lines) > 1 ? joinpath(lines[2], "dev") : PKG
+    for target in (joinpath(pkg, "src"), joinpath(pkg, "Project.toml"))
         if isdir(target)
             for (dir, _, files) in walkdir(target), f in files
                 mtime(joinpath(dir, f)) > started && return true
@@ -125,9 +138,10 @@ end
 function run_in_daemon(args)
     id = string(getpid(), ".", rand(1:32767))
     env = [
-        "$v=$(ENV[v])" for
-        v in ("BAYSOL_ROOT", "JULIA", "BIOME", "NO_COLOR") if haskey(ENV, v)
+        "$v=$(ENV[v])" for v in ("BAYSOL_ROOT", "JULIA", "BIOME", "NO_COLOR",
+            "BYSL_LOCK_TOKEN") if haskey(ENV, v)
     ]
+    push!(env, "BYSL_CHECKOUT=$ROOT")
     # stderr travels on a connection of its own, stdout on the command's
     err = Sockets.connect(SOCKET)
     println(err, "ERR ", id)
@@ -175,6 +189,7 @@ function manage_daemon(sub)
         start_daemon() && println("bysl: daemon running")
     elseif sub == "status"
         println(alive() ? "bysl: daemon running ($STATE_DIR)" : "bysl: no daemon")
+        alive() && foreach(l -> println("  ", l), ask_lines("JOBS"))
     else
         println(stderr, "usage: bysl daemon start|stop|status|restart")
         exit(2)
@@ -185,25 +200,32 @@ end
 function main(args)
     isempty(args) && (args = ["help"])
     args[1] == "daemon" && manage_daemon(get(args, 2, "status"))
-    (haskey(ENV, "BYSL_DIRECT") || args[1] in OWN_PROCESS) && run_direct(args)
+    heavy = args[1] in HEAVY
+    (haskey(ENV, "BYSL_DIRECT") && !heavy) && run_direct(args)
     for a in args
         if '\n' in a
             println(stderr, "bysl: an argument holds a newline")
             exit(2)
         end
     end
+    # a heavy command never runs outside the daemon: its lock is what keeps two of them
+    # from sharing the memory
+    function fallback(why)
+        heavy || run_direct(args)
+        println(stderr, "bysl: $why; a heavy command needs the daemon (bysl daemon start)")
+        exit(1)
+    end
     if alive()
-        if stale()
-            (stop_daemon() && start_daemon()) || run_direct(args)
+        if stale() && !busy()
+            (stop_daemon() && start_daemon()) || fallback("the daemon did not restart")
         end
     else
-        start_daemon() || run_direct(args)
+        start_daemon() || fallback("the daemon did not start")
     end
     status = try
         run_in_daemon(args)
     catch
-        # the daemon went away mid-command: run it here instead
-        run_direct(args)
+        fallback("the daemon went away")
     end
     exit(status)
 end
