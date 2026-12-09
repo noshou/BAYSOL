@@ -71,7 +71,7 @@ looks for `lualatex`, then `xelatex`, on the `PATH`.
 const FIGURES_COMPILER = ""
 
 # ---------------------------------------------------------------------------
-#                       Plot defaults (used by results.jl)
+#                       Plot defaults (used by results/)
 # ---------------------------------------------------------------------------
 #
 # Each value below is the default of the [`PlotStyle`](@ref) field of the same name, without

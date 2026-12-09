@@ -15,46 +15,48 @@ import { dirname, join, sep } from "node:path"
 import { test } from "node:test"
 import { RUN_FLOW } from "../src/core/environment.js"
 import { ChangedOnDiskError, isFolder, writeJson } from "../src/core/file-system.js"
-import { LogsRuns, RunLogScreen, TextPager } from "../src/screens/logs-menu.js"
-import { noWorkbookNote, openRowText } from "../src/screens/open-runs.js"
+import { LogsRuns } from "../src/screens/menus/menus.js"
+import {
+    noWorkbookNote,
+    openRowText,
+    RunLogScreen,
+    TextPager,
+} from "../src/screens/runs/runs.js"
 import {
     type BufferRow,
     readConditions,
     readSolutes,
     writeSolutes,
 } from "../src/store/buffer.js"
-import { readDataInfo, writeData } from "../src/store/data.js"
-import { isoStamp, RunInProgressError } from "../src/store/projects.js"
+import { readDataInfo, writeData } from "../src/store/data/data.js"
+import { isoStamp, RunInProgressError } from "../src/store/projects/projects.js"
 import {
+    bufferFacts,
     conditionsText,
     deleteRun,
     firstErrorLine,
-    folderSize,
+    folderSize,formatStatistics,
     listOpenRuns,
     listRuns,
     type OpenRun,
     openRows,
     prettyJson,
+    RestoreError,
     RUN_GONE,
     readLogText,
     readRunFile,
     readStatisticsText,
-    runFilePath,
-    runFileSizes,
-    runItems,
-    sizeText,
-} from "../src/store/run-logs.js"
-import {
-    bufferFacts,
-    RestoreError,
     restoreBuffer,
     restoreErrorNote,
     restoreSettings,
     restoreUnits,
-    watchBuffer,
-} from "../src/store/run-restores.js"
-import { settingsFile } from "../src/store/settings-store.js"
-import { formatStatistics, shorten } from "../src/store/statistics-text.js"
+    runFilePath,
+    runFileSizes,
+    runItems,shorten,
+    sizeText,
+    watchBuffer
+} from "../src/store/run/run.js"
+import { settingsFile } from "../src/store/settings/settings.js"
 import { findLines, pagerFooter, parseLine, stepMatch } from "../src/ui/pager.js"
 import { fixture, plainRun, runOn, tempDir } from "./support/fixtures.js"
 
@@ -477,10 +479,10 @@ test("run.LOG: `open runs` and the logs menu open the ONE `RunLogScreen`", () =>
     assert.equal(typeof RunLogScreen, "function")
     const source = (name: string) =>
         readFileSync(new URL(`../src/screens/${name}`, import.meta.url), "utf8")
-    for (const file of ["open-runs.tsx", "logs-menu.tsx"])
+    for (const file of ["runs/open-runs.tsx", "menus/logs-menu.tsx"])
         assert.match(source(file), /<RunLogScreen\b/, `${file} opens RunLogScreen`)
     // `open runs` has no pager of its own
-    assert.doesNotMatch(source("open-runs.tsx"), /<TextPager\b/)
+    assert.doesNotMatch(source("runs/open-runs.tsx"), /<TextPager\b/)
 })
 
 test("pager: find, step between matches round the ends, go to a line", () => {

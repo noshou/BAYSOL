@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 import { existsSync } from "node:fs"
-import { claimRun } from "../../src/store/run.js"
+import { claimRun } from "../../src/store/run/run.js"
 
 /**
  * A child process of test/concurrency.test.ts: waits for the gate file to appear (so

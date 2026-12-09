@@ -24,14 +24,14 @@ import {
     rungRowText,
     setOverride,
     valueText,
-} from "../src/screens/screen-rules.js"
+} from "../src/screens/screen-rules/screen-rules.js"
 import {defaultCatalog,
     isRunLevel,
     type LadderMap,
     type LadderRung,
     type SettingValue,
     validateValue
-} from "../src/store/settings.js"
+} from "../src/store/settings/settings.js"
 import { settingDef } from "./support/fixtures.js"
 
 const def = settingDef("LADDER")

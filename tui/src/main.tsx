@@ -11,9 +11,8 @@ import {
     relaunchInTerminal,
     startAction,
 } from "./core/terminal.js"
-import { killAllNow, markAllStaleRuns, quitAll } from "./store/run.js"
-import { detectSixel } from "./store/sixel-detect.js"
-import { setSixelSupport } from "./store/sixel-support.js"
+import { killAllNow, markAllStaleRuns, quitAll } from "./store/run/run.js"
+import { detectSixel, setSixelSupport } from "./store/sixel/sixel.js"
 import { installScreenRefresh } from "./ui/screen-refresh.js"
 
 // The entry point: in a terminal the program runs here; with no terminal (started from a

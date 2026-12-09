@@ -7,9 +7,10 @@
 // plain files plus the change) and from then on the archive is the list. The plain folder
 // is never touched here: only its owner deletes it.
 //
-// None of these functions locks: the callers wrap the writes in `lockedIn` (projects.ts
-// imports this file, so it cannot import that one); the asynchronous writes get that
-// wrapper as an argument ([[Locked]]). The details are in notes/models-7z.md.
+// None of these functions locks: the callers wrap the writes in `lockedIn`
+// (`projects/projects.ts` imports this file, so it cannot import that one); the
+// asynchronous writes get that wrapper as an argument ([[Locked]]). The details are in
+// notes/models-7z.md.
 //
 // Contents:
 //   1. What a pack is and how it reads
@@ -79,8 +80,8 @@ export const packFile = (projectDir: string, pack: Pack): string =>
  *   refused instead).
  *
  * `names` are the files, sorted without regard to case. A packed archive may hold more
- * than the pack accepts (the generated files of the models, `store/projects.ts`): its
- * `entries` are all of them, and a rewrite carries every one over.
+ * than the pack accepts (the generated files of the models, `store/projects/projects.ts`):
+ * its `entries` are all of them, and a rewrite carries every one over.
  */
 export type PackState =
     | { kind: "plain"; names: string[] }

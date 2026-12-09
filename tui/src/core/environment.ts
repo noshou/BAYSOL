@@ -445,11 +445,11 @@ export type RunFlow = {
  * the last frame is painted again in place, 0 = off; `ui/screen-refresh.ts`), the Julia
  * `--threads` and the size cap of a `run.LOG` shown in the pager. Read from
  * `assets/data/run_flow.json`, where the 7z archive of a finished run
- * (`core/archive.ts`, `store/run-archive.ts`) is the `archive` group: the extension of
+ * (`core/archive.ts`, `store/run/archive.ts`) is the `archive` group: the extension of
  * `runs/<stamp>.7z`, the compression level, the largest single entry read into memory and
  * the most bytes one extraction may write, and `maxViewCacheBytes`, the most the
  * temporary copies of archived workbooks that the viewers open may hold in all
- * (`store/view-cache.ts`; the oldest copies are removed first).
+ * (`store/view/cache.ts`; the oldest copies are removed first).
  */
 export const RUN_FLOW: RunFlow = readAssetJson<RunFlow>("data", "run_flow.json")
 
@@ -464,7 +464,8 @@ export type PlotsFlow = {
 }
 
 /**
- * The tunables of the plots actions of `open runs` (`store/plots.ts`): how long one LaTeX
+ * The tunables of the plots actions of `open runs` (`store/run/plot-files.ts`): how long
+ * one LaTeX
  * run may take, the arguments every engine gets, the compilers looked for on the `PATH`
  * (in this order; a path that is set may also name `pdflatex`) and the names of the
  * plot folder and the data folder inside the BAYSOL data folder. Read from

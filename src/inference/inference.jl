@@ -323,7 +323,7 @@ const _RNG_BRIDGE = 4
 const _RNG_MAP_JITTER = 5
 const _RNG_INITIAL_POINT = 6
 
-# Fixed internals of the c1 kink check (`_c1Kinked`, profiled-corrs.jl). They are not
+# Fixed internals of the c1 kink check (`_c1Kinked`, profiled-corrs/). They are not
 # settings, since changing them could break a run.
 
 """
@@ -507,25 +507,31 @@ end
 # Include order: a file needs only the types, constants and supertypes it uses at load time.
 # Function bodies resolve at call time.
 #   priors.jl            the priors and the θ/ξ transform (needs the types above)
-#   profiled-corrs.jl    the profiled likelihood and the c1 search (priors)
+#   profiled-corrs/      the profiled likelihood and the c1 search (priors)
 #   posterior.jl         log π and its gradient, `seedSampler`, the NUTS chain runner
 #                        and the re-profile of draws (needs `Seed`, `_C1Tables`)
-#   modes.jl             modes, bridge sampling, the convergence gates and the
+#   convergence.jl       the convergence gates, which chains are pooled, and the
 #                        `ChainDiagnostics`/`OptimumReport` types (needs nothing later)
+#   errors.jl            the exceptions a run ends with
+#   bridge.jl            bridge sampling: the log mass of one mode
+#   modes.jl             grouping chains into modes, the mode weights, the thinning
 #   map.jl               the MAP search, chain starts, optima (needs `SamplerOptions`,
 #                        `OptimumReport`)
 #   infer.jl             `Inferred`, the chain-run records and `infer` (needs
 #                        `ChainDiagnostics` for `Inferred`'s field)
-#   diagnostics-format.jl, statistics.jl   the run statistics (need the types of all of
+#   diagnostics-format.jl, statistics/   the run statistics (need the types of all of
 #                        the above in signatures: `ChainDiagnostics`, `SamplerOptions`)
 include("priors.jl")
-include("profiled-corrs.jl")
+include("profiled-corrs/profiled-corrs.jl")
 include("posterior.jl")
+include("convergence.jl")
+include("errors.jl")
+include("bridge.jl")
 include("modes.jl")
 include("map.jl")
 include("infer.jl")
 include("diagnostics-format.jl")
-include("statistics.jl")
+include("statistics/statistics.jl")
 
 export Seed, Inferred, SamplerOptions,
     seedSampler, infer, ChainDiagnostics, OptimumReport, NotConvergedError,

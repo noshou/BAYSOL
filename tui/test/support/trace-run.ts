@@ -12,7 +12,7 @@
  * Exit status: 0 when the run is `done`, 1 otherwise, 2 for a wrong command line.
  */
 
-import { RunSession } from "../../src/store/run.js"
+import { RunSession } from "../../src/store/run/run.js"
 
 const [projectDir, temperatureText] = process.argv.slice(2)
 const temperature = Number(temperatureText)

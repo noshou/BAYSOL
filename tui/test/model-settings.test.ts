@@ -9,24 +9,22 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
-import { modelMenuSpec } from "../src/screens/settings-menu.js"
-import { ProjectGoneError } from "../src/store/projects.js"
+import { modelMenuSpec } from "../src/screens/settings/settings.js"
+import { ProjectGoneError } from "../src/store/projects/projects.js"
 import {
     defaultCatalog,
     isRunLevel,
-    modelSheets,
-    RUN_LEVEL_PREFIX,
-    runLevelSettings,
-} from "../src/store/settings.js"
-import {
     loadGlobal,
     loadModel,
     loadProject,
     modelOverrides,
     modelSettingsFile,
+    modelSheets,
     modelStem,
+    RUN_LEVEL_PREFIX,
+    runLevelSettings,
     settingsFile,
-} from "../src/store/settings-store.js"
+} from "../src/store/settings/settings.js"
 import { tempDir } from "./support/fixtures.js"
 
 const catalog = defaultCatalog()

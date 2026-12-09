@@ -184,8 +184,8 @@ zone's own name from `zone` ([`_zoneName`](@ref): `TZ` or the `/etc/localtime` l
 `Istanbul`); the last resort is `LOCAL`. `GMT` and `UTC` are never a stand-in: they are
 the label only of a zone whose platform name is that. The label is only a label: the
 parser reads the instant from the time fields and the offset. This is the ONE definition
-here (the interface has `zoneLabel` in `tui/src/store/projects.ts`, fed by tz libraries;
-this one uses the standard library alone, no time-zone package).
+here (the interface has `zoneLabel` in `tui/src/store/projects/projects.ts`, fed by tz
+libraries; this one uses the standard library alone, no time-zone package).
 
 # Returns
 - The label, 3 or more Unicode letters.
@@ -212,8 +212,9 @@ of the Unix time `t` (seconds, to the millisecond), the zone's label
 (`_zoneLabel`), its offset from UTC and the local date in ISO order, e.g.
 `23-35-29-123_EST_-0500_2026-11-07`. No colons, spaces or slashes (safe as a file name
 on Windows, macOS and Linux). This is the ONE definition of the name; the interface has
-the same one (`runStamp` in `tui/src/store/projects.ts`). `offset` (seconds east of UTC)
-and `zone` are the machine's unless given, which keeps the format testable in any zone.
+the same one (`runStamp` in `tui/src/store/projects/projects.ts`). `offset` (seconds east
+of UTC) and `zone` are the machine's unless given, which keeps the format testable in any
+zone.
 
 # Returns
 - The name.

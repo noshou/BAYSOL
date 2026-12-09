@@ -22,7 +22,7 @@ import {
     pagerStatus,
     pageTop,
     sliceCells,
-} from "../store/view.js"
+} from "../store/view/view.js"
 import { type LegendItem, legendFor, legendOf, moveLegend } from "./grid.js"
 import { Prompt } from "./input.js"
 import { type KeyInput, keys, scrollWindow } from "./interaction.js"

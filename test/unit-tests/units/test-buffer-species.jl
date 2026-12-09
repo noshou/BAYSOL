@@ -3,7 +3,7 @@
 # The species ladders of the buffer templates (`tui/assets/data/buffer_templates.json`)
 # against the solute table. The speciation itself (fractions from pH and the pK of each
 # step, Davies activities, the counter-ion that balances the charge) runs in the TUI
-# (`tui/src/store/buffer-templates.ts`, tested in `tui/test/template-defs.test.ts`) for
+# (`tui/src/store/template/buffers.ts`, tested in `tui/test/template/defs.test.ts`) for
 # any number of steps; what a Julia fit needs from it is that every species row it
 # writes is a real row of the solute table with the right charge and protonation. A
 # template with `speciesRows` (glycine, phosphate, citrate, carbonate, bis-tris

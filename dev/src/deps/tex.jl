@@ -5,18 +5,20 @@
 # --- TeX: the minimum that BAYSOL's plots need (all optional)
 #
 # Evidence, from the code (paths from the repository root; PGFPlotsX 1.6 in the depot):
-#   engine    src/pipeline/results.jl:991-1007 (`_engineKwargs`): with a font, `lualatex`,
-#             else `xelatex`; `pdflatex` only for `font = nothing` or a compiler path that
-#             is set (results.jl:986); the default font is set (params.jl:226-232)
+#   engine    src/pipeline/results/tex-and-axes.jl:675-691 (`_engineKwargs`): with a
+#             font, `lualatex`, else `xelatex`; `pdflatex` only for `font = nothing` or
+#             a compiler path that is set (tex-and-axes.jl:670); the default font is set
+#             (params.jl:226-232)
 #   document  PGFPlotsX `\documentclass[tikz,border=..]{standalone}` (tikzdocument.jl:135,
 #             119) and its preamble `\usepackage{pgfplots}`, `\pgfplotsset{compat=newest}`
 #             and the pgfplots libraries groupplots, polar, smithchart, statistics,
 #             dateplot, ternary (build.jl:94-103); BAYSOL adds `\usepgfplotslibrary{
-#             fillbetween}` (results.jl:432), `\definecolor`, `\pagecolor`, `\color`
-#             (results.jl:435-442; xcolor, loaded by tikz) and, with a font,
-#             `\usepackage{unicode-math}`, `\setmainfont`, `\setmathfont` (results.jl:444)
+#             fillbetween}` (tex-and-axes.jl:116), `\definecolor`, `\pagecolor`, `\color`
+#             (tex-and-axes.jl:119-126; xcolor, loaded by tikz) and, with a font,
+#             `\usepackage{unicode-math}`, `\setmainfont`, `\setmathfont`
+#             (tex-and-axes.jl:128)
 #   fonts     "TeX Gyre PagellaX" and "TeX Gyre Pagella Math" (params.jl:226, 232), found
-#             with `luaotfload-tool --no-reload --find=NAME` (results.jl:404-419,
+#             with `luaotfload-tool --no-reload --find=NAME` (tex-and-axes.jl:88-103,
 #             dev/src/plots.jl `Fonts.available`)
 #   converter PNG: pdftocairo or pdftoppm; SVG: pdftocairo or pdf2svg (PGFPlotsX
 #             build.jl:140, 188); `bysl plots render --type svg|png|jpeg` needs pdftocairo

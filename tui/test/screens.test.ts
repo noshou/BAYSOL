@@ -13,12 +13,6 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { displayWidth, parseNumber } from "../src/core/terminal.js"
 import {
-    formulaCell,
-    pmvCell,
-    sigmaCell,
-    zCell,
-} from "../src/screens/custom-solutes.js"
-import {
     bufferLandingOptions,
     finishTuple,
     fitName,
@@ -45,20 +39,30 @@ import {
     valueText,
     withDraft,
     withModelDraft,
-} from "../src/screens/screen-rules.js"
-import { fileStatus } from "../src/screens/settings-menu.js"
-import { draftOf, soluteProblem } from "../src/screens/solutes.js"
+} from "../src/screens/screen-rules/screen-rules.js"
+import { fileStatus } from "../src/screens/settings/settings.js"
+import {draftOf,
+    formulaCell,
+    pmvCell,
+    sigmaCell,soluteProblem,
+    zCell
+} from "../src/screens/solutes/solutes.js"
 import {
     legendExtraRows,
     type ViewerFacts,
     viewerFullLegend,
     viewerLegend,
-} from "../src/screens/viewer.js"
+} from "../src/screens/viewer/viewer.js"
 import { type BufferRow, rowProblem } from "../src/store/buffer.js"
-import { blankNonbio, type NonbioEntry } from "../src/store/custom.js"
-import { blankPolymer, type PolymerEntry } from "../src/store/polymers.js"
-import { defaultCatalog } from "../src/store/settings.js"
-import { rowOf, soluteOf } from "../src/store/solutes.js"
+import { defaultCatalog } from "../src/store/settings/settings.js"
+import {
+    blankNonbio,
+    blankPolymer,
+    type NonbioEntry,
+    type PolymerEntry,
+    rowOf,
+    soluteOf,
+} from "../src/store/solutes/solutes.js"
 import { entryLegend, legendFor } from "../src/ui/grid.js"
 import { destructiveQuestion, questionLegend } from "../src/ui/input.js"
 import { keys } from "../src/ui/interaction.js"

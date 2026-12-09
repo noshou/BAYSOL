@@ -31,8 +31,8 @@
 
 import { Box, type DOMElement, measureElement } from "ink"
 import { type ReactNode, useId, useLayoutEffect, useRef } from "react"
-import { centreCells } from "../store/plot-graphics.js"
-import type { CellSize } from "../store/sixel-types.js"
+import type { CellSize } from "../store/sixel/sixel.js"
+import { centreCells } from "../store/view/view.js"
 import { useScreenActive } from "./interaction.js"
 import type { RefreshStream } from "./screen-refresh.js"
 import { useTheme } from "./theme.js"

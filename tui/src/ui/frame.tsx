@@ -13,7 +13,7 @@ import { Box, Text } from "ink"
 import { Fragment, type ReactNode, useCallback, useState } from "react"
 import { LOGS_FLOW } from "../core/environment.js"
 import { clampIndex, displayWidth, padWidth, truncate } from "../core/terminal.js"
-import { runBrief, runDisplay } from "../store/run-stamp.js"
+import { runBrief, runDisplay } from "../store/run/run.js"
 import {
     boxesFit,
     type Design,

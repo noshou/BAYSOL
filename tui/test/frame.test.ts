@@ -223,17 +223,19 @@ test("a blocky footer reserves the two rows of its box, and the keys' own lines"
 test("only the table-style screens ask for the blocky design", () => {
     // the files that draw tables, forms, settings sheets and the logs pages
     const allowed = [
-        "custom-solutes.tsx",
-        "logs-menu.tsx",
-        "notes-editor.tsx",
-        "notes-list.tsx",
-        "polymers.tsx",
-        "screen-rules.ts",
-        "settings-sheet.tsx",
-        "solutes.tsx",
+        join("menus", "logs-menu.tsx"),
+        join("notes", "editor.tsx"),
+        join("notes", "list.tsx"),
+        join("runs", "pager.tsx"),
+        join("screen-rules", "table-screen.ts"),
+        join("settings", "sheet.tsx"),
+        join("solutes", "custom.tsx"),
+        join("solutes", "polymers.tsx"),
+        join("solutes", "table.tsx"),
     ]
     const dir = join(import.meta.dirname, "..", "src", "screens")
-    for (const file of readdirSync(dir)) {
+    for (const file of readdirSync(dir, { encoding: "utf-8", recursive: true })) {
+        if (!/\.tsx?$/.test(file)) continue
         const code = readFileSync(join(dir, file), "utf-8")
             .split("\n")
             .filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l))

@@ -5,8 +5,9 @@
 # ---------------------------------------------------------------------------
 #
 # The result of a run, what one chain returns, and `infer` with its retry. The helpers it
-# calls are in map.jl (MAP search, chain starts, optima), modes.jl (modes, bridge sampling,
-# gates) and posterior.jl (seed, NUTS chain runner, re-profile).
+# calls are in map.jl (MAP search, chain starts, optima), modes.jl and bridge.jl (modes,
+# bridge sampling), convergence.jl (gates) and posterior.jl (seed, NUTS chain runner,
+# re-profile).
 
 """
     Inferred{S,N}

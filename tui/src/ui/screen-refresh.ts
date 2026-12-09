@@ -33,7 +33,8 @@
 // How to remove it: delete the `installScreenRefresh()` call (and its import) in
 // `main.tsx`; the program then runs as before. For good: delete this file,
 // `test/screen-refresh.test.ts`, the `screen.refreshSeconds` key (run_flow.json, the
-// `RunFlow` type, its docstring, the key tree in `test/settings.test.ts`), `sixelShown`
+// `RunFlow` type, its docstring, the key tree in `test/settings/definitions.test.ts`),
+// `sixelShown`
 // in `ui/sixel-view.tsx` and the section "Screen refresh (workaround)" of notes/tui.md.
 // Setting `refreshSeconds` to 0 switches it off without a code change.
 

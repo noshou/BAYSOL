@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Tests for src/inference/profiled-corrs.jl: the grid-pre-scan + Brent()
+# Tests for src/inference/profiled-corrs/: the grid-pre-scan + Brent()
 # profile search for c1 (CRYSOL's excluded-volume correction, no longer
 # sampled with a prior) and the exclVolSaturation classifier built on
 # top of it.

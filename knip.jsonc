@@ -12,11 +12,11 @@
             "ignoreDependencies": ["@biomejs/biome", "postject"]
         },
         "tui": {
-            // `frame-worker.ts` is started by `new Worker(new URL(...))` in `store/frame-render.ts`,
+            // `frame/worker.ts` is started by `new Worker(new URL(...))` in `store/frame/render.ts`,
             // which knip does not follow
-            "entry": ["test/*.test.ts", "test/support/*.ts", "dev/*.ts", "src/store/frame-worker.ts"],
+            "entry": ["test/**/*.test.ts", "test/support/**/*.ts", "dev/*.ts", "src/store/frame/worker.ts"],
             "project": ["src/**/*.{ts,tsx}", "test/**/*.ts", "dev/**/*.ts"],
-            // `@resvg/resvg-js` is loaded by `store/sixel-raster.ts` through a specifier that
+            // `@resvg/resvg-js` is loaded by `store/sixel/raster.ts` through a specifier that
             // is not a literal (the bundle must not follow it), so a scan does not see it
             "ignoreDependencies": ["@resvg/resvg-js"],
             // `pdftocairo` is poppler's, run by the sixel rasteriser (optional, found at run time)

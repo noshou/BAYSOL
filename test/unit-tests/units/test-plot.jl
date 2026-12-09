@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Exercises src/pipeline/results.jl (`results`, `PlotStyle`, `Reference`
+# Exercises src/pipeline/results/ (`results`, `PlotStyle`, `Reference`
 # and the data every figure is drawn from) and the plot stages in the timing
 # table. The result of a fit is a synthetic stand-in with the fields the
 # plots read, so no sampling runs; LaTeX is never run (`compile = false`).

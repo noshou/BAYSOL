@@ -120,6 +120,8 @@ latex.out/
 
 # local brief detail moved out of CLAUDE.md
 notes/
+# ... but not the notes screen of the terminal interface (a source folder)
+!tui/src/screens/notes/
 
 # sass (Ruby) cache
 .sass-cache/

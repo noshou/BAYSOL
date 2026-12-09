@@ -28,7 +28,8 @@ const DOC_MODULES = [
 # Documented modules that have no module README of their own, the files at
 # the root: PhysicalConstants (physical-constants.jl in src/,
 # `api/physical-constants.md`) and Platform (platform/ at the root of the
-# repository, `api/platform.md`; its guide is a section of dev/README.md).
+# repository, `api/platform.md`; its guide is platform/README.md, copied like the setup
+# wizard's).
 const DOC_SUBMODULES = [BAYSOL.PhysicalConstants, BAYSOL.Platform]
 
 # A module whose API reference spans several pages lists them here (title =>
@@ -138,6 +139,18 @@ for (_, file) in USER_GUIDES
     write(joinpath(GUIDES_DIR, file * ".md"), text)
 end
 
+# The Platform module's README (platform/README.md), copied the same way, with its link to
+# the development guide pointed at the site's page.
+const PLATFORM_LINK_FROM = "](../dev/README.md#the-operating-system-module)"
+const PLATFORM_LINK_TO = "](../testing/dev.md#The-operating-system-module)"
+write(
+    joinpath(GUIDES_DIR, "platform.md"),
+    replace(
+        read(joinpath(REPO_ROOT, "platform", "README.md"), String),
+        PLATFORM_LINK_FROM => PLATFORM_LINK_TO,
+    ),
+)
+
 # The setup wizard's README (setup-wizard/README.md), copied the same way.
 cp(
     joinpath(REPO_ROOT, "setup-wizard", "README.md"),
@@ -214,7 +227,8 @@ makedocs(
     [
     "Terminal UI" => "guides/tui.md",
     "Terminal UI internals" => "guides/tui-internals.md",
-    "Setup wizard" => "guides/setup-wizard.md"
+    "Setup wizard" => "guides/setup-wizard.md",
+    "Platform" => "guides/platform.md"
     ],
     [name => joinpath("guides", lowercase(name) * ".md") for (name, _) in DOC_MODULES]
     ),
@@ -228,7 +242,7 @@ makedocs(
     [name => api_pages(name) for (name, _) in DOC_MODULES],
     # the root files without a README of their own: the physical constants (its page holds
     # the table of constants) and the operating-system module (platform/ at the root of
-    # the repository: its guide is a section of dev/README.md)
+    # the repository: its guide is guides/platform.md)
     ["Physical constants" => "api/physical-constants.md", "Platform" => "api/platform.md"]
     )
     ],

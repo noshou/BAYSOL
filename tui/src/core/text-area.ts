@@ -2,7 +2,7 @@
 
 // The rules of the multi-line text editor as pure values: the text with its cursor, every
 // edit a new value, and the cells of a line that a window shows. The editor itself
-// (`ui/text-area.tsx`) only feeds it key presses and draws what these functions say.
+// (`ui/text/area.tsx`) only feeds it key presses and draws what these functions say.
 //
 // Long lines are NOT wrapped: a line is as long as its text and the window scrolls
 // sideways with the cursor, as the one-line input does. That keeps the cursor, the column

@@ -24,12 +24,12 @@ import {
     stepNumber,
     stepTuple,
     takeColour,
-} from "../src/screens/screen-rules.js"
-import { defaultCatalog } from "../src/store/settings.js"
+} from "../src/screens/screen-rules/screen-rules.js"
+import { defaultCatalog } from "../src/store/settings/settings.js"
 import { Frame, footerLegendStyle, legendStyle } from "../src/ui/frame.js"
 import { boxesFit, legendFor, legendHeight } from "../src/ui/grid.js"
 import { KeyInput, keys, pressOf } from "../src/ui/interaction.js"
-import { fieldCells, TextBuffer } from "../src/ui/text-input.js"
+import { fieldCells, TextBuffer } from "../src/ui/text/text.js"
 import { DataTable } from "../src/ui/theme.js"
 
 const catalog = defaultCatalog()

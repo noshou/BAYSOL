@@ -8,7 +8,7 @@
 # The file is plain JSON (read with JSON3): a colour or a choice is a plain string, a
 # tuple an array, the named tuple of the preview size an object. The Pipeline module
 # itself reads no settings file; this file is part of the module `BAYSOLRun`
-# (`run-project.jl`), whose twin on the TypeScript side is `settings-store.ts`.
+# (`run-project.jl`), whose twin on the TypeScript side is `settings/store.ts`.
 
 """
     settingsFile() -> String

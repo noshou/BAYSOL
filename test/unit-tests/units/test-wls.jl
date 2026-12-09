@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Tests for src/inference/profiled-corrs.jl: the 2-parameter weighted least squares fit
+# Tests for src/inference/profiled-corrs/wls.jl: the 2-parameter weighted least squares fit
 # of I_calc(q) = scale*yModel(q) + bkgrndCorr, plus the profile
 # log-likelihoods and the χ²/dof diagnostic built on top of it.
 #
 # `refWls` below is an independent re-derivation via explicit normal-equation
 # matrix algebra (LinearAlgebra), not a copy of `wlsFit`'s O(n) accumulator
 # loop, so agreement between the two is a genuine cross-check of the closed
-# forms in profiled-corrs.jl rather than a tautology.
+# forms in profiled-corrs/ rather than a tautology.
 
 include(joinpath(@__DIR__, "..", "testsetup.jl"))
 

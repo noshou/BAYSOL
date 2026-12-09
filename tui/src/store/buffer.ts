@@ -14,10 +14,9 @@ import { isDict, type ReadOptions } from "../core/file-system.js"
 import { fold, NAME_BLANK, NAME_CONTROL, NAME_IN_USE } from "../core/terminal.js"
 import { ListFile, MAX_ROWS } from "./lists.js"
 import { type Note, notesProblem, storedNotes } from "./notes.js"
-import { inProject } from "./projects.js"
-import { CONC_UNITS, type ConcUnit } from "./solutes.js"
-import type { Definition } from "./template-defs.js"
-import { cleanRow, type TemplateLink } from "./template-rows.js"
+import { inProject } from "./projects/projects.js"
+import { CONC_UNITS, type ConcUnit } from "./solutes/solutes.js"
+import { cleanRow, type Definition, type TemplateLink } from "./template/template.js"
 
 // ========================================================================================
 // 1. The buffer file
@@ -482,7 +481,7 @@ export const recipesFileName = "recipes.json"
  * @property pH - the buffer's pH, with `sigmaPh` (both or neither).
  * @property temperature - the buffer's temperature, °C (optional).
  * @property notes - the titled notes of the recipe ([[Note]]), absent when there are none.
- * @property template - the definition of a template recipe (`template-recipes.ts`); kept
+ * @property template - the definition of a template recipe (`template/recipes.ts`); kept
  *     as it is, never checked here (a bad one makes the recipe an ordinary one).
  */
 export interface Recipe {

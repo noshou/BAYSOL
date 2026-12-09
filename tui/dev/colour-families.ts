@@ -31,7 +31,7 @@ import {
     FAMILIES,
     isExcluded,
     mergeColourSets,
-} from "../src/store/colours.js"
+} from "../src/store/colour/colour.js"
 
 /** A colour as three whole numbers 0 to 255. */
 type Rgb8 = [number, number, number]

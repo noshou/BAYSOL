@@ -10,10 +10,14 @@ import { PassThrough } from "node:stream"
 import { test } from "node:test"
 import { render } from "ink"
 import { createElement } from "react"
-import type { EditEnd } from "../src/screens/screen-rules.js"
-import { ladderRungs, overrideDef } from "../src/screens/screen-rules.js"
-import { LadderEditor } from "../src/screens/settings-editors.js"
-import { type LadderMap, type SettingValue, validateValue } from "../src/store/settings.js"
+import type { EditEnd } from "../src/screens/screen-rules/screen-rules.js"
+import { ladderRungs, overrideDef } from "../src/screens/screen-rules/screen-rules.js"
+import { LadderEditor } from "../src/screens/settings/settings.js"
+import {
+    type LadderMap,
+    type SettingValue,
+    validateValue,
+} from "../src/store/settings/settings.js"
 import { NavProvider } from "../src/ui/interaction.js"
 import { settingDef } from "./support/fixtures.js"
 

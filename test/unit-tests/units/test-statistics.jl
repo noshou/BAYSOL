@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Exercises src/inference/statistics.jl (the `StatBuffer` and its recorders) and
+# Exercises src/inference/statistics/ (the `StatBuffer` and its recorders) and
 # `writeStatistics` of src/pipeline/log.jl: bounded size, flushes at a phase boundary and
 # at the cap, order, one block for each attempt with its settings and outcome, the
 # replacement of an old section, the `statisticsError` row, and that `results` always writes

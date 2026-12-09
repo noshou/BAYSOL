@@ -580,7 +580,7 @@ setting `FIGURES_COMPILE` is off the sheets, it stays a keyword of `results` for
   with the typed text; a typed code ignores the filter. Every name has exactly one family, computed from its
   colour (the `family` of its row in `assets/data/colour-sets/`, written by `dev/colour-families.ts`; the boundaries are constants there), and a name whose last
   word is a family (`dark brown`, `light pink`) takes it when its colour is that family or next to it. A name two sets spell with different colours is listed once for each set (`green`, `green (xkcd)`); the CSS name keeps the CSS colour. The setting keeps a CSS name or a code as typed and any other name as the `#rrggbb` of its colour (Julia reads CSS names and codes, not the rest of the list; `crimson` stays `crimson`, `nunavut yellow` is saved as `#e7a615`).
-  The list is merged in memory from the set files by `src/store/colours.ts` (no network, no generated file); every named colour was tested to read back as the same 8-bit value from each notation; a font is picked from the fonts installed on this machine (`PLOT_TEXT_FONT`: text fonts;
+  The list is merged in memory from the set files by `src/store/colour/colours.ts` (no network, no generated file); every named colour was tested to read back as the same 8-bit value from each notation; a font is picked from the fonts installed on this machine (`PLOT_TEXT_FONT`: text fonts;
   `PLOT_MATH_FONT`: only fonts with an OpenType `MATH` table), narrowed and completed the same way, a name not in
   the list is refused (on a machine where no font is found the name is taken as typed). **A whole or decimal number is typed
   inside its own row**, in the value cell (a cursor, `←` `→` `home` `end`, `⌫` and `del`; a pasted number loses its blanks; at most
