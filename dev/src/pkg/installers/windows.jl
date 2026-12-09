@@ -158,7 +158,7 @@ Function VolumeFs
   ${EndIf}
 FunctionEnd
 
-Section
+@MEASURE_FN@Section
   ClearErrors
   ${IfNot} ${FileExists} "$INSTDIR@BS@baysol"
     StrCpy $Made 1
@@ -177,7 +177,7 @@ Section
     SetErrorLevel 2
     Abort
   ${EndIf}
-@COMPRESS@  ${IfNot} ${Silent}
+@COMPRESS@@MEASURE@  ${IfNot} ${Silent}
   ${AndIf} $NoSetup = 0
     DetailPrint "Starting the BAYSOL setup"
     ExecWait '"$INSTDIR@BS@baysol@BS@bin@BS@baysol.exe" setup --installer' $5
@@ -201,16 +201,25 @@ FunctionEnd
 """
 
 """
-    installer_checks(os = Platform.os(); find = find_makensis) -> Vector
+    installer_checks(os = Platform.os(); find = find_makensis, ensure = ensure_makensis)
+        -> Vector
 
 The preflight rows `(ok, name, detail)` of the Windows installer's tools
 ([`windows_installer_tools`](@ref)): `program makensis` on `:windows`, no row on any other
-system.
+system. `ensure` finds the compiler or downloads the pinned NSIS
+([`ensure_makensis`](@ref)), so a missing download or a wrong sum fails the preflight
+before the build starts.
 """
-function installer_checks(os::Symbol = Platform.os(); find = find_makensis)
+function installer_checks(os::Symbol = Platform.os(); find = find_makensis,
+    ensure = ensure_makensis)
     os === :windows || return Tuple{Bool,String,String}[]
-    found = find()
-    return [(found !== nothing, "program makensis", something(found, "not found"))]
+    try
+        found = ensure(os; find)
+        return [(found !== nothing, "program makensis", something(found, "not found"))]
+    catch e
+        e isa ToolError || rethrow()
+        return [(false, "program makensis", sprint(showerror, e))]
+    end
 end
 
 """
@@ -241,6 +250,78 @@ const NSIS_COMPRESS = raw"""
 """
 
 """
+The NSIS lines that measure the installed folder after `compact.exe` (inside the section):
+Explorer's Size (the logical size, from `GetSize`) and the size on disk (KiB, summed over
+the files by [`BaysolMeasure`](@ref)). Both go into the folder's `desktop.ini`: its
+`InfoTip` is the tooltip Explorer shows for the folder, and the folder and the file are then
+marked system (Explorer reads the tooltip only so). A file that cannot be measured counts
+at its logical size, the note says so, and the install goes on.
+"""
+const NSIS_MEASURE = raw"""
+  ${GetSize} "$INSTDIR@BS@baysol" "/S=0K" $R0 $R1 $R2
+  StrCpy $Logical $R0
+  StrCpy $Disk 0
+  StrCpy $Missing 0
+  ${Locate} "$INSTDIR@BS@baysol" "/L=F" "BaysolMeasure"
+  ${If} $Missing > 0
+    DetailPrint "The size on disk of $Missing files is not known: the logical size is shown"
+    StrCpy $Disk $Logical
+  ${EndIf}
+  IntOp $R0 $Disk / 1024
+  IntOp $R1 $Logical * 10
+  IntOp $R1 $R1 / 1048576
+  IntOp $R2 $R1 / 10
+  IntOp $R3 $R1 % 10
+  ${If} $Missing > 0
+    StrCpy $R4 "Explorer's Size column shows $R2.$R3 GB (the size on disk is not known)"
+  ${Else}
+    StrCpy $R4 "Stored compressed: $R0 MB on disk "
+    StrCpy $R4 "$R4(Explorer's Size column shows $R2.$R3 GB, "
+    StrCpy $R4 "$R4the size it would take uncompressed)"
+  ${EndIf}
+  ClearErrors
+  FileOpen $R5 "$INSTDIR@BS@baysol@BS@desktop.ini" w
+  ${IfNot} ${Errors}
+    FileWrite $R5 "[.ShellClassInfo]$\r$\n"
+    FileWrite $R5 "InfoTip=$R4$\r$\n"
+    FileClose $R5
+    SetFileAttributes "$INSTDIR@BS@baysol@BS@desktop.ini" "HIDDEN|SYSTEM"
+    SetFileAttributes "$INSTDIR@BS@baysol" "READONLY|SYSTEM"
+  ${Else}
+    DetailPrint "The folder tooltip (desktop.ini) could not be written"
+  ${EndIf}
+  DetailPrint "$R4"
+"""
+
+"""
+The NSIS definitions of [`NSIS_MEASURE`](@ref): the macros, the variables and the callback
+`BaysolMeasure`, which `Locate` calls for each file with the path in `\$R9`. The path goes
+through a variable: a register argument to `GetCompressedFileSizeW` came back as -1 in the
+callback. It adds the size on disk in KiB (a failure is counted in `Missing`).
+"""
+const NSIS_MEASURE_FN = raw"""
+!insertmacro GetSize
+!insertmacro Locate
+Var Logical
+Var Disk
+Var Missing
+Var MeasurePath
+
+Function BaysolMeasure
+  StrCpy $MeasurePath $R9
+  System::Call 'kernel32::GetCompressedFileSizeW(t "$MeasurePath", i 0) i .r0'
+  ${If} $0 = -1
+    IntOp $Missing $Missing + 1
+  ${Else}
+    IntOp $0 $0 / 1024
+    IntOp $Disk $Disk + $0
+  ${EndIf}
+  Push "LocateNext"
+FunctionEnd
+
+"""
+
+"""
     nsis_script(source, out; version = "") -> String
 
 The NSIS script ([`NSIS_TEMPLATE`](@ref)) that packs the folder `source` into the
@@ -251,7 +332,8 @@ function nsis_script(
     out;
     version::AbstractString = "",
 )::String
-    s = replace(NSIS_TEMPLATE, "@COMPRESS@" => NSIS_COMPRESS)
+    s = replace(NSIS_TEMPLATE, "@COMPRESS@" => NSIS_COMPRESS, "@MEASURE@" => NSIS_MEASURE,
+        "@MEASURE_FN@" => NSIS_MEASURE_FN)
     s = replace(s, "@SOURCE@" => rstrip(String(source), ['/', '\\']))
     s = replace(s, "@OUT@" => String(out), "@VERSION@" => String(version))
     return replace(s, "@BS@" => "\\")
@@ -299,6 +381,47 @@ function tree_sizes(root::AbstractString)::Dict{String,Int}
 end
 
 """
+    file_attributes(path) -> UInt32
+
+The Windows attributes of `path` (`GetFileAttributesW`), `0xffffffff` if unreadable.
+"""
+function file_attributes(path::AbstractString)::UInt32
+    return ccall((:GetFileAttributesW, "kernel32"), UInt32, (Cwstring,), path)
+end
+
+"""
+    folder_tip_problems(dir; os = Platform.os(), attributes = file_attributes)
+        -> Vector{String}
+
+What is wrong with the folder tooltip of the installed folder `dir`: its root `desktop.ini`
+must exist and hold an `InfoTip=` line. On Windows (`os`) the file must also be hidden and
+system, and the folder read-only and system: Explorer reads the tooltip only then. Other
+systems have no tooltip to check. `attributes` reads the attributes of a path.
+
+# Returns
+One line per problem; empty when the folder is right.
+"""
+function folder_tip_problems(
+    dir::AbstractString;
+    os::Symbol = Platform.os(),
+    attributes = file_attributes,
+)::Vector{String}
+    ini = joinpath(dir, "desktop.ini")
+    isfile(ini) || return ["no desktop.ini in $dir"]
+    occursin("InfoTip=", read(ini, String)) || return ["the desktop.ini has no InfoTip"]
+    os === :windows || return String[]
+    hidden, system, readonly = 0x02, 0x04, 0x01
+    problems = String[]
+    a = attributes(ini)
+    (a & (hidden | system)) == (hidden | system) ||
+        push!(problems, "desktop.ini is not hidden and system")
+    d = attributes(dir)
+    (d & (readonly | system)) == (readonly | system) ||
+        push!(problems, "the folder is not read-only and system")
+    return problems
+end
+
+"""
     nsis_smoke(exe, bundle; timeout = 900, wait_gone = 30, run = smoke_run)
         -> (ok, message)
 
@@ -320,6 +443,7 @@ function nsis_smoke(
     timeout::Real = 900,
     wait_gone::Real = 30,
     run = smoke_run,
+    attributes = file_attributes,
 )
     want = tree_sizes(bundle)
     mktempdir(dirname(abspath(exe))) do scratch
@@ -331,7 +455,10 @@ function nsis_smoke(
             cp(exe, inst)
             ok, out, code = run(nsis_run_command(inst, dest; keep, cwd); timeout)
             ok || return (false, "the installer ended with status $code: $out")
+            tip = folder_tip_problems(joinpath(dest, "baysol"); attributes)
+            isempty(tip) || return (false, join(tip, "; "))
             got = tree_sizes(joinpath(dest, "baysol"))
+            delete!(got, "desktop.ini")   # the folder tooltip, checked just above
             if got != want
                 miss = length(setdiff(keys(want), keys(got)))
                 return (

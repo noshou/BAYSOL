@@ -1586,6 +1586,8 @@ function _removeBundle(bundle::AbstractString, protect::Vector{String} = String[
     why = _bundleRefusal(bundle, protect)
     why === nothing || return "kept $bundle ($why)"
     try
+        # the folder tooltip makes the folder read-only, and rm cannot remove that
+        Platform.iswindows() && chmod(bundle, 0o755)
         rm(bundle; recursive = true)
         return "removed $bundle"
     catch
@@ -2188,6 +2190,51 @@ end
 # ---- the wizard -----------------------------------------------------------------------
 
 """
+    folderSizes(bundle; os = Platform.os(), size = _onDiskSize)
+        -> Union{Nothing,Tuple{Int,Int}}
+
+The logical size (Explorer's Size) and the size on disk of the files below `bundle`, in
+bytes, as `(logical, disk)`. Windows only: `nothing` on other systems and when a file cannot
+be measured. `size(path)` is the size on disk of one file (see [`_onDiskSize`](@ref)).
+"""
+function folderSizes(bundle::AbstractString; os::Symbol = Platform.os(),
+    size = _onDiskSize)
+    os === :windows || return nothing
+    logical = disk = 0
+    for (d, _, names) in walkdir(bundle), n in names
+        p = joinpath(d, n)
+        (islink(p) || !isfile(p)) && continue
+        s = size(p)
+        s < 0 && return nothing
+        logical += filesize(p)
+        disk += s
+    end
+    return (logical, disk)
+end
+
+"The size on disk of the file `path` in bytes (`GetCompressedFileSizeW`), or -1."
+function _onDiskSize(path::AbstractString)::Int
+    high = Ref{UInt32}(0)
+    low = ccall((:GetCompressedFileSizeW, "kernel32"), UInt32,
+        (Cwstring, Ref{UInt32}), path, high)
+    low == 0xffffffff && return -1
+    return (Int(high[]) << 32) + Int(low)
+end
+
+"""
+The line with the two sizes of the installed folder `bundle`: the size on disk, then
+Explorer's Size. Nothing is printed on other systems (see [`folderSizes`](@ref)).
+"""
+function _sizeLine(io, bundle::AbstractString; kw...)
+    s = folderSizes(bundle; kw...)
+    s === nothing && return
+    logical, disk = s
+    mb = round(Int, disk / 2^20)
+    gb = round(logical / 2^30; digits = 1)
+    _show(io, ["size: $mb MB on disk, $gb GB by Explorer's Size (uncompressed)"])
+end
+
+"""
 Applies `i` and prints what was done; on an error or ^c everything written is undone.
 Returns whether it went through.
 """
@@ -2195,6 +2242,7 @@ function _apply(io, i, bundle; env, home)
     journal = Function[]
     try
         _show(io, _quiet(() -> applyInstall(i, bundle; env, home, journal)))
+        _sizeLine(io, bundle)
         return true
     catch e
         rollback!(journal)

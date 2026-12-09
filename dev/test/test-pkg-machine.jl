@@ -274,6 +274,26 @@ end
         @test any(c -> endswith(c, "/.julia"), ctx) && length(ctx) == 2
     end
 
+    # the frozen tools: the executable and the libraries beside it (libpython on macOS)
+    # are scrubbed; a text file is not a binary and is left alone
+    mktempdir() do d
+        pytools = joinpath(d, "pytools")
+        mkpath(joinpath(pytools, "sub"))
+        tool = joinpath(pytools, "baysol-pytools")
+        lib = joinpath(pytools, "libpython3.12.dylib")
+        deep = joinpath(pytools, "sub", "_ext.so")
+        text = joinpath(pytools, "notes.dylib")
+        write(tool, vcat(UInt8[0xcf, 0xfa, 0xed, 0xfe], codeunits("/home/noso/x")))
+        write(lib, vcat(UInt8[0xcf, 0xfa, 0xed, 0xfe], codeunits("/home/noso/y")))
+        write(deep, vcat(UInt8[0x7f, 0x45, 0x4c, 0x46], codeunits("/home/noso/z")))
+        write(text, "/home/noso/not a binary")
+        found = P.frozen_tool_binaries(pytools, tool)
+        @test sort(found) == sort([tool, lib, deep])
+        needles = P.path_needles(["/home/noso"])
+        @test P.scrub_paths(found, needles) == 3
+        @test P.scan_paths(pytools, needles).total == 1    # the text file only
+    end
+
     # the identity variables the image build runs without
     env = Dict("USER" => "ann", "USERNAME" => "ann", "ComputerName" => "pc",
         "OneDriveConsumer" => "C:\\x", "HOME" => "/home/ann", "PATH" => "/bin",

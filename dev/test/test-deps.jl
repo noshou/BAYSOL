@@ -81,10 +81,12 @@ non_tex() = Dict(
     @test st["git"] == :missing && st["tex-engine"] == :optional &&
           st["llvm-strip"] == :missing
     @test byname("julia").required == false
+    # bysl pkg downloads the pinned NSIS when none is found: makensis is optional
+    @test byname("makensis").required == false
     @test all(
         n -> byname(n).required,
         ["git", "node", "npm-packages", "7z", "uv", "curl",
-            "tar", "gcc", "llvm-strip", "xz", "makensis", "memory", "bash",
+            "tar", "gcc", "llvm-strip", "xz", "memory", "bash",
             "zsh", "sh", "awk", "powershell"],
     )
 end

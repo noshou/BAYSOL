@@ -309,3 +309,21 @@ end
         os = :macos, found = String[])
     @test occursin("Dock", String(take!(buf)))
 end
+
+@testset "the installed folder's sizes: logical and on disk (Windows only)" begin
+    S = SetupWizard
+    mktempdir() do d
+        mkpath(joinpath(d, "sub"))
+        write(joinpath(d, "a"), "xxxx")
+        write(joinpath(d, "sub", "b"), "yy")
+        @test S.folderSizes(d; os = :linux) === nothing
+        @test S.folderSizes(d; os = :windows, size = _ -> 4096) == (6, 8192)
+        @test S.folderSizes(d; os = :windows, size = _ -> -1) === nothing
+        io = IOBuffer()
+        S._sizeLine(io, d; os = :linux)
+        @test isempty(take!(io))
+        S._sizeLine(io, d; os = :windows, size = _ -> 2^20)
+        text = String(take!(io))
+        @test occursin("2 MB on disk", text) && occursin("0.0 GB by Explorer's Size", text)
+    end
+end

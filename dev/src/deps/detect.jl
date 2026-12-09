@@ -139,6 +139,7 @@ function detect_makensis(;
         joinpath(get(ENV, "ProgramFiles(x86)", ""), "NSIS"),
         joinpath(get(ENV, "ProgramFiles", ""), "NSIS"),
     ],
+    store = PkgTool.nsis_store(),
 )
     file = get(env, "BAYSOL_MAKENSIS", "")
     isempty(file) || return isfile(file) ? (true, file) :
@@ -149,9 +150,11 @@ function detect_makensis(;
         f = joinpath(dir, "makensis.exe")
         isfile(f) && return true, f
     end
+    f = joinpath(store, "unpacked", PkgTool.NSIS_PROGRAM)
+    isfile(f) && return true, f
     return false,
     "makensis is not on the PATH, in Program Files\\NSIS, or named by " *
-    "BAYSOL_MAKENSIS"
+    "BAYSOL_MAKENSIS; `bysl pkg` downloads it when it is missing"
 end
 
 function detect_julia()

@@ -146,8 +146,10 @@ written) the `.exe` stays and the exit status is 2. Start `baysol.exe` from the 
 The program is **not signed**, so Windows SmartScreen warns that it is from an
 unknown publisher: choose *More info*, then *Run anyway*, and only for a file you got from the BAYSOL
 releases page. **Disk space:** the installer compresses the folder with NTFS (`compact /EXE:LZX`);
-it takes about 257 MB on disk (Explorer's "Size on disk"; "Size" shows the 1.0 GB it would take
-uncompressed), and about 1 GB must be free while the installer runs.
+it takes about 257 MB on disk (Explorer's "Size on disk"), while Explorer's "Size" still shows the
+1.0 GB it would take uncompressed (NTFS compression cannot change that). The installer's last
+lines and the setup wizard's install step print both figures, and the folder's tooltip
+(`desktop.ini`) shows them too; about 1 GB must be free while the installer runs.
 
 ### Installing the packaged app on macOS (Apple Silicon)
 
@@ -177,10 +179,11 @@ installed and you agree to remove.
 
 **Disk space.** The installer's copy is stored with APFS compression, which saves less than the
 download image. With `applesauce` the install takes about 200 MB (owner's figure, 2026-12-08). The
-default `ditto --hfsCompression` size is not measured; the 0.6.0 build logs and `known-bugs.md` say
-it leaves `baysol` (about 635 MiB) uncompressed, which still has to be checked on a Mac. BAYSOL never writes
-inside this folder. Making it smaller still is an open item, see
-[Known bugs](known-bugs.md), macOS.
+default `ditto --hfsCompression` size is not measured. In the 0.6.0 builds `ditto` left `baysol`
+(about 635 MiB) uncompressed: the installer then compresses the files that are still plain with
+`applesauce` when it is installed, and otherwise prints a `warning:` line with the command to
+run later. This still has to be checked on a Mac. BAYSOL never writes inside this folder.
+Making it smaller still is an open item, see [Known bugs](known-bugs.md), macOS.
 
 **With curl** (a file it downloads is not marked, so nothing is blocked), once the package is
 attached to the release:

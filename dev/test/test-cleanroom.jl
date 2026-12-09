@@ -712,8 +712,8 @@ end
     installed = steps[3].check
     said(note) = "RC 0\nINSTALLED\nMARKS 0\nKEPT\n" * note
     @test installed(0, said(""))[1]
-    @test installed(0, said("note: baysol is stored uncompressed"))[1]
-    @test !installed(0, said("note: baysol-tui is stored uncompressed"))[1]
+    @test !installed(0, said("warning: baysol is stored uncompressed"))[1]
+    @test !installed(0, said("warning: baysol-tui is stored uncompressed"))[1]
     bare = C.macos_scenario("/t"; installer = "x.dmg", home = "/h")
     @test count(s -> !isempty(s.skip), bare) == 1   # no workload: no fit
     # a run whose every command fails is a failed run, and leaves nothing behind

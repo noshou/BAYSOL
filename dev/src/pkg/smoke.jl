@@ -4,14 +4,15 @@
 
 """
     make_archive(work, archive; os = this_os(), run = rc,
-        makensis = find_makensis, smoke = nsis_smoke, squash_tools = find_squash_tools)
+        makensis = ensure_makensis, smoke = nsis_smoke, squash_tools = find_squash_tools)
 
 Packs `<work>/bundle/baysol` into `archive`, the folder `baysol` at its top. Linux: a
 self-extracting `.run` (an `sh` header, [`LINUX_RUN_HEADER`](@ref), then a tar archive of
 a SquashFS image, `squashfuse` and the launcher, see [`stage_squash_payload`](@ref) and
 [`LINUX_SQUASH_LAUNCHER`](@ref)). Windows: an NSIS installer `.exe`
 ([`nsis_script`](@ref); the installer compresses the installed files with `compact.exe`)
-compiled by the `makensis` that `makensis()` finds, see [`find_makensis`](@ref)): it
+compiled by the `makensis` that `makensis(os)` finds or downloads, see
+[`ensure_makensis`](@ref)): it
 deletes itself after a successful install, `--keep` leaves it; `smoke(archive, folder)`
 runs copies of it, see [`nsis_smoke`](@ref). macOS: an LZMA-compressed disk image
 written by `hdiutil` ([`dmg_create_command`](@ref)); the image shrinks the download
@@ -29,7 +30,7 @@ function make_archive(
     archive;
     os::Symbol = this_os(),
     run = rc,
-    makensis = find_makensis,
+    makensis = ensure_makensis,
     smoke = nsis_smoke,
     squash_tools = find_squash_tools,
 )
@@ -42,10 +43,10 @@ function make_archive(
         chmod(installer, 0o755)
         need(run(dmg_create_command(archive, bundle)), "hdiutil did not write the image")
     elseif os === :windows
-        compiler = makensis()
+        compiler = makensis(os)
         need(
             compiler !== nothing,
-            "no makensis found (winget install NSIS.NSIS, or set BAYSOL_MAKENSIS to the " *
+            "no makensis (winget install NSIS.NSIS, or set BAYSOL_MAKENSIS to the " *
             "makensis.exe of a portable NSIS)",
         )
         ARCHIVER[] = "NSIS (solid LZMA) $compiler"

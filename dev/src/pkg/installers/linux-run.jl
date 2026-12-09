@@ -160,7 +160,9 @@ unpack it runs
 the script has), waits for it to exit and removes the file only when it exited with status 0
 (setup accepted). `--no-setup` skips the wizard and removes the file at once; `--keep`
 never removes it. A failed unpack starts no wizard and keeps the file; so do the statuses
-23 (cancelled), 22 (uninstalled), 130, 1, a crash or a signal of the wizard.
+23 (cancelled), 22 (uninstalled), 130, 1, a crash or a signal of the wizard. A folder DIR
+that already holds `baysol` exits with status 4 before anything is unpacked or written
+(the earlier install is left alone), as the Windows installer does.
 """
 
 const LINUX_RUN_HEADER = raw"""
@@ -236,6 +238,11 @@ unpack() {
     done
 @FUSE_DEVICE@
 @MISSING_TOOLS@
+    if [ -e "$dir/baysol" ]; then
+        echo "$dir/baysol already exists: run its setup (Uninstall) or remove it," \
+            "then install again." >&2
+        return 4
+    fi
     mkdir -p -- "$dir" || return 1
     if ! tail -c +$((skip+1)) "$self" | tar @TARXF@ - -C "$dir"; then
         echo "unpacking failed; $self is kept" >&2

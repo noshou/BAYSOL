@@ -114,7 +114,6 @@ No dates or promises. The details of every open problem are in [Known bugs](guid
 
 **Installers**
 
-- [ ] Windows: refuse an existing `baysol` folder before anything is written.
 - [ ] Windows: lower the free space needed during the install.
 - [ ] macOS: a smaller installed folder.
 - [ ] Remove the build machine's paths from the program.
@@ -132,7 +131,6 @@ No dates or promises. The details of every open problem are in [Known bugs](guid
 - [ ] A `.pkg` installer for macOS.
 - [ ] Clean-machine install tests for macOS.
 - [ ] A faster package build that uses more of the machine.
-- [ ] The Windows package build downloads its own NSIS (a pinned version, checked against its checksum), instead of needing it installed.
 - [ ] Comparison with CRYSOL3, FoXS and Pepsi-SAXS (before 1.0.0).
 
 ### Further ahead

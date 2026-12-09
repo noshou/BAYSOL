@@ -49,7 +49,8 @@ and `baysol-<semver>-macos-<arch>.dmg`.
     `baysol setup --installer`, deletes itself when that exits 0 (`--keep` keeps it,
     `/NOSETUP` skips the wizard), and compresses the installed files with `compact.exe`;
     it needs `makensis` at build time: `BAYSOL_MAKENSIS`, or on the PATH or in Program
-    Files.
+    Files, else the pinned NSIS (`NSIS_VERSION`) is downloaded once and checked against
+    its SHA-256 (`ensure_makensis`).
     macOS: the archive is an LZMA-compressed disk image (`baysol-<semver>-macos-<arch>.dmg`,
     `hdiutil create -format ULMO`, macOS 10.15 and later): it shrinks the download only;
     the user copies the folder `baysol` out of the mounted image (running from the image is

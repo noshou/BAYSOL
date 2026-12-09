@@ -265,15 +265,14 @@ const ITEMS = Item[
             linux = pkg_plan(os, "xz"))),
     Item("makensis",
         "NSIS `makensis`, which builds the self-deleting Windows installer `.exe` " *
-        "(`bysl pkg` preflight on Windows; developers only; BAYSOL_MAKENSIS names it)",
-        true,
+        "(`bysl pkg` on Windows; developers only; BAYSOL_MAKENSIS names one)",
+        false,
         detect_makensis,
         os -> pkg_plan(os, "makensis";
-            route = "or the portable zip nsis-3.13.zip from " *
-                    "https://sourceforge.net/projects/nsis/files/NSIS%203/3.13/ " *
-                    "(SHA-256 " *
-                    "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8): " *
-                    "unzip it and set BAYSOL_MAKENSIS to its makensis.exe",
+            route = "`bysl pkg` downloads NSIS $(PkgTool.NSIS_VERSION) when none is " *
+                    "found, from $(PkgTool.NSIS_URL), SHA-256 " *
+                    "$(PkgTool.NSIS_SHA256) (checked). To use another one, unzip it " *
+                    "and set BAYSOL_MAKENSIS to its makensis.exe",
         ); oses = [:windows]),
     Item("memory", "RAM + swap >= 24 GiB (`bysl pkg` preflight)", true, detect_memory,
         _ -> Plan(;

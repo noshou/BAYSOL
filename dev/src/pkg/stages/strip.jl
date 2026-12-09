@@ -71,6 +71,18 @@ function strip_targets(dir::AbstractString, exes)
     return sort!(libs), sort!(String[e for e in exes if binary_file(e)])
 end
 
+"""
+    frozen_tool_binaries(pytools, tool) -> Vector{String}
+
+The binaries of the frozen tools that can hold a build path: the executable `tool` and
+every shared library beside it in the folder `pytools` (on macOS libpython is a `.dylib`
+of its own, and the build's Python is in it). Found by [`strip_targets`](@ref).
+"""
+function frozen_tool_binaries(pytools::AbstractString, tool::AbstractString)
+    libs, tools = strip_targets(pytools, [tool])
+    return vcat(tools, libs)
+end
+
 "The `files` in lists of at most `STRIP_CHUNK`, each behind `head` (an argument vector)."
 function strip_lines(head::Vector{String}, files)
     files = String.(files)
@@ -538,9 +550,11 @@ function stage_bundle(work)
     Platform.ismacos() && relink_macos(
         filter(f -> basename(f) != exe("baysol-tui"), julia_files(out)),
     )
-    # The frozen tools hold a build path of their own (the build's Python). The image was
-    # scrubbed after juliac, always.
-    path_scrub_step([joinpath(out, "lib", "pytools", exe("baysol-pytools"))]; work)
+    # The frozen tools hold a build path of their own (the build's Python, in the executable
+    # and in the libpython beside it on macOS). The image was scrubbed after juliac, always.
+    pytools = joinpath(out, "lib", "pytools")
+    path_scrub_step(frozen_tool_binaries(pytools, joinpath(pytools, exe("baysol-pytools")));
+        work)
     # Last: every file is in place and patchelf is done. Only the bundle's copies are
     # touched, never the Julia installation they came from.
     strip_bundle(out,
