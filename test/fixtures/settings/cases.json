@@ -61,6 +61,18 @@
       "expect": 17
     },
     {
+      "setting": "FIGURES_DPI",
+      "value": 36,
+      "valid": true,
+      "expect": 36
+    },
+    {
+      "setting": "FIGURES_DPI",
+      "value": 1200,
+      "valid": true,
+      "expect": 1200
+    },
+    {
       "setting": "HARVEST_COVER",
       "value": 0,
       "valid": true,
@@ -868,6 +880,24 @@
       "value": 18,
       "valid": false,
       "mention": "at most 17"
+    },
+    {
+      "setting": "FIGURES_DPI",
+      "value": 35,
+      "valid": false,
+      "mention": "at least 36"
+    },
+    {
+      "setting": "FIGURES_DPI",
+      "value": 1201,
+      "valid": false,
+      "mention": "at most 1200"
+    },
+    {
+      "setting": "FIGURES_DPI",
+      "value": 150.5,
+      "valid": false,
+      "mention": "whole number"
     },
     {
       "setting": "VAL_SIGMA",

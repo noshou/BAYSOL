@@ -244,6 +244,8 @@ statistics never fails the call: it is the `statisticsError` row of the file.
     `xelatex` to compile; the terminal plots and the data do not depend on it.
 - `preview`, `io`: whether to print the terminal plots, and where.
 - `tex`, `compile`, `formats`: as above.
+- `dpi::Integer = FIGURES_DPI`: the resolution of the `:png` figures, in dots per inch
+    (`FIGURES_DPI_RANGE`, 36 to 1200); a PDF and an SVG are vector graphics and ignore it.
 - `refChi2`: the reference χ², the depositor's with its method (`"CRYSOL 1.37"`), which
     the log prints in the run's section as the `refChi2` row, and
     the legend of each comparison figure prints beside the reference curve.
@@ -276,7 +278,8 @@ statistics never fails the call: it is the `statisticsError` row of the file.
     or `data` has no positive intensity, its three vectors differ in length,
     or `font` is not `nothing`, a font name or a pair of names.
 - [`InvalidSettingsError`](@ref) if `tableSigfigs` is not a whole number of at least 1
-    (the check of `loadSettings` for `TABLE_SIGFIGS`), `plotTuiSizes` is not
+    (the check of `loadSettings` for `TABLE_SIGFIGS`), `dpi` is not a whole number inside
+    `FIGURES_DPI_RANGE`, `plotTuiSizes` is not
     a valid `PLOT_TUI_SIZES`, or `plotDir` or `latexCompiler` is not a path (text
     without control characters).
 - `SystemError` if the plot folder cannot be made or written.
@@ -293,6 +296,7 @@ function results(
     tex::Bool = FIGURES_TEX,
     compile::Bool = FIGURES_COMPILE,
     formats = FIGURES_FORMATS,
+    dpi::Integer = FIGURES_DPI,
     refChi2::Union{Nothing,AbstractString} = nothing,
     formFactorLog = nothing,
     nAtoms = nothing,
@@ -305,9 +309,10 @@ function results(
     q, I, σ = data
     _checkStyle(style)
     checked = _checkedKeywords(
-        :results, (; tableSigfigs, plotTuiSizes, plotDir, latexCompiler),
+        :results, (; tableSigfigs, dpi, plotTuiSizes, plotDir, latexCompiler),
     )
-    tableSigfigs, plotTuiSizes = checked.tableSigfigs, checked.plotTuiSizes
+    tableSigfigs, dpi, plotTuiSizes =
+        checked.tableSigfigs, checked.dpi, checked.plotTuiSizes
     plotDir, latexCompiler = checked.plotDir, checked.latexCompiler
     _need(
         all(f -> f in (:pdf, :png, :svg), formats),
@@ -364,7 +369,7 @@ function results(
                     append!(
                         written,
                         _compileTex(
-                            td, texBase * suffix, formats, style.font, latexCompiler,
+                            td, texBase * suffix, formats, style.font, latexCompiler, dpi,
                         ),
                     )
                 end

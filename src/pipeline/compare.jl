@@ -389,7 +389,7 @@ end
 
 """
     compareResults(fits, data; names, references, dir, name, style, font, preview, io,
-        tex, compile, formats, tableSigfigs, plotTuiSizes, tuiDir) -> Vector{String}
+        tex, compile, formats, dpi, tableSigfigs, plotTuiSizes, tuiDir) -> Vector{String}
 
 The combined comparison of a run: ONE figure for the results of several models of the
 same measured curve. It shows the measured points with their error bars, the fitted (MAP)
@@ -423,7 +423,7 @@ The figure's colours, markers and line styles come from the settings (`PLOT_COMP
 - `dir`, `name`: the output folder (created if missing) and the first part of the file
     names (`<name>_compare`).
 - `style`, `font`: a [`PlotStyle`](@ref) and the font, as for [`results`](@ref).
-- `preview`, `io`, `tex`, `compile`, `formats`: as for [`results`](@ref).
+- `preview`, `io`, `tex`, `compile`, `formats`, `dpi`: as for [`results`](@ref).
 - `tableSigfigs`: significant figures of each number in the table (17 keeps every bit of
     a `Float64`; at least 1).
 - `plotTuiSizes`, `tuiDir`: as for [`results`](@ref). With a `tuiDir`, the terminal plot
@@ -440,8 +440,8 @@ The figure's colours, markers and line styles come from the settings (`PLOT_COMP
     differ in length, the `style` holds a value that cannot be drawn, `formats` holds
     anything but `:pdf`, `:png` and `:svg`, or `font` is not `nothing`, a font name or a
     pair of names.
-- [`InvalidSettingsError`](@ref) if `tableSigfigs` is not a whole number of at least 1 or
-    `plotTuiSizes` is not a valid `PLOT_TUI_SIZES`.
+- [`InvalidSettingsError`](@ref) if `tableSigfigs` is not a whole number of at least 1,
+    `dpi` is not a whole number inside `FIGURES_DPI_RANGE` or `plotTuiSizes` is not a valid `PLOT_TUI_SIZES`.
 """
 function compareResults(
     fits::AbstractVector, data::Tuple;
@@ -456,14 +456,16 @@ function compareResults(
     tex::Bool = FIGURES_TEX,
     compile::Bool = FIGURES_COMPILE,
     formats = FIGURES_FORMATS,
+    dpi::Integer = FIGURES_DPI,
     tableSigfigs::Integer = TABLE_SIGFIGS,
     plotTuiSizes = PLOT_TUI_SIZES,
     tuiDir::Union{Nothing,AbstractString} = nothing,
 )::Vector{String}
     q, I, σ = data
     _checkStyle(style)
-    checked = _checkedKeywords(:results, (; tableSigfigs, plotTuiSizes))
-    tableSigfigs, plotTuiSizes = checked.tableSigfigs, checked.plotTuiSizes
+    checked = _checkedKeywords(:results, (; tableSigfigs, dpi, plotTuiSizes))
+    tableSigfigs, dpi, plotTuiSizes =
+        checked.tableSigfigs, checked.dpi, checked.plotTuiSizes
     _need(
         all(f -> f in (:pdf, :png, :svg), formats),
         "formats may hold :pdf, :png and :svg",
@@ -491,7 +493,7 @@ function compareResults(
         td = _compareDocument(c, style)
         tex && push!(written, _writeTex(td, stem))
     end
-    compile && append!(written, _compileTex(td, stem, formats, style.font))
+    compile && append!(written, _compileTex(td, stem, formats, style.font, "", dpi))
     table = joinpath(dir, name * "_compare.tsv")
     push!(written, _writeTsv(table, _compareTable(c)...; sigfigs = tableSigfigs))
     if tuiDir !== nothing

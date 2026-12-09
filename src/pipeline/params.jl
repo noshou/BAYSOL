@@ -51,6 +51,13 @@ each `.tex`, any of `:pdf`, `:png`, `:svg`.
 const FIGURES_FORMATS = (:pdf,)
 
 """
+Default `dpi` of [`results`](@ref): the resolution, in dots per inch, of the `:png`
+figures that `compile` makes (a PDF and an SVG are vector graphics and have none). 150 is
+what the PNGs have always had; the terminal interface rasterises the PDF itself.
+"""
+const FIGURES_DPI = 150
+
+"""
 Default `plotDir` of [`results`](@ref): the folder the `.tex`
 figures are also copied to; `""` (the default) copies nothing.
 """
@@ -62,6 +69,12 @@ table of a run are also copied to; `""` (the default) copies nothing. A file
 whose name is taken there gets `-2`, `-3`, ... and never replaces another.
 """
 const TABLE_DIR = ""
+
+"""
+The lowest and highest `FIGURES_DPI`: below 36 a figure is unreadable, above 1200 a PNG
+of a figure takes hundreds of megabytes.
+"""
+const FIGURES_DPI_RANGE = (min = 36, max = 1200)
 
 """
 Default `latexCompiler` of [`results`](@ref): the path of the
@@ -489,6 +502,10 @@ const LADDER_VALIDATED = (
 @assert(N_ADAPT ≥ 1 && N_DRAWS ≥ 1, "N_ADAPT and N_DRAWS must be at least 1")
 @assert(1 ≤ TABLE_SIGFIGS ≤ 17, "TABLE_SIGFIGS must be between 1 and 17")
 @assert(
+    FIGURES_DPI_RANGE.min ≤ FIGURES_DPI ≤ FIGURES_DPI_RANGE.max,
+    "FIGURES_DPI must be inside FIGURES_DPI_RANGE"
+)
+@assert(
     all(f -> f in (:pdf, :png, :svg), FIGURES_FORMATS),
     "FIGURES_FORMATS may hold :pdf, :png and :svg"
 )
@@ -515,6 +532,7 @@ const SETTING_LIMITS = (
     N_ADAPT = (atLeast = 1,),
     N_DRAWS = (atLeast = 1,),
     TABLE_SIGFIGS = (atLeast = 1, atMost = 17),
+    FIGURES_DPI = (atLeast = FIGURES_DPI_RANGE.min, atMost = FIGURES_DPI_RANGE.max),
     VAL_SIGMA = (above = 0,),
     Q_MIN = (above = 0,),
     Q_MAX = (above = 0,),
@@ -583,7 +601,7 @@ other name.
 """
 const SETTING_NAMES = (
     :N_ADAPT, :N_DRAWS, :TABLE_SIGFIGS, :VAL_SIGMA, :FIGURES_TEX, :FIGURES_COMPILE,
-    :FIGURES_FORMATS, :FIGURES_DIR, :FIGURES_COMPILER, :TABLE_DIR, :PLOT_COLOUR_MAP,
+    :FIGURES_FORMATS, :FIGURES_DPI, :FIGURES_DIR, :FIGURES_COMPILER, :TABLE_DIR, :PLOT_COLOUR_MAP,
     :PLOT_COLOUR_POSTERIOR, :PLOT_COLOUR_DATA,
     :PLOT_COLOUR_ERRORBAR, :PLOT_COLOUR_REFERENCE, :PLOT_COLOUR_BAND,
     :PLOT_COLOUR_BAND_RESID, :PLOT_COLOUR_HIST, :PLOT_COLOUR_AXIS, :PLOT_LW_MAP,

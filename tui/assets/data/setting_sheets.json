@@ -306,6 +306,10 @@
        "description": "File types made from each .tex file when compiling: :pdf, :png or :svg (PNG and SVG also need poppler)."
       },
       {
+       "name": "FIGURES_DPI",
+       "description": "Resolution of the PNG figures, in dots per inch (36 to 1200). Larger is sharper and a bigger file. PDF and SVG are vector graphics and have no resolution."
+      },
+      {
        "name": "FIGURES_DIR",
        "description": "Plot dir: where plots are moved and compiled to, one folder for all projects (named for the model, a taken name gets -2, -3). Empty: the plots folder of the BAYSOL data folder. A run also copies its .tex figures there when this is set."
       },

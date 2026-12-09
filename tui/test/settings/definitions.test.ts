@@ -25,6 +25,7 @@ import {
     type BrokenRelation,
     checkRelations,
     defaultCatalog,
+    isRunLevel,
     multiModelSettings,
     type Relation,
     reasonFor,
@@ -196,6 +197,17 @@ test("numbers: a whole number setting, limits and their edges", () => {
     assert.equal(kept("TARGET_ACCEPT", 0), "must be above 0")
     assert.equal(kept("TARGET_ACCEPT", 100), "must be below 100")
     assert.equal(kept("RNG_SEED", -7), -7)
+})
+
+test("FIGURES_DPI: default 150, 36 to 1200, whole, a setting of the whole run", () => {
+    assert.equal(def("FIGURES_DPI").default, 150)
+    assert.equal(kept("FIGURES_DPI", 36), 36)
+    assert.equal(kept("FIGURES_DPI", 1200), 1200)
+    assert.equal(kept("FIGURES_DPI", 35), "must be at least 36")
+    assert.equal(kept("FIGURES_DPI", 1201), "must be at most 1200")
+    for (const bad of [150.5, "150", null, true])
+        assert.equal(kept("FIGURES_DPI", bad), "must be a whole number", String(bad))
+    assert.equal(isRunLevel("FIGURES_DPI"), true)
 })
 
 test("numbers: a float setting takes a whole number and refuses what is not finite", () => {

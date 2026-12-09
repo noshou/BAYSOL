@@ -1095,7 +1095,7 @@ function _runCompare!(st, fitted, refs, data, cfg, tee)
             [r for (_, r) in fitted], data; names = [n for (n, _) in fitted],
             references = refs, dir = stage, name,
             style = get(kw, :style, PlotStyle()), preview = true, io = buf,
-            tex = kw.tex, compile = kw.compile, formats = kw.formats,
+            tex = kw.tex, compile = kw.compile, formats = kw.formats, dpi = kw.dpi,
             tableSigfigs = kw.tableSigfigs, plotTuiSizes = kw.plotTuiSizes,
             tuiDir = st.ui === :tui ? stage : nothing,
         )
@@ -1345,7 +1345,7 @@ that claims the folder itself, under its own lock, passes it as `runDir`.
         `mapJitterRadii`, `mapJitterDirections`, `mapJitterMaxOptima`,
         `mapJitterWithinNats`, `basinRestartNats`, `harvestCover`,
         `harvestDivergent` (the [`runKeywords`](@ref));
-    - for [`results`](@ref): `tex`, `compile`, `formats`, `tableSigfigs`, `plotDir`
+    - for [`results`](@ref): `tex`, `compile`, `formats`, `dpi` (`FIGURES_DPI`), `tableSigfigs`, `plotDir`
         (`FIGURES_DIR`; `runProject` ignores it: the terminal interface moves the figures on
         request), `latexCompiler` (`FIGURES_COMPILER`) and
         `style`, a
@@ -1450,6 +1450,7 @@ function runProject(
     tex = nothing,
     compile = nothing,
     formats = nothing,
+    dpi = nothing,
     tableSigfigs = nothing,
     plotDir = nothing,
     latexCompiler = nothing,
@@ -1486,7 +1487,7 @@ function runProject(
         mapNStarts, mapFSuccessive, mapOptimaKept, mapJitterRadii,
         mapJitterDirections, mapJitterMaxOptima, mapJitterWithinNats,
         basinRestartNats, harvestCover, harvestDivergent, tex, compile, formats,
-        tableSigfigs, plotDir, latexCompiler, plotCompare, tableDir, plotTuiSizes,
+        dpi, tableSigfigs, plotDir, latexCompiler, plotCompare, tableDir, plotTuiSizes,
     )
     # the settings of single models given as a keyword: the shape and the names are
     # checked at once, the values with the settings in the inputs block below

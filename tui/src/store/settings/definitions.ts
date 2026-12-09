@@ -205,6 +205,7 @@ export const runLevelSettings: readonly string[] = [
     "FIGURES_TEX",
     "FIGURES_COMPILE",
     "FIGURES_FORMATS",
+    "FIGURES_DPI",
     "FIGURES_DIR",
     "FIGURES_COMPILER",
     "TABLE_DIR",

@@ -189,6 +189,25 @@ quiet(f) = redirect_stdout(f, devnull)
         end
     end
 
+    @testset "results: dpi reaches only the PNG of a compiled figure" begin
+        P = BAYSOL.Pipeline
+        @test P.FIGURES_DPI == 150
+        @test P._saveKwargs(:png, nothing, "", 300).dpi == 300
+        @test !haskey(P._saveKwargs(:pdf, nothing, "", 300), :dpi)
+        @test !haskey(P._saveKwargs(:svg, nothing, "", 300), :dpi)
+        res = quiet() do
+            BAYSOL.runModel(s0, 40, 20; retry = false, nChains = 2)
+        end
+        mktempdir() do dir
+            for bad in (0, 35, 1201)
+                @test_throws BAYSOL.InvalidSettingsError BAYSOL.results(
+                    res, s0; dir = joinpath(dir, "d$bad"), name = "x", preview = false,
+                    tex = false, io = devnull, dpi = bad,
+                )
+            end
+        end
+    end
+
     @testset "results: the terminal plots at several sizes" begin
         P = BAYSOL.Pipeline
         res = quiet() do
@@ -371,6 +390,7 @@ end
         rk = BAYSOL.resultsKeywords(defaults)
         @test rk.tableSigfigs == 17 && rk.tex == true && rk.compile == false
         @test rk.formats == (:pdf,) && rk.style == BAYSOL.PlotStyle()
+        @test rk.dpi == 150 && rk.dpi isa Int
         @test BAYSOL.runArguments(defaults) == (nSamples = 1000, nAdapt = 300)
         @test length(BAYSOL.seedKeywords(defaults)) == 25
         @test length(BAYSOL.runKeywords(defaults)) == 23
@@ -427,6 +447,9 @@ end
             (:seedModel, (; memoryHeadroom = 81), "MEMORY_HEADROOM", "at most 80"),
             (:results, (; tableSigfigs = 0), "TABLE_SIGFIGS", "at least 1"),
             (:results, (; tableSigfigs = 18), "TABLE_SIGFIGS", "at most 17"),
+            (:results, (; dpi = 35), "FIGURES_DPI", "at least 36"),
+            (:results, (; dpi = 1201), "FIGURES_DPI", "at most 1200"),
+            (:results, (; dpi = 150.5), "FIGURES_DPI", "whole number"),
         )
             e = try
                 chk(entry, kw)
