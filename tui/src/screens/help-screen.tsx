@@ -17,7 +17,7 @@ export function helpText(): string {
     return [
         "BAYSOL: Bayesian CRYSOL",
         "",
-        "Fits a measured SAXS/SANS curve against a structure and samples the posterior of",
+        "Fits a measured SAXS/WAXS curve against a structure and samples the posterior of",
         "the solvent nuisance parameters, so a fit comes with probabilities.",
         "",
         "Projects",

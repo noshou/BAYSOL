@@ -1,6 +1,6 @@
 # Scattering
 
-The SAXS/SANS forward model: a molecule and a q grid in, the orientationally-averaged intensity out. Everything that depends only on geometry is computed once into a Gram matrix `G(q)`; every parameter draw afterwards costs O(Q).
+The SAXS/WAXS forward model: a molecule and a q grid in, the orientationally-averaged intensity out. Everything that depends only on geometry is computed once into a Gram matrix `G(q)`; every parameter draw afterwards costs O(Q).
 
 ## Physics
 

@@ -1,6 +1,6 @@
 # BAYSOL: Bayesian CRYSOL
 
-BAYSOL fits SAXS and SANS curves of proteins and DNA/RNA the way CRYSOL does, but Bayesian. It
+BAYSOL fits SAXS and WAXS curves of proteins and DNA/RNA the way CRYSOL does, but Bayesian. It
 samples the posterior of the nuisance parameters (solvent density, excluded-volume correction,
 hydration-shell contrasts) with NUTS instead of fitting them to a single point. Give it a measured
 curve, a 3D structure (PDB or mmCIF) and the buffer recipe. It returns the fit parameters with
