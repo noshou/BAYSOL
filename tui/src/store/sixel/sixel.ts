@@ -27,10 +27,4 @@ export { getSixelSupport, setSixelSupport } from "./support.js"
 
 export type { CellSize, RgbaImage, SixelBox } from "./types.js"
 
-export {
-    type CellState,
-    CellWatcher,
-    REPLY_WAIT_MS,
-    RESIZE_SETTLE_MS,
-    type WatchStream,
-} from "./watch.js"
+export { type CellState, CellWatcher, REPLY_WAIT_MS, RESIZE_SETTLE_MS } from "./watch.js"

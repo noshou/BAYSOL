@@ -65,7 +65,8 @@ test("a picture made for a larger box does not fit a smaller area", () => {
     assert.ok(!fitsArea({ width: big.widthPx, height: big.heightPx }, 80, 30, cell))
     assert.ok(!fitsArea({ width: big.widthPx, height: big.heightPx }, 100, 24, cell))
     // the same area with a larger cell (a zoom) is too small for the old picture
-    assert.ok(!fitsArea({ width: big.widthPx, height: big.heightPx }, 100, 30, { width: 9, height: 17 }))
+    const old = { width: big.widthPx, height: big.heightPx }
+    assert.ok(!fitsArea(old, 100, 30, { width: 9, height: 17 }))
 })
 
 test("a frame stands in only for the same box and cell size", () => {
@@ -197,7 +198,7 @@ test("the text area over the columns and rows gives the cell when no cell reply"
     watcher.uninstall()
 })
 
-test("the same cell size settles without a new generation; silence keeps the old one", () => {
+test("the same cell size or silence settles with no new generation", () => {
     const { term, input, watcher } = watched()
     term.emit("resize")
     mock.timers.tick(RESIZE_SETTLE_MS)
