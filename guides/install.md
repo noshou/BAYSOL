@@ -61,6 +61,11 @@ written until you choose Apply). It comes back with `baysol setup` or with **shi
 also repairs the shortcuts and **uninstalls** (the app and caches, keeping your projects, or everything: type
 `delete` to confirm). The launcher passes the app's folder to the program as `BAYSOL_BUNDLE`.
 
+**Checking a download.** Each release has a `SHA256SUMS` file next to the packages. Put it in the
+folder of the download and run `sha256sum -c --ignore-missing SHA256SUMS` (Linux), `shasum -a 256 -c
+--ignore-missing SHA256SUMS` (macOS) or `Get-FileHash FILE` in PowerShell and compare the hash by
+eye (Windows). The packages are not signed, so this is the only check that the file is whole.
+
 ### Installing the packaged app on Linux
 
 **What the system must provide** (the table `MIN_VERSIONS` of `platform/`, which the `.run`
