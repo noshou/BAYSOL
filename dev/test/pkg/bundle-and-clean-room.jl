@@ -138,7 +138,7 @@ end
         dev = joinpath(d, "fuse-device")
         write(dev, "")
         run_file = joinpath(d, "x.run")
-        write(run_file, P.linux_run_header(; device = dev))
+        write(run_file, P.linux_run_header(; device = dev, loader = RUN_LOADER))
         @test success(`$sh -n $(Platform.posix_path(run_file))`)
         out = joinpath(d, "out")
         # runs the script `f` with the arguments and the PATH `path`: (status, out, err)
@@ -176,7 +176,10 @@ libatomic.so.1 (libc6,x86-64) => /usr/lib64/libatomic.so.1
             ])],
         )
         nodev_file = joinpath(d, "nodev.run")
-        write(nodev_file, P.linux_run_header(; device = joinpath(d, "no-such-fuse")))
+        write(
+            nodev_file,
+            P.linux_run_header(; device = joinpath(d, "no-such-fuse"), loader = RUN_LOADER),
+        )
         code, so, se = run_sh(nodev_file, [Platform.posix_path(out)], tools_path(bin))
         @test code == 1 && occursin("cannot be written", se) && !occursin("missing:", se)
         @test !isdir(out) && isempty(shim_log(shims))
@@ -429,7 +432,7 @@ end
         dev = joinpath(d, "fuse-device")
         write(dev, "")
         run_file = joinpath(d, "x.run")
-        write(run_file, P.linux_run_header(; device = dev))
+        write(run_file, P.linux_run_header(; device = dev, loader = RUN_LOADER))
         # one run of the header with a fake getconf and a fake ldd (both print the given
         # text, empty by default, so the real ones on this machine never answer); the other
         # programs the run uses after the check are logging fakes

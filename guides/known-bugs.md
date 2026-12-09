@@ -14,9 +14,13 @@ decompressed); it is untested. The Windows x64 and Linux x64 packages were built
 - **Rendered figures by default** (next release): once the figures are rendered and the terminal
   can show them, they should be what the interface opens, not the Unicode plots.
 - **DPI of the figures** (next release): an input of the pipeline and a setting of the interface.
-- **macOS: the main program is not compressed on disk** without `applesauce`:
-  `ditto --hfsCompression` leaves `baysol` (about 635 MiB) as it is, and the installer only
-  notes it. It skipped a 600 MiB file of zeros and compressed a 400 MiB one.
+- **macOS: the main program is not compressed on disk** with the default `ditto --hfsCompression`
+  (the install runs it unless `applesauce` is chosen): in the 0.6.0 clean-room install of both
+  macOS builds the installer's own check found `baysol` without the APFS `compressed` flag and
+  only printed a note (`note: baysol is stored uncompressed`); the other two executables were
+  compressed. With `applesauce` the install is about 200 MB (owner's figure). Why `ditto` leaves
+  the file is not established (the size threshold is a guess, no probe is left to test it), and
+  the size of the default install is not measured.
 - **Clean-room install tests, macOS**: `bysl cleanroom` runs the `.dmg` in a sandbox on the
   build Mac only; a clean machine (Tart or UTM) and an older macOS are untested.
 - **A `.pkg` for macOS** instead of `Install BAYSOL.command` (future; the guided Installer.app
@@ -61,6 +65,13 @@ now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
   cannot go below the largest file (`baysol.exe`, 666 MB) with `compact`, because NSIS writes a
   file whole. `compact` with LZX takes 53 s on this machine; XPRESS8K takes 10 s and gives 359 MB
   (measured 5 December 2026, same start time).
+- *Explorer shows the installed folder as about 1.0 GB* (Windows). Under "Size" Explorer always
+  reports the logical size, so the NTFS-compressed install (257 MB under "Size on disk") looks
+  four times larger than it is, and a user who reads only "Size" may think the download was
+  unpacked uncompressed. To fix in a future update. Open: NTFS compression cannot change the
+  logical size, so the only fixes are a smaller logical folder (shrinking `baysol.exe`, 666 MB,
+  see the macOS size goal in `notes/next-todo.md`) or a packaging that is not a plain compressed
+  folder, as on Linux (not studied for Windows). Until then `install.md` names both figures.
 - *Quitting still leaves a window that says `[Process completed]`* (macOS). The launcher of the
   package (`launcher` in `dev/src/pkg/`) should close its own Terminal window after a clean
   end, but the window stays. The cause is not confirmed. One fault found: the launcher takes the

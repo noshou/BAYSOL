@@ -200,7 +200,8 @@ if (( use_sauce )); then
     copy_status=$?
     if (( copy_status != 0 )); then
         # a refused option or a failed run of applesauce must not end the install: the
-        # plain copy by ditto compresses as well, only a little less
+        # the plain copy by ditto compresses the small files, but the 0.6.0 clean-room
+        # runs found `baysol` itself left uncompressed by it
         echo "applesauce failed (status $copy_status);" \
             "storing the copy with ditto --hfsCompression."
         rm -rf "$dest"
