@@ -58,6 +58,7 @@ import {
     useTerminalSize,
 } from "../../ui/interaction.js"
 import { PagerLine, PagerPrompt, pageKey, usePager } from "../../ui/pager.js"
+import { useCellSize } from "../../ui/cell-size.js"
 import { hideSixelNow, SixelArea } from "../../ui/sixel-view.js"
 import { Bar, linesOf, Panel, Rule, useTheme } from "../../ui/theme.js"
 import { type GraphicTarget, useCacheEntry, useGraphicFrame } from "./graphics.js"
@@ -437,8 +438,8 @@ export function SheetViewerScreen(props: {
     const ahead = [plotTab + 1, plotTab - 1, plotTab + 2]
         .map(targetOfTab)
         .filter((t): t is GraphicTarget => t?.source !== undefined)
-    const cell = support.cell
-    const sixelOn = support.supported && cell !== undefined && mode === "plots"
+    const { cell, settled } = useCellSize()
+    const sixelOn = support.supported && settled && cell !== undefined && mode === "plots"
     const [entry, setEntry] = useCacheEntry(target, sixelOn)
     const graphicFacts = {
         supported: sixelOn,
@@ -845,9 +846,14 @@ export function SheetViewerScreen(props: {
             noteIsError={shownNote?.error}
         >
             <TabBar names={names} active={active} first={first} count={tabCount} />
+            {/* a rendered figure has no box drawn around it: the border would be crossed by
+                any pixel the terminal's cells do not divide evenly, so the same space is a
+                padding of the theme's colour (the picture area is the same size) */}
             <Panel
                 style={panel}
-                paddingX={mode === "plots" ? 0 : 1}
+                {...(mode === "plots" && showing
+                    ? { borderStyle: undefined, paddingX: 1, paddingY: 1 }
+                    : { paddingX: mode === "plots" ? 0 : 1 })}
                 flexDirection="column"
                 flexGrow={1}
             >

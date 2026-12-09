@@ -31,12 +31,15 @@ import {
     type CellSize,
     cacheMatches,
     readSixelCache,
+    SIXEL_ENCODER,
+    type SixelBox,
     type SixelCacheEntry,
 } from "../../store/sixel/sixel.js"
 import {
     PLOT_NOT_RENDERED,
     pixelBox,
     provision,
+    sameBox,
 } from "../../store/view/view.js"
 import type { SixelFrame } from "../../ui/sixel-view.js"
 
@@ -49,6 +52,22 @@ const FRAME_LIMIT_BYTES = 128 * 1024 * 1024
 /** The finished frames of the program, and the queue that makes them. */
 const FRAMES = new FrameLru(FRAME_LIMIT_BYTES)
 const QUEUE = new FrameQueue(FRAMES)
+
+/** The cell size ("WxH") the frames in memory were made for; none before the first. */
+let framesCell = ""
+
+/**
+ * Notes the cell size frames are made for.
+ *
+ * @param cell - the cell size now, as "WxH".
+ * @returns true when it is not the one the frames in memory were made for (the first
+ *     call only notes it: there is nothing to forget).
+ */
+export function forgetOnCellChange(cell: string): boolean {
+    const changed = framesCell !== "" && framesCell !== cell
+    framesCell = cell
+    return changed
+}
 
 // ========================================================================================
 // 1. The cache of the plot
@@ -188,6 +207,9 @@ export function useGraphicFrame(args: {
     const storedRef = useRef(args.stored)
     storedRef.current = args.stored
     const box = pixelBox(columns, rows, cell)
+    // another cell size (the terminal was zoomed): every frame in memory was made for the
+    // old one and none can be asked for again, so they all go
+    if (forgetOnCellChange(`${cell.width}x${cell.height}`)) FRAMES.clear()
     const maxZoom = Math.max(1, ...levels)
 
     /** The job (and its key) of a plot at a view; `undefined` without a figure file. */
@@ -229,7 +251,7 @@ export function useGraphicFrame(args: {
                         header: {
                             box,
                             image: { width: frame.width, height: frame.height },
-                            encoder: 2,
+                            encoder: SIXEL_ENCODER,
                         },
                     })
             },
@@ -267,10 +289,17 @@ export function useGraphicFrame(args: {
         FRAMES.set(wantedKey, frameOfEntry(entry))
 
     // the frame shown until the wanted one is ready
-    const shown = useRef<{ key: string; frame: Frame } | undefined>(undefined)
+    const shown = useRef<{ key: string; box: SixelBox; frame: Frame } | undefined>(
+        undefined,
+    )
     const current = enabled ? FRAMES.get(wantedKey) : undefined
     if (!enabled) shown.current = undefined
-    else if (current !== undefined) shown.current = { key: wantedKey, frame: current }
+    else if (current !== undefined)
+        shown.current = { key: wantedKey, box, frame: current }
+    // a frame of another box or cell size is no stand-in: the picture is made again for
+    // the final size (the Unicode view shows meanwhile), never scaled or left sticking out
+    else if (shown.current !== undefined && !sameBox(shown.current.box, box))
+        shown.current = undefined
     const failure = enabled ? QUEUE.failed.get(wantedKey) : undefined
     const wantedRef = useRef("")
     wantedRef.current = wantedKey

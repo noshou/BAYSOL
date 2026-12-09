@@ -82,6 +82,27 @@ export function parseTerminalReplies(text: string): TerminalReplies {
 }
 
 /**
+ * The cell size the replies give: the `CSI 16 t` one, else the text area divided by the
+ * number of columns and rows. Pure.
+ *
+ * @param replies - [[parseTerminalReplies]]'s result.
+ * @param columns - the terminal's width in cells, 0 if unknown.
+ * @param rows - the terminal's height in cells, 0 if unknown.
+ * @returns the size, `undefined` when the replies do not give one.
+ */
+export function cellOfReplies(
+    replies: TerminalReplies,
+    columns: number,
+    rows: number,
+): CellSize | undefined {
+    if (replies.cell !== undefined) return replies.cell
+    if (replies.textArea === undefined || columns <= 0 || rows <= 0) return undefined
+    const width = Math.floor(replies.textArea.width / columns)
+    const height = Math.floor(replies.textArea.height / rows)
+    return width > 0 && height > 0 ? { width, height } : undefined
+}
+
+/**
  * Turns the replies into a verdict. The cell size is the `CSI 16 t` one, else the text
  * area divided by the number of columns and rows (`CSI 14 t`), else unknown.
  *
@@ -95,12 +116,7 @@ export function judgeSixel(
     columns: number,
     rows: number,
 ): SixelSupport {
-    let cell = replies.cell
-    if (cell === undefined && replies.textArea !== undefined && columns > 0 && rows > 0) {
-        const width = Math.floor(replies.textArea.width / columns)
-        const height = Math.floor(replies.textArea.height / rows)
-        if (width > 0 && height > 0) cell = { width, height }
-    }
+    const cell = cellOfReplies(replies, columns, rows)
     const base = cell === undefined ? {} : { cell }
     if (replies.attributes === undefined)
         return { supported: false, ...base, reason: "the terminal did not answer" }

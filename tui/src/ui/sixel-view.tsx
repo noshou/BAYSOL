@@ -27,7 +27,12 @@
 //      overlay that replaces the screen) or the screen stops being the one on top.
 //
 // Terminal resizes make Ink rewrite the frame (a write, so a redraw) and the area is
-// measured again after every commit, so a moved area is drawn where it is now.
+// measured again after every commit, so a moved area is drawn where it is now. On a resize
+// the painter forgets its picture (the screen shows the text view until the size and the
+// cell size have settled, `ui/cell-size.ts`, and then makes a picture for the final size).
+// Nothing is written outside the terminal's size, a picture larger than its area is never
+// drawn, and the whole area is filled with the theme's colour before the picture, so no
+// strip of the terminal's own background shows beside or under it.
 
 import { Box, type DOMElement, measureElement } from "ink"
 import { type ReactNode, useId, useLayoutEffect, useRef } from "react"
@@ -79,28 +84,81 @@ export type Placement = {
     blank?: string
 }
 
-/**
- * The text that draws a placement: save the cursor, go to the image's first cell, the
- * sequence, restore the cursor.
- */
-export const paintSequence = (p: Placement): string =>
-    `${ESC}7${ESC}[${p.row + p.offsetRows};${p.column + p.offsetColumns}H` +
-    `${p.sequence}${ESC}8`
+/** The size of the terminal in cells: nothing is written outside it. */
+export type Bounds = { columns: number; rows: number }
 
-/**
- * The text that blanks the whole area of a placement (cursor saved and restored).
- */
-export function eraseSequence(p: Placement): string {
-    const blank = " ".repeat(p.columns)
+/** The cells of a placement that lie on the screen (all of them without bounds). */
+function visible(p: Placement, bounds?: Bounds): Bounds {
+    if (bounds === undefined) return { columns: p.columns, rows: p.rows }
+    return {
+        columns: Math.max(0, Math.min(p.columns, bounds.columns - p.column + 1)),
+        rows: Math.max(0, Math.min(p.rows, bounds.rows - p.row + 1)),
+    }
+}
+
+/** Does the whole area lie on the screen? A picture on a smaller screen is not drawn. */
+function onScreen(p: Placement, bounds?: Bounds): boolean {
+    const v = visible(p, bounds)
+    return v.columns === p.columns && v.rows === p.rows
+}
+
+/** The text that fills the cells of a placement with the theme's colour (no save). */
+function blankCells(p: Placement, bounds?: Bounds): string {
+    const v = visible(p, bounds)
+    const blank = " ".repeat(v.columns)
     const rgb = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(p.blank ?? "")
     // the cells are painted with the colour (SGR 48;2), the default background put back
     // after; the cursor restore brings back the attributes Ink had
     const channels = rgb?.slice(1).map((h) => Number.parseInt(h, 16)).join(";")
     const paint = rgb === null ? "" : `${ESC}[48;2;${channels}m`
     const reset = rgb === null ? "" : `${ESC}[49m`
-    let out = `${ESC}7${paint}`
-    for (let r = 0; r < p.rows; r++) out += `${ESC}[${p.row + r};${p.column}H${blank}`
-    return `${out}${reset}${ESC}8`
+    let out = paint
+    for (let r = 0; r < v.rows; r++) out += `${ESC}[${p.row + r};${p.column}H${blank}`
+    return `${out}${reset}`
+}
+
+/**
+ * The text that draws a placement: save the cursor, fill the whole area with the theme's
+ * colour (the strip a picture does not cover, such as the pixels left when the area is not
+ * a whole number of sixel bands high, then shows the theme, never the terminal's own
+ * background), go to the image's first cell, the sequence, restore the cursor.
+ *
+ * @param p - the placement.
+ * @param bounds - the terminal's size; an area that is not wholly on the screen draws
+ *     nothing (a sixel at the last row scrolls the screen).
+ */
+export function paintSequence(p: Placement, bounds?: Bounds): string {
+    if (!onScreen(p, bounds)) return ""
+    const fill = p.blank === undefined ? "" : blankCells(p, bounds)
+    return (
+        `${ESC}7${fill}${ESC}[${p.row + p.offsetRows};${p.column + p.offsetColumns}H` +
+        `${p.sequence}${ESC}8`
+    )
+}
+
+/**
+ * The text that blanks the area of a placement (cursor saved and restored); what lies
+ * outside the screen (the terminal shrank) is left out, so it cannot wrap or scroll.
+ */
+export function eraseSequence(p: Placement, bounds?: Bounds): string {
+    return `${ESC}7${blankCells(p, bounds)}${ESC}8`
+}
+
+/**
+ * Whether a picture of `width` x `height` pixels lies inside an area of cells.
+ *
+ * @param frame - the picture's size in pixels.
+ * @param columns - the area's width in cells.
+ * @param rows - the area's height in cells.
+ * @param cell - the cell size in pixels.
+ */
+export function fitsArea(
+    frame: { width: number; height: number },
+    columns: number,
+    rows: number,
+    cell: CellSize,
+): boolean {
+    return frame.width <= columns * cell.width && frame.height <= rows * cell.height
 }
 
 /** The write function of a stream, to wrap. */
@@ -138,9 +196,26 @@ export class SixelPainter {
         return this.current
     }
 
+    /** The terminal's size now (none when the stream does not say). */
+    private bounds(): Bounds | undefined {
+        const { columns, rows } = this.stream
+        return columns > 0 && rows > 0 ? { columns, rows } : undefined
+    }
+
+    /**
+     * A resize: Ink writes its frame again at the new size, which wipes the picture, and
+     * the area it was drawn for no longer is where or what it was. It is forgotten (not
+     * erased: that would blank cells that now hold text); the screen draws a new one.
+     */
+    private readonly onResize = (): void => {
+        this.cancel()
+        this.current = undefined
+    }
+
     /** Wraps the stream's `write` once, to notice Ink's writes. */
     private attach(): void {
         if (this.original !== undefined) return
+        this.stream.on?.("resize", this.onResize)
         const original = this.stream.write
         this.original = original
         const self = this
@@ -171,19 +246,20 @@ export class SixelPainter {
             this.inUpdate = false
             this.frameInUpdate = false
             if (!wrote || now === undefined) return args
-            return [paintSequence(now) + chunk, ...args.slice(1)]
+            return [paintSequence(now, this.bounds()) + chunk, ...args.slice(1)]
         }
         if (now === undefined || ONLY_ESCAPES.test(chunk)) return args
         if (this.inUpdate) {
             this.frameInUpdate = true
             return args
         }
-        return [chunk + paintSequence(now), ...args.slice(1)]
+        return [chunk + paintSequence(now, this.bounds()), ...args.slice(1)]
     }
 
     /** Puts the stream's own `write` back. */
     detach(): void {
         this.cancel()
+        this.stream.off?.("resize", this.onResize)
         if (this.original !== undefined) this.stream.write = this.original
         this.original = undefined
         this.current = undefined
@@ -208,7 +284,8 @@ export class SixelPainter {
         this.cancel()
         this.timer = setTimeout(() => {
             this.timer = undefined
-            if (this.current !== undefined) this.put(paintSequence(this.current))
+            if (this.current !== undefined)
+                this.put(paintSequence(this.current, this.bounds()))
         }, this.delayMs)
         this.timer.unref()
     }
@@ -243,7 +320,8 @@ export class SixelPainter {
                 now.offsetColumns !== p.offsetColumns)
         this.current = p
         this.cancel()
-        this.put((moved && now !== undefined ? eraseSequence(now) : "") + paintSequence(p))
+        const erase = moved && now !== undefined ? eraseSequence(now, this.bounds()) : ""
+        this.put(erase + paintSequence(p, this.bounds()))
     }
 
     /**
@@ -256,7 +334,7 @@ export class SixelPainter {
         if (now === undefined || (owner !== undefined && now.owner !== owner)) return
         this.cancel()
         this.current = undefined
-        this.put(eraseSequence(now))
+        this.put(eraseSequence(now, this.bounds()))
     }
 }
 
@@ -314,6 +392,9 @@ export function SixelArea(props: {
     const owner = useId()
     const onTop = useScreenActive()
     const theme = useTheme()
+    // a picture made for another box (a size or a font changed under it) must never be
+    // drawn: it would stick out of the area
+    const drawn = frame !== undefined && fitsArea(frame, columns, rows, cell)
     // a screen that is no longer on top lets go of the picture while it renders, before
     // Ink writes the screen that covers it (an erase after that write would blank it)
     if (!onTop) terminalPainter().hide(owner)
@@ -323,7 +404,7 @@ export function SixelArea(props: {
     useLayoutEffect(() => {
         const painter = terminalPainter()
         const node = ref.current
-        if (!onTop || frame === undefined || node === null) {
+        if (!onTop || frame === undefined || !drawn || node === null) {
             painter.hide(owner)
             return
         }
@@ -353,7 +434,7 @@ export function SixelArea(props: {
             width={columns}
             height={rows}
             flexShrink={0}
-            backgroundColor={frame === undefined ? theme.bg : undefined}
+            backgroundColor={drawn ? undefined : theme.bg}
         />
     )
 }

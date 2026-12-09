@@ -38,6 +38,7 @@ export {
     plotStem,
     provision,
     renderedFile,
+    sameBox,
     unrenderedTex,
     zoomLevels,
 } from "./plot-graphics.js"

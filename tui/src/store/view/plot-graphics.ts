@@ -409,3 +409,18 @@ export function padImage(
     }
     return { width, height, data }
 }
+
+/**
+ * Does a frame made for one box serve as the stand-in for another while that is made?
+ * Only the same box at the same cell size does (a zoom or pan step, another plot): a
+ * frame of another box is scaled by the terminal or sticks out of the area, so none is
+ * shown until the right one is ready.
+ *
+ * @param made - the box the frame was made for.
+ * @param wanted - the box now wanted.
+ */
+export const sameBox = (made: SixelBox, wanted: SixelBox): boolean =>
+    made.widthPx === wanted.widthPx &&
+    made.heightPx === wanted.heightPx &&
+    made.cell.width === wanted.cell.width &&
+    made.cell.height === wanted.cell.height

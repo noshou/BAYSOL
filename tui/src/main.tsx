@@ -13,6 +13,7 @@ import {
 } from "./core/terminal.js"
 import { killAllNow, markAllStaleRuns, quitAll } from "./store/run/run.js"
 import { detectSixel, setSixelSupport } from "./store/sixel/sixel.js"
+import { installCellWatch } from "./ui/cell-size.js"
 import { installScreenRefresh } from "./ui/screen-refresh.js"
 
 // The entry point: in a terminal the program runs here; with no terminal (started from a
@@ -51,6 +52,8 @@ if (action === "help") {
     // does the terminal draw sixel? asked ONCE, here, while nobody else reads stdin (Ink
     // has not started); unsupported (the usual answer) keeps every plot Unicode
     setSixelSupport(await detectSixel())
+    // the cell size is asked again after each resize (a zoom changes it)
+    installCellWatch()
     // the screen refresh (a removable workaround, see ui/screen-refresh.ts): delete this
     // line to run without it; it goes in front of `render` to see Ink's first frame
     installScreenRefresh()
