@@ -149,7 +149,11 @@ releases page. **Disk space:** the installer compresses the folder with NTFS (`c
 it takes about 257 MB on disk (Explorer's "Size on disk"), while Explorer's "Size" still shows the
 1.0 GB it would take uncompressed (NTFS compression cannot change that). The installer's last
 lines and the setup wizard's install step print both figures, and the folder's tooltip
-(`desktop.ini`) shows them too; about 1 GB must be free while the installer runs.
+(`desktop.ini`) shows them too; about 1 GB must be free while the installer runs. The
+installed `baysol` folder holds ordinary files. NTFS compresses each file in place, so you can
+open every file, and each file reports its full size under "Size". The folder's Properties
+window shows the small figure under "Size on disk". (On Linux the program is one SquashFS image
+file, mounted at each run, so a file manager shows one small file.)
 
 ### Installing the packaged app on macOS (Apple Silicon)
 

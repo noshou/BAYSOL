@@ -73,13 +73,22 @@ now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
   unpacked uncompressed. Mitigated: the installer writes `desktop.ini` into the folder, with
   an `InfoTip` that gives the size on disk and Explorer's "Size" (the folder and the file are
   marked system, the only way Explorer reads the tooltip); the installer's last lines and the
-  setup wizard's install step print both figures too. Not done: the installer's
+  setup wizard's install step print both figures too. Not done yet: the installer's
   `EstimatedSize` (the uninstall key that Settings > Apps reads) is not written, because the
-  installer has no uninstall key (a decision for the user). Still open: NTFS compression
-  cannot change the logical size, so the only real fix is a smaller logical folder (shrinking
-  `baysol.exe`, 666 MB, see the macOS size goal in `notes/next-todo.md`) or a packaging that
-  is not a plain compressed folder, as on Linux (not studied for Windows). Whether Explorer
-  shows the tooltip is not verified on a real Windows desktop.
+  installer has no uninstall key. Decision (December 2026): write a per-user (HKCU) uninstall
+  key with `EstimatedSize` set to the size on disk. Its `UninstallString` uses the wizard's
+  existing uninstall path.
+  What is on disk: the install is a plain folder of real files. NTFS compresses each file in
+  place (a property of the file, not a container). Each file keeps its logical size, so Explorer
+  "Size" cannot show the small figure. Linux differs: the program is one SquashFS image file.
+  Routes studied in December 2026 to show one small size (web searches, not tested on a real
+  machine): (a) a mounted image needs a kernel driver (WinFsp, Dokan) or the Windows
+  Projected File System feature, each installed once with administrator rights, or an
+  administrator for a VHD or VHDX attach; (b) a shell extension (column handler or property
+  handler) needs a native DLL, which the repository does not allow, and a column handler may
+  not work in current Windows; (c) an unpack at start breaks the rule that compression is
+  the filesystem's. Decision: none of these is built. Not studied: whether `squashfuse` builds
+  against WinFsp. Whether Explorer shows the tooltip is not verified on a real Windows desktop.
 - *Quitting still leaves a window that says `[Process completed]`* (macOS). The launcher of the
   package (`launcher` in `dev/src/pkg/`) should close its own Terminal window after a clean
   end, but the window stays. The cause is not confirmed. One fault found: the launcher takes the

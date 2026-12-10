@@ -60,6 +60,16 @@ end
     @test Set(filter(!isempty, collect(names))) == Set(Jobs.HEAVY)
 end
 
+@testset "the launcher exits with a Windows status above typemax(Int32)" begin
+    text = read(joinpath(@__DIR__, "..", "bysl.jl"), String)
+    m = match(r"^exit_status\(.*$"m, text)
+    @test m !== nothing
+    exit_status = eval(Meta.parse(m.match))
+    @test exit_status(0) == 0
+    @test exit_status(3) == 3
+    @test exit_status(0xC0000142 % Int) == reinterpret(Int32, 0xC0000142)
+end
+
 function process_alive(pid)
     Platform.iswindows() ?
     occursin(string(pid), read(ignorestatus(`tasklist /FI "PID eq $pid" /NH`), String)) :

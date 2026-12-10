@@ -28,11 +28,14 @@ const LOG_FILE = joinpath(STATE_DIR, "log")
 const HEAVY = ("fits", "docs", "unit", "test", "precommit", "vis", "assets", "pkg",
     "cleanroom")
 
+# A Windows status such as 0xC0000142 is above `typemax(Int32)`: `exit` takes the bits.
+exit_status(n::Integer) = n > typemax(Int32) ? reinterpret(Int32, UInt32(n)) : Int32(n)
+
 # Runs the tool in a fresh Julia process, with this terminal, and exits with its status.
 function run_direct(args)
     expr = "using Dev; exit(Dev.main(ARGS[1], ARGS[2:end]))"
     cmd = `$JULIA_EXE --startup-file=no --project=$PKG -e $expr $args`
-    exit(run(ignorestatus(cmd)).exitcode)
+    exit(exit_status(run(ignorestatus(cmd)).exitcode))
 end
 
 # The daemon's reply to `message` (a line), or "" when it does not answer within `timeout`
@@ -227,7 +230,7 @@ function main(args)
     catch
         fallback("the daemon went away")
     end
-    exit(status)
+    exit(exit_status(status))
 end
 
 main(ARGS)
