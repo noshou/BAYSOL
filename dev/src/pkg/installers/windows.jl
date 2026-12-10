@@ -8,25 +8,30 @@ pack, `@OUT@` the installer file, `@VERSION@` the version, `@BS@` a backslash. O
 (no zip); no uninstaller, no registry, no shortcuts (the setup wizard owns those). Default
 folder: the folder of the `.exe`, changeable on the directory page or with `/D=`; the
 installer makes `baysol` in it. `/S` is silent. After the files are installed, unless `/S`
-or `/NOSETUP` (any position), it runs `<dir>aysolaysol.exe setup --installer` with
-`ExecWait` (a console program in its own window) and keeps the file unless the exit status
-is 0 (setup accepted: 23 cancelled, 22 uninstalled, 130, 1, a crash and a program that
-cannot start all keep it). The finish page has no checkbox: the switch is the option. A
-successful install then deletes the installer file without asking: a hidden `cmd` retries
-`del /F /Q` on it up to 60 times, 1 s apart, until it is gone (a running file cannot be
-deleted, so the delete succeeds when the installer has ended; the order comes from the
-file lock, the second is only the pace of the retries). `--keep` or `/KEEP` (any position)
-never deletes. A failure, also a `/D=` folder NSIS would silently replace by the default
-one, exits with status 2 and keeps the file. BAYSOL needs an NTFS volume (`compact.exe`
-compresses the files in place): the directory page does not accept a folder on another
-volume (its Next explains why), and a silent install into one exits with status 3 before
-anything is written. A folder that already holds `baysol` is never installed into: the
-directory page does not accept it (its Next explains why), and a silent install into one
-exits with status 4 before anything is written or deleted, so the earlier install is left
-alone (uninstall it with its setup wizard first). A `compact.exe` that cannot run or fails
-also exits with status 3,
-after the folder `baysol` that this run made is removed; the installer file is kept.
-Compression is a hard requirement: BAYSOL is never left installed uncompressed.
+or `/NOSETUP` (any position), it runs `<dir>\\baysol\\bin\\baysol.exe setup --installer`
+with `ExecWait` (a console program in its own window) and keeps the file unless the exit
+status is 0 (setup accepted: 23 cancelled, 22 uninstalled, 130, 1, a crash and a program
+that cannot start all keep it). The finish page has no checkbox: the switch is the option.
+A successful install then deletes the installer file without asking: a hidden `cmd`
+retries `del /F /Q` on it up to 60 times, 1 s apart, until it is gone (a running file
+cannot be deleted, so the delete succeeds when the installer has ended; the order comes
+from the file lock, the second is only the pace of the retries). `--keep` or `/KEEP` (any
+position) never deletes. A failure, also a `/D=` folder NSIS would silently replace by the
+default one, exits with status 2 and keeps the file. BAYSOL needs an NTFS volume
+(`compact.exe` compresses the files in place): the directory page does not accept a folder
+on another volume (its Next explains why), and a silent install into one exits with status
+3 before anything is written. A folder that already holds `baysol` is never installed
+into: the directory page does not accept it (its Next explains why), and a silent install
+into one exits with status 4 before anything is written or deleted, so the earlier install
+is left alone (uninstall it with its setup wizard first). The folder is written
+uncompressed before it is compressed, so the volume needs the unpacked size plus
+[`INSTALL_MARGIN_MIB`](@ref) free: a silent install into a volume with less exits with
+status 5 before anything is written or deleted, and prints on standard output how much is
+needed and how much is free (`WriteStdout`: the text is converted to ANSI, then written to
+the handle). The directory page says the same in a message box, and its Next does not go
+on. A `compact.exe` that cannot run or fails also exits with status 3, after the folder
+`baysol` that this run made is removed; the installer file is kept. Compression is a hard
+requirement: BAYSOL is never left installed uncompressed.
 """
 const NSIS_TEMPLATE = raw"""
 Unicode true
@@ -124,6 +129,19 @@ Function .onInit
       Abort
     ${EndIf}
   ${EndIf}
+  ; a silent install into a volume without room for the folder (written before it is
+  ; compressed) stops here too, before anything is made
+  ${If} ${Silent}
+    StrCpy $0 $INSTDIR
+    Call FreeRoom
+    ${If} $1 >= 0
+    ${AndIf} $1 < @NEED_MIB@
+      Call RoomMessage
+      Call WriteStdout
+      SetErrorLevel 5
+      Abort
+    ${EndIf}
+  ${EndIf}
 FunctionEnd
 
 ; The folder chosen on the directory page must be on an NTFS volume (compact.exe) and must
@@ -141,6 +159,14 @@ Function .onVerifyInstDir
     MessageBox MB_OK|MB_ICONSTOP $0
     Abort
   ${EndIf}
+  StrCpy $0 $INSTDIR
+  Call FreeRoom
+  ${If} $1 >= 0
+  ${AndIf} $1 < @NEED_MIB@
+    Call RoomMessage
+    MessageBox MB_OK|MB_ICONSTOP $2
+    Abort
+  ${EndIf}
 FunctionEnd
 
 ; VolumeFs: $0 in, a folder (it may not exist yet); $1 out, the file system of its volume,
@@ -156,6 +182,42 @@ Function VolumeFs
       StrCpy $1 $4
     ${EndIf}
   ${EndIf}
+FunctionEnd
+
+; FreeRoom: $0 in, a folder (it may not exist yet); $1 out, the MiB free on its volume,
+; -1 when Windows cannot tell (then nothing is refused for room)
+Function FreeRoom
+  StrCpy $1 -1
+  System::Call 'kernel32::GetVolumePathNameW(${VOL_ROOT_ARGS}) i .r3'
+  ${If} $3 <> 0
+    System::Call 'kernel32::GetDiskFreeSpaceExW(w r2, *l .r4, *l, *l) i .r3'
+    ${If} $3 <> 0
+      ; the byte count is 64 bits: System::Int64Op divides it, IntOp is not used here
+      System::Int64Op $4 / 1048576
+      Pop $1
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+; RoomMessage: $0 the folder, $1 the MiB free; $2 out, the text that says what is needed
+Function RoomMessage
+  StrCpy $2 "Not enough free space on $0: BAYSOL needs @NEED_MIB@ MB, $1 MB is free."
+  StrCpy $2 "$2$\r$\nThe folder is written uncompressed before it is compressed."
+FunctionEnd
+
+; WriteStdout: $2 out, to standard output with a line end, as ANSI text (a console or a pipe
+; the caller gave the program; a GUI program with no such handle writes nothing)
+!define WCMB_ARGS "i 0, i 0, t r2, i -1"
+Function WriteStdout
+  StrCpy $2 "$2$\r$\n"
+  System::Call 'kernel32::GetStdHandle(i -11) p.r4'
+  System::Call 'kernel32::WideCharToMultiByte(${WCMB_ARGS}, p 0, i 0, p 0, p 0) i .r3'
+  System::Alloc $3
+  Pop $8
+  System::Call 'kernel32::WideCharToMultiByte(${WCMB_ARGS}, p r8, i r3, p 0, p 0) i .r9'
+  IntOp $3 $3 - 1
+  System::Call 'kernel32::WriteFile(p r4, p r8, i r3, *i .r6, p 0) i .r5'
+  System::Free $8
 FunctionEnd
 
 @MEASURE_FN@Section
@@ -321,19 +383,37 @@ FunctionEnd
 
 """
 
+"The MiB added to the unpacked size when the installer checks the free space."
+const INSTALL_MARGIN_MIB = 64
+
 """
-    nsis_script(source, out; version = "") -> String
+    install_room_mib(source) -> Int
+
+The MiB the installer needs free on its volume: the folder `source` as it is written
+uncompressed (its files' sizes, rounded up to MiB), plus [`INSTALL_MARGIN_MIB`](@ref).
+A `source` that is not a folder counts as empty.
+"""
+function install_room_mib(source)::Int
+    unpacked = sum(values(tree_sizes(String(source))); init = 0)
+    return cld(unpacked, 1024^2) + INSTALL_MARGIN_MIB
+end
+
+"""
+    nsis_script(source, out; version = "", room_mib = install_room_mib(source)) -> String
 
 The NSIS script ([`NSIS_TEMPLATE`](@ref)) that packs the folder `source` into the
 installer `out`; the installer compresses the installed files ([`NSIS_COMPRESS`](@ref)).
+The installer refuses, before it writes anything, a volume with fewer than `room_mib` MiB
+free ([`install_room_mib`](@ref) by default). The number is written into the script as text.
 """
 function nsis_script(
     source,
     out;
     version::AbstractString = "",
+    room_mib::Integer = install_room_mib(source),
 )::String
     s = replace(NSIS_TEMPLATE, "@COMPRESS@" => NSIS_COMPRESS, "@MEASURE@" => NSIS_MEASURE,
-        "@MEASURE_FN@" => NSIS_MEASURE_FN)
+        "@MEASURE_FN@" => NSIS_MEASURE_FN, "@NEED_MIB@" => string(room_mib))
     s = replace(s, "@SOURCE@" => rstrip(String(source), ['/', '\\']))
     s = replace(s, "@OUT@" => String(out), "@VERSION@" => String(version))
     return replace(s, "@BS@" => "\\")

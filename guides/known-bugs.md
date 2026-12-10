@@ -58,7 +58,12 @@ now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
 
 - *The Windows installer needs about 1 GB of free space at the start.* It writes the whole plain
   folder (996 MB, `File /r` in `NSIS_TEMPLATE`) and only then runs `compact.exe /C /EXE:LZX` on it
-  (`NSIS_COMPRESS`). The final size was 257 MB on disk (ratio 3.9 to 1); Explorer shows the
+  (`NSIS_COMPRESS`). Now it checks the free space of the volume first (unpacked size plus 64 MB):
+  a silent install with too little exits with status 5 before anything is written, and prints how
+  much is needed and free. The directory page's Next shows the same text. The need itself is
+  unchanged. Not verified: the status 5 test and the stdout text are not run on a real machine
+  yet (only the live NSIS test on this Windows host), and the directory page was not run (GUI
+  path). The final size was 257 MB on disk (ratio 3.9 to 1); Explorer shows the
   logical 1.0 GB under "Size" and the real one under "Size on disk". Measured: a folder marked
   compressed before the write takes the files at 2.0 to 1 (about 500 MB at the peak), but then
   `compact /EXE:LZX` skips them (0 files), so the final size is 500 MB, not 257 MB. The peak

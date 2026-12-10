@@ -154,6 +154,11 @@ installed `baysol` folder holds ordinary files. NTFS compresses each file in pla
 open every file, and each file reports its full size under "Size". The folder's Properties
 window shows the small figure under "Size on disk". (On Linux the program is one SquashFS image
 file, mounted at each run, so a file manager shows one small file.)
+Before it writes anything the installer checks that free space: the unpacked folder plus 64 MB. When the
+volume has less, a silent install stops with exit status 5 and writes nothing else. It prints
+how much is needed and how much is free on standard output. The directory page's Next shows the
+same text in a message box, and does not go on. Free more space on that volume, or install to another
+NTFS volume (`/D=`, or the directory page).
 
 ### Installing the packaged app on macOS (Apple Silicon)
 
