@@ -5,7 +5,9 @@
 """
 The NSIS script of the Windows installer, a template: `@SOURCE@` is the folder `baysol` to
 pack, `@OUT@` the installer file, `@VERSION@` the version, `@BS@` a backslash. One file
-(no zip); no uninstaller, no registry, no shortcuts (the setup wizard owns those). Default
+(no zip); no uninstaller, no shortcuts (the setup wizard owns those). The per-user uninstall
+entry of Settings > Apps is the one registry write: it is written after `compact.exe`
+(`NSIS_MEASURE`), and the wizard's uninstall removes it. Default
 folder: the folder of the `.exe`, changeable on the directory page or with `/D=`; the
 installer makes `baysol` in it. `/S` is silent. After the files are installed, unless `/S`
 or `/NOSETUP` (any position), it runs `<dir>\\baysol\\bin\\baysol.exe setup --installer`
@@ -353,6 +355,29 @@ const NSIS_MEASURE = raw"""
     DetailPrint "The folder tooltip (desktop.ini) could not be written"
   ${EndIf}
   DetailPrint "$R4"
+  ; the uninstall entry of Settings > Apps (per user, no administrator rights), written
+  ; before the setup runs, so a wizard uninstall (status 22) finds it and removes it
+  !define BAYSOL_UNINST "@UNINST@"
+  ClearErrors
+  WriteRegStr HKCU "${BAYSOL_UNINST}" "DisplayName" "BAYSOL"
+  WriteRegStr HKCU "${BAYSOL_UNINST}" "DisplayVersion" "@VERSION@"
+  WriteRegStr HKCU "${BAYSOL_UNINST}" "Publisher" "BAYSOL"
+  WriteRegStr HKCU "${BAYSOL_UNINST}" "InstallLocation" "$INSTDIR@BS@baysol"
+  WriteRegStr HKCU "${BAYSOL_UNINST}" "DisplayIcon" "$INSTDIR@BS@baysol@BS@baysol.ico"
+  StrCpy $R6 '"$INSTDIR@BS@baysol@BS@bin@BS@baysol.exe" setup'
+  WriteRegStr HKCU "${BAYSOL_UNINST}" "UninstallString" $R6
+  WriteRegDWORD HKCU "${BAYSOL_UNINST}" "NoModify" 1
+  WriteRegDWORD HKCU "${BAYSOL_UNINST}" "NoRepair" 1
+  ; the size on disk in KiB, only when every file was measured: the logical size is not
+  ; the size on disk, so no size is written otherwise
+  ${If} $Missing = 0
+    WriteRegDWORD HKCU "${BAYSOL_UNINST}" "EstimatedSize" $Disk
+  ${Else}
+    DeleteRegValue HKCU "${BAYSOL_UNINST}" "EstimatedSize"
+  ${EndIf}
+  ${If} ${Errors}
+    DetailPrint "The uninstall entry of Settings > Apps could not be written"
+  ${EndIf}
 """
 
 """
@@ -411,13 +436,20 @@ function nsis_script(
     out;
     version::AbstractString = "",
     room_mib::Integer = install_room_mib(source),
+    uninstall_key::AbstractString = Platform.UNINSTALL_KEY_NAME,
 )::String
+    occursin(r"^[A-Za-z0-9._-]+$", uninstall_key) ||
+        throw(ArgumentError("the uninstall key name $(repr(uninstall_key)) is not plain"))
     s = replace(NSIS_TEMPLATE, "@COMPRESS@" => NSIS_COMPRESS, "@MEASURE@" => NSIS_MEASURE,
         "@MEASURE_FN@" => NSIS_MEASURE_FN, "@NEED_MIB@" => string(room_mib))
     s = replace(s, "@SOURCE@" => rstrip(String(source), ['/', '\\']))
-    s = replace(s, "@OUT@" => String(out), "@VERSION@" => String(version))
+    s = replace(s, "@OUT@" => String(out), "@VERSION@" => String(version),
+        "@UNINST@" => UNINSTALL_ROOT * "\\" * uninstall_key)
     return replace(s, "@BS@" => "\\")
 end
+
+"The registry path under HKCU of the uninstall entries (no key name; the script adds it)."
+const UNINSTALL_ROOT = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall"
 
 "The command that compiles the NSIS `script` (quiet: errors and warnings only)."
 nsis_create_command(makensis, script) = `$makensis -V2 $script`
@@ -524,6 +556,23 @@ function nsis_smoke(
     wait_gone::Real = 30,
     run = smoke_run,
     attributes = file_attributes,
+    key::AbstractString = Platform.UNINSTALL_KEY_NAME,
+    entry = uninstall_entry_problems,
+)
+    return keep_uninstall_entry(key) do
+        nsis_smoke_runs(exe, bundle; timeout, wait_gone, run, attributes, key, entry)
+    end
+end
+
+function nsis_smoke_runs(
+    exe,
+    bundle;
+    timeout::Real,
+    wait_gone::Real,
+    run,
+    attributes,
+    key::AbstractString,
+    entry,
 )
     want = tree_sizes(bundle)
     mktempdir(dirname(abspath(exe))) do scratch
@@ -537,6 +586,8 @@ function nsis_smoke(
             ok || return (false, "the installer ended with status $code: $out")
             tip = folder_tip_problems(joinpath(dest, "baysol"); attributes)
             isempty(tip) || return (false, join(tip, "; "))
+            wrong = entry(key, joinpath(dest, "baysol"))
+            isempty(wrong) || return (false, "the uninstall entry: " * join(wrong, "; "))
             got = tree_sizes(joinpath(dest, "baysol"))
             delete!(got, "desktop.ini")   # the folder tooltip, checked just above
             if got != want
@@ -566,4 +617,88 @@ function nsis_smoke(
             "kept itself with --keep",
         )
     end
+end
+
+"""
+    keep_uninstall_entry(f, key)
+
+Runs `f` and then puts the uninstall entry `key` back as it was before: the copies of an
+installer write it, and a smoke run must not leave it on the machine of the build. A key
+that was there is imported again from a file saved first, one that was not is deleted.
+Windows only (on other systems the registry calls do nothing).
+"""
+function keep_uninstall_entry(f, key::AbstractString)
+    path = Platform.uninstall_key(key)
+    file = tempname() * ".reg"
+    had = Platform.registry_export(path, file)
+    try
+        return f()
+    finally
+        had ? Platform.registry_import(file) : Platform.registry_delete(path)
+        rm(file; force = true)
+    end
+end
+
+"""
+    size_on_disk_kib(dir) -> Union{Int,Nothing}
+
+The size on disk of the files below `dir` in KiB, summed the way the installer sums it
+(`GetCompressedFileSizeW` of each file, rounded down to KiB, then added), without the
+folder tooltip `desktop.ini` at the top, which the installer writes after it measures.
+`nothing` when Windows cannot tell the size of one file (the installer then writes no
+size). Windows only.
+"""
+function size_on_disk_kib(dir::AbstractString)::Union{Int,Nothing}
+    total = 0
+    tip = joinpath(dir, "desktop.ini")
+    for (d, _, files) in walkdir(dir), f in files
+        p = joinpath(d, f)
+        p == tip && continue
+        n = ccall((:GetCompressedFileSizeW, "kernel32"), UInt32,
+            (Cwstring, Ptr{UInt32}), p, C_NULL)
+        n == 0xffffffff && return nothing
+        total += Int(n) ÷ 1024
+    end
+    return total
+end
+
+"""
+    uninstall_entry_problems(key, dir; text, dword, size) -> Vector{String}
+
+What is wrong with the uninstall entry `key` for the installed folder `dir` (Windows): the
+name, the install location, the two flags, the uninstall command, the icon file and the
+size. `EstimatedSize` must equal [`size_on_disk_kib`](@ref) of `dir`, or be absent when
+that is `nothing`. `text`, `dword` and `size` read the registry and the folder (a test
+passes its own).
+
+# Returns
+One line per problem; empty when the entry is right.
+"""
+function uninstall_entry_problems(
+    key::AbstractString,
+    dir::AbstractString;
+    text = Platform.registry_value,
+    dword = Platform.registry_dword,
+    size = size_on_disk_kib,
+)::Vector{String}
+    path = Platform.uninstall_key(key)
+    problems = String[]
+    text(path, "DisplayName") == "BAYSOL" || push!(problems, "no DisplayName BAYSOL")
+    where = text(path, "InstallLocation")
+    lowercase(normpath(something(where, ""))) == lowercase(normpath(dir)) ||
+        push!(problems, "InstallLocation is not $dir")
+    dword(path, "NoModify") == 1 || push!(problems, "NoModify is not 1")
+    dword(path, "NoRepair") == 1 || push!(problems, "NoRepair is not 1")
+    cmd = text(path, "UninstallString")
+    occursin("bin\\baysol.exe\" setup", something(cmd, "")) ||
+        push!(problems, "UninstallString does not run the wizard")
+    isfile(joinpath(dir, "baysol.ico")) || push!(problems, "no baysol.ico for DisplayIcon")
+    est = dword(path, "EstimatedSize")
+    want = size(dir)
+    if want === nothing
+        est === nothing || push!(problems, "EstimatedSize without a measured size")
+    else
+        est == want || push!(problems, "EstimatedSize is $est, the size on disk is $want")
+    end
+    return problems
 end

@@ -327,3 +327,51 @@ end
         @test occursin("2 MB on disk", text) && occursin("0.0 GB by Explorer's Size", text)
     end
 end
+
+@testset "the uninstall entry goes only when it leads to the app's folder" begin
+    S = SetupWizard
+    own = joinpath("C:", "Programs", "baysol")
+    fake(loc; deleted = Ref(String[])) = (
+        value = (key, name) -> begin
+            @test name == "InstallLocation"
+            loc
+        end,
+        delete = key -> (push!(deleted[], key); true),
+        deleted,
+    )
+    # the entry of this install: removed
+    f = fake(own)
+    line = S._removeUninstallEntry(own; name = "BAYSOL-x", value = f.value,
+        delete = f.delete)
+    @test occursin("removed the uninstall entry", line) &&
+          f.deleted[] == [
+        S.Platform.uninstall_key("BAYSOL-x")]
+    # the entry of a folder inside the install: removed too
+    g = fake(joinpath(own, "sub"))
+    @test S._removeUninstallEntry(own; name = "BAYSOL-x", value = g.value,
+        delete = g.delete) !== nothing && length(g.deleted[]) == 1
+    # another install: kept, nothing deleted
+    h = fake(joinpath("D:", "Other", "baysol"))
+    line = S._removeUninstallEntry(own; name = "BAYSOL-x", value = h.value,
+        delete = h.delete)
+    @test occursin("kept", line) && isempty(h.deleted[])
+    # no entry: nothing to do
+    k = fake(nothing)
+    @test S._removeUninstallEntry(own; value = k.value, delete = k.delete) === nothing
+    @test isempty(k.deleted[])
+    # the real registry on Windows: a test entry is written and removed
+    if S.Platform.iswindows()
+        name = "BAYSOL-test-$(rand(UInt32))"
+        key = S.Platform.uninstall_key(name)
+        try
+            run(`reg add $key /v InstallLocation /d $own /f`)
+            @test S.Platform.registry_value(key, "InstallLocation") == own
+            @test S._removeUninstallEntry(own; name) !== nothing
+            @test S.Platform.registry_value(key, "InstallLocation") === nothing
+        finally
+            S.Platform.registry_delete(key)
+        end
+    else
+        println("skipped: the registry entry on a real Windows machine (Windows only)")
+    end
+end

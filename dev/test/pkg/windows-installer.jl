@@ -130,10 +130,32 @@ end
         end
         @test findfirst("/EXE:LZX", s)[1] < findfirst("\${Locate}", s)[1] <
               findfirst("desktop.ini", s)[1]
-        # no uninstaller, registry, shortcuts or prompt of its own on the success path
-        for bad in ("WriteUninstaller", "WriteReg", "CreateShortCut", "MessageBox MB_YESNO")
+        # no uninstaller, shortcuts or prompt of its own on the success path
+        for bad in ("WriteUninstaller", "CreateShortCut", "MessageBox MB_YESNO")
             @test !occursin(bad, s)
         end
+        # the uninstall entry: per user, written after the measure and before the setup,
+        # its size only when every file was measured (a logical size is never written)
+        key = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\BAYSOL"
+        @test occursin("!define BAYSOL_UNINST \"$key\"", s)
+        @test occursin(
+            "WriteRegDWORD HKCU \"\${BAYSOL_UNINST}\" \"EstimatedSize\" \$Disk",
+            s,
+        )
+        @test occursin("WriteRegStr HKCU \"\${BAYSOL_UNINST}\" \"UninstallString\" \$R6", s)
+        @test occursin("StrCpy \$R6 '\"\$INSTDIR\\baysol\\bin\\baysol.exe\" setup'", s)
+        @test occursin("DeleteRegValue HKCU \"\${BAYSOL_UNINST}\" \"EstimatedSize\"", s)
+        @test occursin("WriteRegDWORD HKCU \"\${BAYSOL_UNINST}\" \"NoModify\" 1", s)
+        @test occursin("WriteRegDWORD HKCU \"\${BAYSOL_UNINST}\" \"NoRepair\" 1", s)
+        @test occursin("\"DisplayVersion\" \"1.2.3\"", s)
+        @test findfirst("WriteRegDWORD HKCU", s)[1] > findfirst("\${Locate}", s)[1]
+        @test findfirst("WriteRegDWORD HKCU", s)[1] < findfirst("ExecWait", s)[1]
+        @test !occursin("@UNINST@", s)
+        t = P.nsis_script("C:\\w\\bundle\\baysol", "C:\\o\\x.exe";
+            uninstall_key = "BAYSOL-t1")
+        @test occursin("!define BAYSOL_UNINST \"$(P.UNINSTALL_ROOT)\\BAYSOL-t1\"", t)
+        @test_throws ArgumentError P.nsis_script("C:\\w", "C:\\o\\x.exe";
+            uninstall_key = "a\"b")
         # the delete is only in .onInstSuccess, behind the keep switch
         ok_part = split(s, "Function .onInstSuccess")[2]
         @test occursin("\$Keep = 0", ok_part) && occursin("del /F", ok_part)
@@ -305,9 +327,16 @@ end
             end
             # the attributes the installer sets on the tooltip (a made-up file system)
             tip_attrs(p) = endswith(p, "desktop.ini") ? 0x06 : 0x05
+            # the uninstall entry is a test key; the copies write nothing (fake runner)
+            test_key = "BAYSOL-test-smoke-$(rand(UInt32))"
             smoke(; kw...) = P.nsis_smoke(exe, bundle; wait_gone = 1,
-                attributes = tip_attrs, kw...)
+                attributes = tip_attrs, key = test_key,
+                entry = (_, _) -> String[], kw...)
             @test smoke(run = runner())[1]
+            # the entry must be right: a wrong one fails the test
+            wrong_entry = (_, _) -> ["InstallLocation is wrong"]
+            @test !P.nsis_smoke(exe, bundle; wait_gone = 1, attributes = tip_attrs,
+                key = test_key, run = runner(), entry = wrong_entry)[1]
             @test !smoke(run = runner(delete = false))[1]            # stayed
             @test !smoke(run = runner(keeps = false))[1]             # --keep deleted it
             @test !smoke(run = runner(unpack = false))[1]            # nothing written
@@ -330,6 +359,61 @@ end
             right = p -> endswith(p, "desktop.ini") ? 0x06 : 0x05
             @test isempty(P.folder_tip_problems(d; os = :windows, attributes = right))
             @test length(P.folder_tip_problems(d; os = :windows, attributes = _ -> 0)) == 2
+        end
+        # the uninstall entry: each field is checked, the registry and the size are fakes
+        mktempdir() do d
+            dir = mkpath(joinpath(d, "baysol"))
+            ico = joinpath(dir, "baysol.ico")
+            write(ico, "icon")
+            key = "BAYSOL-test-entry"
+            text_of = Dict("DisplayName" => "BAYSOL", "InstallLocation" => dir,
+                "UninstallString" => "\"$dir\\bin\\baysol.exe\" setup")
+            dword_of = Dict("NoModify" => 1, "NoRepair" => 1, "EstimatedSize" => 1234)
+            problems(; text = text_of, dword = dword_of, size = _ -> 1234) =
+                P.uninstall_entry_problems(key, dir; text = (_, n) -> get(text, n, nothing),
+                    dword = (_, n) -> get(dword, n, nothing), size)
+            @test isempty(problems(; text = text_of, dword = dword_of))
+            @test length(
+                problems(; text = merge(text_of, Dict("DisplayName" => "x")),
+                    dword = dword_of),
+            ) == 1
+            @test length(
+                problems(; text = merge(text_of, Dict("InstallLocation" => d)),
+                    dword = dword_of),
+            ) == 1
+            @test length(problems(; text = text_of, dword = dword_of, size = _ -> 999)) == 1
+            @test length(
+                problems(; text = text_of, dword = dword_of,
+                    size = _ -> nothing),
+            ) == 1                       # a size but none measured
+            @test length(
+                problems(; text = text_of,
+                    dword = merge(dword_of, Dict("EstimatedSize" => nothing)),
+                    size = _ -> nothing),
+            ) == 0                       # none, none measured
+            @test length(
+                problems(; text = text_of,
+                    dword = merge(dword_of, Dict("NoRepair" => 0))),
+            ) == 1
+            @test length(
+                problems(; text = merge(text_of, Dict("UninstallString" => "x")),
+                    dword = dword_of),
+            ) == 1
+            rm(ico)
+            @test length(problems(; text = text_of, dword = dword_of)) == 1  # no icon
+        end
+        mktempdir() do d
+            # the size on disk reads the files, never the tooltip (Windows only)
+            if Platform.iswindows()
+                dir = mkpath(joinpath(d, "baysol"))
+                write(joinpath(dir, "a.bin"), rand(UInt8, 5000))
+                before = P.size_on_disk_kib(dir)
+                @test before isa Int && before >= 4
+                write(joinpath(dir, "desktop.ini"), rand(UInt8, 300_000))
+                @test P.size_on_disk_kib(dir) == before
+            else
+                skipped("the size on disk of a folder", "Windows")
+            end
         end
         # the gates: the preflight rows and make_archive reach the installer on Windows only
         @test [r[2] for r in P.installer_checks(:windows; find = () -> "/n/makensis")] ==
@@ -427,6 +511,7 @@ end
                 mkpath(joinpath(work, "bundle", "baysol", "bin"))
                 write(joinpath(work, "bundle", "baysol", "bin", "baysol.exe"), "x")
                 write(joinpath(work, "bundle", "baysol", "sub", "a.txt"), "y")
+                write(joinpath(work, "bundle", "baysol", "baysol.ico"), "icon")
                 exe = joinpath(work, "baysol-0.0.1-windows-x64.exe")
                 P.make_archive(work, exe; os = :windows)   # includes the smoke test
                 @test isfile(exe) && filesize(exe) > 10_000
@@ -594,39 +679,56 @@ FunctionEnd
     else
         nsis = P.find_makensis()
         nsis === nothing && error("install makensis: run `bysl deps`")
-        mktempdir() do d
-            bundle = mkpath(joinpath(d, "bundle", "baysol"))
-            exe = joinpath(mkpath(joinpath(bundle, "bin")), "baysol.exe")
-            fake = joinpath(d, "fake.nsi")
-            write(fake, replace(FAKE_EXIT_NSI, "@OUT@" => exe))
-            run(P.nsis_create_command(nsis, fake))
-            cp(exe, joinpath(bundle, "baysol-tui.exe"))
-            write(joinpath(mkpath(joinpath(bundle, "lib")), "x.dll"), "dll")
-            installer = joinpath(d, "baysol-test-windows-x64.exe")
-            script = joinpath(d, "installer.nsi")
-            write(script, P.nsis_script(bundle, installer; version = "0.0.1"))
-            run(P.nsis_create_command(nsis, script))
-            @test isfile(installer)
-            # one run of a copy of the installer, then a bounded wait for its file
-            function live(; keep::Bool = false, nosetup::Bool = false)
-                copy = joinpath(mkpath(joinpath(d, "run-$(rand(UInt32))")), "inst.exe")
-                cp(installer, copy)
-                dest = joinpath(d, "dest $(rand(UInt32))")    # a folder with a space
-                cmd = P.nsis_run_command(copy, dest; keep, nosetup, cwd = d)
-                ok = success(cmd)
-                t0 = time()
-                while isfile(copy) && time() - t0 < 60
-                    sleep(0.5)
+        # the uninstall entry of the test installer: a test name, never the user's entry
+        testkey = "BAYSOL-test-live-$(rand(UInt32))"
+        try
+            mktempdir() do d
+                bundle = mkpath(joinpath(d, "bundle", "baysol"))
+                exe = joinpath(mkpath(joinpath(bundle, "bin")), "baysol.exe")
+                fake = joinpath(d, "fake.nsi")
+                write(fake, replace(FAKE_EXIT_NSI, "@OUT@" => exe))
+                run(P.nsis_create_command(nsis, fake))
+                cp(exe, joinpath(bundle, "baysol-tui.exe"))
+                write(joinpath(mkpath(joinpath(bundle, "lib")), "x.dll"), "dll")
+                installer = joinpath(d, "baysol-test-windows-x64.exe")
+                script = joinpath(d, "installer.nsi")
+                # the DisplayIcon of the entry
+                write(joinpath(bundle, "baysol.ico"), "icon")
+                write(
+                    script,
+                    P.nsis_script(bundle, installer; version = "0.0.1",
+                        uninstall_key = testkey),
+                )
+                run(P.nsis_create_command(nsis, script))
+                @test isfile(installer)
+                # one run of a copy of the installer, then a bounded wait for its file
+                function live(; keep::Bool = false, nosetup::Bool = false)
+                    copy = joinpath(mkpath(joinpath(d, "run-$(rand(UInt32))")), "inst.exe")
+                    cp(installer, copy)
+                    dest = joinpath(d, "dest $(rand(UInt32))")    # a folder with a space
+                    cmd = P.nsis_run_command(copy, dest; keep, nosetup, cwd = d)
+                    ok = success(cmd)
+                    t0 = time()
+                    while isfile(copy) && time() - t0 < 60
+                        sleep(0.5)
+                    end
+                    return (ok, copy, dest)
                 end
-                return (ok, copy, dest)
+                ok, copy, dest = live()
+                @test ok && !isfile(copy)                  # /S: installed and deleted
+                @test isfile(joinpath(dest, "baysol", "bin", "baysol.exe"))
+                # the uninstall entry: each run writes
+                # it, with the size on disk of its folder
+                @test isempty(P.uninstall_entry_problems(testkey, joinpath(dest, "baysol")))
+                ok, copy, dest = live(nosetup = true)
+                @test ok && !isfile(copy)                  # /NOSETUP: deleted at once
+                @test isempty(P.uninstall_entry_problems(testkey, joinpath(dest, "baysol")))
+                ok, copy, dest = live(keep = true)
+                @test ok && isfile(copy)                   # --keep: never deleted
+                @test isempty(P.uninstall_entry_problems(testkey, joinpath(dest, "baysol")))
             end
-            ok, copy, dest = live()
-            @test ok && !isfile(copy)                  # /S: installed and deleted
-            @test isfile(joinpath(dest, "baysol", "bin", "baysol.exe"))
-            ok, copy, _ = live(nosetup = true)
-            @test ok && !isfile(copy)                  # /NOSETUP: deleted at once
-            ok, copy, _ = live(keep = true)
-            @test ok && isfile(copy)                   # --keep: never deleted
+        finally
+            Platform.registry_delete(Platform.uninstall_key(testkey))
         end
     end
 end

@@ -76,11 +76,11 @@ now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
   unpacked uncompressed. Mitigated: the installer writes `desktop.ini` into the folder, with
   an `InfoTip` that gives the size on disk and Explorer's "Size" (the folder and the file are
   marked system, the only way Explorer reads the tooltip); the installer's last lines and the
-  setup wizard's install step print both figures too. Not done yet: the installer's
-  `EstimatedSize` (the uninstall key that Settings > Apps reads) is not written, because the
-  installer has no uninstall key. Decision (December 2026): write a per-user (HKCU) uninstall
-  key with `EstimatedSize` set to the size on disk. Its `UninstallString` uses the wizard's
-  existing uninstall path.
+  setup wizard's install step print both figures too. Done (December 2026): the installer writes
+  a per-user (HKCU) uninstall entry for Settings > Apps, with `EstimatedSize` = the size on disk
+  (KiB), and its `UninstallString` runs the wizard's uninstall; the wizard removes the entry.
+  Not verified on a real Windows desktop: Settings > Apps was not opened, its size was not seen
+  and its Uninstall button was not clicked. Not verified: the Explorer "Size" part below.
   What is on disk: the install is a plain folder of real files. NTFS compresses each file in
   place (a property of the file, not a container). Each file keeps its logical size, so Explorer
   "Size" cannot show the small figure. Linux differs: the program is one SquashFS image file.
