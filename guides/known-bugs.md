@@ -11,10 +11,10 @@ decompressed); it is untested. The Windows x64 and Linux x64 packages were built
 
 ## To do
 
-- **`FIGURES_DPI` is not tried with a real LaTeX run**: the setting (36 to 1200, default 150)
-  reaches `pdftocairo`/`pdftoppm` for the PNG figures, and the tests check the values and the
-  keywords, but no test compiles a figure to a PNG and reads its size. The terminal interface
-  rasterises the PDF for display at its own resolution and does not use the setting.
+- **`FIGURES_DPI` with a real LaTeX run on Windows**: `test/unit-tests/units/test-figure-dpi.jl`
+  compiles a PNG at 72 and 144 DPI and checks the sizes. It passed in WSL (Ubuntu-24.04). On
+  Windows it has not run: no `pdflatex` or `pdftocairo` is installed there, so it prints a
+  `skipped:` line until `bysl deps` installs them (TeX is optional).
 - **macOS: the main program may not be compressed on disk** when `ditto --hfsCompression` is
   used (no `applesauce`): in the 0.6.0 clean-room install of both macOS builds `baysol` (about
   635 MiB) had no APFS `compressed` flag, while the other two executables did. The installer
