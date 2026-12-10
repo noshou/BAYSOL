@@ -92,6 +92,31 @@ end
           nothing
 end
 
+@testset "the Windows process table: Toolhelp32 and the CIM query agree" begin
+    if !Platform.iswindows()
+        skipped("the Windows process table", "Windows only")
+    else
+        before = P.windows_toolhelp_parents()
+        csv = P.windows_process_csv()
+        after = P.windows_toolhelp_parents()
+        @test before !== nothing && after !== nothing && csv !== nothing
+        if before !== nothing && after !== nothing && csv !== nothing
+            cim = P.parse_windows_processes(csv).parents
+            # a process that starts or ends between the reads is left out of the check
+            stable = [
+                pid for pid in keys(before)
+                if get(after, pid, nothing) == before[pid] && haskey(cim, pid)
+            ]
+            @test length(stable) >= 0.9 * min(length(before), length(cim))
+            @test all(pid -> cim[pid] == before[pid], stable)
+            me = Libc.getpid()
+            @test get(cim, me, nothing) == get(before, me, nothing) !== nothing
+            @test P.process_table(:windows, :x86_64).parents[me] == before[me]
+        end
+        @test haskey(P.process_table(:windows, :aarch64).parents, Libc.getpid())
+    end
+end
+
 @testset "kill by PID" begin
     parents = Dict(1 => 0, 10 => 1, 11 => 10, 12 => 10, 99 => 5)
     killed = Int[]
