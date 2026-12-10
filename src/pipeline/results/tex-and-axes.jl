@@ -706,9 +706,9 @@ _saveKwargs(fmt::Symbol, font, compiler, dpi) =
 
 """
 Run LaTeX on `td` for each of `formats` (`:pdf`, `:png`, `:svg`), writing
-`<stem>.<format>`, with `font` and `compiler` picking the engine
-([`_engineKwargs`](@ref)) that can load it; the `:png` is made at `dpi`. A failed run (no engine installed, a
-LaTeX error) is a warning, not an error: the other outputs stay and the run goes on.
+`<stem>.<format>`, with `font` and `compiler` picking the engine ([`_engineKwargs`](@ref))
+that can load it; the `:png` is made at `dpi`. A failed run (no engine installed, a LaTeX
+error) is a warning, not an error: the other outputs stay and the run goes on.
 
 # Returns
 - The paths written.

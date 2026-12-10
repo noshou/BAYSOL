@@ -337,7 +337,7 @@ end
     @testset "the table covers the catalog exactly" begin
         @test allunique(r.setting for r in rows)
         @test Set(r.setting for r in rows) == Set(_settingNames())
-        @test length(rows) == 101
+        @test length(rows) == 102
     end
 
     @testset "the keyword exists where the table says" begin
@@ -370,8 +370,8 @@ end
             filter(r -> r.check, rows),
         )
         # the 30 that had no keyword, 6 data ones, the memory headroom, the terminal plot
-        # sizes, the plot dir, the compiler
-        @test count(r -> r.check, rows) == 40
+        # sizes, the plot dir, the compiler, the dpi
+        @test count(r -> r.check, rows) == 41
     end
 
     defaults = defaultSettings()

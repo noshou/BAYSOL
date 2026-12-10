@@ -440,8 +440,9 @@ The figure's colours, markers and line styles come from the settings (`PLOT_COMP
     differ in length, the `style` holds a value that cannot be drawn, `formats` holds
     anything but `:pdf`, `:png` and `:svg`, or `font` is not `nothing`, a font name or a
     pair of names.
-- [`InvalidSettingsError`](@ref) if `tableSigfigs` is not a whole number of at least 1,
-    `dpi` is not a whole number inside `FIGURES_DPI_RANGE` or `plotTuiSizes` is not a valid `PLOT_TUI_SIZES`.
+- [`InvalidSettingsError`](@ref) if `tableSigfigs` is not a whole number
+    of at least 1, `dpi` is not a whole number inside `FIGURES_DPI_RANGE`
+    or `plotTuiSizes` is not a valid `PLOT_TUI_SIZES`.
 """
 function compareResults(
     fits::AbstractVector, data::Tuple;

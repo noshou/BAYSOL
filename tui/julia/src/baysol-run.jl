@@ -1345,12 +1345,11 @@ that claims the folder itself, under its own lock, passes it as `runDir`.
         `mapJitterRadii`, `mapJitterDirections`, `mapJitterMaxOptima`,
         `mapJitterWithinNats`, `basinRestartNats`, `harvestCover`,
         `harvestDivergent` (the [`runKeywords`](@ref));
-    - for [`results`](@ref): `tex`, `compile`, `formats`, `dpi` (`FIGURES_DPI`), `tableSigfigs`, `plotDir`
-        (`FIGURES_DIR`; `runProject` ignores it: the terminal interface moves the figures on
-        request), `latexCompiler` (`FIGURES_COMPILER`) and
-        `style`, a
-        [`PlotStyle`](@ref) that replaces the one the `PLOT_*` settings describe (the
-        [`resultsKeywords`](@ref));
+    - for [`results`](@ref): `tex`, `compile`, `formats`, `dpi` (`FIGURES_DPI`),
+        `tableSigfigs`, `plotDir` (`FIGURES_DIR`; `runProject` ignores it: the
+        terminal interface moves the figures on request), `latexCompiler`
+        (`FIGURES_COMPILER`) and `style`, a [`PlotStyle`](@ref) that replaces the
+        one the `PLOT_*` settings describe (the [`resultsKeywords`](@ref));
     - for the run: `tableDir` (`TABLE_DIR`), a folder the workbooks and `compare.tsv`
         are also copied to when it is not empty (a taken name gets `-2`, `-3`, ...);
         `plotCompare` (`PLOT_COMPARE`), whether the combined comparison is made;

@@ -152,8 +152,9 @@ cell(lines, name) = split(lineOf(lines, name), '\t')[2]
         # the run's `memoryHeadroom` (in its stage log) reaches the buffer
         t = StageLog()
         t.info["memoryHeadroom"] = 90
-        @test statBuffer(t).cap == statisticsCap(90)
-        @test StatBuffer().cap == statisticsCap()
+        # each call reads the free memory of the machine, which moves between the calls
+        @test isapprox(statBuffer(t).cap, statisticsCap(90); rtol = 0.01)
+        @test isapprox(StatBuffer().cap, statisticsCap(); rtol = 0.01)
     end
 
     @testset "bounded size: flush at the cap and at a phase boundary, order kept" begin

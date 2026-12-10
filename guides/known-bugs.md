@@ -13,7 +13,10 @@ decompressed); it is untested. The Windows x64 and Linux x64 packages were built
 
 - **Rendered figures by default** (next release): once the figures are rendered and the terminal
   can show them, they should be what the interface opens, not the Unicode plots.
-- **DPI of the figures** (next release): an input of the pipeline and a setting of the interface.
+- **`FIGURES_DPI` is not tried with a real LaTeX run**: the setting (36 to 1200, default 150)
+  reaches `pdftocairo`/`pdftoppm` for the PNG figures, and the tests check the values and the
+  keywords, but no test compiles a figure to a PNG and reads its size. The terminal interface
+  rasterises the PDF for display at its own resolution and does not use the setting.
 - **macOS: the main program may not be compressed on disk** when `ditto --hfsCompression` is
   used (no `applesauce`): in the 0.6.0 clean-room install of both macOS builds `baysol` (about
   635 MiB) had no APFS `compressed` flag, while the other two executables did. The installer

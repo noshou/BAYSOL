@@ -694,9 +694,9 @@ runArguments(settings::AbstractDict) =
 """
     resultsKeywords(settings) -> NamedTuple
 
-The keywords of [`results`](@ref) that settings stand for: `tableSigfigs`
-(`TABLE_SIGFIGS`), `tex` (`FIGURES_TEX`), `compile` (`FIGURES_COMPILE`), `formats`
-(`FIGURES_FORMATS`), `dpi` (`FIGURES_DPI`), `plotDir` (`FIGURES_DIR`), `latexCompiler` (`FIGURES_COMPILER`),
+The keywords of [`results`](@ref) that settings stand for: `tableSigfigs` (`TABLE_SIGFIGS`),
+`tex` (`FIGURES_TEX`), `compile` (`FIGURES_COMPILE`), `formats` (`FIGURES_FORMATS`), `dpi`
+(`FIGURES_DPI`), `plotDir` (`FIGURES_DIR`), `latexCompiler` (`FIGURES_COMPILER`),
 `plotTuiSizes` (`PLOT_TUI_SIZES`), and `style`, the [`PlotStyle`](@ref) that the `PLOT_*`
 settings describe. Each setting is the field of the same meaning; the font is the pair
 `PLOT_TEXT_FONT`, `PLOT_MATH_FONT`. With the default settings `style` is `PlotStyle()`.
