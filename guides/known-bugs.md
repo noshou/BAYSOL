@@ -11,8 +11,6 @@ decompressed); it is untested. The Windows x64 and Linux x64 packages were built
 
 ## To do
 
-- **Rendered figures by default** (next release): once the figures are rendered and the terminal
-  can show them, they should be what the interface opens, not the Unicode plots.
 - **`FIGURES_DPI` is not tried with a real LaTeX run**: the setting (36 to 1200, default 150)
   reaches `pdftocairo`/`pdftoppm` for the PNG figures, and the tests check the values and the
   keywords, but no test compiles a figure to a PNG and reads its size. The terminal interface

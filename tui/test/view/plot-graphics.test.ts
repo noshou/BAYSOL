@@ -157,13 +157,19 @@ test("graphics are possible only with sixel and a figure or a cache", () => {
     assert.equal(canGraphics({ supported: true, hasSource: false, cached: true }), true)
 })
 
-test("chosenView: a cache means graphics, a pick wins, no sixel means Unicode", () => {
+test("chosenView: graphics by default when possible, a pick wins, else Unicode", () => {
     const f = { supported: true, hasSource: true, cached: false }
-    assert.equal(chosenView(f, undefined), "unicode")
-    assert.equal(chosenView(f, "graphics"), "graphics")
+    assert.equal(chosenView(f, undefined), "graphics")
+    assert.equal(chosenView(f, "unicode"), "unicode")
     assert.equal(chosenView({ ...f, cached: true }, undefined), "graphics")
     assert.equal(chosenView({ ...f, cached: true }, "unicode"), "unicode")
+    // a rendered figure is needed: without one (and no cache) the plot stays Unicode
+    const noFigure = { ...f, hasSource: false }
+    assert.equal(chosenView(noFigure, undefined), "unicode")
+    assert.equal(chosenView(noFigure, "graphics"), "unicode")
+    // a terminal without sixel always shows Unicode
     const noSixel = { ...f, supported: false, cached: true }
+    assert.equal(chosenView(noSixel, undefined), "unicode")
     assert.equal(chosenView(noSixel, "graphics"), "unicode")
 })
 
