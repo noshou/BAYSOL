@@ -123,22 +123,24 @@ function macos_scenario(root::AbstractString; installer::AbstractString,
             occursin("RC 0\n", text) || return (false, "the installer failed")
             occursin("INSTALLED", text) || return (false, "nothing was installed")
             occursin("MARKS 0\n", text) || return (false, "the download mark stayed")
-            # `ditto --hfsCompression` leaves a file of several hundred MiB as it is and
-            # the installer only notes it, so `baysol` itself may stay uncompressed
-            plain =
-                [m[1] for m in eachmatch(r"note: (\S+) is stored uncompressed", text)]
-            any(!=("baysol"), plain) &&
+            # every executable must be compressed: the installer warns about a file that
+            # ditto --hfsCompression and applesauce both left plain, and that fails here
+            plain = [
+                m[1] for m in eachmatch(r"warning: (\S+) is stored uncompressed", text)
+            ]
+            isempty(plain) ||
                 return (false, "stored uncompressed: " * join(plain, ", "))
             occursin("KEPT", text) || return (false, "--keep did not keep the image")
-            how =
-                isempty(plain) ? "compressed" : "baysol itself NOT compressed (too large)"
-            return (true, "installed, $how, mark cleared, image kept")
+            return (
+                true,
+                "installed, all executables compressed, mark cleared, image kept",
+            )
         end, "")
     again = Step("a second install is refused", "tester",
         install(script, "--keep --no-setup") * "; echo \"RC \$?\"\nhdiutil detach " *
         sq(mnt) * " -force >/dev/null",
         function (c, text)
-            ok = occursin("RC 1\n", text) && occursin("already exists", text)
+            ok = occursin("RC 4\n", text) && occursin("already exists", text)
             return ok ? (true, "refused, nothing overwritten") : (false, "not refused")
         end, "")
     eject = Step("without --keep the image is ejected and deleted", "tester",

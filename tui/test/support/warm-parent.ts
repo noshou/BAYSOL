@@ -5,9 +5,9 @@
 // with SIGKILL (no cleanup code runs, as in a crash). The child must end by itself.
 import { spawn } from "node:child_process"
 import { fileURLToPath } from "node:url"
-import { WarmUp } from "../../src/store/warm-up.js"
+import { WarmUp } from "../../src/store/run/run.js"
 
-const serve = fileURLToPath(new URL("./fake-serve.ts", import.meta.url))
+const serve = fileURLToPath(new URL("./fake/serve.js", import.meta.url))
 const warm = new WarmUp(
     () =>
         spawn(process.execPath, ["--import", "tsx", serve], {

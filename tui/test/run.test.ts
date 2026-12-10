@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-// Tests of store/run.ts: readiness, temperature, claim, output tail, session.
+// Tests of store/run/run.ts: readiness, temperature, claim, output tail, session.
 
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
@@ -21,9 +21,9 @@ import moment from "moment-timezone"
 import { RUN_FLOW } from "../src/core/environment.js"
 import { writeJson } from "../src/core/file-system.js"
 import { wrapLine } from "../src/core/terminal.js"
-import { runNote, visibleTail, waitingLine } from "../src/screens/run-screens.js"
+import { runNote, visibleTail, waitingLine } from "../src/screens/runs/runs.js"
 import { type BufferRow, bufferFile, writeSolutes } from "../src/store/buffer.js"
-import { setEnergy, writeData } from "../src/store/data.js"
+import { setEnergy, writeData } from "../src/store/data/data.js"
 import {
     addModel,
     CLAIM_FILE,
@@ -35,43 +35,39 @@ import {
     runDirOf,
     runIds,
     runStatus,
-} from "../src/store/projects.js"
+} from "../src/store/projects/projects.js"
 import {
+    archivePath,
     bundledCommand,
     claimRun,
+    compareRunNames,
     elapsedText,
     isEnd,
+    isPacked,
     juliaArgs,
     juliaCommand,
     type Launcher,
     markAllStaleRuns,
     missingComponents,
     OutputTail,
+    parseRunStamp,
     parseTemperature,
     projectReadiness,
     quitAll,
     RunSession,
+    readRunText,
+    runBrief,
+    runDisplay,
+    runFiles,
+    runStamp,
     serveCommand,
     snapshotInputs,
     temperatureStart,
     traceFlag,
-} from "../src/store/run.js"
-import {
-    archivePath,
-    isPacked,
-    readRunText,
-    runFiles,
-} from "../src/store/run-archive.js"
-import {
-    compareRunNames,
-    parseRunStamp,
-    runBrief,
-    runDisplay,
-    runStamp,
     ZONE_OVERRIDES,
     zoneLabel,
     zoneLabelWithSource,
-} from "../src/store/run-stamp.js"
+} from "../src/store/run/run.js"
 import { destructiveQuestion } from "../src/ui/input.js"
 import { fixture, runOn, scratchProject, tempDir } from "./support/fixtures.js"
 
@@ -590,7 +586,7 @@ test("the note under the output: what the run is doing, else what it has to tell
 // 5. Session
 // ========================================================================================
 
-const fake = fileURLToPath(new URL("./support/fake-julia.ts", import.meta.url))
+const fake = fileURLToPath(new URL("./support/fake/julia.js", import.meta.url))
 
 /** The launcher that runs the fake Julia in `mode`, in a process group of its own. */
 function fakeLauncher(mode: string, pidfile?: string): Launcher {

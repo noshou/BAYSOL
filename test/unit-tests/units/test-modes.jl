@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Exercises src/inference/modes.jl: grouping chains into modes, bridge
+# Exercises src/inference/modes.jl and bridge.jl: grouping chains into modes, bridge
 # sampling of a mode's mass against targets of known mass, the mode
 # weights and the thinning that makes the pooled draws carry them.
 include(joinpath(@__DIR__, "..", "testsetup.jl"))

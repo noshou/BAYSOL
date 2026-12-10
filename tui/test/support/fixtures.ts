@@ -11,7 +11,7 @@ import { readAssetJson, type System, tmpFolder } from "../../src/core/environmen
 import { writeJson } from "../../src/core/file-system.js"
 import { removeProcessFolder } from "../../src/core/scratch.js"
 import type { Drafts } from "../../src/store/lists.js"
-import { defaultCatalog, type SettingDef } from "../../src/store/settings.js"
+import { defaultCatalog, type SettingDef } from "../../src/store/settings/settings.js"
 import { NavProvider } from "../../src/ui/interaction.js"
 import { defaultTheme, ThemeContext } from "../../src/ui/theme.js"
 

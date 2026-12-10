@@ -44,6 +44,7 @@
  "FIGURES_TEX": {"default": true, "type": "bool", "limits": {}},
  "FIGURES_COMPILE": {"default": false, "type": "bool", "limits": {}},
  "FIGURES_FORMATS": {"default": ["pdf"], "type": "set", "limits": {}, "choices": ["pdf", "png", "svg"]},
+ "FIGURES_DPI": {"default": 150, "type": "int", "limits": {"atLeast": 36, "atMost": 1200}},
  "FIGURES_DIR": {"default": "", "type": "path", "limits": {}},
  "FIGURES_COMPILER": {"default": "", "type": "path", "limits": {}},
  "TABLE_DIR": {"default": "", "type": "path", "limits": {}},

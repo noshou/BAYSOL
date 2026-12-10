@@ -8,8 +8,7 @@ import assert from "node:assert/strict"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
-import { AddFlow } from "../src/store/add-flow.js"
-import type { AddEvent, PromptStep } from "../src/store/add-state.js"
+import { type AddEvent, AddFlow, type PromptStep } from "../src/store/add/add.js"
 import { readSolutes, rowProblem } from "../src/store/buffer.js"
 import { Drafts } from "../src/store/lists.js"
 import {
@@ -19,7 +18,7 @@ import {
     type Solute,
     sameSoluteKey,
     soluteOf,
-} from "../src/store/solutes.js"
+} from "../src/store/solutes/solutes.js"
 import { tempDir } from "./support/fixtures.js"
 
 /** A solute row as the add flow makes it: the name typed and the table's name in `arg`. */

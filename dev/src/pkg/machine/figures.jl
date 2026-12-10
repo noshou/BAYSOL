@@ -294,10 +294,11 @@ end
 
 `(parents, cpu)` of every process: `pid => parent pid` and `pid => CPU seconds so far`
 (`cpu` is empty where the system gives none: Windows). Linux reads `/proc`, macOS `ps`,
-Windows [`windows_process_csv`](@ref). Unreadable processes are left out; a probe that
-fails gives empty tables.
+Windows x86_64 a Toolhelp32 snapshot ([`windows_toolhelp_parents`](@ref)) and other
+Windows processors [`windows_process_csv`](@ref). Unreadable processes are left out; a
+probe that fails gives empty tables.
 """
-function process_table(os::Symbol = Platform.os())
+function process_table(os::Symbol = Platform.os(), arch::Symbol = Platform.arch())
     parents = Dict{Int,Int}()
     cpu = Dict{Int,Float64}()
     try
@@ -316,8 +317,12 @@ function process_table(os::Symbol = Platform.os())
                 end
             end
         elseif os === :windows
-            text = windows_process_csv()
-            text === nothing || (parents = parse_windows_processes(text).parents)
+            p = arch === :x86_64 ? windows_toolhelp_parents() : nothing
+            if p === nothing
+                text = windows_process_csv()
+                text === nothing || (p = parse_windows_processes(text).parents)
+            end
+            p === nothing || (parents = p)
         else
             t = parse_ps_table(read(`ps -axo pid=,ppid=,cputime=`, String))
             parents, cpu = t.parents, t.cpu

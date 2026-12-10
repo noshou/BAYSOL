@@ -8,7 +8,7 @@
 # The file is plain JSON (read with JSON3): a colour or a choice is a plain string, a
 # tuple an array, the named tuple of the preview size an object. The Pipeline module
 # itself reads no settings file; this file is part of the module `BAYSOLRun`
-# (`run-project.jl`), whose twin on the TypeScript side is `settings-store.ts`.
+# (`run-project.jl`), whose twin on the TypeScript side is `settings/store.ts`.
 
 """
     settingsFile() -> String
@@ -256,7 +256,8 @@ const MODEL_SETTINGS_FILE = "model-settings.json"
 """
 The settings that belong to the whole run and may NOT differ from model to model: the
 table and figure settings (`TABLE_SIGFIGS`, `FIGURES_TEX`, `FIGURES_COMPILE`,
-`FIGURES_FORMATS`, `FIGURES_DIR`, `FIGURES_COMPILER`, `TABLE_DIR`) and every `PLOT_*`
+`FIGURES_FORMATS`, `FIGURES_DPI`, `FIGURES_DIR`, `FIGURES_COMPILER`, `TABLE_DIR`) and
+every `PLOT_*`
 setting (the look
 of the figures, the terminal plot sizes, the comparison and its colours, markers and line
 width), which are drawn once for the run or the same for every model. Every other
@@ -265,8 +266,8 @@ settings, the sampler) and can be given for one model. A test checks this list a
 the kinds of `SETTING_KEYWORDS`, so a new setting has to be classified.
 """
 const RUN_LEVEL_SETTINGS = (
-    :TABLE_SIGFIGS, :FIGURES_TEX, :FIGURES_COMPILE, :FIGURES_FORMATS, :FIGURES_DIR,
-    :FIGURES_COMPILER, :TABLE_DIR,
+    :TABLE_SIGFIGS, :FIGURES_TEX, :FIGURES_COMPILE, :FIGURES_FORMATS, :FIGURES_DPI,
+    :FIGURES_DIR, :FIGURES_COMPILER, :TABLE_DIR,
 )
 
 "Whether the setting `name` is one of the whole run (`RUN_LEVEL_SETTINGS`, or a `PLOT_*`)."

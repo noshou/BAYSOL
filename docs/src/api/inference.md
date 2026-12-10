@@ -7,5 +7,5 @@ and the MAP search and whitening before it, are on [Inference: sampler](@ref).
 
 ```@autodocs
 Modules = [BAYSOL.Inference]
-Pages   = ["inference.jl", "params.jl", "priors.jl", "profiled-corrs.jl"]
+Pages   = ["inference.jl", "params.jl", "priors.jl", "profiled-corrs/wls.jl", "profiled-corrs/profile.jl", "profiled-corrs/sampled-c1-and-checks.jl"]
 ```

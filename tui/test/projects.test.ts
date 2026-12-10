@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-// Tests of store/projects.ts: the run folder, the projects and the models.
+// Tests of store/projects/projects.ts: the run folder, the projects and the models.
 //
 // Contents:
 //   1. Run folder
@@ -21,7 +21,7 @@ import { dirname, join } from "node:path"
 import { test } from "node:test"
 import { projectsRoot } from "../src/core/environment.js"
 import { entryNames, writeJson } from "../src/core/file-system.js"
-import { pickNote } from "../src/screens/models.js"
+import { pickNote } from "../src/screens/models/models.js"
 import { checkPath, complete, hintsFor, pathSuggestions } from "../src/store/lists.js"
 import {
     accepted,
@@ -45,7 +45,7 @@ import {
     runIds,
     runStatus,
     settleRun,
-} from "../src/store/projects.js"
+} from "../src/store/projects/projects.js"
 import { destructiveQuestion } from "../src/ui/input.js"
 import { plainRun, runOn, tempDir } from "./support/fixtures.js"
 

@@ -38,13 +38,13 @@ import {
     modelsArchive,
     modelsProblem,
     packGenerated,
-} from "../src/store/projects.js"
+} from "../src/store/projects/projects.js"
 import {
     copyReferences,
     currentReference,
     listReferences,
-} from "../src/store/references.js"
-import { quitAll, runCache, stageModels, unstageModels } from "../src/store/run.js"
+} from "../src/store/references/references.js"
+import { quitAll, runCache, stageModels, unstageModels } from "../src/store/run/run.js"
 import { tempDir } from "./support/fixtures.js"
 
 /** A file of `text` in a fresh folder, returned by its path. */

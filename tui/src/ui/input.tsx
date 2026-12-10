@@ -32,7 +32,7 @@ import {
     useListCursor,
     useTerminalSize,
 } from "./interaction.js"
-import { TextField, useTextBuffer } from "./text-input.js"
+import { TextField, useTextBuffer } from "./text/text.js"
 import {
     Bright,
     ErrorText,

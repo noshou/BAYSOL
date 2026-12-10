@@ -52,6 +52,59 @@ function windows_process_csv(;
     end
 end
 
+"The byte size of a `PROCESSENTRY32W` entry on x86_64 Windows."
+const PROCESSENTRY32W_SIZE = 568
+
+"""
+    windows_toolhelp_parents() -> Union{Dict{Int,Int},Nothing}
+
+The `pid => parent pid` of every process, read from a Toolhelp32 snapshot of the system.
+It gives the same `ParentProcessId` as [`windows_process_csv`](@ref) and starts no
+PowerShell. `nothing` when the snapshot or the walk fails. The offsets of the entry are
+those of x86_64 Windows, so only that processor uses it.
+"""
+function windows_toolhelp_parents()::Union{Dict{Int,Int},Nothing}
+    snap = ccall(
+        (:CreateToolhelp32Snapshot, "kernel32"),
+        Ptr{Cvoid},
+        (UInt32, UInt32),
+        0x2,
+        0,
+    )
+    Int(snap) == -1 && return nothing
+    try
+        entry = zeros(UInt8, PROCESSENTRY32W_SIZE)
+        GC.@preserve entry begin
+            pe = pointer(entry)
+            unsafe_store!(Ptr{UInt32}(pe), UInt32(PROCESSENTRY32W_SIZE))
+            parents = Dict{Int,Int}()
+            ok = ccall(
+                (:Process32FirstW, "kernel32"),
+                Cint,
+                (Ptr{Cvoid}, Ptr{UInt8}),
+                snap,
+                pe,
+            )
+            while ok != 0
+                pid = Int(unsafe_load(Ptr{UInt32}(pe + 8)))
+                parents[pid] = Int(unsafe_load(Ptr{UInt32}(pe + 32)))
+                ok = ccall(
+                    (:Process32NextW, "kernel32"),
+                    Cint,
+                    (Ptr{Cvoid}, Ptr{UInt8}),
+                    snap,
+                    pe,
+                )
+            end
+            # the walk ends with ERROR_NO_MORE_FILES (18); any other error fails it
+            Base.Libc.GetLastError() == 18 || return nothing
+        end
+        return parents
+    finally
+        ccall((:CloseHandle, "kernel32"), Cint, (Ptr{Cvoid},), snap)
+    end
+end
+
 """
 The memory accounting of one stage (a step). Each system has its own subtype and reads
 its own OS-kept counters at the end of the stage ([`finish_stage`](@ref)); no figure is

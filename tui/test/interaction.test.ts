@@ -27,7 +27,7 @@ import {
     scrollWindow,
     stepIndex,
 } from "../src/ui/interaction.js"
-import { TextBuffer } from "../src/ui/text-input.js"
+import { TextBuffer } from "../src/ui/text/text.js"
 
 // ========================================================================================
 // 1. Keys: names, matching and labels
@@ -219,7 +219,7 @@ function sourceTexts(dir: string = fileURLToPath(new URL("../src", import.meta.u
 }
 
 /** The files that insert typed text and so read `press.text` (the text entry code). */
-const textEntryFiles = ["text-input.tsx", "text-area.tsx"]
+const textEntryFiles = ["text/input.tsx", "text/area.tsx"]
 
 test("no key is defined, spelled or compared outside `ui/interaction.tsx`", () => {
     const stray: [string, RegExp][] = [
@@ -296,13 +296,13 @@ test("every key of the table is shown by a legend or is documented as legend-les
 /** The three menu specs of the screens, loaded one by one. */
 const menuModules = {
     mainMenuSpec: () =>
-        import("../src/screens/menus.js").then((m) => m.mainMenuSpec),
+        import("../src/screens/menus/menus.js").then((m) => m.mainMenuSpec),
     projectMenuSpec: () =>
-        import("../src/screens/menus.js").then((m) => m.projectMenuSpec),
+        import("../src/screens/menus/menus.js").then((m) => m.projectMenuSpec),
     settingsMenuSpec: () =>
-        import("../src/screens/settings-menu.js").then((m) => m.settingsMenuSpec),
+        import("../src/screens/settings/settings.js").then((m) => m.settingsMenuSpec),
     globalMenuSpec: () =>
-        import("../src/screens/settings-menu.js").then((m) => m.globalMenuSpec),
+        import("../src/screens/settings/settings.js").then((m) => m.globalMenuSpec),
 }
 
 test("every option of a menu has a hotkey of its own", async () => {
@@ -320,14 +320,14 @@ test("every option of a menu has a hotkey of its own", async () => {
 })
 
 test("a menu finds its option by hotkey, with a capital letter too", async () => {
-    const { mainMenuSpec } = await import("../src/screens/menus.js")
+    const { mainMenuSpec } = await import("../src/screens/menus/menus.js")
     assert.equal(mainMenuSpec.byHotkey(keyPress("n", noFlags)), "new")
     assert.equal(mainMenuSpec.byHotkey(keyPress("N", noFlags)), "new")
     assert.equal(mainMenuSpec.byHotkey(keyPress("z", noFlags)), undefined)
 })
 
 test("project menu: 3 rows of 2, hotkeys m d b g s o, logs among them", async () => {
-    const { projectMenuSpec } = await import("../src/screens/menus.js")
+    const { projectMenuSpec } = await import("../src/screens/menus/menus.js")
     assert.deepEqual(
         [...projectMenuSpec.names],
         ["models", "data", "buffer", "logs", "settings", "open"],

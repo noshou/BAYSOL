@@ -13,14 +13,18 @@ decompressed); it is untested. The Windows x64 and Linux x64 packages were built
 
 - **Rendered figures by default** (next release): once the figures are rendered and the terminal
   can show them, they should be what the interface opens, not the Unicode plots.
-- **DPI of the figures** (next release): an input of the pipeline and a setting of the interface.
-- **macOS: the main program is not compressed on disk** with the default `ditto --hfsCompression`
-  (the install runs it unless `applesauce` is chosen): in the 0.6.0 clean-room install of both
-  macOS builds the installer's own check found `baysol` without the APFS `compressed` flag and
-  only printed a note (`note: baysol is stored uncompressed`); the other two executables were
-  compressed. With `applesauce` the install is about 200 MB (owner's figure). Why `ditto` leaves
-  the file is not established (the size threshold is a guess, no probe is left to test it), and
-  the size of the default install is not measured.
+- **`FIGURES_DPI` is not tried with a real LaTeX run**: the setting (36 to 1200, default 150)
+  reaches `pdftocairo`/`pdftoppm` for the PNG figures, and the tests check the values and the
+  keywords, but no test compiles a figure to a PNG and reads its size. The terminal interface
+  rasterises the PDF for display at its own resolution and does not use the setting.
+- **macOS: the main program may not be compressed on disk** when `ditto --hfsCompression` is
+  used (no `applesauce`): in the 0.6.0 clean-room install of both macOS builds `baysol` (about
+  635 MiB) had no APFS `compressed` flag, while the other two executables did. The installer
+  now gives a file that ditto leaves plain to `applesauce` when it is on the PATH, and names any
+  file still plain in a `warning:` line with the command that compresses it; the clean room
+  fails on such a warning. Why `ditto` skips the file is not established: no Apple document
+  found states a size limit, and the 0.6.0 logs do not say what differs. No Apple-shipped tool
+  is known to compress a file ditto skips. Real Mac runs are not done.
 - **Clean-room install tests, macOS**: `bysl cleanroom` runs the `.dmg` in a sandbox on the
   build Mac only; a clean machine (Tart or UTM) and an older macOS are untested.
 - **A `.pkg` for macOS** instead of `Install BAYSOL.command` (future; the guided Installer.app
@@ -28,8 +32,6 @@ decompressed); it is untested. The Windows x64 and Linux x64 packages were built
 - **The Linux interface is now the Node single executable** (`baysol-tui`, as on Windows).
   Before, Linux shipped the downloaded Node plus loose files; the single-executable path was
   built but never run. To check in a real run of the unpacked `.run`.
-- **Windows installer, existing folder:** an existing `baysol` folder must be refused before
-  anything is written (a failed `compact.exe` would leave its files uncompressed).
 - **Fit times in steady state** on the SquashFS mount and the `compact` folder against a plain
   folder (only `baysol version` was timed so far: 0.7 to 0.9 s for all three once cached).
 - **Untested:** real macOS (disk image format, Dock entry, applesauce, Homebrew, MacPorts, first
@@ -68,36 +70,45 @@ now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
 - *Explorer shows the installed folder as about 1.0 GB* (Windows). Under "Size" Explorer always
   reports the logical size, so the NTFS-compressed install (257 MB under "Size on disk") looks
   four times larger than it is, and a user who reads only "Size" may think the download was
-  unpacked uncompressed. To fix in a future update. Open: NTFS compression cannot change the
-  logical size, so the only fixes are a smaller logical folder (shrinking `baysol.exe`, 666 MB,
-  see the macOS size goal in `notes/next-todo.md`) or a packaging that is not a plain compressed
-  folder, as on Linux (not studied for Windows). Until then `install.md` names both figures.
+  unpacked uncompressed. Mitigated: the installer writes `desktop.ini` into the folder, with
+  an `InfoTip` that gives the size on disk and Explorer's "Size" (the folder and the file are
+  marked system, the only way Explorer reads the tooltip); the installer's last lines and the
+  setup wizard's install step print both figures too. Not done: the installer's
+  `EstimatedSize` (the uninstall key that Settings > Apps reads) is not written, because the
+  installer has no uninstall key (a decision for the user). Still open: NTFS compression
+  cannot change the logical size, so the only real fix is a smaller logical folder (shrinking
+  `baysol.exe`, 666 MB, see the macOS size goal in `notes/next-todo.md`) or a packaging that
+  is not a plain compressed folder, as on Linux (not studied for Windows). Whether Explorer
+  shows the tooltip is not verified on a real Windows desktop.
 - *Quitting still leaves a window that says `[Process completed]`* (macOS). The launcher of the
   package (`launcher` in `dev/src/pkg/`) should close its own Terminal window after a clean
   end, but the window stays. The cause is not confirmed. One fault found: the launcher takes the
   first window with its tty, and Terminal reports the old tty of a finished window even after a
   new one has the same, so it can pick the wrong window, or close it.
-- *The program holds the paths of the machine it was built on* (about 8200 strings with the home
-  folder, so also the user name of the builder). They are not needed to run it. Seen on macOS;
-  a build on another system can have the same.
+- *The program holds the paths of the machine it was built on.* The home, work and repository
+  paths are overwritten in the Julia image and the frozen tools before the bundle is made, on
+  every system, and the build reports what is left: none on Windows or Linux (x64 and arm64) in
+  the 0.6.0 builds; on macOS one string in `lib/pytools/libpython3.12.dylib`, which the frozen
+  tools' scrub now covers (not yet seen on a real Mac build). They are not needed to run it.
 - *The app icon is clipped on macOS.* The icon works, but its artwork has to be redone; other
   icons are also drawn wrongly there (owner, 27 November 2026) and the set is to be redesigned.
   Not a blocker.
 
 **The interface**
 
-- *Rendered (sixel) figures are unreliable* (reported by the owner, 6 December 2026; for the
-  release after 0.6.0, not looked into yet). Sixel behaves very temperamentally:
-  - they draw oddly and are laggy, above all when the terminal is resized;
-  - resizing the picture itself makes it blurry, and sometimes breaks the whole interface;
-  - they are sometimes blurry for no visible reason;
-  - they do not fit their space: they overflow on the right, past the box drawn around the plot,
-    and a row of pixels shows the terminal's background instead of the theme's. A likely simple
-    fix is to drop the box around rendered figures; alternatives are to be discussed first;
-  - zooming the terminal (`ctrl` and `+`) while a rendered figure is shown breaks the display
-    completely.
-- *Stray pixels sometimes appear after the terminal is resized* (still there, 6 December 2026;
-  the repaint of `tui/src/ui/screen-refresh.ts` has not cured it).
+- *Rendered (sixel) figures: fixed in code, not checked on a real terminal* (reported by the
+  owner, 6 December 2026). The cause of most symptoms was a cell size asked once at start-up.
+  Now the cell size is asked again after each resize has settled (250 ms), the text view shows
+  meanwhile, and one picture is made for the final size (nothing is scaled). A picture that is
+  larger than its area is never drawn, nothing is written outside the terminal, the area is
+  filled with the theme's colour before the picture, the box around rendered figures is gone,
+  and the painter forgets its picture on a resize. Only unit tests with fake terminals ran.
+  Still to check on a real terminal (iTerm2, WezTerm, Windows Terminal): resize by dragging,
+  zoom with `ctrl` and `+`, no blur, no pixel row in the terminal's background colour, and
+  that the terminal answers the cell size query after a resize (else the old size is kept).
+- *Stray pixels sometimes appear after the terminal is resized* (6 December 2026). The painter
+  now forgets its picture on a resize and the picture is made again only when the size has
+  settled; not checked on a real terminal.
 - *The default Terminal font (SF Mono 11) makes the interface look bad.* The wizard suggests
   Menlo 14; the character and line spacing have to be set to 1.0 by hand.
 - *Terminal shows no sixel figures*; use iTerm2 or WezTerm. Installing Homebrew and iTerm2 from

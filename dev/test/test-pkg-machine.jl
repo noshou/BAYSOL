@@ -92,6 +92,31 @@ end
           nothing
 end
 
+@testset "the Windows process table: Toolhelp32 and the CIM query agree" begin
+    if !Platform.iswindows()
+        skipped("the Windows process table", "Windows only")
+    else
+        before = P.windows_toolhelp_parents()
+        csv = P.windows_process_csv()
+        after = P.windows_toolhelp_parents()
+        @test before !== nothing && after !== nothing && csv !== nothing
+        if before !== nothing && after !== nothing && csv !== nothing
+            cim = P.parse_windows_processes(csv).parents
+            # a process that starts or ends between the reads is left out of the check
+            stable = [
+                pid for pid in keys(before)
+                if get(after, pid, nothing) == before[pid] && haskey(cim, pid)
+            ]
+            @test length(stable) >= 0.9 * min(length(before), length(cim))
+            @test all(pid -> cim[pid] == before[pid], stable)
+            me = Libc.getpid()
+            @test get(cim, me, nothing) == get(before, me, nothing) !== nothing
+            @test P.process_table(:windows, :x86_64).parents[me] == before[me]
+        end
+        @test haskey(P.process_table(:windows, :aarch64).parents, Libc.getpid())
+    end
+end
+
 @testset "kill by PID" begin
     parents = Dict(1 => 0, 10 => 1, 11 => 10, 12 => 10, 99 => 5)
     killed = Int[]
@@ -272,6 +297,26 @@ end
         write(img, blob)
         ctx = P.hit_contexts(img, needles; limit = 5)
         @test any(c -> endswith(c, "/.julia"), ctx) && length(ctx) == 2
+    end
+
+    # the frozen tools: the executable and the libraries beside it (libpython on macOS)
+    # are scrubbed; a text file is not a binary and is left alone
+    mktempdir() do d
+        pytools = joinpath(d, "pytools")
+        mkpath(joinpath(pytools, "sub"))
+        tool = joinpath(pytools, "baysol-pytools")
+        lib = joinpath(pytools, "libpython3.12.dylib")
+        deep = joinpath(pytools, "sub", "_ext.so")
+        text = joinpath(pytools, "notes.dylib")
+        write(tool, vcat(UInt8[0xcf, 0xfa, 0xed, 0xfe], codeunits("/home/noso/x")))
+        write(lib, vcat(UInt8[0xcf, 0xfa, 0xed, 0xfe], codeunits("/home/noso/y")))
+        write(deep, vcat(UInt8[0x7f, 0x45, 0x4c, 0x46], codeunits("/home/noso/z")))
+        write(text, "/home/noso/not a binary")
+        found = P.frozen_tool_binaries(pytools, tool)
+        @test sort(found) == sort([tool, lib, deep])
+        needles = P.path_needles(["/home/noso"])
+        @test P.scrub_paths(found, needles) == 3
+        @test P.scan_paths(pytools, needles).total == 1    # the text file only
     end
 
     # the identity variables the image build runs without

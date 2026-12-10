@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+# The lock of the heavy tools in the daemon: the queue (`Jobs`), the sub processes that
+# inherit it, and a real daemon on a socket with a fake launcher.
+using Test
+using Sockets
+using Dev: Jobs, Server, Platform
+
+@testset "jobs: lock, queue, inheritance" begin
+    reg = Jobs.Registry()
+    a = Jobs.Job("unit", "/r1")
+    b = Jobs.Job("fits", "/r2")
+    c = Jobs.Job("pkg", "/r3")
+    @test Jobs.acquire!(reg, a)
+    @test Jobs.inherits(reg, a.token)
+    @test !Jobs.inherits(reg, b.token)
+    @test !Jobs.inherits(reg, "")
+    order = String[]
+    places = Int[]
+    tb = @async (
+        Jobs.acquire!(reg, b; waiting = (_, p) -> push!(places, p));
+        push!(order, "b"); Jobs.release!(reg, b)
+    )
+    sleep(0.1)
+    tc = @async (
+        Jobs.acquire!(reg, c; waiting = (_, p) -> push!(places, p));
+        push!(order, "c"); Jobs.release!(reg, c)
+    )
+    sleep(0.1)
+    @test length(Jobs.describe(reg)) == 3                 # running a, waiting b, c
+    @test startswith(Jobs.describe(reg)[1], "running: unit (/r1)")
+    @test Jobs.busy(reg)
+    Jobs.release!(reg, a)                                 # the lock goes to b, then to c
+    wait(tb)
+    wait(tc)
+    @test order == ["b", "c"]                             # first come, first served
+    @test places == [1, 2]
+    @test !Jobs.busy(reg)
+    @test !Jobs.inherits(reg, a.token)                    # a finished token is not honoured
+    # a client that goes away leaves the queue
+    @test Jobs.acquire!(reg, a)
+    t = @async Jobs.acquire!(reg, b)
+    sleep(0.1)
+    @test Jobs.cancel!(reg, b)
+    @test !fetch(t)
+    @test !Jobs.cancel!(reg, b)
+    @test length(Jobs.describe(reg)) == 1
+    Jobs.release!(reg, a)
+    Jobs.count_run!(reg, 1)
+    @test Jobs.busy(reg)
+    Jobs.count_run!(reg, -1)
+    @test !Jobs.busy(reg)
+end
+
+@testset "the launcher and the daemon agree on the heavy tools" begin
+    text = read(joinpath(@__DIR__, "..", "bysl.jl"), String)
+    m = match(r"const HEAVY = \(([^)]*)\)", text)
+    @test m !== nothing
+    names = Tuple(String.(strip.(replace.(split(m[1], ','), r"[\s\"]" => ""))))
+    @test Set(filter(!isempty, collect(names))) == Set(Jobs.HEAVY)
+end
+
+function process_alive(pid)
+    Platform.iswindows() ?
+    occursin(string(pid), read(ignorestatus(`tasklist /FI "PID eq $pid" /NH`), String)) :
+    success(`kill -0 $pid`)
+end
+
+# One request the way `bysl.jl` makes it: (status, stdout, stderr).
+function request(socket, state, args; env = String[])
+    id = string("t", rand(1:(10^6)))
+    err = Sockets.connect(socket)
+    println(err, "ERR ", id)
+    out = Sockets.connect(socket)
+    io = IOBuffer()
+    println(io, "bysl1\n", id, "\n", pwd(), "\n", length(env))
+    foreach(l -> println(io, l), env)
+    println(io, length(args))
+    foreach(a -> println(io, a), args)
+    write(out, take!(io))
+    te = @async read(err, String)
+    o = read(out, String)
+    e = fetch(te)
+    file = joinpath(state, "status.$id")
+    status = isfile(file) ? parse(Int, strip(read(file, String))) : -1
+    return status, o, e
+end
+
+
+# Prints the token it was given (the tool "unit" also writes it to `state/token`), the
+# time it starts and ends, sleeps ARGS[2] seconds and exits with status ARGS[3].
+fake_launcher(state) =
+    (root, args, julia) -> begin
+        code = """
+            token = get(ENV, "BYSL_LOCK_TOKEN", "")
+            println("token=", token)
+        println("pid=", getpid())
+        flush(stdout)
+            ARGS[1] == "unit" && write(joinpath(ARGS[4], "token"), token)
+            println("start=", time())
+            sleep(parse(Float64, ARGS[2]))
+            println("end=", time())
+            exit(parse(Int, ARGS[3]))
+            """
+        `$(Base.julia_cmd()) --startup-file=no -e $code $args $state`
+    end
+
+field(text, name) = parse(Float64, match(Regex("$name=(\\S*)"), text)[1])
+
+@testset "daemon: one heavy command at a time, sub processes inherit" begin
+    state = mktempdir()
+    socket =
+        Platform.iswindows() ? "\\\\.\\pipe\\bysl-test-$(rand(1:10^8))" :
+        joinpath(state, "sock")
+    srv = @async Server.serve(state, socket; idle = 0, launcher = fake_launcher(state))
+    for _ in 1:100
+        isfile(joinpath(state, "started")) && break
+        sleep(0.1)
+    end
+    @test isfile(joinpath(state, "started"))
+    @test split(read(joinpath(state, "started"), String), "\n")[2] == Server.OWN_ROOT
+    cd(state) do
+        # two heavy commands at once: the second waits for the first, and says so
+        t1 = @async request(socket, state, ["unit", "2.0", "3"])
+        sleep(1.0)
+        t2 = @async request(socket, state, ["fits", "0.1", "0"])
+        s1, o1, _ = fetch(t1)
+        s2, o2, e2 = fetch(t2)
+        @test s1 == 3                              # the status of the tool comes back
+        @test s2 == 0
+        @test occursin("waiting for `bysl unit`", e2)
+        @test field(o2, "start") >= field(o1, "end")
+        # a call with the token of the running command is its sub process: no waiting
+        rm(joinpath(state, "token"); force = true)
+        t3 = @async request(socket, state, ["unit", "4.0", "0"])
+        for _ in 1:100
+            isfile(joinpath(state, "token")) && filesize(joinpath(state, "token")) > 0 &&
+                break
+            sleep(0.1)
+        end
+        token = read(joinpath(state, "token"), String)
+        @test !isempty(token)
+        s4, o4, _ = request(socket, state, ["fits", "0.1", "0"];
+            env = ["BYSL_LOCK_TOKEN=$token"])
+        @test s4 == 0
+        @test occursin("token=$token", o4)
+        _, o3, _ = fetch(t3)
+        @test field(o4, "end") < field(o3, "end")  # it ran while the holder ran
+        # a light command of another checkout is a sub process and never waits
+        s5, _, _ = request(socket, state, ["fmt", "0.0", "0"];
+            env = ["BYSL_CHECKOUT=" * joinpath(state, "elsewhere")])
+        @test s5 == 0
+        # a client that goes away takes its command with it, and the lock goes free
+        err = Sockets.connect(socket)
+        println(err, "ERR gone")
+        out = Sockets.connect(socket)
+        write(out, "bysl1\ngone\n$(pwd())\n0\n3\nunit\n60\n0\n")
+        readline(out)                                   # token=
+        pid = parse(Int, split(readline(out), '=')[2])
+        @test process_alive(pid)
+        close(out)
+        close(err)
+        for _ in 1:100
+            process_alive(pid) || break
+            sleep(0.1)
+        end
+        @test !process_alive(pid)
+        s6, _, _ = request(socket, state, ["fits", "0.1", "0"])
+        @test s6 == 0                                   # the lock is free again
+    end
+    s = Sockets.connect(socket)
+    println(s, "STOP")
+    close(s)
+    for _ in 1:100
+        istaskdone(srv) && break
+        sleep(0.1)
+    end
+    @test istaskdone(srv)
+end

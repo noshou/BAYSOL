@@ -2,6 +2,71 @@
 
 # Windows installer, the shipped archive, the Linux .run file.
 
+@testset "the pinned NSIS: found, downloaded, checked, never run unchecked" begin
+    # the download is injected: a local file stands for the server, nothing is fetched
+    none() = nothing
+    never(_...) = error("the network or unpacking is never reached here")
+    text_error(f) =
+        try
+            f()
+            "no error"
+        catch e
+            sprint(showerror, e)
+        end
+    @test P.NSIS_VERSION == "3.13" && startswith(P.NSIS_URL, "https://")
+    @test occursin(P.NSIS_ARCHIVE, P.NSIS_URL) && length(P.NSIS_SHA256) == 64
+    mktempdir() do d
+        bytes = Vector{UInt8}("a pinned archive, for the test only")
+        known = joinpath(d, "known.zip")
+        write(known, bytes)
+        digest = P.nsis_file_sha256(known)
+        calls = Ref(0)
+        unpacks = Ref(0)
+        fetch = (url, dest) -> (calls[] += 1; write(dest, bytes))
+        function unpack(zip, dest)
+            unpacks[] += 1
+            mkpath(dirname(joinpath(dest, P.NSIS_PROGRAM)))
+            write(joinpath(dest, P.NSIS_PROGRAM), "compiler")
+            return dest
+        end
+        store = joinpath(d, "store")
+        # match: fetched, checked, unpacked, the compiler returned
+        program = joinpath(store, "unpacked", P.NSIS_PROGRAM)
+        @test P.ensure_makensis(:windows; find = none, store, fetch, unpack,
+            expected = digest) == program
+        @test isfile(program) && calls[] == 1 && unpacks[] == 1
+        # kept: a second run checks the archive again and fetches nothing
+        @test P.ensure_makensis(:windows; find = none, store, fetch = never,
+            unpack = never, expected = digest) == program
+        # an existing makensis wins: no fetch, no unpack
+        @test P.ensure_makensis(:windows; find = () -> "/n/makensis", store,
+            fetch = never, unpack = never, expected = digest) == "/n/makensis"
+        # other systems never download
+        @test P.ensure_makensis(:linux; find = none, store, fetch = never,
+            unpack = never, expected = digest) === nothing
+        # mismatch: the download is removed, nothing is unpacked, an error says so
+        bad = joinpath(d, "bad")
+        tampered = (url, dest) -> write(dest, "tampered bytes")
+        msg = text_error(
+            () -> P.ensure_makensis(:windows; find = none, store = bad,
+                fetch = tampered, unpack = never, expected = digest),
+        )
+        @test occursin("SHA-256", msg) && occursin(digest, msg)
+        @test !isfile(joinpath(bad, P.NSIS_ARCHIVE)) &&
+              !isfile(joinpath(bad, P.NSIS_ARCHIVE * ".part")) &&
+              !ispath(joinpath(bad, "unpacked"))
+        # no network: the error names the fallbacks, and nothing is left behind
+        offline = joinpath(d, "offline")
+        down(url, dest) = error("no route to host")
+        msg = text_error(
+            () -> P.ensure_makensis(:windows; find = none, store = offline,
+                fetch = down, unpack = never, expected = digest),
+        )
+        @test occursin("cannot download NSIS", msg) && occursin("BAYSOL_MAKENSIS", msg)
+        @test isempty(readdir(offline))
+    end
+end
+
 @testset "the Windows installer: makensis, the script and the commands" begin
     withenv("BAYSOL_ALLOW_DYNAMIC_SQUASHFUSE" => "1") do
         mktempdir() do d
@@ -51,7 +116,15 @@
             "Function .onInstSuccess")
             @test occursin(part, s)
         end
-        @test !occursin(r"@(SOURCE|OUT|VERSION|BS)@", s)
+        @test !occursin(r"@(SOURCE|OUT|VERSION|BS|MEASURE|MEASURE_FN|COMPRESS)@", s)
+        # the folder tooltip: measured after compact.exe, written, then the attributes
+        for part in ("Function BaysolMeasure", "kernel32::GetCompressedFileSizeW",
+            "!insertmacro Locate", "\${GetSize}", "[.ShellClassInfo]", "InfoTip=",
+            "Stored compressed: ", "HIDDEN|SYSTEM", "READONLY|SYSTEM")
+            @test occursin(part, s)
+        end
+        @test findfirst("/EXE:LZX", s)[1] < findfirst("\${Locate}", s)[1] <
+              findfirst("desktop.ini", s)[1]
         # no uninstaller, registry, shortcuts or prompt of its own on the success path
         for bad in ("WriteUninstaller", "WriteReg", "CreateShortCut", "MessageBox MB_YESNO")
             @test !occursin(bad, s)
@@ -169,7 +242,7 @@
             exe = joinpath(d, "a.exe")
             write(exe, "x")
             function runner(; unpack = true, delete = true, ok = true, small = false,
-                keeps = true)
+                keeps = true, tip = true)
                 return function (cmd; timeout = 0)
                     args = cmd.exec
                     dest = args[end][4:end]
@@ -180,26 +253,52 @@
                         mkpath(dest)
                         cp(bundle, joinpath(dest, "baysol"))
                         small && write(joinpath(dest, "baysol", "lib", "x.dll"), "d")
+                        tip && write(joinpath(dest, "baysol", "desktop.ini"),
+                            "[.ShellClassInfo]\r\nInfoTip=test\r\n")
                     end
                     keep = "--keep" in args
                     (delete && !keep || !keeps && keep) && rm(args[1])
                     return (ok, "out", ok ? 0 : 2)
                 end
             end
-            smoke(; kw...) = P.nsis_smoke(exe, bundle; wait_gone = 1, kw...)
+            # the attributes the installer sets on the tooltip (a made-up file system)
+            tip_attrs(p) = endswith(p, "desktop.ini") ? 0x06 : 0x05
+            smoke(; kw...) = P.nsis_smoke(exe, bundle; wait_gone = 1,
+                attributes = tip_attrs, kw...)
             @test smoke(run = runner())[1]
             @test !smoke(run = runner(delete = false))[1]            # stayed
             @test !smoke(run = runner(keeps = false))[1]             # --keep deleted it
             @test !smoke(run = runner(unpack = false))[1]            # nothing written
             @test !smoke(run = runner(small = true))[1]              # a size differs
+            @test !smoke(run = runner(tip = false))[1]               # no folder tooltip
             @test !smoke(run = runner(ok = false))[1]                # status 2
             @test isfile(exe)   # only the copies are ever run or deleted
+        end
+        # the folder tooltip: its file and the Windows attributes (made up, any system)
+        mktempdir() do d
+            @test P.folder_tip_problems(d) == ["no desktop.ini in $d"]
+            ini = joinpath(d, "desktop.ini")
+            write(ini, "[.ShellClassInfo]\r\nInfoTip=1.0 GB\r\n")
+            @test isempty(P.folder_tip_problems(d; os = :linux))
+            write(ini, "[.ShellClassInfo]\r\n")
+            @test P.folder_tip_problems(d; os = :linux) ==
+                  ["the desktop.ini has no InfoTip"]
+            write(ini, "[.ShellClassInfo]\r\nInfoTip=1.0 GB\r\n")
+            # hidden+system for the file, read-only+system for the folder
+            right = p -> endswith(p, "desktop.ini") ? 0x06 : 0x05
+            @test isempty(P.folder_tip_problems(d; os = :windows, attributes = right))
+            @test length(P.folder_tip_problems(d; os = :windows, attributes = _ -> 0)) == 2
         end
         # the gates: the preflight rows and make_archive reach the installer on Windows only
         @test [r[2] for r in P.installer_checks(:windows; find = () -> "/n/makensis")] ==
               ["program makensis"]
         @test P.installer_checks(:windows; find = () -> "/n/makensis")[1][1]
-        @test !P.installer_checks(:windows; find = () -> nothing)[1][1]
+        @test !P.installer_checks(:windows; find = () -> nothing,
+            ensure = (_; find) -> nothing)[1][1]
+        # a download that fails makes the row fail (the preflight message, not a crash)
+        failing(_; find) = throw(Dev.Common.ToolError("bysl pkg: cannot download NSIS", 1))
+        @test !P.installer_checks(:windows; find = () -> nothing,
+            ensure = failing)[1][1]
         for os in (:linux, :macos)
             @test isempty(P.installer_checks(os; find = () -> error("never reached")))
         end
@@ -241,7 +340,7 @@
             smoked = []
             smoke_ok(f, b) = (push!(smoked, (f, b)); (true, ""))
             P.make_archive(
-                d, exe_path; os = :windows, run = okw, makensis = () -> "/n/makensis",
+                d, exe_path; os = :windows, run = okw, makensis = _ -> "/n/makensis",
                 smoke = smoke_ok,
             )
             @test length(asked) == 1 && occursin("/n/makensis -V2", asked[1]) &&
@@ -252,22 +351,22 @@
                   occursin(abspath(folder), script) && occursin(abspath(exe_path), script)
             asked = String[]
             @test_throws Dev.Common.ToolError P.make_archive(
-                d, exe_path; os = :windows, run = okw, makensis = () -> nothing,
+                d, exe_path; os = :windows, run = okw, makensis = _ -> nothing,
                 smoke = smoke_ok,
             )
             @test isempty(asked)
             # makensis fails, or writes no file: an error
             @test_throws Dev.Common.ToolError P.make_archive(
-                d, exe_path; os = :windows, run = _ -> false, makensis = () -> "/n/m",
+                d, exe_path; os = :windows, run = _ -> false, makensis = _ -> "/n/m",
                 smoke = smoke_ok,
             )
             @test_throws Dev.Common.ToolError P.make_archive(
-                d, exe_path; os = :windows, run = _ -> true, makensis = () -> "/n/m",
+                d, exe_path; os = :windows, run = _ -> true, makensis = _ -> "/n/m",
                 smoke = smoke_ok,
             )
             # the smoke test of the installer fails: an error
             @test_throws Dev.Common.ToolError P.make_archive(
-                d, exe_path; os = :windows, run = okw, makensis = () -> "/n/m",
+                d, exe_path; os = :windows, run = okw, makensis = _ -> "/n/m",
                 smoke = (_, _) -> (false, "it stayed"),
             )
         end
@@ -583,6 +682,21 @@ libatomic.so.1 (libc6,x86-64) => /usr/lib64/libatomic.so.1
             @test p.exitcode == 1 && isfile(noexec * ".run")
             @test occursin("programs cannot be run from", String(take!(said)))
             @test !ispath(f)
+            # a folder that already holds baysol: status 4, nothing is written there
+            # (its file is not replaced), the file stays
+            f = fresh("held.run")
+            held = mkpath(joinpath(d, "held"))
+            mkpath(joinpath(held, "baysol"))
+            write(joinpath(held, "baysol", "mine.txt"), "m")
+            said = IOBuffer()
+            p = run(
+                pipeline(ignorestatus(shcmd(f, "--no-setup", held));
+                    stdout = devnull, stderr = said),
+            )
+            @test p.exitcode == 4 && isfile(f)
+            @test occursin("already exists", String(take!(said)))
+            @test read(joinpath(held, "baysol", "mine.txt"), String) == "m"
+            @test !ispath(joinpath(held, "baysol", "baysol"))
             # --keep: the file stays
             f = fresh("two.run")
             dest = joinpath(d, "dest-two")
@@ -756,7 +870,8 @@ libatomic.so.1 (libc6,x86-64) => /usr/lib64/libatomic.so.1
                 "Windows file names cannot hold it")
             name = joinpath(weird, "we ird $(q)\$x's.run")
             dest = joinpath(d, "de st $(q)\$y")
-            fresh_at(path) = (cp(good, path; force = true); path)
+            fresh_at(path) = (rm(dest; recursive = true, force = true);
+                cp(good, path; force = true); path)
 
             # 1. $TERMINAL first; arguments and the path with spaces arrive unchanged
             f = fresh_at(name)
@@ -783,12 +898,14 @@ libatomic.so.1 (libc6,x86-64) => /usr/lib64/libatomic.so.1
             only_x = joinpath(d, "failing")
             shim(only_x, "xdg-terminal-exec"; fail = true)
             shim(only_x, "x-terminal-emulator"; exec = dash_e)
+            rm(dest; recursive = true, force = true)
             code, out, log = relaunch(f, "--keep", dest; shims = [only_x])
             @test "launcher:xdg-terminal-exec" in log &&
                   "launcher:x-terminal-emulator" in log
             # 3. x-terminal-emulator alone (and WAYLAND_DISPLAY instead of DISPLAY)
             only_xte = joinpath(d, "xte")
             shim(only_xte, "x-terminal-emulator"; exec = dash_e)
+            rm(dest; recursive = true, force = true)
             code, out, log = relaunch(f, "--keep", dest; shims = [only_xte],
                 display = nothing, wayland = "wayland-0")
             @test log[1] == "launcher:x-terminal-emulator" && "arg:-e" in log && code == 0
@@ -810,6 +927,7 @@ libatomic.so.1 (libc6,x86-64) => /usr/lib64/libatomic.so.1
                 term = "myterm", guard = "1")
             @test code == 0 && isempty(log) && !occursin("Press Enter", out) && isfile(f)
             # no graphical session: no relaunch
+            rm(dest; recursive = true, force = true)
             code, out, log = relaunch(f, "--keep", dest; shims = [all_shims],
                 term = "myterm", display = nothing)
             @test code == 0 && isempty(log) && !occursin("Press Enter", out)

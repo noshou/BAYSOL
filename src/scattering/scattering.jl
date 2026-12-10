@@ -27,7 +27,7 @@
         A(q) = `Σ_i` `f_i(q)` * exp(i q·`r_i`)
 
     where q is the momentum-transfer vector. In solution scattering
-    (SAXS/SANS), molecules tumble freely, so the measured intensity
+    (SAXS/WAXS), molecules tumble freely, so the measured intensity
     is the square of this amplitude averaged over every possible orientation:
 
         I(q) = ⟨|A(q)|²⟩_orientations

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# Exercises src/inference/statistics.jl (the `StatBuffer` and its recorders) and
+# Exercises src/inference/statistics/ (the `StatBuffer` and its recorders) and
 # `writeStatistics` of src/pipeline/log.jl: bounded size, flushes at a phase boundary and
 # at the cap, order, one block for each attempt with its settings and outcome, the
 # replacement of an old section, the `statisticsError` row, and that `results` always writes
@@ -152,8 +152,9 @@ cell(lines, name) = split(lineOf(lines, name), '\t')[2]
         # the run's `memoryHeadroom` (in its stage log) reaches the buffer
         t = StageLog()
         t.info["memoryHeadroom"] = 90
-        @test statBuffer(t).cap == statisticsCap(90)
-        @test StatBuffer().cap == statisticsCap()
+        # each call reads the free memory of the machine, which moves between the calls
+        @test isapprox(statBuffer(t).cap, statisticsCap(90); rtol = 0.01)
+        @test isapprox(StatBuffer().cap, statisticsCap(); rtol = 0.01)
     end
 
     @testset "bounded size: flush at the cap and at a phase boundary, order kept" begin

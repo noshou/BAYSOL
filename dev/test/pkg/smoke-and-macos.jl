@@ -316,6 +316,7 @@ end
             deps = "", port = false, port_fail = false,
             sauce_fail = false, uname = "Darwin", iterm_app = true, cask_fail = false,
             child_rc = 0, child_signal = false, env = Pair{String,String}[],
+            ditto_plain = false, sauce_compress_fail = false,
         ) = begin
             n[] += 1
             case = mkpath(joinpath(d, "case$(n[])"))
@@ -355,8 +356,15 @@ end
                     args = ["uninstall"]),
                 rule(["log"]),
             ]
-            sauce_rules =
-                [rule(["print", "1.0\n"]; args = ["--version"]), rule(["log"])]
+            # applesauce compress writes the marker: the `compressed` flag of ls (below)
+            # then holds for the files it was given
+            marker = slash(joinpath(case, "compressed.txt"))
+            sauce_rules = [
+                rule(["print", "1.0\n"]; args = ["--version"]),
+                sauce_compress_fail ? rule(["log"]; args = ["compress"], rc = 1) :
+                rule(["log"], ["write_args", marker]; args = ["compress"]),
+                rule(["log"]),
+            ]
             sauce ? fake!(sh, sauce_dir, "applesauce", sauce_rules) :
             rules!(sh, "applesauce", sauce_rules)
             # brew: :present (on the PATH), :install (absent; the fake official
@@ -407,6 +415,23 @@ end
             )
             fake!(sh, fake, "du", [rule(["print", "$need\t{arg2}\n"])])
             fake!(sh, fake, "uname", [rule(["print", "$uname\n"])])
+            # ls -lO: the `compressed` flag of the three executables. ditto_plain leaves
+            # baysol plain until applesauce has compressed it (the marker)
+            comp = "-rwxr-xr-x  1 u  staff  compressed 665353120 baysol\n"
+            plain = "-rwxr-xr-x  1 u  staff  - 665353120 baysol\n"
+            fake!(
+                sh,
+                fake,
+                "ls",
+                [
+                    rule(["print", comp]; has = "/baysol-tui"),
+                    rule(["print", comp]; has = "/baysol-pytools"),
+                    rule(["print", comp]; has = "/baysol", exists = marker),
+                    ditto_plain ? rule(["print", plain]; has = "/baysol") :
+                    rule(["print", comp]; has = "/baysol"),
+                    rule(["print", comp]),
+                ],
+            )
             # MacPorts is there only with port = true; sudo logs, then runs its command
             port && fake!(sh, fake, "port", [rule(["log"]; rc = port_fail ? 1 : 0)])
             # sudo logs and stands for the port command it runs (its fake logs nothing)
@@ -547,9 +572,9 @@ end
             r = run_case(; ditto_fail = true)
             @test r.code == 1 && !isdir(r.dest) && said(r, "enough room")
             @test !said(r, "ARGS") && !has(r, "hdiutil") && !r.gone
-            # an existing folder is never touched
+            # an existing folder is never touched: status 4, before anything is written
             r = run_case(; dest_exists = true)
-            @test r.code == 1 && read(joinpath(r.dest, "mine.txt"), String) == "m"
+            @test r.code == 4 && read(joinpath(r.dest, "mine.txt"), String) == "m"
             @test r.log == "" && !r.gone
             # too little room for copy-then-compress: ditto route, one line why, and no
             # question, no download, no install, whatever is installed
@@ -558,6 +583,28 @@ end
             @test has(r, "ditto --hfsCompression $(r.src) $(r.dest)")
             @test !has(r, "applesauce") && !has(r, "brew")
             @test !said(r, "Install applesauce") && !said(r, "Install Homebrew")
+            # ditto leaves baysol plain: applesauce on the PATH compresses just that file
+            # when the copy is not in place (low room); with it in place, it does all
+            r = run_case(; need = 1000, free = 1099, sauce = true, ditto_plain = true)
+            @test r.code == 0 && has(r, "applesauce compress -c zlib -l 9 $(r.dest)/baysol")
+            @test !has(r, "applesauce compress -c zlib -l 9 $(r.dest)\n")
+            @test !said(r, "warning:")
+            r = run_case(; sauce = true, ditto_plain = true)
+            @test r.code == 0 && has(r, "applesauce compress -c zlib -l 9 $(r.dest)\n")
+            @test !said(r, "warning:")
+            # no applesauce, or it fails on the plain file: a warning names the file and
+            # the command that compresses it; the install still succeeds
+            r = run_case(; need = 1000, free = 1099, ditto_plain = true)
+            @test r.code == 0 && !has(r, "applesauce") && !has(r, "brew")
+            @test said(r, "warning: baysol is stored uncompressed")
+            @test said(r, "applesauce compress -c zlib -l 9") &&
+                  !said(r, "warning: baysol-tui")
+            r = run_case(; need = 1000, free = 1099, sauce = true, ditto_plain = true,
+                sauce_compress_fail = true)
+            @test r.code == 0 && said(r, "warning: baysol is stored uncompressed")
+            # ditto compressed all three: applesauce is not asked again, no warning
+            r = run_case(; need = 1000, free = 1099, sauce = true)
+            @test r.code == 0 && !has(r, "applesauce compress") && !said(r, "warning:")
             r = run_case(; need = 1000, free = 5, brew = :install)
             @test said(r, "Only 5 KiB free") && !has(r, "brew") && !has(r, "curl")
             @test !said(r, "Install Homebrew") && !said(r, "Install applesauce")
@@ -624,7 +671,7 @@ end
             @test r.code == 1 && !has(r, "child") && !has(r, "hdiutil") && !r.gone
             # an existing folder: no wizard either
             r = run_case(; dest_exists = true)
-            @test r.code == 1 && !has(r, "child") && !r.gone
+            @test r.code == 4 && !has(r, "child") && !r.gone
 
         end
         section() do

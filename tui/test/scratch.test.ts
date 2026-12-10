@@ -34,7 +34,7 @@ import {
 } from "../src/core/scratch.js"
 import { tempDir } from "./support/fixtures.js"
 
-const worker = fileURLToPath(new URL("./support/scratch-worker.ts", import.meta.url))
+const worker = fileURLToPath(new URL("./support/scratch-worker.js", import.meta.url))
 
 /** Makes `<root>/<name>/<file>` and ages it by `age` seconds. */
 function make(root: string, name: string, file = "f", age = 0): string {

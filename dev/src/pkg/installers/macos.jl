@@ -16,12 +16,16 @@ to `~/Applications/baysol` (or `BAYSOL_INSTALL_DIR`) and stores the copy compres
 `BAYSOL_CODEC` (default `zlib`, level 9; written in lowercase, as `applesauce` takes it; a
 failed run of `applesauce` falls back to the plain `ditto --hfsCompression`); without it, or
 when the user says no, the plain `ditto --hfsCompression` does it. It checks that the three
-executables came out compressed, offers to remove `applesauce` again when it installed it
+executables came out compressed: a file ditto left plain goes to `applesauce` when it is on
+the PATH, and one that is still plain gets a warning with the command that compresses it
+(no Apple tool is known to compress a file that ditto skips). Then it offers to remove
+`applesauce` again when it installed it
 (default yes), and runs the copy's `BAYSOL.command setup --installer` as a child (the setup
-wizard), waiting for it to exit. A folder that exists is never overwritten. It refuses to
-run on anything but macOS. Order: `--keep` and `--no-setup` are parsed first; the free room
-of the volume of the destination is compared with the folder size plus 10 percent (too
-little: `ditto --hfsCompression` only, no question); Homebrew and `applesauce` are offered
+wizard), waiting for it to exit. A folder that exists is never overwritten: the script exits
+with status 4 before anything is written. It refuses to run on anything but macOS. Order:
+`--keep` and `--no-setup` are parsed first; the free room of the volume of the destination
+is compared with the folder size plus 10 percent (too little:
+`ditto --hfsCompression` only, no question); Homebrew and `applesauce` are offered
 (default yes) when missing, Homebrew with its official installer (`applesauce` comes from
 Homebrew only, also on a Mac that has only MacPorts); each is offered for removal again only
 when this run installed it (applesauce: default yes; Homebrew: default no, and not when
@@ -145,7 +149,7 @@ holds_only_applesauce() {
 }
 if [[ -e $dest ]]; then
     echo "$dest already exists: run its setup (Uninstall) or remove it, then install again."
-    exit 1
+    exit 4
 fi
 mkdir -p "${dest:h}" || exit 1
 # the applesauce route copies uncompressed first and compresses in place: it needs the
@@ -217,10 +221,31 @@ if (( copy_status != 0 )); then
     rm -rf "$dest"
     exit 1
 fi
-# the three executables must carry the APFS `compressed` flag
-for f in baysol baysol-tui lib/pytools/baysol-pytools; do
-    /bin/ls -lO "$dest/$f" | grep -q compressed ||
-        echo "note: $f is stored uncompressed (the volume may not support APFS compression)"
+# the three executables must carry the APFS `compressed` flag. ditto --hfsCompression can
+# leave one of them plain (the 0.6.0 clean-room runs found `baysol`). Only those files go to
+# applesauce, when it is on the PATH; a file that is still plain is named in a warning with
+# the command that compresses it, and the install goes on (the tools are all in place).
+plain=()
+plain_check() {
+    local f
+    plain=()
+    for f in baysol baysol-tui lib/pytools/baysol-pytools; do
+        ls -lO "$dest/$f" 2>/dev/null | grep -q compressed || plain+=($f)
+    done
+}
+plain_check
+if (( $#plain && ! use_sauce )) && command -v applesauce >/dev/null 2>&1; then
+    echo "ditto left ${plain[*]} uncompressed: compressing those with applesauce ..."
+    levelflag=()
+    [[ $codec == zlib ]] && levelflag=(-l 9)
+    for f in $plain; do applesauce compress -c "$codec" $levelflag "$dest/$f"; done
+    plain_check
+fi
+for f in $plain; do
+    echo "warning: $f is stored uncompressed: ditto --hfsCompression left it and no"
+    echo "  applesauce compressed it. It takes its full size on disk. To compress it:"
+    echo "  get applesauce from Homebrew (the package table names it), then"
+    echo "  applesauce compress -c zlib -l 9 \"$dest/$f\""
 done
 # Only what this run installed is offered for removal, each tool on its own, applesauce
 # first (it needs brew): applesauce with default yes, Homebrew with default no (Enter

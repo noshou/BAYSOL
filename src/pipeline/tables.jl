@@ -3,7 +3,7 @@
 # The tables of a run, as the sheets of a workbook (`<name>.xlsx`): the `_sheet` structure
 # that the summary and the figures build their tables with, the writers, and the `draws`
 # sheet. Each table's content is decided where it is made: summary.jl for the run's
-# results, results.jl for the figures' curves and histograms.
+# results, results/ for the figures' curves and histograms.
 
 using XLSX: XLSX
 using Printf: Printf

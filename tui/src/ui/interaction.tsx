@@ -430,7 +430,8 @@ export const keys = {
     /** Reset an unusable file (a landing page). */
     reset:     shiftKey("z"),
 
-    // The pages: the file viewer (`screens/viewer.tsx`) and the pager (`ui/pager.tsx`).
+    // The pages: the file viewer (`screens/viewer/viewer.tsx`) and the pager
+    // (`ui/pager.tsx`).
 
     /** A page down and a page up, besides PgDn and PgUp (`pageDown`, `pageUp`). */
     pageDownShift: shiftKey("down"),

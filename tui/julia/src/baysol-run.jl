@@ -184,8 +184,8 @@ zone's own name from `zone` ([`_zoneName`](@ref): `TZ` or the `/etc/localtime` l
 `Istanbul`); the last resort is `LOCAL`. `GMT` and `UTC` are never a stand-in: they are
 the label only of a zone whose platform name is that. The label is only a label: the
 parser reads the instant from the time fields and the offset. This is the ONE definition
-here (the interface has `zoneLabel` in `tui/src/store/projects.ts`, fed by tz libraries;
-this one uses the standard library alone, no time-zone package).
+here (the interface has `zoneLabel` in `tui/src/store/projects/projects.ts`, fed by tz
+libraries; this one uses the standard library alone, no time-zone package).
 
 # Returns
 - The label, 3 or more Unicode letters.
@@ -212,8 +212,9 @@ of the Unix time `t` (seconds, to the millisecond), the zone's label
 (`_zoneLabel`), its offset from UTC and the local date in ISO order, e.g.
 `23-35-29-123_EST_-0500_2026-11-07`. No colons, spaces or slashes (safe as a file name
 on Windows, macOS and Linux). This is the ONE definition of the name; the interface has
-the same one (`runStamp` in `tui/src/store/projects.ts`). `offset` (seconds east of UTC)
-and `zone` are the machine's unless given, which keeps the format testable in any zone.
+the same one (`runStamp` in `tui/src/store/projects/projects.ts`). `offset` (seconds east
+of UTC) and `zone` are the machine's unless given, which keeps the format testable in any
+zone.
 
 # Returns
 - The name.
@@ -1094,7 +1095,7 @@ function _runCompare!(st, fitted, refs, data, cfg, tee)
             [r for (_, r) in fitted], data; names = [n for (n, _) in fitted],
             references = refs, dir = stage, name,
             style = get(kw, :style, PlotStyle()), preview = true, io = buf,
-            tex = kw.tex, compile = kw.compile, formats = kw.formats,
+            tex = kw.tex, compile = kw.compile, formats = kw.formats, dpi = kw.dpi,
             tableSigfigs = kw.tableSigfigs, plotTuiSizes = kw.plotTuiSizes,
             tuiDir = st.ui === :tui ? stage : nothing,
         )
@@ -1344,12 +1345,11 @@ that claims the folder itself, under its own lock, passes it as `runDir`.
         `mapJitterRadii`, `mapJitterDirections`, `mapJitterMaxOptima`,
         `mapJitterWithinNats`, `basinRestartNats`, `harvestCover`,
         `harvestDivergent` (the [`runKeywords`](@ref));
-    - for [`results`](@ref): `tex`, `compile`, `formats`, `tableSigfigs`, `plotDir`
-        (`FIGURES_DIR`; `runProject` ignores it: the terminal interface moves the figures on
-        request), `latexCompiler` (`FIGURES_COMPILER`) and
-        `style`, a
-        [`PlotStyle`](@ref) that replaces the one the `PLOT_*` settings describe (the
-        [`resultsKeywords`](@ref));
+    - for [`results`](@ref): `tex`, `compile`, `formats`, `dpi` (`FIGURES_DPI`),
+        `tableSigfigs`, `plotDir` (`FIGURES_DIR`; `runProject` ignores it: the
+        terminal interface moves the figures on request), `latexCompiler`
+        (`FIGURES_COMPILER`) and `style`, a [`PlotStyle`](@ref) that replaces the
+        one the `PLOT_*` settings describe (the [`resultsKeywords`](@ref));
     - for the run: `tableDir` (`TABLE_DIR`), a folder the workbooks and `compare.tsv`
         are also copied to when it is not empty (a taken name gets `-2`, `-3`, ...);
         `plotCompare` (`PLOT_COMPARE`), whether the combined comparison is made;
@@ -1449,6 +1449,7 @@ function runProject(
     tex = nothing,
     compile = nothing,
     formats = nothing,
+    dpi = nothing,
     tableSigfigs = nothing,
     plotDir = nothing,
     latexCompiler = nothing,
@@ -1485,7 +1486,7 @@ function runProject(
         mapNStarts, mapFSuccessive, mapOptimaKept, mapJitterRadii,
         mapJitterDirections, mapJitterMaxOptima, mapJitterWithinNats,
         basinRestartNats, harvestCover, harvestDivergent, tex, compile, formats,
-        tableSigfigs, plotDir, latexCompiler, plotCompare, tableDir, plotTuiSizes,
+        dpi, tableSigfigs, plotDir, latexCompiler, plotCompare, tableDir, plotTuiSizes,
     )
     # the settings of single models given as a keyword: the shape and the names are
     # checked at once, the values with the settings in the inputs block below

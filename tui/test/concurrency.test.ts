@@ -35,7 +35,6 @@ import {
     writeRecipes,
     writeSolutes,
 } from "../src/store/buffer.js"
-import { readCustomSolutes, writeCustomSolutes } from "../src/store/custom.js"
 import { PackNameTaken } from "../src/store/packs.js"
 import {
     addModel,
@@ -48,13 +47,18 @@ import {
     ProjectGoneError,
     RunInProgressError,
     runStatus,
-} from "../src/store/projects.js"
-import { claimRun } from "../src/store/run.js"
-import { defaultCatalog } from "../src/store/settings.js"
-import { loadGlobal, loadProject, settingsFile } from "../src/store/settings-store.js"
+} from "../src/store/projects/projects.js"
+import { claimRun } from "../src/store/run/run.js"
+import {
+    defaultCatalog,
+    loadGlobal,
+    loadProject,
+    settingsFile,
+} from "../src/store/settings/settings.js"
+import { readCustomSolutes, writeCustomSolutes } from "../src/store/solutes/solutes.js"
 import { fixture, runOn, tempDir } from "./support/fixtures.js"
 
-const worker = fileURLToPath(new URL("./support/lock-worker.ts", import.meta.url))
+const worker = fileURLToPath(new URL("./support/lock-worker.js", import.meta.url))
 
 /** Runs the worker as a child process; resolves with its exit code. */
 function runWorker(file: string, cycles: number): Promise<number | null> {
@@ -420,7 +424,7 @@ test("a killed child becomes interrupted; a live one is never touched", async ()
     const project = runProject(tempDir(), "p")
     const run = join(project, "runs", runOn("2026-01-01"))
     mkdirSync(run, { recursive: true })
-    const julia = spawnSupport("fake-julia.ts", [project, "20", run], { FAKE_MODE: "hang" })
+    const julia = spawnSupport("fake/julia.ts", [project, "20", run], { FAKE_MODE: "hang" })
     try {
         assert.equal(await julia.next(), "fake julia started")
         assert.equal(runStatus(project, runOn("2026-01-01")), "running")

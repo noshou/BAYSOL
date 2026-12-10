@@ -19,26 +19,31 @@ import { createElement, type ReactElement } from "react"
 import { appDir } from "../src/core/environment.js"
 import { ChangedOnDiskError } from "../src/core/file-system.js"
 import { displayWidth, wrapLine } from "../src/core/terminal.js"
-import { CustomSolutesTable, RecipesTable } from "../src/screens/custom-solutes.js"
-import { DataScreen, referenceFacts } from "../src/screens/data-screen.js"
-import { LogsRuns, modelsCell } from "../src/screens/logs-menu.js"
-import { BufferLanding, MainMenu, ProjectMenu } from "../src/screens/menus.js"
-import { ModelScreen, modelFacts } from "../src/screens/model-screen.js"
-import { ModelsScreen } from "../src/screens/models.js"
-import { noWorkbookNote, OpenRuns } from "../src/screens/open-runs.js"
-import { RunScreen } from "../src/screens/run-screens.js"
-import { SettingsMenu } from "../src/screens/settings-menu.js"
-import { SettingsSheet } from "../src/screens/settings-sheet.js"
-import { SolutesTable } from "../src/screens/solutes.js"
+import { DataScreen, referenceFacts } from "../src/screens/data/data.js"
+import {
+    BufferLanding,
+    LogsRuns,
+    MainMenu,
+    modelsCell,
+    ProjectMenu,
+} from "../src/screens/menus/menus.js"
+import { ModelScreen, ModelsScreen, modelFacts } from "../src/screens/models/models.js"
+import { noWorkbookNote, OpenRuns, RunScreen } from "../src/screens/runs/runs.js"
+import { SettingsMenu, SettingsSheet } from "../src/screens/settings/settings.js"
+import {
+    CustomSolutesTable,
+    RecipesTable,
+    SolutesTable,
+} from "../src/screens/solutes/solutes.js"
 import {
     type BufferRow,
     readConditions,
     saveRecipe,
     writeSolutes,
 } from "../src/store/buffer.js"
-import { writeData } from "../src/store/data.js"
-import { EMPTY_MODEL_REFERENCE } from "../src/store/model-references.js"
-import type { RunView } from "../src/store/run.js"
+import { writeData } from "../src/store/data/data.js"
+import { EMPTY_MODEL_REFERENCE } from "../src/store/references/references.js"
+import type { RunView } from "../src/store/run/run.js"
 import {
     BRIEF_ERROR_WIDTH,
     briefError,
@@ -46,10 +51,10 @@ import {
     ladderClassesOf,
     ladderClassNotes,
     type OpenModel,
-} from "../src/store/run-logs.js"
-import { restoreErrorNote } from "../src/store/run-restores.js"
-import { runBrief } from "../src/store/run-stamp.js"
-import { globalScope, projectScope } from "../src/store/settings-store.js"
+    restoreErrorNote,
+    runBrief,
+} from "../src/store/run/run.js"
+import { globalScope, projectScope } from "../src/store/settings/settings.js"
 import { cornerLabels, fitCorner, legendRoom } from "../src/ui/frame.js"
 import { destructiveQuestion } from "../src/ui/input.js"
 import { drawLines, fixtureText, tempDir } from "./support/fixtures.js"

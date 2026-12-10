@@ -23,14 +23,12 @@ import {
     textLength,
     windowLine,
 } from "../src/core/text-area.js"
-import { RecipesTable } from "../src/screens/custom-solutes.js"
-import { NotesEditor } from "../src/screens/notes-editor.js"
-import { NotesList } from "../src/screens/notes-list.js"
+import { NotesEditor, NotesList } from "../src/screens/notes/notes.js"
 import {
     notesCounter,
     withNoteText,
-} from "../src/screens/screen-rules.js"
-import { SolutesTable } from "../src/screens/solutes.js"
+} from "../src/screens/screen-rules/screen-rules.js"
+import { RecipesTable, SolutesTable } from "../src/screens/solutes/solutes.js"
 import {
     type Recipe,
     readBufferNotes,
@@ -61,8 +59,8 @@ import {
     readProject,
     readProjectNotes,
     writeProjectNotes,
-} from "../src/store/projects.js"
-import { claimRun, snapshotInputs } from "../src/store/run.js"
+} from "../src/store/projects/projects.js"
+import { claimRun, snapshotInputs } from "../src/store/run/run.js"
 import { scrollWindow, taskbarKeys } from "../src/ui/interaction.js"
 import { drawLines, fixture, tempDir } from "./support/fixtures.js"
 
