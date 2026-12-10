@@ -46,6 +46,25 @@ using Dev: Jobs, Server, Platform
     @test !Jobs.cancel!(reg, b)
     @test length(Jobs.describe(reg)) == 1
     Jobs.release!(reg, a)
+    # the status shows the places and the seconds since the last output
+    @test Jobs.acquire!(reg, a)
+    t = @async Jobs.acquire!(reg, b)
+    sleep(0.1)
+    old = Jobs.describe(reg; now = a.started + 90)
+    @test occursin("last output 90 s ago", old[1])
+    Jobs.touch!(reg)
+    @test occursin("last output 0 s ago", Jobs.describe(reg; now = a.activity[])[1])
+    @test occursin("(place 1)", old[2])
+    # a command is ended by its place: 0 is the running one, 1 and up wait
+    @test Jobs.cancel_place!(reg, 2) === nothing
+    @test Jobs.cancel_place!(reg, 1) === b
+    @test !fetch(t)
+    killed = Ref{Any}(nothing)
+    a.proc[] = :proc
+    @test Jobs.cancel_place!(reg, 0; kill = p -> killed[] = p) === a
+    @test killed[] === :proc
+    Jobs.release!(reg, a)
+    @test Jobs.cancel_place!(reg, 0) === nothing
     Jobs.count_run!(reg, 1)
     @test Jobs.busy(reg)
     Jobs.count_run!(reg, -1)
@@ -115,6 +134,15 @@ fake_launcher(state) =
         `$(Base.julia_cmd()) --startup-file=no -e $code $args $state`
     end
 
+# One line request of the daemon (`JOBS`, `CANCEL n`): its reply, without the last newline.
+function ask_daemon(socket, message)
+    s = Sockets.connect(socket)
+    println(s, message)
+    reply = read(s, String)
+    close(s)
+    return chomp(reply)
+end
+
 field(text, name) = parse(Float64, match(Regex("$name=(\\S*)"), text)[1])
 
 @testset "daemon: one heavy command at a time, sub processes inherit" begin
@@ -177,6 +205,22 @@ field(text, name) = parse(Float64, match(Regex("$name=(\\S*)"), text)[1])
         @test !process_alive(pid)
         s6, _, _ = request(socket, state, ["fits", "0.1", "0"])
         @test s6 == 0                                   # the lock is free again
+        # `bysl daemon cancel` ends the running command and frees the lock
+        t7 = @async request(socket, state, ["unit", "60", "0"])
+        for _ in 1:100
+            isfile(joinpath(state, "token")) && filesize(joinpath(state, "token")) > 0 &&
+                break
+            sleep(0.1)
+        end
+        sleep(1.0)
+        jobs = ask_daemon(socket, "JOBS")
+        @test occursin("running: unit", jobs) && occursin("last output", jobs)
+        @test ask_daemon(socket, "CANCEL 0") == "cancelled `bysl unit`"
+        s7, _, _ = fetch(t7)
+        @test s7 != 0
+        @test ask_daemon(socket, "CANCEL 0") == "none"
+        s8, _, _ = request(socket, state, ["fits", "0.1", "0"])
+        @test s8 == 0
     end
     s = Sockets.connect(socket)
     println(s, "STOP")

@@ -115,6 +115,35 @@ function uninherit_handles()
     return nothing
 end
 
+# The main checkout of this one: a linked worktree has a `.git` file that names
+# `<main>/.git/worktrees/<name>`. The daemon always runs the code of the main checkout, so
+# deleting a worktree never takes its code away.
+function main_root()
+    git = joinpath(ROOT, ".git")
+    isfile(git) || return ROOT
+    m = match(r"^gitdir:\s*(.+?)\s*$", readline(git))
+    m === nothing && return ROOT
+    dir = abspath(joinpath(ROOT, m[1]))
+    main = dirname(dirname(dirname(dir)))
+    return isdir(joinpath(main, "dev")) ? main : ROOT
+end
+
+# Windows: the daemon is created by the WMI service, so it is not a child of this terminal,
+# of an ssh session or of a Claude session. A process that stays a child loses its console
+# when the session ends and then every command it starts fails with status 0xC0000142.
+function start_detached_windows(pkg, expr, idle)
+    line =
+        "cmd.exe /c \"\"$JULIA_EXE\" --startup-file=no --project=\"$pkg\" -e \"$expr\" " *
+        "\"$STATE_DIR\" \"$SOCKET\" $idle > \"$LOG_FILE\" 2>&1\""
+    ps =
+        "Invoke-CimMethod -ClassName Win32_Process -MethodName Create " *
+        "-Arguments @{CommandLine=\$env:BYSL_LAUNCH} | Out-Null"
+    cmd =
+        addenv(`powershell -NoProfile -NonInteractive -Command $ps`, "BYSL_LAUNCH" => line)
+    run(cmd)
+    return nothing
+end
+
 function start_daemon()
     uninherit_handles()
     mkpath(STATE_DIR)
@@ -123,12 +152,18 @@ function start_daemon()
     expr1 = "using Dev;"
     expr2 = " Dev.Server.serve(ARGS[1], ARGS[2]; idle = parse(Int, ARGS[3]))"
     expr  = expr1 * expr2
-    cmd   = `$JULIA_EXE --startup-file=no --project=$PKG -e $expr $STATE_DIR $SOCKET $idle`
-    log   = open(LOG_FILE, "w")
-    # `detach` puts the daemon in a process group of its own, so a ^c meant for a
-    # command does not reach it and it outlives the terminal
-    run(pipeline(detach(cmd); stdout = log, stderr = log); wait = false)
-    close(log)
+    pkg   = joinpath(main_root(), "dev")
+    if Platform.iswindows()
+        start_detached_windows(pkg, expr, idle)
+    else
+        julia = `$JULIA_EXE --startup-file=no --project=$pkg`
+        cmd = `$julia -e $expr $STATE_DIR $SOCKET $idle`
+        log = open(LOG_FILE, "w")
+        # `detach` puts the daemon in a process group of its own, so a ^c meant for a
+        # command does not reach it and it outlives the terminal
+        run(pipeline(detach(cmd); stdout = log, stderr = log); wait = false)
+        close(log)
+    end
     for _ in 1:600
         alive() && return true
         sleep(0.1)
@@ -193,8 +228,14 @@ function manage_daemon(sub)
     elseif sub == "status"
         println(alive() ? "bysl: daemon running ($STATE_DIR)" : "bysl: no daemon")
         alive() && foreach(l -> println("  ", l), ask_lines("JOBS"))
+    elseif sub == "cancel"
+        # place 0 (the default) is the running command, 1 and up are the waiting ones
+        place = length(ARGS) >= 3 ? ARGS[3] : "0"
+        reply = alive() ? ask("CANCEL $place") : "none"
+        println(reply == "none" ? "bysl: no command at place $place" : "bysl: $reply")
+        exit(reply == "none" ? 1 : 0)
     else
-        println(stderr, "usage: bysl daemon start|stop|status|restart")
+        println(stderr, "usage: bysl daemon start|stop|status|restart|cancel [place]")
         exit(2)
     end
     exit(0)

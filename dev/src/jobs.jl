@@ -17,7 +17,14 @@ struct Job
     tool::String
     root::String
     started::Float64
+    "when the command last wrote output (the time it started, until then)"
+    activity::Base.RefValue{Float64}
+    "the sub process while it runs, to end it by `cancel_place!`"
+    proc::Base.RefValue{Any}
 end
+
+Job(token, tool, root, started::Float64) =
+    Job(token, tool, root, started, Ref(started), Ref{Any}(nothing))
 
 "The lock, its queue and the number of sub processes that run."
 mutable struct Registry
@@ -95,6 +102,37 @@ function release!(reg::Registry, job::Job)
     return nothing
 end
 
+"Notes that the running command wrote output now (a hung command stops writing)."
+function touch!(reg::Registry)
+    lock(reg.lock) do
+        reg.holder === nothing || (reg.holder.activity[] = time())
+    end
+    return nothing
+end
+
+"""
+    cancel_place!(reg, place; kill) -> Union{Nothing,Job}
+
+Ends the command at `place`: 0 is the running one (`kill` ends its sub process tree), 1 and
+up wait in the queue (first in line is 1) and leave it. The result is the job, or `nothing`
+when no command is at that place.
+"""
+function cancel_place!(reg::Registry, place::Integer; kill = proc -> nothing)
+    if place == 0
+        job = lock(() -> reg.holder, reg.lock)
+        job === nothing && return nothing
+        proc = job.proc[]
+        proc === nothing || kill(proc)
+        return job
+    end
+    entry = lock(reg.lock) do
+        1 <= place <= length(reg.queue) ? reg.queue[place] : nothing
+    end
+    entry === nothing && return nothing
+    cancel!(reg, entry[1])
+    return entry[1]
+end
+
 "Does the running command have this token? Then a call that carries it inherits the lock."
 inherits(reg::Registry, token::AbstractString) =
     lock(() -> reg.holder !== nothing && reg.holder.token == token, reg.lock)
@@ -111,10 +149,18 @@ function describe(reg::Registry; now = time())
     lock(reg.lock) do
         lines = String[]
         line(tag, j) =
-            string(tag, j.tool, " (", j.root, "), ", round(Int, now - j.started),
-                " s")
-        reg.holder === nothing || push!(lines, line("running: ", reg.holder))
-        foreach(q -> push!(lines, line("waiting: ", q[1])), reg.queue)
+            string(tag, j.tool, " (", j.root, "), ", round(Int, now - j.started), " s")
+        if reg.holder !== nothing
+            h = reg.holder
+            push!(
+                lines,
+                string(line("running: ", h), ", last output ",
+                    round(Int, now - h.activity[]), " s ago"),
+            )
+        end
+        for (i, q) in enumerate(reg.queue)
+            push!(lines, string(line("waiting: ", q[1]), " (place ", i, ")"))
+        end
         return lines
     end
 end
