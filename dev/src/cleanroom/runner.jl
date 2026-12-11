@@ -154,4 +154,4 @@ end
 
 "Runs the batch file `script` as a fresh user (no depot, an empty `home`)."
 fresh_script(script::AbstractString, home::AbstractString) =
-    run(ignorestatus(fresh_user(Cmd(["cmd", "/c", script]), home)))
+    Base.run(ignorestatus(fresh_user(Cmd(["cmd", "/c", script]), home)))

@@ -821,6 +821,19 @@ end
     rm(installer; force = true)
 end
 
+@testset "fresh_script really runs a batch file as the fresh user (Windows)" begin
+    if Platform.iswindows()
+        mktempdir() do d
+            bat = joinpath(d, "t.cmd")
+            write(bat, "@echo off\r\nexit /b 7\r\n")
+            p = C.fresh_script(bat, joinpath(d, "home"))
+            @test p.exitcode == 7   # the exit code of the script comes back
+        end
+    else
+        Helpers.skipped("fresh_script", "it runs a Windows batch file")
+    end
+end
+
 @testset "bysl cleanroom --runner: the option needs the Windows host and an .exe" begin
     if Platform.iswindows()
         status, out = run_tool("cleanroom", "--dry-run", "--runner", "--installer", "x.exe")

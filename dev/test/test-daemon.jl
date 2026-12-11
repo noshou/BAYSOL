@@ -165,7 +165,7 @@ end
         "Path" => "C:\\client\\bin",                 # Windows names the variable Path
         "BAYSOL_ROOT" => "/r", "BYSL_LOCK_TOKEN" => "tok", "BIOME" => "b",
         "NO_COLOR" => "1", "JULIA" => "/j", "JULIA_DEPOT_PATH" => "/d",
-        "UV_CACHE_DIR" => "/u",
+        "UV_CACHE_DIR" => "/u", "GITHUB_ACTIONS" => "true",
         "BAYSOL_BROKEN" => "a\nb", "HOME" => "/home/me", "PATHEXT" => ".EXE",
     )
     sent = Base.invokelatest(env_of, caller)
@@ -177,6 +177,7 @@ end
     @test "JULIA=/j" in sent
     @test "JULIA_DEPOT_PATH=/d" in sent
     @test "UV_CACHE_DIR=/u" in sent
+    @test "GITHUB_ACTIONS=true" in sent   # the clean room picks its runner mode by it
     @test !any(startswith("HOME="), sent)
     @test !any(startswith("PATHEXT="), sent)
     @test !any(startswith("Path="), sent)
