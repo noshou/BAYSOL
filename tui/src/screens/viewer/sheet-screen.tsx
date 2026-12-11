@@ -383,7 +383,7 @@ export function SheetViewerScreen(props: {
 
     // ---- the graphics view: the rendered figure of this plot as a sixel picture. It is
     // possible with a sixel terminal and a rendered figure (or a cache of it); it opens by
-    // default when the run already has the cache, else `plotType` asks for it. Zoom and pan
+    // default whenever it is possible, and falls back to Unicode otherwise. Zoom and pan
     // act on the picture the way they act on the Unicode plot while it is shown.
     const support = getSixelSupport()
     const { figures } = props

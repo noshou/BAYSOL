@@ -118,6 +118,7 @@ const USER_GUIDES = [
     "Script guide" => "script-guide",
     "Known bugs" => "known-bugs",
     "Validation notes" => "validation-notes",
+    "Continuous integration" => "ci",
 ]
 for (_, file) in USER_GUIDES
     text = read(joinpath(REPO_ROOT, "guides", file * ".md"), String)

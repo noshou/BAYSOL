@@ -1455,7 +1455,29 @@ function _removeTmp(; base = tempdir())
 end
 
 """
-    uninstall(bundle; data, i, env, home, tmp) -> Vector{String}
+    _removeUninstallEntry(own; name, value, delete) -> Union{String,Nothing}
+
+Removes the uninstall entry `name` of Settings > Apps (Windows, see
+`Platform.uninstall_key`) when its `InstallLocation` is the folder `own` or inside it. An
+entry that leads elsewhere is kept. Returns a line, or `nothing` when there is no entry
+with an install location. `value` reads a value of a key and `delete` deletes a key.
+"""
+function _removeUninstallEntry(
+    own::AbstractString;
+    name::AbstractString = Platform.UNINSTALL_KEY_NAME,
+    value = Platform.registry_value,
+    delete = Platform.registry_delete,
+)::Union{String,Nothing}
+    key = Platform.uninstall_key(name)
+    loc = value(key, "InstallLocation")
+    loc === nothing && return nothing
+    _within(loc, own) || return "kept $key (it leads to $loc)"
+    delete(key)
+    return "removed the uninstall entry $key"
+end
+
+"""
+    uninstall(bundle; data, i, env, home, tmp, uninstallKey) -> Vector{String}
 
 Removes the app side: the icons, menu entry, app bundle or shortcut, Desktop icon and
 PATH link that the install manifest names (an entry only if it leads into `bundle`, see
@@ -1466,6 +1488,8 @@ structure cache only if it carries the marker or is empty, then the rest of
 `Platform.cache_dir`) and the empty `<tmp>/baysol` (`tmp` is the temporary folder).
 The Dock entry of BAYSOL goes too on macOS. The projects folder stays unless
 `data = true`, but the empty `settings.json` the interface made in it does not.
+On Windows the uninstall entry `uninstallKey` (the name under `uninstall_key`) goes too,
+when it leads to the folder of the app; `nothing` (the default) leaves the registry alone.
 
 # Returns
 A line for each thing removed or kept.
@@ -1474,7 +1498,8 @@ A line for each thing removed or kept.
 An `IOError` if something cannot be removed.
 """
 function uninstall(bundle::AbstractString; data::Bool = false,
-    i::Union{Install,Nothing} = nothing, env = ENV, home = homedir(), tmp = tempdir())
+    i::Union{Install,Nothing} = nothing, env = ENV, home = homedir(), tmp = tempdir(),
+    uninstallKey::Union{AbstractString,Nothing} = nothing)
     log = String[]
     cfg = installFile(; env, home)
     i = something(i, readInstall(cfg), defaultInstall(; env, home))
@@ -1524,6 +1549,11 @@ function uninstall(bundle::AbstractString; data::Bool = false,
        !_within(cfgDir, i.home)
         rm(cfgDir)
         push!(log, "removed $cfgDir")
+    end
+    # the uninstall entry goes before the folder it names is removed
+    if uninstallKey !== nothing && Platform.iswindows()
+        line = _removeUninstallEntry(own; name = uninstallKey)
+        line === nothing || push!(log, line)
     end
     isdir(own) && push!(log,
         _removeBundle(own, String[i.home, i.structureCache, dirname(cfg)]))
@@ -2671,7 +2701,13 @@ function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
                             "Everything, projects too (no undo)", "Back"]))
                     if what == 1
                         if _askYesNo(io, "Remove the app and its caches?", false)
-                            _show(io, _quiet(() -> uninstall(bundle; i = cur, env, home)))
+                            _show(
+                                io,
+                                _quiet(
+                                    () -> uninstall(bundle; i = cur, env, home,
+                                        uninstallKey = Platform.UNINSTALL_KEY_NAME),
+                                ),
+                            )
                             gone = true
                         else
                             println(io, "Nothing removed.")
@@ -2684,7 +2720,8 @@ function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
                                 io,
                                 _quiet(
                                     () ->
-                                        uninstall(bundle; data = true, i = cur, env, home),
+                                        uninstall(bundle; data = true, i = cur, env, home,
+                                            uninstallKey = Platform.UNINSTALL_KEY_NAME),
                                 ),
                             )
                             gone = true

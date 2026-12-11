@@ -244,7 +244,7 @@ export function useGraphicFrame(args: {
             run: () => renderOffThread(req),
             done: (frame) => {
                 // the worker has written the sixel cache of a fit view: the viewer's
-                // knowledge of the cache follows (the view opens as graphics next time)
+                // knowledge of the cache follows (the cache is then read, not rendered)
                 if (v.zoom === 1 && t.writable)
                     storedRef.current({
                         sequence: frame.sequence,

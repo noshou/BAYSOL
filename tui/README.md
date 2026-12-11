@@ -856,7 +856,9 @@ with `shift+p` again (not offered for the comparison, which has no plots). The p
 pager's keys (above) and **`shift+=`** (`+`) and **`shift+-`** (`_`) zoom in and out: they step to the next larger or smaller saved size of the plots (the
 largest that fits is chosen at first; the keys appear only while a larger or smaller size exists). `shift+t`
 switches the plot type: the Unicode plot or the rendered figure (sixel graphics; offered only where the terminal
-draws sixel and the figure is rendered). The status line ends with one sentence about the column under the cursor (on the `run` sheet, about the selected row), cut to fit one line.
+draws sixel and the figure is rendered). The rendered figure opens first, whenever the terminal draws sixel and
+the figure is rendered; the Unicode plot opens when the terminal cannot draw sixel or the figure file is missing.
+A choice made with `shift+t` stays while the viewer is open. The status line ends with one sentence about the column under the cursor (on the `run` sheet, about the selected row), cut to fit one line.
 A very large
 sheet is cut at a limit, and the status line says so. The first row is frozen when it is text. The viewer never
 writes, locks or changes a file.

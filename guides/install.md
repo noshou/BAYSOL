@@ -132,8 +132,11 @@ Double-click it: the folder page offers the folder the `.exe` is in; press *Inst
 the `baysol` folder there and runs the setup wizard (`baysol.exe setup --installer`, a console
 window of its own); the `.exe` removes itself, without a question, when the wizard exits with
 status 0 (setup accepted). If the wizard ends otherwise (23 cancelled, 22 uninstalled, 130, 1, a
-crash, a closed window) the `.exe` stays. The installer itself adds no uninstaller, registry entry
-or shortcut (the wizard makes the Start menu entry; Windows has no interface to pin to the
+crash, a closed window) the `.exe` stays. The installer adds no uninstaller program and no
+shortcut. It writes one entry for the current user in Settings > Apps (no administrator rights):
+it shows BAYSOL, its version, its size on disk, and *Uninstall* starts the setup wizard, where
+you choose *Uninstall*. The wizard removes the entry when it uninstalls. The wizard makes the
+Start menu entry; Windows has no interface to pin to the
 taskbar: right-click the Start menu entry, *Pin to taskbar*). The removal is a hidden helper that
 retries `del` on the `.exe` until it is gone (a running file cannot be deleted, so it succeeds
 once the installer has ended). To install without a window into
@@ -147,9 +150,19 @@ The program is **not signed**, so Windows SmartScreen warns that it is from an
 unknown publisher: choose *More info*, then *Run anyway*, and only for a file you got from the BAYSOL
 releases page. **Disk space:** the installer compresses the folder with NTFS (`compact /EXE:LZX`);
 it takes about 257 MB on disk (Explorer's "Size on disk"), while Explorer's "Size" still shows the
-1.0 GB it would take uncompressed (NTFS compression cannot change that). The installer's last
+1.0 GB it would take uncompressed (NTFS compression cannot change that). Settings > Apps shows
+the size on disk, from the same entry. The installer's last
 lines and the setup wizard's install step print both figures, and the folder's tooltip
-(`desktop.ini`) shows them too; about 1 GB must be free while the installer runs.
+(`desktop.ini`) shows them too; about 1 GB must be free while the installer runs. The
+installed `baysol` folder holds ordinary files. NTFS compresses each file in place, so you can
+open every file, and each file reports its full size under "Size". The folder's Properties
+window shows the small figure under "Size on disk". (On Linux the program is one SquashFS image
+file, mounted at each run, so a file manager shows one small file.)
+Before it writes anything the installer checks that free space: the unpacked folder plus 64 MB. When the
+volume has less, a silent install stops with exit status 5 and writes nothing else. It prints
+how much is needed and how much is free on standard output. The directory page's Next shows the
+same text in a message box, and does not go on. Free more space on that volume, or install to another
+NTFS volume (`/D=`, or the directory page).
 
 ### Installing the packaged app on macOS (Apple Silicon)
 

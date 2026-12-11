@@ -4,7 +4,7 @@
 
 """
 One planned run: `kind` is :wsl, :musl, :userns,
-:sandbox, :macos or :skip; `skip` the reason.
+:sandbox, :runner, :macos or :skip; `skip` the reason.
 """
 struct Run
     target::String
@@ -94,7 +94,7 @@ Sandbox is a skip with its enabling command). Every skip is a failure of the run
 """
 function plan(system::Symbol = Platform.os(), arch::Symbol = Platform.arch();
     targets = nothing, installer::AbstractString = "", userns::Bool = false,
-    wsl::Bool = false, sandbox::Bool = false)::Vector{Run}
+    wsl::Bool = false, sandbox::Bool = false, runner::Bool = false)::Vector{Run}
     names =
         targets === nothing ?
         filter(n -> has_image(target_named(n), arch), DEFAULT_TARGETS) :
@@ -127,7 +127,10 @@ function plan(system::Symbol = Platform.os(), arch::Symbol = Platform.arch();
     ]
     if system === :windows
         runs = Run[]
-        if file in (:any, :exe)
+        if file in (:any, :exe) && runner
+            why = x64 ? "" : notx64
+            push!(runs, Run("runner", :runner, why, inst))
+        elseif file in (:any, :exe)
             why = !x64 ? notx64 : sandbox ? "" : SANDBOX_SKIP_LINE
             push!(runs, Run("sandbox", :sandbox, why, inst))
         end
@@ -138,6 +141,23 @@ function plan(system::Symbol = Platform.os(), arch::Symbol = Platform.arch();
     why = userns ? "" : USERNS_SKIP
     missing_image(n) = has_image(target_named(n), arch) ? "" : "no image for $arch"
     return [Run(n, :userns, isempty(why) ? missing_image(n) : why, inst) for n in names]
+end
+
+"""
+    use_runner(system; flag, installer, env, sandbox) -> Bool
+
+Whether the Windows clean room is the runner target (this machine) instead of the Windows
+Sandbox. True for an `.exe` on Windows when the option `--runner` is given (`flag`), or
+when the environment `env` says `GITHUB_ACTIONS=true` and there is no Sandbox. Every other
+case is false. Pure: the caller passes the environment and the probes.
+"""
+function use_runner(system::Symbol; flag::Bool, installer::AbstractString = "",
+    env::AbstractDict = Dict{String,String}(), sandbox::Bool = false)::Bool
+    system === :windows || return false
+    ext = lowercase(splitext(basename(installer))[2])
+    isempty(ext) || ext == ".exe" || return false
+    flag && return true
+    return get(env, "GITHUB_ACTIONS", "") == "true" && !sandbox
 end
 
 "Prints the plan: a run line, or a `skipped:` line with its reason."

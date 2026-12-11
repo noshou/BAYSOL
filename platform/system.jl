@@ -753,3 +753,95 @@ end
 
 "The user id on Unix, `nothing` on Windows."
 uid() = iswindows() ? nothing : Int(ccall(:getuid, Cuint, ()))
+
+"""
+The name of the uninstall entry of BAYSOL: its key under [`uninstall_key`](@ref), read by
+Settings > Apps. The installer writes it and the setup wizard removes it.
+"""
+const UNINSTALL_KEY_NAME = "BAYSOL"
+
+"""
+    uninstall_key(name = UNINSTALL_KEY_NAME) -> String
+
+The registry key of an uninstall entry for the current user (`HKCU`, no administrator
+rights): `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\<name>`, as
+`reg.exe` takes it.
+"""
+uninstall_key(name::AbstractString = UNINSTALL_KEY_NAME)::String =
+    "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" * name
+
+"""
+    registry_value(key, name; run = _reg_run) -> Union{String,Nothing}
+
+The data of the value `name` of the registry `key` (`reg query`), as text (`0x1` for a
+DWORD), or `nothing` when the key or the value is absent. Windows only: `nothing` on any
+other system.
+"""
+function registry_value(key::AbstractString, name::AbstractString;
+    run = _reg_run)::Union{String,Nothing}
+    iswindows() || return nothing
+    out = run(`reg query $key /v $name`)
+    out === nothing && return nothing
+    for line in eachline(IOBuffer(out))
+        m = match(r"^\s+(\S+)\s+REG_\w+\s+(.*?)\s*$", line)
+        m === nothing && continue
+        m[1] == name && return String(m[2])
+    end
+    return nothing
+end
+
+"""
+    registry_dword(key, name) -> Union{Int,Nothing}
+
+A DWORD value as an integer (`0x1` reads as 1), or `nothing`: see [`registry_value`](@ref).
+"""
+function registry_dword(key::AbstractString, name::AbstractString; run = _reg_run)
+    text = registry_value(key, name; run)
+    text === nothing && return nothing
+    startswith(text, "0x") || return nothing
+    return tryparse(Int, text[3:end]; base = 16)
+end
+
+"""
+    registry_export(key, file; run = _reg_run) -> Bool
+
+Writes the key `key` and its values to `file` (`reg export`, which replaces `file`). Whether
+the key existed and was written. Windows only.
+"""
+function registry_export(key::AbstractString, file::AbstractString; run = _reg_run)::Bool
+    iswindows() || return false
+    return run(`reg export $key $file /y`) !== nothing
+end
+
+"""
+    registry_import(file; run = _reg_run) -> Bool
+
+Reads back the `file` of [`registry_export`](@ref) (`reg import`). Windows only.
+"""
+function registry_import(file::AbstractString; run = _reg_run)::Bool
+    iswindows() || return false
+    return run(`reg import $file`) !== nothing
+end
+
+"""
+    registry_delete(key; run = _reg_run) -> Bool
+
+Deletes the registry `key` with everything in it (`reg delete /f`). Whether the key was
+there and is gone. Nothing happens and `false` comes back on any other system.
+"""
+function registry_delete(key::AbstractString; run = _reg_run)::Bool
+    iswindows() || return false
+    return run(`reg delete $key /f`) !== nothing
+end
+
+"""
+    _reg_run(cmd) -> Union{String,Nothing}
+
+Runs a `reg.exe` command and returns its standard output, or `nothing` when it fails (a key
+or value that is absent is a failure of `reg`).
+"""
+function _reg_run(cmd::Cmd)::Union{String,Nothing}
+    out = IOBuffer()
+    ok = success(pipeline(cmd; stdout = out, stderr = devnull))
+    return ok ? String(take!(out)) : nothing
+end

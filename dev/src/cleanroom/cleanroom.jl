@@ -12,7 +12,7 @@ module Cleanroom
 
 using ..Common
 using ..Platform: Platform
-using ..PkgTool: SMOKE_CRASH
+using ..PkgTool: SMOKE_CRASH, fresh_user
 using Downloads
 using SHA
 
@@ -23,6 +23,7 @@ include("windows.jl")
 include("wsl.jl")
 include("userns.jl")
 include("macos.jl")
+include("runner.jl")
 include("run.jl")
 
 end # module Cleanroom

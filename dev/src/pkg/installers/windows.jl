@@ -5,28 +5,35 @@
 """
 The NSIS script of the Windows installer, a template: `@SOURCE@` is the folder `baysol` to
 pack, `@OUT@` the installer file, `@VERSION@` the version, `@BS@` a backslash. One file
-(no zip); no uninstaller, no registry, no shortcuts (the setup wizard owns those). Default
+(no zip); no uninstaller, no shortcuts (the setup wizard owns those). The per-user uninstall
+entry of Settings > Apps is the one registry write: it is written after `compact.exe`
+(`NSIS_MEASURE`), and the wizard's uninstall removes it. Default
 folder: the folder of the `.exe`, changeable on the directory page or with `/D=`; the
 installer makes `baysol` in it. `/S` is silent. After the files are installed, unless `/S`
-or `/NOSETUP` (any position), it runs `<dir>aysolaysol.exe setup --installer` with
-`ExecWait` (a console program in its own window) and keeps the file unless the exit status
-is 0 (setup accepted: 23 cancelled, 22 uninstalled, 130, 1, a crash and a program that
-cannot start all keep it). The finish page has no checkbox: the switch is the option. A
-successful install then deletes the installer file without asking: a hidden `cmd` retries
-`del /F /Q` on it up to 60 times, 1 s apart, until it is gone (a running file cannot be
-deleted, so the delete succeeds when the installer has ended; the order comes from the
-file lock, the second is only the pace of the retries). `--keep` or `/KEEP` (any position)
-never deletes. A failure, also a `/D=` folder NSIS would silently replace by the default
-one, exits with status 2 and keeps the file. BAYSOL needs an NTFS volume (`compact.exe`
-compresses the files in place): the directory page does not accept a folder on another
-volume (its Next explains why), and a silent install into one exits with status 3 before
-anything is written. A folder that already holds `baysol` is never installed into: the
-directory page does not accept it (its Next explains why), and a silent install into one
-exits with status 4 before anything is written or deleted, so the earlier install is left
-alone (uninstall it with its setup wizard first). A `compact.exe` that cannot run or fails
-also exits with status 3,
-after the folder `baysol` that this run made is removed; the installer file is kept.
-Compression is a hard requirement: BAYSOL is never left installed uncompressed.
+or `/NOSETUP` (any position), it runs `<dir>\\baysol\\bin\\baysol.exe setup --installer`
+with `ExecWait` (a console program in its own window) and keeps the file unless the exit
+status is 0 (setup accepted: 23 cancelled, 22 uninstalled, 130, 1, a crash and a program
+that cannot start all keep it). The finish page has no checkbox: the switch is the option.
+A successful install then deletes the installer file without asking: a hidden `cmd`
+retries `del /F /Q` on it up to 60 times, 1 s apart, until it is gone (a running file
+cannot be deleted, so the delete succeeds when the installer has ended; the order comes
+from the file lock, the second is only the pace of the retries). `--keep` or `/KEEP` (any
+position) never deletes. A failure, also a `/D=` folder NSIS would silently replace by the
+default one, exits with status 2 and keeps the file. BAYSOL needs an NTFS volume
+(`compact.exe` compresses the files in place): the directory page does not accept a folder
+on another volume (its Next explains why), and a silent install into one exits with status
+3 before anything is written. A folder that already holds `baysol` is never installed
+into: the directory page does not accept it (its Next explains why), and a silent install
+into one exits with status 4 before anything is written or deleted, so the earlier install
+is left alone (uninstall it with its setup wizard first). The folder is written
+uncompressed before it is compressed, so the volume needs the unpacked size plus
+[`INSTALL_MARGIN_MIB`](@ref) free: a silent install into a volume with less exits with
+status 5 before anything is written or deleted, and prints on standard output how much is
+needed and how much is free (`WriteStdout`: the text is converted to ANSI, then written to
+the handle). The directory page says the same in a message box, and its Next does not go
+on. A `compact.exe` that cannot run or fails also exits with status 3, after the folder
+`baysol` that this run made is removed; the installer file is kept. Compression is a hard
+requirement: BAYSOL is never left installed uncompressed.
 """
 const NSIS_TEMPLATE = raw"""
 Unicode true
@@ -124,6 +131,19 @@ Function .onInit
       Abort
     ${EndIf}
   ${EndIf}
+  ; a silent install into a volume without room for the folder (written before it is
+  ; compressed) stops here too, before anything is made
+  ${If} ${Silent}
+    StrCpy $0 $INSTDIR
+    Call FreeRoom
+    ${If} $1 >= 0
+    ${AndIf} $1 < @NEED_MIB@
+      Call RoomMessage
+      Call WriteStdout
+      SetErrorLevel 5
+      Abort
+    ${EndIf}
+  ${EndIf}
 FunctionEnd
 
 ; The folder chosen on the directory page must be on an NTFS volume (compact.exe) and must
@@ -141,6 +161,14 @@ Function .onVerifyInstDir
     MessageBox MB_OK|MB_ICONSTOP $0
     Abort
   ${EndIf}
+  StrCpy $0 $INSTDIR
+  Call FreeRoom
+  ${If} $1 >= 0
+  ${AndIf} $1 < @NEED_MIB@
+    Call RoomMessage
+    MessageBox MB_OK|MB_ICONSTOP $2
+    Abort
+  ${EndIf}
 FunctionEnd
 
 ; VolumeFs: $0 in, a folder (it may not exist yet); $1 out, the file system of its volume,
@@ -156,6 +184,42 @@ Function VolumeFs
       StrCpy $1 $4
     ${EndIf}
   ${EndIf}
+FunctionEnd
+
+; FreeRoom: $0 in, a folder (it may not exist yet); $1 out, the MiB free on its volume,
+; -1 when Windows cannot tell (then nothing is refused for room)
+Function FreeRoom
+  StrCpy $1 -1
+  System::Call 'kernel32::GetVolumePathNameW(${VOL_ROOT_ARGS}) i .r3'
+  ${If} $3 <> 0
+    System::Call 'kernel32::GetDiskFreeSpaceExW(w r2, *l .r4, *l, *l) i .r3'
+    ${If} $3 <> 0
+      ; the byte count is 64 bits: System::Int64Op divides it, IntOp is not used here
+      System::Int64Op $4 / 1048576
+      Pop $1
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+; RoomMessage: $0 the folder, $1 the MiB free; $2 out, the text that says what is needed
+Function RoomMessage
+  StrCpy $2 "Not enough free space on $0: BAYSOL needs @NEED_MIB@ MB, $1 MB is free."
+  StrCpy $2 "$2$\r$\nThe folder is written uncompressed before it is compressed."
+FunctionEnd
+
+; WriteStdout: $2 out, to standard output with a line end, as ANSI text (a console or a pipe
+; the caller gave the program; a GUI program with no such handle writes nothing)
+!define WCMB_ARGS "i 0, i 0, t r2, i -1"
+Function WriteStdout
+  StrCpy $2 "$2$\r$\n"
+  System::Call 'kernel32::GetStdHandle(i -11) p.r4'
+  System::Call 'kernel32::WideCharToMultiByte(${WCMB_ARGS}, p 0, i 0, p 0, p 0) i .r3'
+  System::Alloc $3
+  Pop $8
+  System::Call 'kernel32::WideCharToMultiByte(${WCMB_ARGS}, p r8, i r3, p 0, p 0) i .r9'
+  IntOp $3 $3 - 1
+  System::Call 'kernel32::WriteFile(p r4, p r8, i r3, *i .r6, p 0) i .r5'
+  System::Free $8
 FunctionEnd
 
 @MEASURE_FN@Section
@@ -291,6 +355,29 @@ const NSIS_MEASURE = raw"""
     DetailPrint "The folder tooltip (desktop.ini) could not be written"
   ${EndIf}
   DetailPrint "$R4"
+  ; the uninstall entry of Settings > Apps (per user, no administrator rights), written
+  ; before the setup runs, so a wizard uninstall (status 22) finds it and removes it
+  !define BAYSOL_UNINST "@UNINST@"
+  ClearErrors
+  WriteRegStr HKCU "${BAYSOL_UNINST}" "DisplayName" "BAYSOL"
+  WriteRegStr HKCU "${BAYSOL_UNINST}" "DisplayVersion" "@VERSION@"
+  WriteRegStr HKCU "${BAYSOL_UNINST}" "Publisher" "BAYSOL"
+  WriteRegStr HKCU "${BAYSOL_UNINST}" "InstallLocation" "$INSTDIR@BS@baysol"
+  WriteRegStr HKCU "${BAYSOL_UNINST}" "DisplayIcon" "$INSTDIR@BS@baysol@BS@baysol.ico"
+  StrCpy $R6 '"$INSTDIR@BS@baysol@BS@bin@BS@baysol.exe" setup'
+  WriteRegStr HKCU "${BAYSOL_UNINST}" "UninstallString" $R6
+  WriteRegDWORD HKCU "${BAYSOL_UNINST}" "NoModify" 1
+  WriteRegDWORD HKCU "${BAYSOL_UNINST}" "NoRepair" 1
+  ; the size on disk in KiB, only when every file was measured: the logical size is not
+  ; the size on disk, so no size is written otherwise
+  ${If} $Missing = 0
+    WriteRegDWORD HKCU "${BAYSOL_UNINST}" "EstimatedSize" $Disk
+  ${Else}
+    DeleteRegValue HKCU "${BAYSOL_UNINST}" "EstimatedSize"
+  ${EndIf}
+  ${If} ${Errors}
+    DetailPrint "The uninstall entry of Settings > Apps could not be written"
+  ${EndIf}
 """
 
 """
@@ -321,23 +408,48 @@ FunctionEnd
 
 """
 
+"The MiB added to the unpacked size when the installer checks the free space."
+const INSTALL_MARGIN_MIB = 64
+
 """
-    nsis_script(source, out; version = "") -> String
+    install_room_mib(source) -> Int
+
+The MiB the installer needs free on its volume: the folder `source` as it is written
+uncompressed (its files' sizes, rounded up to MiB), plus [`INSTALL_MARGIN_MIB`](@ref).
+A `source` that is not a folder counts as empty.
+"""
+function install_room_mib(source)::Int
+    unpacked = sum(values(tree_sizes(String(source))); init = 0)
+    return cld(unpacked, 1024^2) + INSTALL_MARGIN_MIB
+end
+
+"""
+    nsis_script(source, out; version = "", room_mib = install_room_mib(source)) -> String
 
 The NSIS script ([`NSIS_TEMPLATE`](@ref)) that packs the folder `source` into the
 installer `out`; the installer compresses the installed files ([`NSIS_COMPRESS`](@ref)).
+The installer refuses, before it writes anything, a volume with fewer than `room_mib` MiB
+free ([`install_room_mib`](@ref) by default). The number is written into the script as text.
 """
 function nsis_script(
     source,
     out;
     version::AbstractString = "",
+    room_mib::Integer = install_room_mib(source),
+    uninstall_key::AbstractString = Platform.UNINSTALL_KEY_NAME,
 )::String
+    occursin(r"^[A-Za-z0-9._-]+$", uninstall_key) ||
+        throw(ArgumentError("the uninstall key name $(repr(uninstall_key)) is not plain"))
     s = replace(NSIS_TEMPLATE, "@COMPRESS@" => NSIS_COMPRESS, "@MEASURE@" => NSIS_MEASURE,
-        "@MEASURE_FN@" => NSIS_MEASURE_FN)
+        "@MEASURE_FN@" => NSIS_MEASURE_FN, "@NEED_MIB@" => string(room_mib))
     s = replace(s, "@SOURCE@" => rstrip(String(source), ['/', '\\']))
-    s = replace(s, "@OUT@" => String(out), "@VERSION@" => String(version))
+    s = replace(s, "@OUT@" => String(out), "@VERSION@" => String(version),
+        "@UNINST@" => UNINSTALL_ROOT * "\\" * uninstall_key)
     return replace(s, "@BS@" => "\\")
 end
+
+"The registry path under HKCU of the uninstall entries (no key name; the script adds it)."
+const UNINSTALL_ROOT = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall"
 
 "The command that compiles the NSIS `script` (quiet: errors and warnings only)."
 nsis_create_command(makensis, script) = `$makensis -V2 $script`
@@ -444,6 +556,23 @@ function nsis_smoke(
     wait_gone::Real = 30,
     run = smoke_run,
     attributes = file_attributes,
+    key::AbstractString = Platform.UNINSTALL_KEY_NAME,
+    entry = uninstall_entry_problems,
+)
+    return keep_uninstall_entry(key) do
+        nsis_smoke_runs(exe, bundle; timeout, wait_gone, run, attributes, key, entry)
+    end
+end
+
+function nsis_smoke_runs(
+    exe,
+    bundle;
+    timeout::Real,
+    wait_gone::Real,
+    run,
+    attributes,
+    key::AbstractString,
+    entry,
 )
     want = tree_sizes(bundle)
     mktempdir(dirname(abspath(exe))) do scratch
@@ -457,6 +586,8 @@ function nsis_smoke(
             ok || return (false, "the installer ended with status $code: $out")
             tip = folder_tip_problems(joinpath(dest, "baysol"); attributes)
             isempty(tip) || return (false, join(tip, "; "))
+            wrong = entry(key, joinpath(dest, "baysol"))
+            isempty(wrong) || return (false, "the uninstall entry: " * join(wrong, "; "))
             got = tree_sizes(joinpath(dest, "baysol"))
             delete!(got, "desktop.ini")   # the folder tooltip, checked just above
             if got != want
@@ -486,4 +617,88 @@ function nsis_smoke(
             "kept itself with --keep",
         )
     end
+end
+
+"""
+    keep_uninstall_entry(f, key)
+
+Runs `f` and then puts the uninstall entry `key` back as it was before: the copies of an
+installer write it, and a smoke run must not leave it on the machine of the build. A key
+that was there is imported again from a file saved first, one that was not is deleted.
+Windows only (on other systems the registry calls do nothing).
+"""
+function keep_uninstall_entry(f, key::AbstractString)
+    path = Platform.uninstall_key(key)
+    file = tempname() * ".reg"
+    had = Platform.registry_export(path, file)
+    try
+        return f()
+    finally
+        had ? Platform.registry_import(file) : Platform.registry_delete(path)
+        rm(file; force = true)
+    end
+end
+
+"""
+    size_on_disk_kib(dir) -> Union{Int,Nothing}
+
+The size on disk of the files below `dir` in KiB, summed the way the installer sums it
+(`GetCompressedFileSizeW` of each file, rounded down to KiB, then added), without the
+folder tooltip `desktop.ini` at the top, which the installer writes after it measures.
+`nothing` when Windows cannot tell the size of one file (the installer then writes no
+size). Windows only.
+"""
+function size_on_disk_kib(dir::AbstractString)::Union{Int,Nothing}
+    total = 0
+    tip = joinpath(dir, "desktop.ini")
+    for (d, _, files) in walkdir(dir), f in files
+        p = joinpath(d, f)
+        p == tip && continue
+        n = ccall((:GetCompressedFileSizeW, "kernel32"), UInt32,
+            (Cwstring, Ptr{UInt32}), p, C_NULL)
+        n == 0xffffffff && return nothing
+        total += Int(n) ÷ 1024
+    end
+    return total
+end
+
+"""
+    uninstall_entry_problems(key, dir; text, dword, size) -> Vector{String}
+
+What is wrong with the uninstall entry `key` for the installed folder `dir` (Windows): the
+name, the install location, the two flags, the uninstall command, the icon file and the
+size. `EstimatedSize` must equal [`size_on_disk_kib`](@ref) of `dir`, or be absent when
+that is `nothing`. `text`, `dword` and `size` read the registry and the folder (a test
+passes its own).
+
+# Returns
+One line per problem; empty when the entry is right.
+"""
+function uninstall_entry_problems(
+    key::AbstractString,
+    dir::AbstractString;
+    text = Platform.registry_value,
+    dword = Platform.registry_dword,
+    size = size_on_disk_kib,
+)::Vector{String}
+    path = Platform.uninstall_key(key)
+    problems = String[]
+    text(path, "DisplayName") == "BAYSOL" || push!(problems, "no DisplayName BAYSOL")
+    where = text(path, "InstallLocation")
+    lowercase(normpath(something(where, ""))) == lowercase(normpath(dir)) ||
+        push!(problems, "InstallLocation is not $dir")
+    dword(path, "NoModify") == 1 || push!(problems, "NoModify is not 1")
+    dword(path, "NoRepair") == 1 || push!(problems, "NoRepair is not 1")
+    cmd = text(path, "UninstallString")
+    occursin("bin\\baysol.exe\" setup", something(cmd, "")) ||
+        push!(problems, "UninstallString does not run the wizard")
+    isfile(joinpath(dir, "baysol.ico")) || push!(problems, "no baysol.ico for DisplayIcon")
+    est = dword(path, "EstimatedSize")
+    want = size(dir)
+    if want === nothing
+        est === nothing || push!(problems, "EstimatedSize without a measured size")
+    else
+        est == want || push!(problems, "EstimatedSize is $est, the size on disk is $want")
+    end
+    return problems
 end

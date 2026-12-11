@@ -11,12 +11,10 @@ decompressed); it is untested. The Windows x64 and Linux x64 packages were built
 
 ## To do
 
-- **Rendered figures by default** (next release): once the figures are rendered and the terminal
-  can show them, they should be what the interface opens, not the Unicode plots.
-- **`FIGURES_DPI` is not tried with a real LaTeX run**: the setting (36 to 1200, default 150)
-  reaches `pdftocairo`/`pdftoppm` for the PNG figures, and the tests check the values and the
-  keywords, but no test compiles a figure to a PNG and reads its size. The terminal interface
-  rasterises the PDF for display at its own resolution and does not use the setting.
+- **`FIGURES_DPI` with a real LaTeX run on Windows**: `test/unit-tests/units/test-figure-dpi.jl`
+  compiles a PNG at 72 and 144 DPI and checks the sizes. It passed in WSL (Ubuntu-24.04). On
+  Windows it has not run: no `pdflatex` or `pdftocairo` is installed there, so it prints a
+  `skipped:` line until `bysl deps` installs them (TeX is optional).
 - **macOS: the main program may not be compressed on disk** when `ditto --hfsCompression` is
   used (no `applesauce`): in the 0.6.0 clean-room install of both macOS builds `baysol` (about
   635 MiB) had no APFS `compressed` flag, while the other two executables did. The installer
@@ -60,7 +58,12 @@ now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
 
 - *The Windows installer needs about 1 GB of free space at the start.* It writes the whole plain
   folder (996 MB, `File /r` in `NSIS_TEMPLATE`) and only then runs `compact.exe /C /EXE:LZX` on it
-  (`NSIS_COMPRESS`). The final size was 257 MB on disk (ratio 3.9 to 1); Explorer shows the
+  (`NSIS_COMPRESS`). Now it checks the free space of the volume first (unpacked size plus 64 MB):
+  a silent install with too little exits with status 5 before anything is written, and prints how
+  much is needed and free. The directory page's Next shows the same text. The need itself is
+  unchanged. Not verified: the status 5 test and the stdout text are not run on a real machine
+  yet (only the live NSIS test on this Windows host), and the directory page was not run (GUI
+  path). The final size was 257 MB on disk (ratio 3.9 to 1); Explorer shows the
   logical 1.0 GB under "Size" and the real one under "Size on disk". Measured: a folder marked
   compressed before the write takes the files at 2.0 to 1 (about 500 MB at the peak), but then
   `compact /EXE:LZX` skips them (0 files), so the final size is 500 MB, not 257 MB. The peak
@@ -73,13 +76,22 @@ now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
   unpacked uncompressed. Mitigated: the installer writes `desktop.ini` into the folder, with
   an `InfoTip` that gives the size on disk and Explorer's "Size" (the folder and the file are
   marked system, the only way Explorer reads the tooltip); the installer's last lines and the
-  setup wizard's install step print both figures too. Not done: the installer's
-  `EstimatedSize` (the uninstall key that Settings > Apps reads) is not written, because the
-  installer has no uninstall key (a decision for the user). Still open: NTFS compression
-  cannot change the logical size, so the only real fix is a smaller logical folder (shrinking
-  `baysol.exe`, 666 MB, see the macOS size goal in `notes/next-todo.md`) or a packaging that
-  is not a plain compressed folder, as on Linux (not studied for Windows). Whether Explorer
-  shows the tooltip is not verified on a real Windows desktop.
+  setup wizard's install step print both figures too. Done (December 2026): the installer writes
+  a per-user (HKCU) uninstall entry for Settings > Apps, with `EstimatedSize` = the size on disk
+  (KiB), and its `UninstallString` runs the wizard's uninstall; the wizard removes the entry.
+  Not verified on a real Windows desktop: Settings > Apps was not opened, its size was not seen
+  and its Uninstall button was not clicked. Not verified: the Explorer "Size" part below.
+  What is on disk: the install is a plain folder of real files. NTFS compresses each file in
+  place (a property of the file, not a container). Each file keeps its logical size, so Explorer
+  "Size" cannot show the small figure. Linux differs: the program is one SquashFS image file.
+  Routes studied in December 2026 to show one small size (web searches, not tested on a real
+  machine): (a) a mounted image needs a kernel driver (WinFsp, Dokan) or the Windows
+  Projected File System feature, each installed once with administrator rights, or an
+  administrator for a VHD or VHDX attach; (b) a shell extension (column handler or property
+  handler) needs a native DLL, which the repository does not allow, and a column handler may
+  not work in current Windows; (c) an unpack at start breaks the rule that compression is
+  the filesystem's. Decision: none of these is built. Not studied: whether `squashfuse` builds
+  against WinFsp. Whether Explorer shows the tooltip is not verified on a real Windows desktop.
 - *Quitting still leaves a window that says `[Process completed]`* (macOS). The launcher of the
   package (`launcher` in `dev/src/pkg/`) should close its own Terminal window after a clean
   end, but the window stays. The cause is not confirmed. One fault found: the launcher takes the

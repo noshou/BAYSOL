@@ -65,10 +65,11 @@ function kill_tree(proc)
     return nothing
 end
 
-function relay(from, to)
+function relay(from, to; touch = () -> nothing)
     try
         while !eof(from)
             write(to, readavailable(from))
+            touch()
         end
     catch e
         e isa Union{Base.IOError,EOFError} || rethrow()
@@ -118,7 +119,9 @@ function run_sub(sock, err, reg, launcher, root, cwd, env, args; heavy)
         proc = run(pipeline(cmd; stdin = devnull, stdout = so, stderr = se); wait = false)
         close(so.in)
         close(se.in)
-        relays = [@async(relay(so, sock)), @async(relay(se, out))]
+        job === nothing || (job.proc[] = proc)
+        touch = () -> Jobs.touch!(reg)
+        relays = [@async(relay(so, sock; touch)), @async(relay(se, out; touch))]
         # a client that went away (^c) takes its command with it
         @async begin
             try
@@ -224,6 +227,13 @@ function serve(state::AbstractString, socket::AbstractString; idle::Real = 8 * 3
                     close(sock)
                 elseif head == "JOBS"
                     foreach(l -> println(sock, l), Jobs.describe(reg))
+                    close(sock)
+                elseif startswith(head, "CANCEL ")
+                    place = tryparse(Int, strip(head[8:end]))
+                    job =
+                        place === nothing ? nothing :
+                        Jobs.cancel_place!(reg, place; kill = kill_tree)
+                    println(sock, job === nothing ? "none" : "cancelled `bysl $(job.tool)`")
                     close(sock)
                 elseif head == "STOP"
                     if Jobs.busy(reg)

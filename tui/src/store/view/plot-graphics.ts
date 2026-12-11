@@ -212,9 +212,9 @@ export function graphicsRefusal(facts: {
 }
 
 /**
- * Which view a plot opens in: graphics when the run already has the cache of the figure
- * (a graphic was made before), else Unicode until the user asks for graphics. A choice
- * made with the key wins.
+ * Which view a plot opens in: graphics whenever it is possible ([[canGraphics]]: a sixel
+ * terminal and a rendered figure or a cache), else Unicode (a terminal without sixel, or a
+ * figure that is not rendered). A choice made with the key wins.
  *
  * @param facts - the plot's facts.
  * @param pick - the user's last choice, `undefined` before any.
@@ -225,7 +225,7 @@ export function chosenView(
     pick: "graphics" | "unicode" | undefined,
 ): "graphics" | "unicode" {
     if (!canGraphics(facts)) return "unicode"
-    return (pick ?? (facts.cached ? "graphics" : "unicode")) as "graphics" | "unicode"
+    return pick ?? "graphics"
 }
 
 /**
