@@ -90,10 +90,10 @@ jobs:
       - name: Swap file (Linux; the build preflight wants 18 GiB of RAM plus swap)
         if: runner.os == 'Linux'
         run: |
-          sudo fallocate -l 16G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          sudo fallocate -l 16G /swapfile-baysol
+          sudo chmod 600 /swapfile-baysol
+          sudo mkswap /swapfile-baysol
+          sudo swapon /swapfile-baysol
           free -g | head -3
       - name: System packages (macOS)
         if: runner.os == 'macOS'
