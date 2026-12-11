@@ -1,30 +1,92 @@
 # Continuous integration
 
-This guide describes the CI workflow, the commands it runs, and how a built installer reaches
-the owner. The workflow file is `.github/workflows/ci.yml`.
+This guide describes the CI workflow, the controller `bysl gh-ci`, the runner command
+`bysl ci-run`, and how a built installer reaches the owner. The workflow file is
+`.github/workflows/ci.yml`.
+
+## Who can run the CI
+
+The workflow has no `pull_request` trigger. Only a push to the branch `ci` or to a branch
+`ci/**` starts it. Only people with write access to the repository can push these branches.
+A person without write access who wants the CI must fork the repository. The fork runs the
+workflow on that person's own account and uses that person's minutes. The owner can also give
+that person write access. The workflow uses no secret. The release is a draft. Only people
+with write access can see a draft. A self-hosted runner is not used, because a fork pull
+request could run code on it.
 
 ## The jobs
 
-The workflow has two jobs. It starts on a push to `master` or `ci`, on a pull request, and
-on a manual start. It does not run `bysl precommit`: that is a check before a commit, and the
-developer runs it on the developer's own machine.
+The workflow has three jobs: `plan`, `build` and `clean`. It starts on a push to `ci` or to a
+branch `ci/**`, and on a manual start. It does not run `bysl precommit`. That is a check before
+a commit, and the developer runs it on the developer's own machine.
 
-- **build** runs on a matrix of five runners: `linux-x64`, `linux-arm64`, `windows-x64`,
-  `macos-arm64` and `macos-x64`. Each runner runs `bysl gh-ci --threads 4 --out gh-ci-out`.
+- **plan** runs on `ubuntu-24.04`. It reads the branch name. A branch `ci/<stamp>-<systems>`
+  names the systems: `all`, or the names joined with `+`. Any other branch means all five. It
+  makes the matrix of the other two jobs. An unknown name fails the job.
+- **build** runs on a matrix of the chosen systems: `linux-x64`, `linux-arm64`, `windows-x64`,
+  `macos-arm64` and `macos-x64`. Each runner runs `bysl ci-run --threads 4 --out gh-ci-out`.
   The Windows and macOS runners add `--defer-cleanroom`: their clean room does not run here.
   When the command passes, the job uploads the installer to a draft release.
-- **clean** runs on a matrix of three fresh runners: `windows-x64`, `macos-arm64` and
+- **clean** runs on a matrix of the chosen systems among `windows-x64`, `macos-arm64` and
   `macos-x64`. It starts after the build jobs, and it runs even when one of them failed. Each
   clean job downloads the installer of its own system from the draft release, runs
-  `bysl gh-ci --clean clean-in`, and uploads the marker file `FILE.clean-ok` to the same release.
+  `bysl ci-run --clean clean-in`, and uploads the marker file `FILE.clean-ok` to the same
+  release. An empty matrix skips the job.
 
-The runners do not stop each other: `fail-fast` is off. A failed runner does not cancel the others.
-A new push to the same branch cancels the older run of that branch.
+The runners do not stop each other: `fail-fast` is off. A failed runner does not cancel the
+others. A new push to the same branch cancels the older run of that branch.
 
-## The command: bysl gh-ci
+## Start the CI from your machine: bysl gh-ci
 
-`bysl gh-ci` is the one command that the build job runs. A developer runs the same command on
-a developer's own machine. The steps run in this order:
+`bysl gh-ci` starts the workflow for the working tree and waits for the result. It runs on a
+developer's machine. It needs `git`, and `gh` logged in with `gh auth login`.
+
+```
+bysl gh-ci [SYSTEM ...] [--dry-run] [--no-wait]
+```
+
+SYSTEM is one of `linux-x64`, `linux-arm64`, `windows-x64`, `macos-arm64`, `macos-x64`, or
+`all`. No SYSTEM means all five. Any subset is allowed. A name that is given twice counts once.
+The systems run in the fixed order above.
+
+The steps, in order:
+
+1. The daemon takes the lock of each chosen system. It takes all of them or none. A busy system
+   refuses the call at once, and the command exits with status 3.
+2. The command commits a snapshot of the working tree. It uses a temporary index. Your branch,
+   your index and your files do not change.
+3. The command pushes the snapshot to the branch `ci/<UTC yyyymmddHHMMSS>-<systems>`. An example
+   is `ci/20261211041500-windows-x64+macos-arm64`.
+4. The command finds the run of that commit. It looks for up to 2 minutes. It prints the URL of
+   the run.
+5. The command watches the run. It prints one line each time a job or its current step changes.
+6. The command prints a summary table. Each chosen system shows `ok` or
+   `FAILED (<step name>)`. Windows, macOS and clean results also show the clean job. When a
+   build passed, the command prints the draft release tag `build-<run number>`.
+7. The command cancels the run when it still runs. It deletes the branch. It releases the
+   locks.
+
+Options:
+
+- `--dry-run`: prints the systems, the branch and every command. It runs nothing and takes no
+  lock.
+- `--no-wait`: stops after step 4. It keeps the run and the branch, because the run needs the
+  branch. Delete the branch with `git push origin --delete <branch>` when the run ends.
+
+Exit status:
+
+- 0: every chosen system and its clean job passed.
+- 1: a job failed, or `gh` is missing or not logged in.
+- 2: a wrong system name or a wrong option.
+- 3: a chosen system is busy. Another run holds its lock.
+
+The daemon takes the system locks. A system lock is not a heavy lock. Two runs with systems
+that do not overlap can run at the same time.
+
+## The runner command: bysl ci-run
+
+`bysl ci-run` is the one command that the build job runs. A developer can run the same command
+on a developer's own machine. The steps run in this order:
 
 1. **deps**: `bysl deps --yes` installs the missing required tools. It never runs a command that
    needs administrator rights.
@@ -51,9 +113,9 @@ Options:
 - `--dry-run`: prints the steps and runs nothing.
 - `--threads N`: the Julia threads, as in the other tools.
 
-## The clean mode: bysl gh-ci --clean DIR
+## The clean mode: bysl ci-run --clean DIR
 
-The clean job runs `bysl gh-ci --clean DIR`. The mode runs four steps:
+The clean job runs `bysl ci-run --clean DIR`. The mode runs four steps:
 
 1. **packages**: instantiates the Julia packages of `dev` only.
 2. **audit**: not done. `bysl audit` reads a bundle folder. The installer is not a bundle folder,
@@ -130,6 +192,12 @@ clean room of the Windows installer in a Sandbox on the owner's machine. It is a
 
 The following points are not checked on GitHub. Check them before you rely on the CI route.
 
+- The controller `bysl gh-ci` has not run against GitHub. Its fake runner tests pass.
+- The `plan` job has not run on a GitHub runner. Its script was run locally with sample branch
+  names.
+- The workflow file has not run on GitHub after the rename to `bysl ci-run`.
+- When the controller process is killed, the daemon ends the run and deletes the branch
+  (through a state file). This is not tested on a real run.
 - The size limit of a release file is 2 GiB. The installer sizes are not checked against it.
 - A draft release stays hidden on a public repository. The check was not made on this
   repository.
@@ -142,4 +210,5 @@ The following points are not checked on GitHub. Check them before you rely on th
 - The clean job runs no fit: it gives no workload folder to `bysl cleanroom`.
 - Two build jobs of one run can race to create the draft. The retry covers the usual case only.
 - A pull request from a fork gets a read-only token. Its build job cannot upload, and its clean
-  job cannot upload a marker.
+  job cannot upload a marker. The workflow has no pull request trigger, so this case does not
+  start.

@@ -27,6 +27,7 @@ include("audit.jl")
 include("deps/deps.jl")
 include("checks.jl")
 include("test.jl")
+include("ci-run.jl")
 include("gh-ci.jl")
 include("jobs.jl")
 include("server.jl")
@@ -70,9 +71,13 @@ const TASKS = [
     "assets" => (Assets, "Preview the logos and other assets in the terminal"),
     "test" =>
         (TestTool, "The tests of the dev tools (names pick the files: bysl test fmt)"),
+    "ci-run" => (
+        CiRun,
+        "The CI run on a runner: tools, tests, the build, the clean room",
+    ),
     "gh-ci" => (
         GhCi,
-        "The CI run on a runner: tools, tests, the build, the clean room",
+        "Run the CI on GitHub for chosen systems (all five by default) and wait",
     ),
 ]
 

@@ -1,313 +1,530 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# `bysl gh-ci`: the one command a GitHub Actions job runs. The steps are the same on a
-# runner and on a developer's machine: the tools, the tests, the build and its clean room,
-# then the list of the installers. The `--clean DIR` mode is the job that runs the clean
-# room of an installer downloaded from the draft release, on a fresh runner (guides/ci.md).
+# `bysl gh-ci`: the controller on the developer's machine. It pushes a snapshot of the
+# working tree to a branch `ci/<stamp>-<systems>`. GitHub Actions runs the workflow of that
+# branch. The controller waits for the run, prints its progress and a summary, then ends
+# the run and deletes the branch. The daemon takes the locks of the systems first
+# (`Jobs.SYSTEM_TOOLS`); this module only runs git and gh.
 module GhCi
 
 using ..Common
 using ..Platform: Platform
 using Dates
-using SHA
+using JSON3
 
 const WHO = "bysl gh-ci"
 
+"The runners of the workflow (`.github/workflows/ci.yml`), in the fixed order."
+const RUNNERS = (
+    (name = "linux-x64", os = "ubuntu-24.04", defer = false, clean = false, ext = "run"),
+    (name = "linux-arm64", os = "ubuntu-24.04-arm", defer = false, clean = false,
+        ext = "run"),
+    (name = "windows-x64", os = "windows-2025", defer = true, clean = true, ext = "exe"),
+    (name = "macos-arm64", os = "macos-15", defer = true, clean = true, ext = "dmg"),
+    (name = "macos-x64", os = "macos-15-intel", defer = true, clean = true, ext = "dmg"),
+)
+
+"The five system names, in the fixed order."
+const SYSTEMS = Tuple(r.name for r in RUNNERS)
+
 const USAGE = """
-The CI run of one system: the developer tools, the tests, the packaged build and the list
-of the installers it made. With --clean, the clean room of one downloaded installer.
+The CI run on GitHub, started and watched from this machine. It runs the workflow on a
+snapshot of the working tree for the chosen systems, waits for the result and prints a
+summary. Your branch, index and files are not changed.
 
-    bysl gh-ci [--out DIR] [--skip-build | --defer-cleanroom] [--dry-run] [--threads N]
-    bysl gh-ci --clean DIR [--dry-run] [--threads N]
+    bysl gh-ci [SYSTEM ...] [--dry-run] [--no-wait]
 
-Steps, in order. The run stops at the first failed step; the steps after it are skipped
-and the exit status is 1:
-    deps, packages, tool-tests, unit-tests, tui-tests, wizard-tests, build, report
+SYSTEM is one of linux-x64, linux-arm64, windows-x64, macos-arm64, macos-x64, or all.
+No SYSTEM means all five. Any subset is allowed; a name given twice counts once.
 
-    --out DIR           the folder of the installers (default: gh-ci-out in the repository)
-    --skip-build        run the first six steps only (no build, no report)
-    --defer-cleanroom   the build skips its clean room (bysl pkg --defer-cleanroom)
-    --clean DIR         the clean-room mode: packages, audit, cleanroom, marker
-    --dry-run           print the steps, run nothing
-    --threads N         Julia threads (4, auto, 4,1); default one
+Steps, in order:
+    1. take the lock of each chosen system in the daemon (exit status 3 when one is busy)
+    2. commit a snapshot of the working tree, with the HEAD commit as its parent
+    3. push the snapshot to the branch ci/<UTC time>-<systems>
+    4. find the GitHub Actions run of that commit (up to 2 minutes)
+    5. watch the run; print one line when a job or its current step changes
+    6. print the summary; cancel the run when it still runs; delete the branch
 
-The --clean mode finds the one installer of this system in DIR and runs its clean room
-(bysl cleanroom --installer FILE). When every step before the marker passed, it writes
-FILE.clean-ok: the system, the SHA-256 of the installer, the UTC time and the GitHub run
-number (none outside GitHub). --clean is exclusive with --out, --skip-build and
---defer-cleanroom.
+    --dry-run   print the systems, the branch and every command; run nothing, take no lock
+    --no-wait   stop after step 4 and print the run URL. The run and the branch are kept,
+                because the run needs the branch. Delete the branch when the run ends.
+
+Exit status: 0 when every chosen system and its clean job passed; 1 when one failed or
+when gh is missing or not logged in (gh auth login); 2 for a wrong name or option;
+3 when a chosen system is busy, held by another run.
 """
 
-"The installer extension of a system: the file `bysl pkg` makes there."
-function installer_extension(system::Symbol = Platform.os())
-    system === :windows && return ".exe"
-    system === :linux && return ".run"
-    system === :macos && return ".dmg"
+"""
+    parse_systems(names) -> Vector{String}
+
+The chosen systems in the fixed order. No name, or `all`, gives all five. A name that is not
+one of the five fails with status 2 and the list of the valid names.
+"""
+function parse_systems(names::AbstractVector{<:AbstractString})::Vector{String}
+    (isempty(names) || "all" in names) && return collect(SYSTEMS)
+    for n in names
+        n in SYSTEMS || Common.fail(WHO,
+            "unknown system $n; the systems are: all, " * join(SYSTEMS, ", "))
+    end
+    return [s for s in SYSTEMS if s in names]
+end
+
+"""
+    lock_systems(argv) -> Vector{String}
+
+The systems that a call takes the locks of in the daemon. None for a dry run, the help, or
+the end of a run left by a client. None for a wrong name too: the command then fails with
+status 2 by itself.
+"""
+function lock_systems(argv::AbstractVector{<:AbstractString})::Vector{String}
+    any(a -> a in ("--dry-run", "--help", "-h", "--finish"), argv) && return String[]
+    try
+        return parse_systems(String[a for a in argv if !startswith(a, "-")])
+    catch e
+        e isa Common.ToolError && return String[]
+        rethrow()
+    end
+end
+
+"""
+    branch_name(systems, t = now(UTC)) -> String
+
+The branch of the snapshot: `ci/<yyyymmddHHMMSS>-<systems>`, where the systems are `all` or
+their names joined with `+`.
+"""
+function branch_name(systems, t::DateTime = now(UTC))::String
+    label = length(systems) == length(SYSTEMS) ? "all" : join(systems, "+")
+    return "ci/" * Dates.format(t, "yyyymmddHHMMSS") * "-" * label
+end
+
+"""
+    matrix_text(systems) -> (build, clean)
+
+The two matrices of the workflow for the chosen systems, as JSON text. The `plan` job of
+ci.yml writes the same entries. `build` has name, os and defer. `clean` has name, os and
+ext, and holds only the systems that have a clean job.
+"""
+function matrix_text(systems)
+    chosen = [r for r in RUNNERS if r.name in systems]
+    build = [(name = r.name, os = r.os, defer = r.defer) for r in chosen]
+    clean = [
+        (name = r.name, os = r.os, ext = r.ext) for r in chosen
+                                                    if r.clean
+    ]
+    return (JSON3.write(build), JSON3.write(clean))
+end
+
+"The git command that writes the commit of the tree `tree` on top of `head`."
+commit_command(tree, head, short) = [
+    "git", "commit-tree", String(tree), "-p", String(head),
+    "-m", "gh-ci snapshot of $short",
+]
+
+"The git command that pushes the commit `sha` to the branch `branch`."
+push_command(sha, branch) = ["git", "push", "origin", "$sha:refs/heads/$branch"]
+
+"The git command that deletes the remote branch `branch`."
+delete_command(branch) = ["git", "push", "origin", "--delete", String(branch)]
+
+"The gh command that lists the runs of `branch`; the commit's run has its `headSha`."
+run_list_command(branch) = ["gh", "run", "list", "--branch", String(branch), "--json",
+    "databaseId,headSha,status,conclusion,number,url"]
+
+"The gh command that gives the status and the jobs of the run `id`."
+run_view_command(id) = ["gh", "run", "view", string(id), "--json",
+    "status,conclusion,jobs,number,url"]
+
+"The gh command that cancels the run `id`."
+run_cancel_command(id) = ["gh", "run", "cancel", string(id)]
+
+"""
+    snapshot_commands(head, short) -> Vector{Vector{String}}
+
+The git commands of the snapshot, in order, for the commit `head` (short form `short`). They
+use a temporary index (`GIT_INDEX_FILE`), so the index of the user does not change. The
+tree of `write-tree` is shown as `<tree>`.
+"""
+function snapshot_commands(head::AbstractString, short::AbstractString)
+    return [
+        ["git", "read-tree", String(head)],
+        ["git", "add", "-A"],
+        ["git", "write-tree"],
+        commit_command("<tree>", head, short),
+    ]
+end
+
+"""
+    job_result(job) -> String
+
+`ok` for a job that succeeded, else `FAILED (<name of the first failed step>)`. A job the
+run did not make is `FAILED (not run)`. `job` is a job object of `gh run view`.
+"""
+function job_result(job)::String
+    job === nothing && return "FAILED (not run)"
+    conclusion = text(get(job, :conclusion, nothing))
+    conclusion == "success" && return "ok"
+    steps = something(get(job, :steps, nothing), [])
+    for s in steps
+        text(get(s, :conclusion, nothing)) in ("failure", "timed_out", "cancelled") &&
+            return "FAILED (" * text(get(s, :name, nothing)) * ")"
+    end
+    return "FAILED (" * (isempty(conclusion) ? "not finished" : conclusion) * ")"
+end
+
+# The text of a JSON value, `""` for null.
+text(x)::String = x === nothing ? "" : string(x)
+
+"The job of the run named `name`, or `nothing`."
+function named_job(jobs, name::AbstractString)
+    for j in jobs
+        text(get(j, :name, nothing)) == name && return j
+    end
     return nothing
 end
 
 """
-One step of the run: `commands` run in order (a `bysl` command, or a program), `dir` is
-the folder they run in (nothing: the tool's own). `kind` is `:commands`, `:report` (the
-installers are listed), `:marker` (the marker of `file` is written) or `:notdone` (the
-step is listed and not run).
+    summary_rows(systems, jobs) -> Vector{NamedTuple}
+
+One row per chosen system: the result of its build job and of its clean job (`-` when the
+system has none). `jobs` are the job objects of the run.
 """
-struct Step
-    name::String
-    commands::Vector{Vector{String}}
-    dir::Union{Nothing,String}
-    kind::Symbol
-    file::String
-end
-
-Step(name, commands, dir, kind::Symbol) = Step(name, commands, dir, kind, "")
-
-"The Julia projects whose packages the steps need (folders under the repository)."
-const PROJECTS = ((), ("dev",), ("test",), ("docs",), ("setup-wizard",), ("tui", "julia"))
-
-"The reason the audit step is not done: `bysl audit` reads a bundle folder."
-const AUDIT_NOT_DONE =
-    "bysl audit reads a bundle folder, not an installer (the clean room installs it " *
-    "in a temporary folder)"
-
-"The command that instantiates the Julia project in the folder `parts` of the repository."
-function instantiate_command(julia::AbstractString, parts...)::Vector{String}
-    return String[String(julia), "--startup-file=no", "--project="*in_root(parts...),
-        "-e", "using Pkg; Pkg.instantiate()"]
-end
-
-"""
-    steps(system = Platform.os(); out, threads = nothing, julia = "julia", defer = false)
-        -> Vector{Step}
-
-The steps of the run on `system`, in order. A pure function: it runs nothing and reads no
-environment. `threads` is the `--threads` value of the `bysl` steps (nothing: none given).
-`defer` gives the build the `--defer-cleanroom` option.
-"""
-function steps(system::Symbol = Platform.os(); out::AbstractString = "gh-ci-out",
-    threads::Union{Nothing,AbstractString} = nothing, julia::AbstractString = "julia",
-    defer::Bool = false)
-    npm = system === :windows ? "npm.cmd" : "npm"
-    th = threads === nothing ? String[] : ["--threads", String(threads)]
-    bysl(args...) = ["bysl", args..., th...]
-    wizard = in_root("setup-wizard")
-    base = ["--startup-file=no", "--project=" * wizard]
-    build = defer ? ["--out", String(out), "--defer-cleanroom"] : ["--out", String(out)]
+function summary_rows(systems, jobs)
     return [
-        Step("deps", [bysl("deps", "--yes")], nothing, :commands),
-        Step("packages", [instantiate_command(julia, p...) for p in PROJECTS], nothing,
-            :commands),
-        Step("tool-tests", [bysl("test")], nothing, :commands),
-        Step("unit-tests", [bysl("unit")], nothing, :commands),
-        Step("tui-tests", [[npm, "test"]], in_root("tui"), :commands),
-        Step("wizard-tests",
-            [
-                String[String(julia), base..., "-e", "using Pkg; Pkg.instantiate()"],
-                String[
-                    String(julia),
-                    base...,
-                    in_root("setup-wizard", "test", "runtests.jl"),
-                ],
-            ], nothing, :commands),
-        Step("build", [bysl("pkg", build...)], nothing, :commands),
-        Step("report", Vector{String}[], nothing, :report),
+        (
+            system = s,
+            result = job_result(named_job(jobs, s)),
+            clean = s in [r.name for r in RUNNERS if r.clean] ?
+                    job_result(named_job(jobs, "clean $s")) : "-",
+        ) for s in systems
     ]
 end
 
-"""
-    clean_steps(; installer, threads = nothing, julia = "julia") -> Vector{Step}
-
-The steps of the `--clean` mode for the installer file `installer`, in order. A pure
-function: it runs nothing and reads no environment. The clean room of a GitHub runner
-uses the runner target by itself (see `bysl cleanroom --help`).
-"""
-function clean_steps(; installer::AbstractString,
-    threads::Union{Nothing,AbstractString} = nothing, julia::AbstractString = "julia")
-    th = threads === nothing ? String[] : ["--threads", String(threads)]
-    bysl(args...) = ["bysl", args..., th...]
-    file = String(installer)
-    return [
-        Step("packages", [instantiate_command(julia, "dev")], nothing, :commands),
-        Step("audit", Vector{String}[], nothing, :notdone),
-        Step("cleanroom", [bysl("cleanroom", "--installer", file)], nothing, :commands),
-        Step("marker", Vector{String}[], nothing, :marker, file),
-    ]
-end
-
-"The marker file of an installer: the installer name with `.clean-ok` added."
-marker_path(installer::AbstractString)::String = String(installer) * ".clean-ok"
-
-"The system label of a marker and of the installer names: `windows-x64`, `macos-arm64`."
-function system_label(system::Symbol = Platform.os(), arch::Symbol = Platform.arch())
-    a = arch === :aarch64 ? "arm64" : arch === :x86_64 ? "x64" : string(arch)
-    return string(system, "-", a)
-end
+"Did every row pass: the build and the clean job of each system?"
+all_passed(rows) = all(r -> r.result == "ok" && r.clean in ("ok", "-"), rows)
 
 """
-    marker_text(; system, sha256, utc, run) -> String
+    summary_text(rows, number) -> String
 
-The text of a marker file: one `key=value` line each for the system, the SHA-256 of the
-installer, the UTC time and the run number. A pure function.
+The summary table of the run `number`, and the draft release tag when a build passed.
 """
-function marker_text(; system::AbstractString, sha256::AbstractString,
-    utc::AbstractString, run::AbstractString)::String
-    return join(["system=$system", "sha256=$sha256", "utc=$utc", "run=$run"], "\n") * "\n"
-end
-
-"The SHA-256 of the file `path` as lowercase hex digits."
-file_sha256(path::AbstractString)::String = open(io -> bytes2hex(sha256(io)), path, "r")
-
-"The UTC time as `yyyy-mm-ddTHH:MM:SSZ`."
-utc_stamp(t::DateTime = now(UTC))::String = Dates.format(t, "yyyy-mm-ddTHH:MM:SS") * "Z"
-
-"""
-    write_marker(installer, env; system, utc) -> String
-
-Writes the marker file of `installer` next to it and returns its path. `env` gives the
-`GITHUB_RUN_ID` (`none` when it is not set).
-"""
-function write_marker(installer::AbstractString, env::AbstractDict;
-    system::AbstractString = system_label(), utc::AbstractString = utc_stamp())::String
-    path = marker_path(installer)
-    text = marker_text(; system, sha256 = file_sha256(installer), utc,
-        run = get(env, "GITHUB_RUN_ID", "none"))
-    write(path, text)
-    return path
-end
-
-"The installer files of `system` in `out`, sorted by name (a file, not a folder)."
-function installers(out::AbstractString, system::Symbol = Platform.os())
-    ext = installer_extension(system)
-    (ext === nothing || !isdir(out)) && return String[]
-    names = sort(readdir(out))
-    return [joinpath(out, n) for n in names if endswith(n, ext) && isfile(joinpath(out, n))]
-end
-
-"Prints one line per installer in `out`: its path and size in bytes. False when none."
-function report(out::AbstractString, system::Symbol = Platform.os(); io::IO = stdout)::Bool
-    files = installers(out, system)
-    if isempty(files)
-        println(io, "FAILED: no installer file of this system in ", out)
-        return false
+function summary_text(rows, number)::String
+    lines = ["", "=== summary (run $number)",
+        "  " * rpad("system", 14) * rpad("build", 36) * "clean"]
+    for r in rows
+        push!(lines, "  " * rpad(r.system, 14) * rpad(r.result, 36) * r.clean)
     end
-    for f in files
-        println(io, f, "  ", filesize(f), " bytes")
+    if any(r -> r.result == "ok", rows)
+        push!(lines, "  draft release tag: build-$number")
     end
-    return true
+    return join(lines, "\n") * "\n"
 end
 
-"Runs one command of a step: a `bysl` tool in this process, a program with our terminal."
-run_command(cmd::Vector{String}) = run_step(false, cmd)
+"The names of the jobs the summary follows: each system and its clean job."
+wanted_jobs(systems) = vcat(collect(systems),
+    ["clean $(r.name)" for r in RUNNERS if r.clean && r.name in systems])
 
-"Writes the marker of `file` (the step's output line). False when it cannot be written."
-function marker_step(file::AbstractString, env::AbstractDict)::Bool
+"The step of a job that runs now: the first one not completed, else the last one."
+function current_step(job)
+    steps = something(get(job, :steps, nothing), [])
+    for s in steps
+        text(get(s, :status, nothing)) == "completed" || return s
+    end
+    return isempty(steps) ? nothing : last(steps)
+end
+
+"""
+    watch(view, systems; interval, sleeper, clock, out) -> the final run object
+
+Calls `view()` until the run is completed. Each time a followed job or its current step
+changes, prints one line with the seconds since the start. Waits `interval` seconds
+between two calls with `sleeper`.
+"""
+function watch(view, systems; interval::Real = 30, sleeper = sleep, clock = time,
+    out::IO = stdout)
+    start = clock()
+    names = wanted_jobs(systems)
+    seen = Dict{String,String}()
+    while true
+        v = view()
+        for job in something(get(v, :jobs, nothing), [])
+            name = text(get(job, :name, nothing))
+            name in names || continue
+            step = current_step(job)
+            stepname = step === nothing ? "" : text(get(step, :name, nothing))
+            state = if step === nothing
+                text(get(job, :status, nothing))
+            elseif text(get(step, :status, nothing)) == "completed"
+                "completed " * text(get(step, :conclusion, nothing))
+            else
+                text(get(step, :status, nothing))
+            end
+            key = join([text(get(job, :status, nothing)), stepname, state], "|")
+            get(seen, name, "") == key && continue
+            seen[name] = key
+            println(out, "  ", lpad(round(Int, clock() - start), 6), " s  ",
+                rpad(name, 22), isempty(stepname) ? "" : stepname * ": ", state)
+        end
+        text(get(v, :status, nothing)) == "completed" && return v
+        sleeper(interval)
+    end
+end
+
+"""
+    real_runner(cmd; dir, env) -> (status, stdout, stderr)
+
+Runs the program `cmd` in `dir` with the variables `env` added. Every test passes a fake
+with the same arguments. A program that cannot start gives status 127.
+"""
+function real_runner(cmd::Vector{String}; dir::AbstractString, env::AbstractDict)
+    out = IOBuffer()
+    err = IOBuffer()
+    c = addenv(Cmd(cmd; dir = String(dir)),
+        Dict{String,String}(String(k) => String(v) for (k, v) in env))
     try
-        println("marker: ", write_marker(file, env))
-        return true
+        p = Base.run(pipeline(ignorestatus(c); stdin = devnull, stdout = out,
+            stderr = err))
+        return (p.exitcode, String(take!(out)), String(take!(err)))
     catch e
-        println("FAILED: marker: ", sprint(showerror, e))
-        return false
+        return (127, "", sprint(showerror, e))
     end
 end
 
-"The summary table of the run: one line per step."
-function print_summary(results)
-    println("\n=== summary")
-    for (name, state, secs) in results
-        quiet = state in ("skipped", "not done")
-        println("  ", rpad(name, 14), " ", rpad(state, 8), " ",
-            quiet ? "" : fmt("%.1f", secs) * " s")
+"The state of one run that this controller started (kept in the state file)."
+mutable struct Ctx
+    branch::String
+    root::String
+    run::Union{Nothing,Int}
+    done::Bool
+    pushed::Bool
+    statefile::String
+end
+
+# Writes the state file (when the daemon gave one): the branch, the root and the run.
+function save_state(ctx::Ctx)
+    isempty(ctx.statefile) && return nothing
+    open(ctx.statefile, "w") do io
+        JSON3.write(io, (branch = ctx.branch, root = ctx.root, run = ctx.run))
+    end
+    return nothing
+end
+
+"""
+    finish!(ctx, runner; keep, out)
+
+Ends the run of `ctx` and deletes its branch, unless `keep` (the run and the branch stay,
+for `--no-wait`). The run is cancelled only while it is not completed. The state file is
+removed in every case.
+"""
+function finish!(ctx::Ctx, runner; keep::Bool, out::IO = stdout)
+    try
+        if !keep
+            if ctx.run !== nothing && !ctx.done
+                s, _, err = runner(run_cancel_command(ctx.run); dir = ctx.root,
+                    env = Dict{String,String}())
+                println(
+                    out,
+                    s == 0 ? "cancelled run $(ctx.run)" :
+                    "could not cancel run $(ctx.run): " * strip(err),
+                )
+            end
+            if ctx.pushed
+                s, _, err = runner(delete_command(ctx.branch); dir = ctx.root,
+                    env = Dict{String,String}())
+                println(
+                    out,
+                    s == 0 ? "deleted branch $(ctx.branch)" :
+                    "could not delete branch $(ctx.branch): " * strip(err),
+                )
+            end
+        end
+    finally
+        isempty(ctx.statefile) || rm(ctx.statefile; force = true)
+    end
+    return nothing
+end
+
+"Ends the run that a client left behind: the daemon runs `bysl gh-ci --finish FILE`."
+function finish_file(file::AbstractString; runner = real_runner, out::IO = stdout)::Int
+    st = JSON3.read(read(file, String))
+    run = get(st, :run, nothing)
+    ctx = Ctx(text(get(st, :branch, nothing)), text(get(st, :root, nothing)),
+        run === nothing ? nothing : Int(run), false, true, String(file))
+    finish!(ctx, runner; keep = false, out)
+    return 0
+end
+
+# Runs one git command; its output without the line end. A failure throws.
+function git_text(runner, root, cmd; env = Dict{String,String}())::String
+    s, out, err = runner(cmd; dir = root, env)
+    s == 0 || throw(Common.ToolError(
+        "$WHO: " * join(cmd, " ") * " failed: " * strip(err), 1))
+    return strip(out)
+end
+
+# The author and committer of the snapshot: the git setting, else a fixed identity.
+function identity_env(runner, root)::Dict{String,String}
+    name = git_setting(runner, root, "user.name", "bysl gh-ci")
+    mail = git_setting(runner, root, "user.email", "gh-ci@localhost")
+    return Dict("GIT_AUTHOR_NAME" => name, "GIT_AUTHOR_EMAIL" => mail,
+        "GIT_COMMITTER_NAME" => name, "GIT_COMMITTER_EMAIL" => mail)
+end
+
+function git_setting(runner, root, key, fallback)::String
+    s, out, _ = runner(["git", "config", key]; dir = root, env = Dict{String,String}())
+    value = strip(out)
+    return s == 0 && !isempty(value) ? value : fallback
+end
+
+"Makes the snapshot commit and pushes it to `branch`. Returns the commit."
+function push_snapshot(ctx::Ctx, runner, branch::AbstractString)::String
+    root = ctx.root
+    head = git_text(runner, root, ["git", "rev-parse", "HEAD"])
+    short = git_text(runner, root, ["git", "rev-parse", "--short", "HEAD"])
+    env = identity_env(runner, root)
+    index = tempname()
+    env["GIT_INDEX_FILE"] = index
+    try
+        git_text(runner, root, ["git", "read-tree", head]; env)
+        git_text(runner, root, ["git", "add", "-A"]; env)
+        tree = git_text(runner, root, ["git", "write-tree"]; env)
+        commit = git_text(runner, root, commit_command(tree, head, short); env)
+        git_text(runner, root, push_command(commit, branch))
+        ctx.pushed = true
+        return commit
+    finally
+        rm(index; force = true)
     end
 end
 
 """
-    execute(all_steps, out, system; dry) -> Int
+    find_run(runner, root, branch, commit; attempts, pause, sleeper) -> run or nothing
 
-Runs the steps in order, or prints them when `dry`. The run stops at the first failed step
-(the rest show `skipped`). Returns the exit status: 0 only when no step failed.
+The run of `commit` on `branch`: its `id`, `url` and run `number`. Looks `attempts` times,
+`pause` seconds apart (up to 2 minutes with the defaults).
 """
-function execute(all_steps::Vector{Step}, out::AbstractString, system::Symbol;
-    dry::Bool = false, env::AbstractDict = ENV)::Int
-    if dry
-        for s in all_steps
-            println("\n=== ", s.name)
-            s.kind === :report &&
-                println("(list the installers of this system in ", out, ")")
-            s.kind === :marker && println("(write ", marker_path(s.file), ")")
-            s.kind === :notdone && println("(not done: ", AUDIT_NOT_DONE, ")")
-            for c in s.commands
-                println("\$ ", join(c, " "))
-            end
+function find_run(runner, root, branch, commit; attempts::Int = 24, pause::Real = 5,
+    sleeper = sleep)
+    for i in 1:attempts
+        s, out, err = runner(run_list_command(branch); dir = root,
+            env = Dict{String,String}())
+        s == 0 || throw(Common.ToolError("$WHO: gh run list failed: " * strip(err), 1))
+        runs = isempty(strip(out)) ? [] : JSON3.read(out)
+        for r in runs
+            text(get(r, :headSha, nothing)) == commit || continue
+            return (id = Int(r.databaseId), url = text(get(r, :url, nothing)),
+                number = Int(r.number))
         end
-        return 0
+        i < attempts && sleeper(pause)
     end
-    results = Tuple{String,String,Float64}[]
-    failed = false
-    for s in all_steps
-        if failed
-            push!(results, (s.name, "skipped", 0.0))
-            continue
-        end
-        println("\n=== ", s.name)
-        if s.kind === :notdone
-            println("not done: ", AUDIT_NOT_DONE)
-            push!(results, (s.name, "not done", 0.0))
-            continue
-        end
-        t0 = time()
-        ok = if s.kind === :report
-            report(out, system)
-        elseif s.kind === :marker
-            marker_step(s.file, env)
-        else
-            Common.with(Common.CMD_DIR => s.dir) do
-                all(run_command, s.commands)
-            end
-        end
-        push!(results, (s.name, ok ? "ok" : "FAILED", time() - t0))
-        failed = !ok
-    end
-    print_summary(results)
-    println(failed ? "NOT passed: a step failed" : "every step passed")
-    return failed ? 1 : 0
+    return nothing
 end
 
-"`bysl gh-ci`: the run; returns its exit status."
-function run(argv::Vector{String})::Int
+"The gh login check: gh is missing or not logged in when it fails."
+function check_gh(runner, root)
+    s, _, _ = runner(["gh", "auth", "status"]; dir = root, env = Dict{String,String}())
+    s == 0 || throw(
+        Common.ToolError(
+            "$WHO: gh is missing or not logged in (run: gh auth login)", 1),
+    )
+    return nothing
+end
+
+"Prints the systems, the branch, the matrices and every command. Runs nothing."
+function print_plan(io::IO, systems, branch::AbstractString, nowait::Bool)
+    build, clean = matrix_text(systems)
+    println(io, "systems: ", join(systems, ", "))
+    println(io, "branch:  ", branch)
+    println(io, "matrix build: ", build)
+    println(io, "matrix clean: ", clean)
+    println(io, "\nThe commands, in order (nothing runs):")
+    say(c; env = "") = println(io, "\$ ", env, join(c, " "))
+    say(["gh", "auth", "status"])
+    say(["git", "rev-parse", "HEAD"])
+    say(["git", "rev-parse", "--short", "HEAD"])
+    say(["git", "config", "user.name"]; env = "(fixed identity when unset) ")
+    for c in snapshot_commands("<HEAD>", "<short>")
+        say(c; env = "GIT_INDEX_FILE=<temp index> ")
+    end
+    say(push_command("<snapshot>", branch))
+    println(io, "(find the run: up to 24 times, 5 s apart)")
+    say(run_list_command(branch))
+    if nowait
+        println(io, "--no-wait: stop here. The run and the branch are kept.")
+        return nothing
+    end
+    println(io, "(watch: every 30 s until the run is completed)")
+    say(run_view_command("<run>"))
+    println(io, "(only while the run is not completed)")
+    say(run_cancel_command("<run>"))
+    say(delete_command(branch))
+    return nothing
+end
+
+"""
+    control(argv; runner, sleeper, interval, attempts, pause, out) -> Int
+
+The whole command: the snapshot, the run, the watch, the summary and the end. `runner` runs
+git and gh; `sleeper` waits between two calls (tests pass a fake). Returns the exit status.
+"""
+function control(argv::Vector{String}; runner = real_runner, sleeper = sleep,
+    interval::Real = 30, attempts::Int = 24, pause::Real = 5, out::IO = stdout)::Int
     if any(a -> a in ("--help", "-h"), argv)
         usage(USAGE)
         return 0
     end
-    args = split_args(WHO, ["--out", "--clean"],
-        ["--skip-build", "--defer-cleanroom", "--dry-run"], argv)
-    isempty(args.specs) || fail(WHO, "unexpected argument $(first(args.specs))")
-    opts = Dict(args.opts)
-    threads = get(Common.EXTRA_ENV[], "JULIA_NUM_THREADS", nothing)
+    args = split_args(WHO, String[], ["--dry-run", "--no-wait"], argv)
+    systems = parse_systems(args.specs)
     dry = "--dry-run" in args.flags
-    system = Platform.os()
-    julia = dry ? "JULIA" : find_julia()
-    if haskey(opts, "--clean")
-        for flag in ("--skip-build", "--defer-cleanroom", "--out")
-            flag in args.flags || haskey(opts, flag) || continue
-            fail(WHO, "--clean is exclusive with $flag: the clean room needs no build")
-        end
-        dir = abspath(opts["--clean"])
-        found = installers(dir, system)
-        if !dry && length(found) != 1
-            println("FAILED: need one installer of this system in ", dir, ", found ",
-                length(found))
-            return 1
-        end
-        file = dry && length(found) != 1 ? joinpath(dir, "<installer>") : only(found)
-        return execute(clean_steps(; installer = file, threads, julia), dir, system; dry)
+    nowait = "--no-wait" in args.flags
+    branch = branch_name(systems)
+    if dry
+        print_plan(out, systems, branch, nowait)
+        return 0
     end
-    out = abspath(get(opts, "--out", in_root("gh-ci-out")))
-    defer = "--defer-cleanroom" in args.flags
-    all_steps = steps(system; out, threads, julia, defer)
-    if "--skip-build" in args.flags
-        all_steps = filter(s -> !(s.name in ("build", "report")), all_steps)
+    root = Common.root()
+    check_gh(runner, root)
+    ctx = Ctx(branch, root, nothing, false, false, get(ENV, "BYSL_GHCI_STATE", ""))
+    try
+        println(out, "systems: ", join(systems, ", "))
+        println(out, "branch:  ", branch)
+        commit = push_snapshot(ctx, runner, branch)
+        save_state(ctx)
+        found = find_run(runner, root, branch, commit; attempts, pause, sleeper)
+        found === nothing && throw(Common.ToolError(
+            "$WHO: no run of $commit on $branch after the wait", 1))
+        ctx.run = found.id
+        save_state(ctx)
+        println(out, "run: ", found.url)
+        nowait && return 0
+        final = watch(
+            () -> begin
+                s, o, err = runner(run_view_command(found.id); dir = root,
+                    env = Dict{String,String}())
+                s == 0 || throw(
+                    Common.ToolError(
+                        "$WHO: gh run view failed: " * strip(err), 1),
+                )
+                JSON3.read(o)
+            end,
+            systems; interval, sleeper, out,
+        )
+        ctx.done = true
+        rows = summary_rows(systems, something(get(final, :jobs, nothing), []))
+        print(out, summary_text(rows, found.number))
+        return all_passed(rows) ? 0 : 1
+    finally
+        finish!(ctx, runner; keep = nowait && ctx.run !== nothing, out)
     end
-    return execute(all_steps, out, system; dry)
+end
+
+"`bysl gh-ci`: the controller; `--finish FILE` ends a run that a client left (the daemon)."
+function run(argv::Vector{String})::Int
+    i = findfirst(==("--finish"), argv)
+    if i !== nothing
+        i < length(argv) || Common.fail(WHO, "--finish needs the state file")
+        return finish_file(argv[i+1])
+    end
+    return control(argv)
 end
 
 end

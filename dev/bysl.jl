@@ -26,7 +26,10 @@ const LOG_FILE = joinpath(STATE_DIR, "log")
 
 # The memory-heavy tools: the daemon runs one at a time (the list of `Jobs.HEAVY`).
 const HEAVY = ("fits", "docs", "unit", "test", "precommit", "vis", "assets", "pkg",
-    "cleanroom", "gh-ci")
+    "cleanroom", "ci-run")
+
+# The tools that hold a lock per system (`Jobs.SYSTEM_TOOLS`): a daemon command only.
+const SYSTEM_TOOLS = ("gh-ci",)
 
 # A Windows status such as 0xC0000142 is above `typemax(Int32)`: `exit` takes the bits.
 exit_status(n::Integer) = n > typemax(Int32) ? reinterpret(Int32, UInt32(n)) : Int32(n)
@@ -256,7 +259,7 @@ end
 function main(args)
     isempty(args) && (args = ["help"])
     args[1] == "daemon" && manage_daemon(get(args, 2, "status"))
-    heavy = args[1] in HEAVY
+    heavy = args[1] in HEAVY || args[1] in SYSTEM_TOOLS
     (haskey(ENV, "BYSL_DIRECT") && !heavy) && run_direct(args)
     for a in args
         if '\n' in a

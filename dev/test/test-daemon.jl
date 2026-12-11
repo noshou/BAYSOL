@@ -71,46 +71,38 @@ using Dev: Jobs, Server, Platform
     @test !Jobs.busy(reg)
 end
 
-@testset "jobs: one gh-ci per daemon, a second is refused and not queued" begin
+@testset "jobs: system locks are all or none, refused at once, released at exit" begin
     reg = Jobs.Registry()
     a = Jobs.Job("gh-ci", "/x")
-    @test Jobs.acquire!(reg, a; single = true)
     b = Jobs.Job("gh-ci", "/y")
+    Jobs.take_systems!(reg, a, ["windows-x64", "macos-arm64"])
+    # a busy system refuses the whole set: linux-x64 is not taken either
     err = try
-        Jobs.acquire!(reg, b; single = true)
+        Jobs.take_systems!(reg, b, ["linux-x64", "macos-arm64"])
         nothing
     catch e
         e
     end
-    @test err isa Jobs.Duplicate && err.job === a
-    @test isempty(reg.queue)
-    # another tool queues as before, and a second gh-ci is refused while the first waits
+    @test err isa Jobs.Busy && err.system == "macos-arm64" && err.job === a
+    @test [s for (s, _) in reg.systems] == ["windows-x64", "macos-arm64"]
+    # a disjoint set runs at the same time as the first
+    Jobs.take_systems!(reg, b, ["linux-x64"])
+    @test Jobs.busy(reg)
+    lines = Jobs.describe(reg; now = a.started + 5)
+    @test "gh-ci: windows-x64, macos-arm64 (of /x, 5 s)" in lines
+    @test "gh-ci: linux-x64 (of /y, 5 s)" in lines
+    # the heavy lock is separate from the system locks
     c = Jobs.Job("unit", "/z")
-    task = @async Jobs.acquire!(reg, c)
-    while isempty(reg.queue)
-        yield()
-    end
-    @test Jobs.find_tool(reg, "unit") === c && Jobs.find_tool(reg, "pkg") === nothing
-    Jobs.release!(reg, a)
-    @test fetch(task)
-    # a gh-ci that waits behind another tool is found too
-    d = Jobs.Job("gh-ci", "/w")
-    task = @async Jobs.acquire!(reg, d; single = true)
-    while isempty(reg.queue)
-        yield()
-    end
-    err = try
-        Jobs.acquire!(reg, Jobs.Job("gh-ci", "/v"); single = true)
-        nothing
-    catch e
-        e
-    end
-    @test err isa Jobs.Duplicate && err.job === d
+    @test Jobs.acquire!(reg, c)
     Jobs.release!(reg, c)
-    @test fetch(task)
-    Jobs.release!(reg, d)
-    # a tool outside SINGLE is never refused
-    @test "gh-ci" in Jobs.SINGLE && !("unit" in Jobs.SINGLE)
+    # the locks end with their job
+    Jobs.release_systems!(reg, a)
+    @test [s for (s, _) in reg.systems] == ["linux-x64"]
+    Jobs.release_systems!(reg, b)
+    @test !Jobs.busy(reg) && isempty(Jobs.describe(reg))
+    # a system tool is never on the heavy list, and the heavy list has ci-run
+    @test "gh-ci" in Jobs.SYSTEM_TOOLS && !("gh-ci" in Jobs.HEAVY)
+    @test "ci-run" in Jobs.HEAVY && !("ci-run" in Jobs.SYSTEM_TOOLS)
 end
 
 @testset "the launcher and the daemon agree on the heavy tools" begin
@@ -119,6 +111,10 @@ end
     @test m !== nothing
     names = Tuple(String.(strip.(replace.(split(m[1], ','), r"[\s\"]" => ""))))
     @test Set(filter(!isempty, collect(names))) == Set(Jobs.HEAVY)
+    m = match(r"const SYSTEM_TOOLS = \(([^)]*)\)", text)
+    @test m !== nothing
+    tools = Tuple(String.(strip.(replace.(split(m[1], ','), r"[\s\"]" => ""))))
+    @test Set(filter(!isempty, collect(tools))) == Set(Jobs.SYSTEM_TOOLS)
 end
 
 @testset "the launcher exits with a Windows status above typemax(Int32)" begin

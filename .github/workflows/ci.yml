@@ -1,17 +1,20 @@
 name: CI
 
-# Two jobs. `build` runs `bysl gh-ci` on each runner of the matrix and, when it passes,
-# uploads the installer to one draft release. `clean` runs on a fresh runner per system
-# (Windows, macOS), downloads the installer of that system, runs its clean room and uploads
-# a marker file (FILE.clean-ok) to the same release. Linux runs its clean room in `build`.
-# The file checks of `bysl precommit` run on the developer's machine, not here. See
-# guides/ci.md. Public repository: standard runners cost nothing.
+# Three jobs. `plan` reads the branch name and picks the systems
+# (`ci/<stamp>-<systems>`; any other branch means all five). `build` runs `bysl ci-run`
+# on each chosen runner and, when it passes, uploads the installer to one draft release.
+# `clean` runs on a fresh runner per chosen system (Windows, macOS), downloads the
+# installer of that system, runs its clean room and uploads a marker file (FILE.clean-ok)
+# to the same release. Linux runs its clean room in `build`. The file checks of
+# `bysl precommit` run on the developer's machine, not here. The controller that starts
+# these runs is `bysl gh-ci`. See guides/ci.md. There is no pull_request trigger: only
+# people with write access can push `ci` or `ci/**`. Public repository: standard runners
+# cost nothing.
 on:
   push:
     branches:
-      - master
       - ci
-  pull_request:
+      - ci/**
   workflow_dispatch:
 
 concurrency:
@@ -19,8 +22,63 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      has_build: ${{ steps.plan.outputs.has_build }}
+      build: ${{ steps.plan.outputs.build }}
+      has_clean: ${{ steps.plan.outputs.has_clean }}
+      clean: ${{ steps.plan.outputs.clean }}
+    steps:
+      - name: The chosen systems (from the branch name)
+        id: plan
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          all="linux-x64 linux-arm64 windows-x64 macos-arm64 macos-x64"
+          sys=all
+          if [[ "$REF" =~ ^ci/[0-9]{14}-(.+)$ ]]; then sys="${BASH_REMATCH[1]}"; fi
+          picked=" "
+          if [ "$sys" = all ]; then
+            picked=" $all "
+          else
+            for name in ${sys//+/ }; do
+              case " $all " in
+                *" $name "*) picked="$picked$name " ;;
+                *) echo "::error::unknown system $name in $REF"; exit 1 ;;
+              esac
+            done
+          fi
+          build=""
+          clean=""
+          for name in $all; do
+            case "$picked" in *" $name "*) ;; *) continue ;; esac
+            case "$name" in
+              linux-x64) os=ubuntu-24.04; defer=false; ext=run ;;
+              linux-arm64) os=ubuntu-24.04-arm; defer=false; ext=run ;;
+              windows-x64) os=windows-2025; defer=true; ext=exe ;;
+              macos-arm64) os=macos-15; defer=true; ext=dmg ;;
+              macos-x64) os=macos-15-intel; defer=true; ext=dmg ;;
+            esac
+            build="${build}${build:+,}{\"name\":\"$name\",\"os\":\"$os\",\"defer\":$defer}"
+            case "$name" in
+              linux-*) ;;
+              *) entry="{\"name\":\"$name\",\"os\":\"$os\",\"ext\":\"$ext\"}"
+                 clean="${clean}${clean:+,}$entry" ;;
+            esac
+          done
+          echo "systems: ${picked# }"
+          echo "build=[$build]" >> "$GITHUB_OUTPUT"
+          echo "clean=[$clean]" >> "$GITHUB_OUTPUT"
+          echo "has_build=$([ -n "$build" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "has_clean=$([ -n "$clean" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
   build:
     name: ${{ matrix.name }}
+    needs: plan
+    if: ${{ needs.plan.outputs.has_build == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 360
     permissions:
@@ -28,12 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: linux-x64, os: ubuntu-24.04, defer: false }
-          - { name: linux-arm64, os: ubuntu-24.04-arm, defer: false }
-          - { name: windows-x64, os: windows-2025, defer: true }
-          - { name: macos-arm64, os: macos-15, defer: true }
-          - { name: macos-x64, os: macos-15-intel, defer: true }
+        include: ${{ fromJSON(needs.plan.outputs.build) }}
     defaults:
       run:
         shell: bash
@@ -92,7 +145,7 @@ jobs:
       - name: CI run (tools, tests, build; the clean room of Linux)
         env:
           DEFER: ${{ matrix.defer && '--defer-cleanroom' || '' }}
-        run: $BYSL gh-ci --threads 4 --out gh-ci-out $DEFER
+        run: $BYSL ci-run --threads 4 --out gh-ci-out $DEFER
       - name: Daemon diagnostics
         if: failure()
         run: |
@@ -140,8 +193,8 @@ jobs:
 
   clean:
     name: clean ${{ matrix.name }}
-    needs: build
-    if: ${{ !cancelled() }}
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.outputs.has_clean == 'true' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     permissions:
@@ -149,10 +202,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: windows-x64, os: windows-2025, ext: exe }
-          - { name: macos-arm64, os: macos-15, ext: dmg }
-          - { name: macos-x64, os: macos-15-intel, ext: dmg }
+        include: ${{ fromJSON(needs.plan.outputs.clean) }}
     defaults:
       run:
         shell: bash
@@ -179,7 +229,7 @@ jobs:
           gh release download "$TAG" --pattern "*-${{ matrix.name }}.${{ matrix.ext }}" \
             --dir clean-in
       - name: Clean room of the downloaded installer (writes the marker)
-        run: $BYSL gh-ci --clean clean-in --threads 4
+        run: $BYSL ci-run --clean clean-in --threads 4
       - name: Daemon diagnostics
         if: failure()
         run: |

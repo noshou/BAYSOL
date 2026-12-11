@@ -32,7 +32,7 @@ and `baysol-<semver>-macos-<arch>.dmg`.
                     of starting cold; stages with a marker are skipped
     --keep-work     keep the scratch folder after the archive is written
     --defer-cleanroom  skip the clean-room step (the CI build of Windows and macOS: a
-                    separate job runs `bysl gh-ci --clean`); the preflight then needs
+                    separate job runs `bysl ci-run --clean`); the preflight then needs
                     no clean-room prerequisite, and the report says `deferred`
     --dry-run       print the plan and the preflight, build nothing
 
