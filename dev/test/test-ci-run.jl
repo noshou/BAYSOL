@@ -10,7 +10,7 @@ module TCiRun
 using Test
 using Dev: Platform
 using Dev.CiRun
-using Dev.Common: in_root
+using Dev.Common: in_root, ToolError
 using .Main.Helpers
 
 const NAMES = ["deps", "packages", "tool-tests", "unit-tests", "tui-tests",
@@ -189,6 +189,104 @@ end
     write_file(joinpath(dir, "b-1" * ext), "x")
     status, out = run_tool("ci-run", "--clean", dir)
     @test status == 1 && says(out, "found 2")
+end
+
+# The names of the steps of a selection, in order.
+names_of(steps) = [s.name for s in steps]
+
+@testset "--only: the step names, in the order of the run, each once" begin
+    @test CiRun.parse_only("build,unit-tests,build") == ["unit-tests", "build"]
+    @test CiRun.parse_only("report") == ["report"]
+    @test CiRun.parse_only("wizard-tests,deps") == ["deps", "wizard-tests"]
+    for bad in ("", "build,", "a,,b", "unit-test", "fits")
+        err = try
+            CiRun.parse_only(bad)
+            nothing
+        catch e
+            e
+        end
+        @test err isa ToolError && err.status == 2
+        @test occursin("unknown step", err.message) && occursin("tool-tests", err.message)
+    end
+    err = try
+        CiRun.parse_only("fits")
+    catch e
+        e
+    end
+    @test occursin("use --fit for the fits", err.message)
+end
+
+@testset "--fit: the fit IDs, checked; a bad ID fails with status 2" begin
+    @test CiRun.parse_fit("SASDX52,SASDJ66,SASDX52") == ["SASDX52", "SASDJ66"]
+    @test CiRun.parse_fit("a_b-1") == ["a_b-1"]
+    for bad in ("", "A,", "-x", "_x", "A__B", "A B", "A\$(id)", "A/B")
+        err = try
+            CiRun.parse_fit(bad)
+            nothing
+        catch e
+            e
+        end
+        @test err isa ToolError && err.status == 2
+        @test occursin("bad fit ID", err.message)
+    end
+end
+
+@testset "the fits step runs one bysl fits run, before the build" begin
+    steps = CiRun.steps(:linux; out = "o", threads = "4", fits = ["SASDJ66", "SASDX52"])
+    @test names_of(steps) == [
+        "deps", "packages", "tool-tests", "unit-tests", "tui-tests", "wizard-tests",
+        "fits", "build", "report",
+    ]
+    fit = only(filter(s -> s.name == "fits", steps))
+    @test fit.commands == [["bysl", "fits", "run", "SASDJ66", "SASDX52", "--threads", "4"]]
+    @test names_of(CiRun.steps(:linux; out = "o")) == NAMES
+end
+
+@testset "the selected steps of --only and --fit" begin
+    all = CiRun.steps(:linux; out = "o", fits = ["A1"])
+    pick(only, fit) = names_of(CiRun.selected(all; only, fit))
+    @test pick(nothing, false) == names_of(all)
+    @test pick(["build"], false) == ["deps", "packages", "build"]
+    @test pick(nothing, true) == ["deps", "packages", "fits"]
+    @test pick(["unit-tests"], true) == ["deps", "packages", "unit-tests", "fits"]
+    @test pick(["report"], false) == ["deps", "packages", "report"]
+    @test pick(["build", "unit-tests"], false) ==
+          ["deps", "packages", "unit-tests", "build"]
+end
+
+@testset "a run makes installers unless it has --fit and no build" begin
+    @test CiRun.runs_build(nothing, false)
+    @test !CiRun.runs_build(nothing, true)
+    @test CiRun.runs_build(["build"], true)
+    @test CiRun.runs_build(["build", "unit-tests"], false)
+    @test !CiRun.runs_build(["unit-tests"], false)
+end
+
+@testset "--only and --fit in the dry run; their exclusive options" begin
+    status, out = run_tool("ci-run", "--dry-run", "--only", "build")
+    @test status == 0
+    @test says(out, "=== deps", "=== packages", "=== build", "\$ bysl pkg --out")
+    @test !occursin("=== unit-tests", out) && !occursin("=== report", out)
+    status, out = run_tool("ci-run", "--dry-run", "--fit", "SASDJ66,SASDX52",
+        "--threads", "4")
+    @test status == 0
+    @test says(out, "=== fits", "\$ bysl fits run SASDJ66 SASDX52 --threads 4")
+    @test !occursin("=== build", out) && !occursin("=== unit-tests", out)
+    status, out = run_tool("ci-run", "--dry-run", "--only", "fits")
+    @test status == 2 && says(out, "unknown step 'fits'")
+    status, out = run_tool("ci-run", "--dry-run", "--fit", "A__B")
+    @test status == 2 && says(out, "bad fit ID")
+    status, out = run_tool("ci-run", "--dry-run", "--skip-build", "--fit", "A1")
+    @test status == 2 && says(out, "--skip-build is exclusive with --only and --fit")
+    # the workflow passes --only and --fit to the clean mode too: checked, not used
+    dir = scratch_dir()
+    status, out = run_tool("ci-run", "--clean", dir, "--only", "build", "--dry-run")
+    @test status == 0 && says(out, "=== cleanroom")
+    status, out = run_tool("ci-run", "--clean", dir, "--fit", "A1", "--dry-run")
+    @test status == 0
+    # the defer flag is no conflict: the workflow passes it with --fit on Windows
+    status, out = run_tool("ci-run", "--dry-run", "--fit", "A1", "--defer-cleanroom")
+    @test status == 0 && says(out, "=== fits")
 end
 
 end # module TCiRun

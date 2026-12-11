@@ -109,6 +109,9 @@ end
     P.open_build_monitor(; os = :linux)          # Linux keeps every figure as a peak
     @test P.MONITOR[] === nothing
     P.open_build_monitor(; reader = fake_reader(Ref(1 * 2^20)))
+    P.MONITOR[] === nothing && println(stderr, "monitor not opened: threads ",
+        Threads.nthreads(:default), " cpus ", Sys.CPU_THREADS, "; ",
+        last(P.open_monitor(fake_reader(Ref(1 * 2^20)); period = 0.005)))
     @test P.MONITOR[] isa P.MemoryMonitor
     mon = P.MONITOR[]
     P.close_build_monitor()

@@ -18,15 +18,19 @@ The CI run of one system: the developer tools, the tests, the packaged build and
 of the installers it made. With --clean, the clean room of one downloaded installer.
 
     bysl ci-run [--out DIR] [--skip-build | --defer-cleanroom] [--dry-run] [--threads N]
-    bysl ci-run --clean DIR [--dry-run] [--threads N]
+                [--only STEP,...] [--fit ID,...]
+    bysl ci-run --clean DIR [--dry-run] [--threads N] [--only STEP,...] [--fit ID,...]
 
 Steps, in order. The run stops at the first failed step; the steps after it are skipped
 and the exit status is 1:
-    deps, packages, tool-tests, unit-tests, tui-tests, wizard-tests, build, report
+    deps, packages, tool-tests, unit-tests, tui-tests, wizard-tests, fits, build, report
 
     --out DIR           the folder of the installers (default: gh-ci-out in the repository)
     --skip-build        run the first six steps only (no build, no report)
     --defer-cleanroom   the build skips its clean room (bysl pkg --defer-cleanroom)
+    --only STEP,...     run only these steps; deps and packages always run first
+    --fit ID,...        run bysl fits run ID... (the fits step); with no --only, only
+                        deps, packages and fits run, and no build
     --clean DIR         the clean-room mode: packages, audit, cleanroom, marker
     --dry-run           print the steps, run nothing
     --threads N         Julia threads (4, auto, 4,1); default one
@@ -35,8 +39,64 @@ The --clean mode finds the one installer of this system in DIR and runs its clea
 (bysl cleanroom --installer FILE). When every step before the marker passed, it writes
 FILE.clean-ok: the system, the SHA-256 of the installer, the UTC time and the GitHub run
 number (none outside GitHub). --clean is exclusive with --out, --skip-build and
---defer-cleanroom.
+--defer-cleanroom. In the --clean mode, --only and --fit are checked and not used.
 """
+
+"The step names that `--only` takes, in the order of the run. The fits step is `--fit`."
+const STEP_NAMES = ("deps", "packages", "tool-tests", "unit-tests", "tui-tests",
+    "wizard-tests", "build", "report")
+
+"The steps that every selection runs, first."
+const ALWAYS_STEPS = ("deps", "packages")
+
+"A fit ID starts with a letter or a digit, then letters, digits, `-` and `_`."
+const FIT_ID = r"^[A-Za-z0-9][A-Za-z0-9_-]*$"
+
+"""
+    parse_only(text; who = WHO) -> Vector{String}
+
+The step names of `--only` (`a,b`), in the order of the run, each one once. A name that is
+not a step name fails with status 2 and the list of the step names.
+"""
+function parse_only(text::AbstractString; who = WHO)::Vector{String}
+    names = split(text, ","; keepempty = true)
+    for n in names
+        n in STEP_NAMES || fail(
+            who,
+            "unknown step '$n' in --only; the steps are: " *
+            join(STEP_NAMES, ", ") * " (use --fit for the fits)",
+        )
+    end
+    return [s for s in STEP_NAMES if s in names]
+end
+
+"""
+    parse_fit(text; who = WHO) -> Vector{String}
+
+The fit IDs of `--fit` (`A,B`), in the given order, each one once. An ID is checked with
+`FIT_ID` and may not contain `__` (the separator of the branch name). A bad ID fails with
+status 2.
+"""
+function parse_fit(text::AbstractString; who = WHO)::Vector{String}
+    ids = String[String(x) for x in split(text, ","; keepempty = true)]
+    for id in ids
+        occursin(FIT_ID, id) && !occursin("__", id) || fail(who,
+            "bad fit ID '$id': use letters, digits, '-' and '_', start with a letter " *
+            "or digit, and no '__'")
+    end
+    return unique(ids)
+end
+
+"""
+    runs_build(only = nothing, fit = false) -> Bool
+
+True when the run makes installers: every run, or a run with `build` in `only`. A run with
+`fit` and no `build` makes none, so its clean jobs are not run.
+"""
+function runs_build(only::Union{Nothing,Vector{String}} = nothing, fit::Bool = false)::Bool
+    only === nothing && return !fit
+    return "build" in only
+end
 
 "The installer extension of a system: the file `bysl pkg` makes there."
 function installer_extension(system::Symbol = Platform.os())
@@ -62,6 +122,22 @@ end
 
 Step(name, commands, dir, kind::Symbol) = Step(name, commands, dir, kind, "")
 
+"""
+    selected(all_steps; only = nothing, fit = false) -> Vector{Step}
+
+The steps of a run with the options `only` (the names, or nothing) and `fit`, in the order
+of `all_steps`. With no option every step runs. Otherwise `deps` and `packages` run, then
+the named steps and `fits` when `fit` is true.
+"""
+function selected(all_steps::Vector{Step}; only::Union{Nothing,Vector{String}} = nothing,
+    fit::Bool = false)::Vector{Step}
+    only === nothing && !fit && return all_steps
+    wanted = Set{String}(ALWAYS_STEPS)
+    only === nothing || union!(wanted, only)
+    fit && push!(wanted, "fits")
+    return [s for s in all_steps if s.name in wanted]
+end
+
 "The Julia projects whose packages the steps need (folders under the repository)."
 const PROJECTS = ((), ("dev",), ("test",), ("docs",), ("setup-wizard",), ("tui", "julia"))
 
@@ -82,17 +158,21 @@ end
 
 The steps of the run on `system`, in order. A pure function: it runs nothing and reads no
 environment. `threads` is the `--threads` value of the `bysl` steps (nothing: none given).
-`defer` gives the build the `--defer-cleanroom` option.
+`defer` gives the build the `--defer-cleanroom` option. `fits` is the list of fit IDs of
+the fits step; with no ID that step is not in the list.
 """
 function steps(system::Symbol = Platform.os(); out::AbstractString = "gh-ci-out",
     threads::Union{Nothing,AbstractString} = nothing, julia::AbstractString = "julia",
-    defer::Bool = false)
+    defer::Bool = false, fits::Vector{String} = String[])
     npm = system === :windows ? "npm.cmd" : "npm"
     th = threads === nothing ? String[] : ["--threads", String(threads)]
     bysl(args...) = ["bysl", args..., th...]
     wizard = in_root("setup-wizard")
     base = ["--startup-file=no", "--project=" * wizard]
     build = defer ? ["--out", String(out), "--defer-cleanroom"] : ["--out", String(out)]
+    fit =
+        isempty(fits) ? Step[] :
+        [Step("fits", [bysl("fits", "run", fits...)], nothing, :commands)]
     return [
         Step("deps", [bysl("deps", "--yes")], nothing, :commands),
         Step("packages", [instantiate_command(julia, p...) for p in PROJECTS], nothing,
@@ -109,6 +189,7 @@ function steps(system::Symbol = Platform.os(); out::AbstractString = "gh-ci-out"
                     in_root("setup-wizard", "test", "runtests.jl"),
                 ],
             ], nothing, :commands),
+        fit...,
         Step("build", [bysl("pkg", build...)], nothing, :commands),
         Step("report", Vector{String}[], nothing, :report),
     ]
@@ -278,10 +359,12 @@ function run(argv::Vector{String})::Int
         usage(USAGE)
         return 0
     end
-    args = split_args(WHO, ["--out", "--clean"],
+    args = split_args(WHO, ["--out", "--clean", "--only", "--fit"],
         ["--skip-build", "--defer-cleanroom", "--dry-run"], argv)
     isempty(args.specs) || fail(WHO, "unexpected argument $(first(args.specs))")
     opts = Dict(args.opts)
+    only = haskey(opts, "--only") ? parse_only(opts["--only"]) : nothing
+    fit = haskey(opts, "--fit") ? parse_fit(opts["--fit"]) : String[]
     threads = get(Common.EXTRA_ENV[], "JULIA_NUM_THREADS", nothing)
     dry = "--dry-run" in args.flags
     system = Platform.os()
@@ -301,9 +384,13 @@ function run(argv::Vector{String})::Int
         file = dry && length(found) != 1 ? joinpath(dir, "<installer>") : only(found)
         return execute(clean_steps(; installer = file, threads, julia), dir, system; dry)
     end
+    if "--skip-build" in args.flags && (only !== nothing || !isempty(fit))
+        fail(WHO, "--skip-build is exclusive with --only and --fit")
+    end
     out = abspath(get(opts, "--out", in_root("gh-ci-out")))
     defer = "--defer-cleanroom" in args.flags
-    all_steps = steps(system; out, threads, julia, defer)
+    all_steps = steps(system; out, threads, julia, defer, fits = fit)
+    all_steps = selected(all_steps; only, fit = !isempty(fit))
     if "--skip-build" in args.flags
         all_steps = filter(s -> !(s.name in ("build", "report")), all_steps)
     end

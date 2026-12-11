@@ -505,10 +505,11 @@ Builds the site with Documenter.jl in `../docs/` (`julia --project=docs docs/mak
 
 ```
 bysl ci-run [--out DIR] [--skip-build | --defer-cleanroom] [--dry-run] [--threads N]
-bysl ci-run --clean DIR [--dry-run] [--threads N]
+            [--only STEP,...] [--fit ID,...]
+bysl ci-run --clean DIR [--dry-run] [--threads N] [--only STEP,...] [--fit ID,...]
 ```
 
-The CI run of one system, the command a GitHub runner runs (see `bysl gh-ci` below for the controller). Steps, in order: **deps** (`bysl deps --yes`), **packages** (`Pkg.instantiate()` of `dev`, `test`, `docs`, `setup-wizard` and `tui/julia`), **tool-tests**, **unit-tests**, **tui-tests** (`npm test` in `tui/`), **wizard-tests** (instantiates `setup-wizard/`, then its tests), **build** (`bysl pkg --out DIR`, with its clean room; `--defer-cleanroom` skips the clean room) and **report** (the path and the size in bytes of each installer of this system in `DIR`). The run stops at the first failed step; the rest show `skipped`, and the exit status is 0 only when every step passed. `--skip-build` runs the first six steps. `--defer-cleanroom` passes `--defer-cleanroom` to `bysl pkg`. `--out` defaults to `gh-ci-out` in the repository (ignored by git). The workflow and the release route: [CI](../guides/ci.md).
+The CI run of one system, the command a GitHub runner runs (see `bysl gh-ci` below for the controller). Steps, in order: **deps** (`bysl deps --yes`), **packages** (`Pkg.instantiate()` of `dev`, `test`, `docs`, `setup-wizard` and `tui/julia`), **tool-tests**, **unit-tests**, **tui-tests** (`npm test` in `tui/`), **wizard-tests** (instantiates `setup-wizard/`, then its tests), **fits** (`bysl fits run ID...`, only with `--fit`), **build** (`bysl pkg --out DIR`, with its clean room; `--defer-cleanroom` skips the clean room) and **report** (the path and the size in bytes of each installer of this system in `DIR`). The run stops at the first failed step; the rest show `skipped`, and the exit status is 0 only when every step passed. `--skip-build` runs the first six steps. `--defer-cleanroom` passes `--defer-cleanroom` to `bysl pkg`. `--out` defaults to `gh-ci-out` in the repository (ignored by git). The workflow and the release route: [CI](../guides/ci.md).
 
 `--clean DIR` is the mode of the CI clean job. It runs **packages** (`dev` only), **audit** (not done: `bysl audit` reads a bundle folder, not an installer), **cleanroom** (`bysl cleanroom --installer FILE`, for the one installer of this system in `DIR`) and **marker**. The marker writes `FILE.clean-ok` next to the installer, with the lines `system=`, `sha256=`, `utc=` and `run=` (the `GITHUB_RUN_ID`, or `none`). It is written only when the steps before it passed. `--clean` is exclusive with `--out`, `--skip-build` and `--defer-cleanroom`.
 
@@ -517,12 +518,13 @@ bysl ci-run --dry-run                      # the steps and their commands, nothi
 bysl ci-run --skip-build --threads 4       # the six test steps only
 bysl ci-run --defer-cleanroom --dry-run    # the build step with --defer-cleanroom
 bysl ci-run --clean clean-in --dry-run     # the clean-mode steps for the installer in clean-in
+bysl ci-run --fit SASDJ66,SASDX52 --dry-run # deps, packages and the fits step
 ```
 
 ## bysl gh-ci
 
 ```
-bysl gh-ci [SYSTEM ...] [--dry-run] [--no-wait]
+bysl gh-ci [SYSTEM ...] [--only STEP,...] [--fit ID,...] [--dry-run] [--no-wait]
 ```
 
 The controller of the CI on GitHub. It runs on your machine, starts the workflow for a
@@ -548,6 +550,28 @@ bysl gh-ci --dry-run                       # the systems, the branch and the com
 bysl gh-ci windows-x64 macos-arm64         # two systems, then the summary
 bysl gh-ci linux-x64 --no-wait             # start the run and keep it
 ```
+
+### Rerun only what failed
+
+A full CI run takes hours. Rerun only the step or the fit that failed:
+
+- `--only STEP,...` runs only the named steps of `bysl ci-run`. `deps` and `packages` always run
+  first. The step names are those of `bysl ci-run` (`tool-tests`, `unit-tests`, `tui-tests`,
+  `wizard-tests`, `build`, `report`). `--fit` is the way to run the fits.
+- `--fit ID,...` runs `bysl fits run ID...` in a step `fits`. It needs no build. With `--fit`
+  alone, a run has only `deps`, `packages` and `fits`, and makes no installer.
+
+Two fits on Linux arm64, then the summary:
+
+```bash
+bysl gh-ci linux-arm64 --fit SASDJ66,SASDX52
+```
+
+The branch is `gh-ci/<stamp>-linux-arm64__fit=SASDJ66,SASDX52`. The plan job of the workflow
+reads the part after `__` and passes `--fit SASDJ66,SASDX52` to `bysl ci-run`. The rules: a fit
+ID starts with a letter or a digit, has only letters, digits, `-` and `_`, and never contains
+`__`. A bad name or ID fails with status 2 before anything is pushed. The details:
+[CI](../guides/ci.md).
 
 ## bysl precommit
 
