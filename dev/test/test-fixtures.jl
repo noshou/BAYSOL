@@ -132,7 +132,9 @@ end
         write(joinpath(base, "BAD", "x.dat"), "x\n")
         FS.pack("BAD"; keep_source = true, base)
         write(joinpath(base, "BAD", "x.dat"), "y\n")      # folder differs from the archive
-        run(`touch -d \@1 $(joinpath(base, "BAD", "x.dat"))`)   # ...but looks older: fresh
+        # ...but looks older: fresh (POSIX `-t`, as BSD `touch` has no `-d \@1`)
+        run(addenv(`touch -t 197001010000.01 $(joinpath(base, "BAD", "x.dat"))`,
+            "TZ" => "UTC"))
         @test !FS.bytes_match("BAD"; base)
         @test_throws ErrorException FS.pack("BAD"; base)   # fresh archive is not enough
         @test isdir(joinpath(base, "BAD"))

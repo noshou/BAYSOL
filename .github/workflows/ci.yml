@@ -47,6 +47,7 @@ jobs:
       - uses: julia-actions/setup-julia@v2
         with:
           version: '1.12'
+      - uses: julia-actions/cache@v2
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -154,6 +155,7 @@ jobs:
       - uses: julia-actions/setup-julia@v2
         with:
           version: '1.12'
+      - uses: julia-actions/cache@v2
       - name: Install and precompile the developer tool
         run: |
           julia --startup-file=no --project=dev -e '
