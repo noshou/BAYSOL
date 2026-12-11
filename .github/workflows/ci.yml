@@ -1,7 +1,9 @@
 name: CI
 
-# The same `bysl precommit` (15 steps) on every system a runner offers, so no one has to
-# switch machines. Public repository: standard runners cost nothing.
+# Two jobs. `checks` runs `bysl precommit` once (the file checks are the same on every
+# system). `build` runs `bysl gh-ci` on each runner of the matrix (the same command a
+# developer runs) and, when it passes, uploads the installer to one draft release. See
+# guides/ci.md. Public repository: standard runners cost nothing.
 on:
   push:
     branches:
@@ -15,19 +17,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  precommit:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+  checks:
+    name: checks
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: linux-x64, os: ubuntu-24.04 }
-          - { name: linux-arm64, os: ubuntu-24.04-arm }
-          - { name: windows-x64, os: windows-2025 }
-          - { name: macos-arm64, os: macos-15 }
-          - { name: macos-x64, os: macos-15-intel }
     defaults:
       run:
         shell: bash
@@ -43,11 +36,57 @@ jobs:
           node-version: '24'
           cache: npm
       - uses: astral-sh/setup-uv@v5
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh tmux squashfs-tools fuse3 uidmap \
+            p7zip-full llvm xz-utils
+      - name: Install the Node packages
+        run: npm ci
+      - name: Install the Julia packages of the developer tool
+        run: julia --startup-file=no --project=dev -e 'using Pkg; Pkg.instantiate()'
+      - name: Precommit
+        run: $BYSL precommit --threads 4
+
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, os: ubuntu-24.04 }
+          - { name: linux-arm64, os: ubuntu-24.04-arm }
+          - { name: windows-x64, os: windows-2025 }
+          - { name: macos-arm64, os: macos-15 }
+          - { name: macos-x64, os: macos-15-intel }
+    defaults:
+      run:
+        shell: bash
+    env:
+      BYSL: julia --startup-file=no -O0 --compile=min dev/bysl.jl
+      GH_TOKEN: ${{ github.token }}
+      TAG: build-${{ github.run_number }}
+      RUN_NO: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: astral-sh/setup-uv@v5
       - name: System packages (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y zsh tmux squashfs-tools fuse3 uidmap p7zip-full llvm xz-utils
+          sudo apt-get install -y zsh tmux squashfs-tools fuse3 uidmap \
+            p7zip-full llvm xz-utils
       - name: System packages (macOS)
         if: runner.os == 'macOS'
         run: brew install sevenzip llvm
@@ -62,5 +101,27 @@ jobs:
         run: julia --startup-file=no --project=dev -e 'using Pkg; Pkg.instantiate()'
       - name: Report the developer tools
         run: $BYSL deps || true
-      - name: Precommit
-        run: $BYSL precommit --threads 4
+      - name: CI run (tools, tests, build, clean room)
+        run: $BYSL gh-ci --threads 4 --out gh-ci-out
+      - name: Upload the installer to the draft release
+        run: |
+          shopt -s nullglob
+          files=(gh-ci-out/*.run gh-ci-out/*.exe gh-ci-out/*.dmg)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "no installer in gh-ci-out"
+            exit 1
+          fi
+          # several jobs of one run may make the same draft: a failed create is not an
+          # error, and the upload is tried again once
+          ensure() {
+            gh release view "$TAG" > /dev/null 2>&1 && return 0
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" \
+              --title "BAYSOL build $RUN_NO" \
+              --notes "Installers of CI run $RUN_NO. A draft: not public until published." \
+              || echo "release create failed (another job may have made it)"
+          }
+          ensure
+          gh release upload "$TAG" "${files[@]}" || {
+            ensure
+            gh release upload "$TAG" "${files[@]}"
+          }

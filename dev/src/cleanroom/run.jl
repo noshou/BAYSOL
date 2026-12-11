@@ -87,7 +87,7 @@ function run(argv::Vector{String})::Int
         return 0
     end
     args = split_args(WHO, ["--target", "--installer", "--workload", "--project",
-        "--cache"], ["--dry-run"], argv)
+        "--cache"], ["--dry-run", "--runner"], argv)
     isempty(args.specs) || fail(WHO, "unexpected argument $(first(args.specs))")
     o = Dict{String,Any}()
     for (k, v) in args.opts
@@ -102,6 +102,13 @@ function run(argv::Vector{String})::Int
     workload = get(o, "--workload", nothing)
     project = get(o, "--project", "SASDMJ9")
     system, arch = Platform.os(), Platform.arch()
+    runner_flag = "--runner" in args.flags
+    runner_flag && system !== :windows &&
+        fail(WHO, "--runner is the Windows clean room: this host is $system")
+    runner_flag && !isempty(installer) && lowercase(splitext(installer)[2]) != ".exe" &&
+        fail(WHO, "--runner needs the .exe installer")
+    runner = use_runner(system; flag = runner_flag, installer, env = ENV,
+        sandbox = sandbox_installed())
     wsl_here = Platform.wsl_x64() && !userns_available()
     exe = wsl_here ? Platform.wsl_exe() : nothing
     wsl_here && exe === nothing &&
@@ -113,7 +120,7 @@ function run(argv::Vector{String})::Int
         )
     userns = system === :linux && userns_available()
     runs = plan(system, arch; targets, installer, userns, wsl = wsl_here,
-        sandbox = sandbox_installed())
+        sandbox = sandbox_installed(), runner)
     print_plan(stdout, runs)
     dry && return dry_run(runs, installer, workload, project)
     cache = get(o, "--cache", nothing)
@@ -151,7 +158,7 @@ The runners are arguments, so the tests need no VM.
 function execute_plan(runs::Vector{Run}, installer::AbstractString, cache::AbstractString;
     workload = nothing, project::AbstractString = "SASDMJ9", host::WslHost = WINDOWS_HOST,
     io::IO = stdout, wsl_run = run_wsl, sandbox_run = run_sandbox,
-    userns_run = run_userns, macos_run = run_macos)::Int
+    userns_run = run_userns, macos_run = run_macos, runner_run = run_runner)::Int
     failed = false
     for r in runs
         if !isempty(r.skip)
@@ -168,6 +175,8 @@ function execute_plan(runs::Vector{Run}, installer::AbstractString, cache::Abstr
             failed |= !macos_run(installer, cache; workload, project, io)
         elseif r.kind === :sandbox
             failed |= !sandbox_run(installer, cache; workload, project, io)
+        elseif r.kind === :runner
+            failed |= !runner_run(installer, cache; workload, project, io)
         else
             println(io, "FAILED: ", r.target, ": no runner for ", r.kind)
             failed = true
@@ -214,6 +223,10 @@ function dry_run(runs::Vector{Run}, installer::AbstractString, workload, project
         println("== macos in a sandbox")
         file = installer == "" ? "<installer>" : installer
         print(describe(macos_scenario("<temp>"; installer = file, workload, project)))
+    end
+    for r in runs
+        r.kind === :runner && isempty(r.skip) || continue
+        println("== runner: install, fit and remove on this machine (fresh user)")
     end
     for r in runs
         r.kind === :userns && isempty(r.skip) || continue

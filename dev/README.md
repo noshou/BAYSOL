@@ -479,6 +479,19 @@ bysl docs
 
 Builds the site with Documenter.jl in `../docs/` (`julia --project=docs docs/make.jl`), strict: a broken cross-reference or an undocumented docstring fails the build. It first copies the READMEs of `src/`, `test/` and `dev/` into `docs/src/` (edit a README, never its copy) and writes the site to `../docs/build/`. `bysl precommit` runs the same build as its last step.
 
+## bysl gh-ci
+
+```
+bysl gh-ci [--out DIR] [--skip-build] [--dry-run] [--threads N]
+```
+
+The CI run of one system, the same command on a GitHub runner and on a developer's machine. Steps, in order: **deps** (`bysl deps --yes`), **tool-tests**, **unit-tests**, **tui-tests** (`npm test` in `tui/`), **wizard-tests** (instantiates `setup-wizard/`, then its tests), **build** (`bysl pkg --out DIR`, with its clean room) and **report** (the path and the size in bytes of each installer of this system in `DIR`). The run stops at the first failed step; the rest show `skipped`, and the exit status is 0 only when every step passed. `--skip-build` runs the first five steps. `--out` defaults to `gh-ci-out` in the repository (ignored by git). The workflow and the release route: [CI](../guides/ci.md).
+
+```bash
+bysl gh-ci --dry-run                       # the steps and their commands, nothing runs
+bysl gh-ci --skip-build --threads 4        # the five test steps only
+```
+
 ## bysl precommit
 
 ```
@@ -674,9 +687,18 @@ bysl cleanroom --dry-run --target ubuntu --installer FILE   # the plan and every
 bysl cleanroom --installer FILE                             # every target (below)
 bysl cleanroom --target alpine --installer FILE             # the refusal check only
 bysl cleanroom --installer FILE --workload DIR --project SASDMJ9   # adds the short fit
+bysl cleanroom --runner --installer FILE                    # Windows: this machine, no Sandbox
 ```
 
 `FILE` is the squashfs `.run` on Linux (it needs FUSE), the `.exe` on Windows.
+
+On Windows, the clean room uses the Windows Sandbox. `--runner` replaces it with the runner
+target: a fresh user installs the `.exe` on this machine, runs a silent install, a fit and a
+`/KEEP` install (the file must stay), then removes the install. A GitHub runner without a
+Sandbox selects the runner target by itself (`GITHUB_ACTIONS=true`). The runner target is a
+weaker clean system: the build tools stay on the machine (the fresh user hides the depot and
+the PATH tools, not the files). The wizard exit codes 23, 22, 130 and 1 are not tested there,
+because the silent install does not start the wizard.
 `--cache DIR` holds the root file systems (checked by SHA-256 on every download) and the
 scratch of the runs.
 

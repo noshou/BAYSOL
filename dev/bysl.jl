@@ -26,7 +26,7 @@ const LOG_FILE = joinpath(STATE_DIR, "log")
 
 # The memory-heavy tools: the daemon runs one at a time (the list of `Jobs.HEAVY`).
 const HEAVY = ("fits", "docs", "unit", "test", "precommit", "vis", "assets", "pkg",
-    "cleanroom")
+    "cleanroom", "gh-ci")
 
 # A Windows status such as 0xC0000142 is above `typemax(Int32)`: `exit` takes the bits.
 exit_status(n::Integer) = n > typemax(Int32) ? reinterpret(Int32, UInt32(n)) : Int32(n)

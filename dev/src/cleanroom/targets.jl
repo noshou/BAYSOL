@@ -11,7 +11,7 @@ and uninstalls. Not part of `bysl precommit`: it needs the built installer and d
 root file systems.
 
     bysl cleanroom [--target NAME]... [--installer FILE] [--workload DIR]
-                   [--project NAME] [--cache DIR] [--dry-run]
+                   [--project NAME] [--cache DIR] [--dry-run] [--runner]
 
     --target NAME     a target, repeatable: ubuntu, fedora, debian, almalinux, rocky,
                       opensuse-tumbleweed, arch (x86-64 only), gentoo, slackware, void,
@@ -27,8 +27,12 @@ root file systems.
                       cleanroom folder in the structure cache; on a WSL host a folder
                       on the Windows side, /mnt/<drive>/...)
     --dry-run         prints the plan and every command; runs nothing
+    --runner          the Windows runner target: the .exe is installed on THIS machine
+                      by a fresh user, a fit runs, then the install is removed. Also
+                      chosen on a GitHub runner (GITHUB_ACTIONS=true) with no Sandbox
 
-Gating: the file decides. An .exe runs in the Windows Sandbox (a Windows x64 host); a .run
+Gating: the file decides. An .exe runs in the Windows Sandbox (a Windows x64 host), or in
+the runner target (`--runner`, or a GitHub runner without a Sandbox); a .run
 runs in the WSL targets (a Windows host, or an x86-64 WSL host that cannot make user
 namespaces, through wsl.exe). A Linux host (x86-64 or arm64, WSL or not) runs the targets
 in rootless user namespaces (`unshare --map-root-user --map-auto`: a root file system

@@ -50,7 +50,8 @@ namespace can be made), `sandbox` (WindowsSandbox.exe exists), `exe` (the path o
 """
 function cleanroom_checks(os::Symbol = Platform.os(), arch::Symbol = Platform.arch();
     userns::Bool = false, sandbox::Bool = false, exe = nothing,
-    cache_ok::Bool = false, sandbox_exec::Bool = false)::Vector{Tuple{Bool,String,String}}
+    cache_ok::Bool = false, sandbox_exec::Bool = false,
+    on_runner::Bool = false)::Vector{Tuple{Bool,String,String}}
     cr = cleanroom_module()
     if os === :macos
         return [(sandbox_exec, "clean-room runner",
@@ -69,6 +70,16 @@ function cleanroom_checks(os::Symbol = Platform.os(), arch::Symbol = Platform.ar
             "no clean-room runner for this host: " * cr.USERNS_SKIP)]
     end
     x64 = arch === :x86_64
+    if on_runner
+        # a GitHub runner without a Sandbox: the clean room runs on the runner itself
+        return [
+            (x64, "clean-room runner",
+                x64 ? "this machine: a fresh user installs, fits and removes the .exe" :
+                "needs an x86-64 host, this is $arch"),
+            (cache_ok, "clean-room cache writable",
+                cache_ok ? "the cache folder" : "the cache folder cannot be written"),
+        ]
+    end
     rows = Tuple{Bool,String,String}[]
     push!(
         rows,
@@ -176,18 +187,22 @@ function preflight(archive; resume::Bool = false, cleanroom::Bool = true,
         os = Platform.os()
         userns = os === :linux && cleanroom_module().userns_available()
         runner = os === :windows || userns
+        cr = cleanroom_module()
+        sandbox = os === :windows && cr.sandbox_installed()
+        on_runner = cr.use_runner(os; flag = false, installer = archive, env = ENV, sandbox)
         cache_ok =
-            runner && dir_writable(cleanroom_module().default_cache(; wsl = false))
+            (runner || on_runner) && dir_writable(cr.default_cache(; wsl = false))
         append!(
             cs,
             cleanroom_checks(
                 os,
                 Platform.arch();
                 userns,
-                sandbox = os === :windows && cleanroom_module().sandbox_installed(),
+                sandbox,
                 exe = runner ? Platform.wsl_exe() : nothing,
                 cache_ok,
-                sandbox_exec = os === :macos && isfile(cleanroom_module().SANDBOX_EXEC),
+                sandbox_exec = os === :macos && isfile(cr.SANDBOX_EXEC),
+                on_runner,
             ),
         )
     end
