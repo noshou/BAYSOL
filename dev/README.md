@@ -291,6 +291,7 @@ Builds the packaged app for this system: ONE archive per system; nothing is pack
   - The statuses 23 (cancelled), 22, 130, 1, a crash, a signal and a closed terminal keep the file. Nothing is ordered by a timer or scheduler.
   - A DIR that already holds `baysol` exits with status 4 before anything is unpacked (the file is kept, the folder left alone), as on Windows.
   - By hand: `tail -c +N FILE | tar -x`, with N from `--help`.
+  - The launcher of the installed folder (`LINUX_SQUASH_LAUNCHER`) mounts the image at each start. When the mount fails and `fusermount3` is missing, it prints the install command of the package manager of the machine. It prints no prompt and runs nothing, and it exits with status 1. The command comes from the package table (`LAUNCHER_FUSE_HINT`: `Platform.sh_missing_tools` with `offer = false`).
   - Started without a terminal in a graphical session (a double-click, which needs the executable permission once), it relaunches itself in the default terminal. It tries `$TERMINAL`, `xdg-terminal-exec`, `x-terminal-emulator`, then `gio launch` of a temporary `.desktop` file (there is no list of terminal emulators). `BAYSOL_IN_TERMINAL=1` is the loop guard. `BAYSOL_RUN_WAIT=1` makes the window wait for Enter.
   - No mechanism: the file stays, exit 1, and one line goes to `~/baysol-install.log`.
   - The build smoke check sets `BAYSOL_IN_TERMINAL`. The check runs the `.run` from a scratch copy with `--no-setup` (a build never opens a wizard). It asserts exit 0, that the copy is gone, and that `--keep` keeps it.

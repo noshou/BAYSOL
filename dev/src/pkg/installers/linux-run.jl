@@ -358,7 +358,7 @@ has ended, or the mount is broken and cannot be read) and unmounts them. The pro
 nothing into its own folder. `BAYSOL_LAUNCHER_DIR` tells the setup wizard where the
 launcher lives, so that menu entries and links name it and not the temporary mount.
 """
-const LINUX_SQUASH_LAUNCHER = raw"""
+const LINUX_SQUASH_LAUNCHER_TEMPLATE = raw"""
 #!/bin/sh
 # BAYSOL launcher: mounts the SquashFS image of the program for this run, unmounts at exit.
 here=$(cd "$(dirname "$0")" && pwd -P) || exit 1
@@ -442,8 +442,25 @@ if ! "$mounter" -o ro "$img" "$mnt"; then
         echo "baysol: FUSE is needed: install fuse3 (fusermount3)" >&2
     [ -e /dev/fuse ] ||
         echo "baysol: there is no /dev/fuse (a container without FUSE access?)" >&2
+@FUSE_HINT@
     exit 1
 fi
 BAYSOL_LAUNCHER_DIR=$here "$mnt/baysol" "$@"
 exit $?
 """
+
+"""
+    LAUNCHER_FUSE_HINT
+
+The `sh` text that names the install command of `fuse3` for the launcher, from the
+package table ([`Platform.sh_missing_tools`](@ref) with no offer: the launcher
+prints the command and never runs it). It prints nothing when `fusermount3` and the
+FUSE library are there. It ends the launcher with status 1 when `fuse3` is missing.
+"""
+const LAUNCHER_FUSE_HINT = Platform.sh_missing_tools(
+    ["fuse3"]; leave = "exit 1", offer = false,
+    needs = "the launcher needs FUSE (fusermount3, libfuse3)")
+
+"The launcher of `LINUX_SQUASH_LAUNCHER_TEMPLATE` with `LAUNCHER_FUSE_HINT` filled in."
+const LINUX_SQUASH_LAUNCHER =
+    replace(LINUX_SQUASH_LAUNCHER_TEMPLATE, "@FUSE_HINT@" => LAUNCHER_FUSE_HINT)

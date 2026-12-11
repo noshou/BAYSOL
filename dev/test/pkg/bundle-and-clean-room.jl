@@ -729,3 +729,37 @@ end
             "install them with: sudo apt-get update && sudo apt-get install -y", said())
     end
 end
+
+@testset "the launcher names the install command of fuse3 and runs nothing" begin
+    text = P.LINUX_SQUASH_LAUNCHER
+    @test occursin("fuse3) command -v fusermount3", text) && !occursin("@FUSE_HINT@", text)
+    @test occursin("baysol: FUSE is needed: install fuse3 (fusermount3)", text)
+    sh = Sys.which("sh")
+    sh === nothing && error("install sh: run `bysl deps`")
+    # the hint alone: a fake package manager, sudo and id on a PATH with no fusermount3
+    function hint(programs...)
+        dir = mktempdir()
+        for name in ("id", "sudo", programs...)
+            body = name == "id" ? "echo 1000" : "exit 0"
+            write(joinpath(dir, name), "#!/bin/sh\n$body\n")
+            chmod(joinpath(dir, name), 0o755)
+        end
+        script = joinpath(mktempdir(), "hint.sh")
+        write(script, P.LAUNCHER_FUSE_HINT)
+        err = IOBuffer()
+        cmd = addenv(`$sh $script`, "PATH" => dir)
+        p = run(pipeline(ignorestatus(cmd); stderr = err, stdout = devnull))
+        return p.exitcode, String(take!(err))
+    end
+    for (program, expected) in (
+        ("apt-get", "sudo apt-get update && sudo apt-get install -y fuse3"),
+        ("dnf", "sudo dnf install -y fuse3"),
+    )
+        code, err = hint(program)
+        @test code == 1 && occursin("missing: fuse3", err) && occursin(expected, err)
+        @test !occursin("[Y/n]", err) && !occursin("Install them now", err)
+    end
+    # no package manager: the name of the package, no command, still status 1
+    code, err = hint()
+    @test code == 1 && occursin("install the packages that provide: fuse3", err)
+end

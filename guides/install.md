@@ -85,6 +85,12 @@ built for, on musl (Alpine) and where the standard glibc loader is missing or do
 (NixOS). It also says so when the folder you unpack into does not allow running programs
 (a file system mounted `noexec`).
 
+When `fuse3` is missing, the `.run` prints the install command of the package manager of the
+machine. At a terminal it asks whether to run that command. The launcher of the installed
+`baysol` does not ask. When the mount fails and `fusermount3` is missing, it prints the same
+command and exits with status 1. It never runs a command. If no package manager is found, both
+print the name of the package only.
+
 The package is a single self-extracting file, `baysol-<version>-linux-<arch>.run`. Run it in a
 folder you can write to; it unpacks the folder `baysol` there and, once that worked, **deletes
 itself**:
