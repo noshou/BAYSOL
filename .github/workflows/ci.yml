@@ -1,9 +1,11 @@
 name: CI
 
-# One job. `build` runs `bysl gh-ci` on each runner of the matrix (the same command a
-# developer runs) and, when it passes, uploads the installer to one draft release. The file
-# checks of `bysl precommit` run on the developer's machine, not here. See guides/ci.md.
-# Public repository: standard runners cost nothing.
+# Two jobs. `build` runs `bysl gh-ci` on each runner of the matrix and, when it passes,
+# uploads the installer to one draft release. `clean` runs on a fresh runner per system
+# (Windows, macOS), downloads the installer of that system, runs its clean room and uploads
+# a marker file (FILE.clean-ok) to the same release. Linux runs its clean room in `build`.
+# The file checks of `bysl precommit` run on the developer's machine, not here. See
+# guides/ci.md. Public repository: standard runners cost nothing.
 on:
   push:
     branches:
@@ -27,11 +29,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux-x64, os: ubuntu-24.04 }
-          - { name: linux-arm64, os: ubuntu-24.04-arm }
-          - { name: windows-x64, os: windows-2025 }
-          - { name: macos-arm64, os: macos-15 }
-          - { name: macos-x64, os: macos-15-intel }
+          - { name: linux-x64, os: ubuntu-24.04, defer: false }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, defer: false }
+          - { name: windows-x64, os: windows-2025, defer: true }
+          - { name: macos-arm64, os: macos-15, defer: true }
+          - { name: macos-x64, os: macos-15-intel, defer: true }
     defaults:
       run:
         shell: bash
@@ -78,10 +80,22 @@ jobs:
         run: npm ci
       - name: Install the Julia packages of the developer tool
         run: julia --startup-file=no --project=dev -e 'using Pkg; Pkg.instantiate()'
-      - name: Report the developer tools
-        run: $BYSL deps || true
-      - name: CI run (tools, tests, build, clean room)
-        run: $BYSL gh-ci --threads 4 --out gh-ci-out
+      - name: CI run (tools, tests, build; the clean room of Linux)
+        env:
+          DEFER: ${{ matrix.defer && '--defer-cleanroom' || '' }}
+        run: $BYSL gh-ci --threads 4 --out gh-ci-out $DEFER
+      - name: Daemon diagnostics
+        if: failure()
+        run: |
+          case "$RUNNER_OS" in
+            Windows) state="$(cygpath -u "$LOCALAPPDATA" || true)/bysl" ;;
+            macOS) state="${TMPDIR:-/tmp}/bysl-$(id -u)" ;;
+            *) state="${XDG_RUNTIME_DIR:-/tmp}/bysl-$(id -u)" ;;
+          esac
+          echo "== daemon status"
+          $BYSL daemon status || true
+          echo "== daemon log: $state/log"
+          cat "$state/log" || true
       - name: Upload the installer to the draft release
         run: |
           shopt -s nullglob
@@ -96,7 +110,10 @@ jobs:
             gh release view "$TAG" > /dev/null 2>&1 && return 0
             gh release create "$TAG" --draft --target "$GITHUB_SHA" \
               --title "BAYSOL build $RUN_NO" \
-              --notes "Installers of CI run $RUN_NO. A draft: not public until published." \
+              --notes "Installers of CI run $RUN_NO. A draft: not public until " \
+              "published. " \
+              "A file counts only with a .clean-ok file of its name in this release. " \
+              "Linux files need no marker: their clean room ran in the build job." \
               || echo "release create failed (another job may have made it)"
           }
           ensure
@@ -104,3 +121,61 @@ jobs:
             ensure
             gh release upload "$TAG" "${files[@]}"
           }
+
+  clean:
+    name: clean ${{ matrix.name }}
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-2025, ext: exe }
+          - { name: macos-arm64, os: macos-15, ext: dmg }
+          - { name: macos-x64, os: macos-15-intel, ext: dmg }
+    defaults:
+      run:
+        shell: bash
+    env:
+      BYSL: julia --startup-file=no -O0 --compile=min dev/bysl.jl
+      GH_TOKEN: ${{ github.token }}
+      TAG: build-${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+      - name: Install the Julia packages of the developer tool
+        run: julia --startup-file=no --project=dev -e 'using Pkg; Pkg.instantiate()'
+      - name: Download the installer of this system (not the markers)
+        run: |
+          mkdir -p clean-in
+          gh release download "$TAG" --pattern "*-${{ matrix.name }}.${{ matrix.ext }}" \
+            --dir clean-in
+      - name: Clean room of the downloaded installer (writes the marker)
+        run: $BYSL gh-ci --clean clean-in --threads 4
+      - name: Daemon diagnostics
+        if: failure()
+        run: |
+          case "$RUNNER_OS" in
+            Windows) state="$(cygpath -u "$LOCALAPPDATA" || true)/bysl" ;;
+            macOS) state="${TMPDIR:-/tmp}/bysl-$(id -u)" ;;
+            *) state="${XDG_RUNTIME_DIR:-/tmp}/bysl-$(id -u)" ;;
+          esac
+          echo "== daemon status"
+          $BYSL daemon status || true
+          echo "== daemon log: $state/log"
+          cat "$state/log" || true
+      - name: Upload the marker to the draft release
+        run: |
+          shopt -s nullglob
+          markers=(clean-in/*.clean-ok)
+          if [ "${#markers[@]}" -ne 1 ]; then
+            echo "expected one marker in clean-in, found ${#markers[@]}"
+            exit 1
+          fi
+          gh release upload "$TAG" "${markers[@]}" --clobber

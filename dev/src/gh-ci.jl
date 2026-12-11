@@ -2,28 +2,40 @@
 
 # `bysl gh-ci`: the one command a GitHub Actions job runs. The steps are the same on a
 # runner and on a developer's machine: the tools, the tests, the build and its clean room,
-# then the list of the installers.
+# then the list of the installers. The `--clean DIR` mode is the job that runs the clean
+# room of an installer downloaded from the draft release, on a fresh runner (guides/ci.md).
 module GhCi
 
 using ..Common
 using ..Platform: Platform
+using Dates
+using SHA
 
 const WHO = "bysl gh-ci"
 
 const USAGE = """
-The CI run of one system: the developer tools, the tests, the packaged build (with its
-clean room) and the list of the installers it made.
+The CI run of one system: the developer tools, the tests, the packaged build and the list
+of the installers it made. With --clean, the clean room of one downloaded installer.
 
-    bysl gh-ci [--out DIR] [--skip-build] [--dry-run] [--threads N]
+    bysl gh-ci [--out DIR] [--skip-build | --defer-cleanroom] [--dry-run] [--threads N]
+    bysl gh-ci --clean DIR [--dry-run] [--threads N]
 
 Steps, in order. The run stops at the first failed step; the steps after it are skipped
 and the exit status is 1:
     deps, packages, tool-tests, unit-tests, tui-tests, wizard-tests, build, report
 
-    --out DIR     the folder of the installers (default: gh-ci-out in the repository)
-    --skip-build  run the first five steps only (no build, no report)
-    --dry-run     print the steps, run nothing
-    --threads N   Julia threads (4, auto, 4,1); default one
+    --out DIR           the folder of the installers (default: gh-ci-out in the repository)
+    --skip-build        run the first six steps only (no build, no report)
+    --defer-cleanroom   the build skips its clean room (bysl pkg --defer-cleanroom)
+    --clean DIR         the clean-room mode: packages, audit, cleanroom, marker
+    --dry-run           print the steps, run nothing
+    --threads N         Julia threads (4, auto, 4,1); default one
+
+The --clean mode finds the one installer of this system in DIR and runs its clean room
+(bysl cleanroom --installer FILE). When every step before the marker passed, it writes
+FILE.clean-ok: the system, the SHA-256 of the installer, the UTC time and the GitHub run
+number (none outside GitHub). --clean is exclusive with --out, --skip-build and
+--defer-cleanroom.
 """
 
 "The installer extension of a system: the file `bysl pkg` makes there."
@@ -36,48 +48,131 @@ end
 
 """
 One step of the run: `commands` run in order (a `bysl` command, or a program), `dir` is
-the folder they run in (nothing: the tool's own), `report` marks the step that lists the
-installers.
+the folder they run in (nothing: the tool's own). `kind` is `:commands`, `:report` (the
+installers are listed), `:marker` (the marker of `file` is written) or `:notdone` (the
+step is listed and not run).
 """
 struct Step
     name::String
     commands::Vector{Vector{String}}
     dir::Union{Nothing,String}
-    report::Bool
+    kind::Symbol
+    file::String
 end
+
+Step(name, commands, dir, kind::Symbol) = Step(name, commands, dir, kind, "")
 
 "The Julia projects whose packages the steps need (folders under the repository)."
 const PROJECTS = ((), ("dev",), ("test",), ("docs",), ("setup-wizard",), ("tui", "julia"))
 
+"The reason the audit step is not done: `bysl audit` reads a bundle folder."
+const AUDIT_NOT_DONE =
+    "bysl audit reads a bundle folder, not an installer (the clean room installs it " *
+    "in a temporary folder)"
+
+"The command that instantiates the Julia project in the folder `parts` of the repository."
+function instantiate_command(julia::AbstractString, parts...)::Vector{String}
+    return String[String(julia), "--startup-file=no", "--project="*in_root(parts...),
+        "-e", "using Pkg; Pkg.instantiate()"]
+end
+
 """
-    steps(system = Platform.os(); out, threads = nothing, julia = "julia") -> Vector{Step}
+    steps(system = Platform.os(); out, threads = nothing, julia = "julia", defer = false)
+        -> Vector{Step}
 
 The steps of the run on `system`, in order. A pure function: it runs nothing and reads no
 environment. `threads` is the `--threads` value of the `bysl` steps (nothing: none given).
+`defer` gives the build the `--defer-cleanroom` option.
 """
 function steps(system::Symbol = Platform.os(); out::AbstractString = "gh-ci-out",
-    threads::Union{Nothing,AbstractString} = nothing, julia::AbstractString = "julia")
+    threads::Union{Nothing,AbstractString} = nothing, julia::AbstractString = "julia",
+    defer::Bool = false)
     npm = system === :windows ? "npm.cmd" : "npm"
     th = threads === nothing ? String[] : ["--threads", String(threads)]
     bysl(args...) = ["bysl", args..., th...]
     wizard = in_root("setup-wizard")
-    inst(p) = [julia, "--startup-file=no", "--project=" * in_root(p...), "-e",
-        "using Pkg; Pkg.instantiate()"]
     base = ["--startup-file=no", "--project=" * wizard]
+    build = defer ? ["--out", String(out), "--defer-cleanroom"] : ["--out", String(out)]
     return [
-        Step("deps", [bysl("deps", "--yes")], nothing, false),
-        Step("packages", [inst(p) for p in PROJECTS], nothing, false),
-        Step("tool-tests", [bysl("test")], nothing, false),
-        Step("unit-tests", [bysl("unit")], nothing, false),
-        Step("tui-tests", [[npm, "test"]], in_root("tui"), false),
+        Step("deps", [bysl("deps", "--yes")], nothing, :commands),
+        Step("packages", [instantiate_command(julia, p...) for p in PROJECTS], nothing,
+            :commands),
+        Step("tool-tests", [bysl("test")], nothing, :commands),
+        Step("unit-tests", [bysl("unit")], nothing, :commands),
+        Step("tui-tests", [[npm, "test"]], in_root("tui"), :commands),
         Step("wizard-tests",
             [
-                [julia, base..., "-e", "using Pkg; Pkg.instantiate()"],
-                [julia, base..., in_root("setup-wizard", "test", "runtests.jl")],
-            ], nothing, false),
-        Step("build", [bysl("pkg", "--out", String(out))], nothing, false),
-        Step("report", Vector{String}[], nothing, true),
+                String[String(julia), base..., "-e", "using Pkg; Pkg.instantiate()"],
+                String[
+                    String(julia),
+                    base...,
+                    in_root("setup-wizard", "test", "runtests.jl"),
+                ],
+            ], nothing, :commands),
+        Step("build", [bysl("pkg", build...)], nothing, :commands),
+        Step("report", Vector{String}[], nothing, :report),
     ]
+end
+
+"""
+    clean_steps(; installer, threads = nothing, julia = "julia") -> Vector{Step}
+
+The steps of the `--clean` mode for the installer file `installer`, in order. A pure
+function: it runs nothing and reads no environment. The clean room of a GitHub runner
+uses the runner target by itself (see `bysl cleanroom --help`).
+"""
+function clean_steps(; installer::AbstractString,
+    threads::Union{Nothing,AbstractString} = nothing, julia::AbstractString = "julia")
+    th = threads === nothing ? String[] : ["--threads", String(threads)]
+    bysl(args...) = ["bysl", args..., th...]
+    file = String(installer)
+    return [
+        Step("packages", [instantiate_command(julia, "dev")], nothing, :commands),
+        Step("audit", Vector{String}[], nothing, :notdone),
+        Step("cleanroom", [bysl("cleanroom", "--installer", file)], nothing, :commands),
+        Step("marker", Vector{String}[], nothing, :marker, file),
+    ]
+end
+
+"The marker file of an installer: the installer name with `.clean-ok` added."
+marker_path(installer::AbstractString)::String = String(installer) * ".clean-ok"
+
+"The system label of a marker and of the installer names: `windows-x64`, `macos-arm64`."
+function system_label(system::Symbol = Platform.os(), arch::Symbol = Platform.arch())
+    a = arch === :aarch64 ? "arm64" : arch === :x86_64 ? "x64" : string(arch)
+    return string(system, "-", a)
+end
+
+"""
+    marker_text(; system, sha256, utc, run) -> String
+
+The text of a marker file: one `key=value` line each for the system, the SHA-256 of the
+installer, the UTC time and the run number. A pure function.
+"""
+function marker_text(; system::AbstractString, sha256::AbstractString,
+    utc::AbstractString, run::AbstractString)::String
+    return join(["system=$system", "sha256=$sha256", "utc=$utc", "run=$run"], "\n") * "\n"
+end
+
+"The SHA-256 of the file `path` as lowercase hex digits."
+file_sha256(path::AbstractString)::String = open(io -> bytes2hex(sha256(io)), path, "r")
+
+"The UTC time as `yyyy-mm-ddTHH:MM:SSZ`."
+utc_stamp(t::DateTime = now(UTC))::String = Dates.format(t, "yyyy-mm-ddTHH:MM:SS") * "Z"
+
+"""
+    write_marker(installer, env; system, utc) -> String
+
+Writes the marker file of `installer` next to it and returns its path. `env` gives the
+`GITHUB_RUN_ID` (`none` when it is not set).
+"""
+function write_marker(installer::AbstractString, env::AbstractDict;
+    system::AbstractString = system_label(), utc::AbstractString = utc_stamp())::String
+    path = marker_path(installer)
+    text = marker_text(; system, sha256 = file_sha256(installer), utc,
+        run = get(env, "GITHUB_RUN_ID", "none"))
+    write(path, text)
+    return path
 end
 
 "The installer files of `system` in `out`, sorted by name (a file, not a folder)."
@@ -104,36 +199,42 @@ end
 "Runs one command of a step: a `bysl` tool in this process, a program with our terminal."
 run_command(cmd::Vector{String}) = run_step(false, cmd)
 
+"Writes the marker of `file` (the step's output line). False when it cannot be written."
+function marker_step(file::AbstractString, env::AbstractDict)::Bool
+    try
+        println("marker: ", write_marker(file, env))
+        return true
+    catch e
+        println("FAILED: marker: ", sprint(showerror, e))
+        return false
+    end
+end
+
 "The summary table of the run: one line per step."
 function print_summary(results)
     println("\n=== summary")
     for (name, state, secs) in results
+        quiet = state in ("skipped", "not done")
         println("  ", rpad(name, 14), " ", rpad(state, 8), " ",
-            state == "skipped" ? "" : fmt("%.1f", secs) * " s")
+            quiet ? "" : fmt("%.1f", secs) * " s")
     end
 end
 
-"`bysl gh-ci`: the run; returns its exit status."
-function run(argv::Vector{String})::Int
-    if any(a -> a in ("--help", "-h"), argv)
-        usage(USAGE)
-        return 0
-    end
-    args = split_args(WHO, ["--out"], ["--skip-build", "--dry-run"], argv)
-    isempty(args.specs) || fail(WHO, "unexpected argument $(first(args.specs))")
-    out = abspath(get(Dict(args.opts), "--out", in_root("gh-ci-out")))
-    threads = get(Common.EXTRA_ENV[], "JULIA_NUM_THREADS", nothing)
-    dry = "--dry-run" in args.flags
-    system = Platform.os()
-    julia = dry ? "JULIA" : find_julia()
-    all_steps = steps(system; out, threads, julia)
-    if "--skip-build" in args.flags
-        all_steps = filter(s -> !(s.name in ("build", "report")), all_steps)
-    end
+"""
+    execute(all_steps, out, system; dry) -> Int
+
+Runs the steps in order, or prints them when `dry`. The run stops at the first failed step
+(the rest show `skipped`). Returns the exit status: 0 only when no step failed.
+"""
+function execute(all_steps::Vector{Step}, out::AbstractString, system::Symbol;
+    dry::Bool = false, env::AbstractDict = ENV)::Int
     if dry
         for s in all_steps
             println("\n=== ", s.name)
-            s.report && println("(list the installers of this system in ", out, ")")
+            s.kind === :report &&
+                println("(list the installers of this system in ", out, ")")
+            s.kind === :marker && println("(write ", marker_path(s.file), ")")
+            s.kind === :notdone && println("(not done: ", AUDIT_NOT_DONE, ")")
             for c in s.commands
                 println("\$ ", join(c, " "))
             end
@@ -148,9 +249,16 @@ function run(argv::Vector{String})::Int
             continue
         end
         println("\n=== ", s.name)
+        if s.kind === :notdone
+            println("not done: ", AUDIT_NOT_DONE)
+            push!(results, (s.name, "not done", 0.0))
+            continue
+        end
         t0 = time()
-        ok = if s.report
+        ok = if s.kind === :report
             report(out, system)
+        elseif s.kind === :marker
+            marker_step(s.file, env)
         else
             Common.with(Common.CMD_DIR => s.dir) do
                 all(run_command, s.commands)
@@ -162,6 +270,44 @@ function run(argv::Vector{String})::Int
     print_summary(results)
     println(failed ? "NOT passed: a step failed" : "every step passed")
     return failed ? 1 : 0
+end
+
+"`bysl gh-ci`: the run; returns its exit status."
+function run(argv::Vector{String})::Int
+    if any(a -> a in ("--help", "-h"), argv)
+        usage(USAGE)
+        return 0
+    end
+    args = split_args(WHO, ["--out", "--clean"],
+        ["--skip-build", "--defer-cleanroom", "--dry-run"], argv)
+    isempty(args.specs) || fail(WHO, "unexpected argument $(first(args.specs))")
+    opts = Dict(args.opts)
+    threads = get(Common.EXTRA_ENV[], "JULIA_NUM_THREADS", nothing)
+    dry = "--dry-run" in args.flags
+    system = Platform.os()
+    julia = dry ? "JULIA" : find_julia()
+    if haskey(opts, "--clean")
+        for flag in ("--skip-build", "--defer-cleanroom", "--out")
+            flag in args.flags || haskey(opts, flag) || continue
+            fail(WHO, "--clean is exclusive with $flag: the clean room needs no build")
+        end
+        dir = abspath(opts["--clean"])
+        found = installers(dir, system)
+        if !dry && length(found) != 1
+            println("FAILED: need one installer of this system in ", dir, ", found ",
+                length(found))
+            return 1
+        end
+        file = dry && length(found) != 1 ? joinpath(dir, "<installer>") : only(found)
+        return execute(clean_steps(; installer = file, threads, julia), dir, system; dry)
+    end
+    out = abspath(get(opts, "--out", in_root("gh-ci-out")))
+    defer = "--defer-cleanroom" in args.flags
+    all_steps = steps(system; out, threads, julia, defer)
+    if "--skip-build" in args.flags
+        all_steps = filter(s -> !(s.name in ("build", "report")), all_steps)
+    end
+    return execute(all_steps, out, system; dry)
 end
 
 end

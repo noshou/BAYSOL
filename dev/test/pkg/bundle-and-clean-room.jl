@@ -676,6 +676,20 @@ end
     @test any(r -> occursin("clean-room", r[2]), P.preflight(here; cleanroom = true))
 end
 
+@testset "pkg: --defer-cleanroom drops the clean-room rows" begin
+    @test P.CLEANROOM_DEFERRED ==
+          "clean room: deferred (run bysl cleanroom --installer FILE on a fresh system)"
+    out = mktempdir()
+    dry = ["--dry-run", "--out", out]
+    deferred = capture_stdout(() -> P.run([dry; "--defer-cleanroom"]))
+    @test !occursin("clean-room", deferred)
+    @test occursin("program 7-Zip", deferred)
+    kept = capture_stdout(() -> P.run(dry))
+    @test occursin("clean-room", kept)
+    # the flag is an option of the full build only: an unknown option still fails
+    @test_throws Dev.Common.ToolError P.run(["--defer", "--out", out])
+end
+
 @testset "the .run header: processor and loader" begin
     dir = mktempdir()
     check(text) = begin

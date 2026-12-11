@@ -279,7 +279,7 @@ bysl plots fonts --list
 ## bysl pkg
 
 ```
-bysl pkg [--out DIR] [--work DIR] [--workload DIR] [--stage NAME] [--resume] [--keep-work] [--dry-run]
+bysl pkg [--out DIR] [--work DIR] [--workload DIR] [--stage NAME] [--resume] [--keep-work] [--defer-cleanroom] [--dry-run]
 bysl pkg size DIR [--archive FILE] [--dry-run]
 bysl pkg log [NAME...] [--steps]
 ```
@@ -482,14 +482,19 @@ Builds the site with Documenter.jl in `../docs/` (`julia --project=docs docs/mak
 ## bysl gh-ci
 
 ```
-bysl gh-ci [--out DIR] [--skip-build] [--dry-run] [--threads N]
+bysl gh-ci [--out DIR] [--skip-build | --defer-cleanroom] [--dry-run] [--threads N]
+bysl gh-ci --clean DIR [--dry-run] [--threads N]
 ```
 
-The CI run of one system, the same command on a GitHub runner and on a developer's machine. Steps, in order: **deps** (`bysl deps --yes`), **packages** (`Pkg.instantiate()` of `dev`, `test`, `docs`, `setup-wizard` and `tui/julia`), **tool-tests**, **unit-tests**, **tui-tests** (`npm test` in `tui/`), **wizard-tests** (instantiates `setup-wizard/`, then its tests), **build** (`bysl pkg --out DIR`, with its clean room) and **report** (the path and the size in bytes of each installer of this system in `DIR`). The run stops at the first failed step; the rest show `skipped`, and the exit status is 0 only when every step passed. `--skip-build` runs the first five steps. `--out` defaults to `gh-ci-out` in the repository (ignored by git). The workflow and the release route: [CI](../guides/ci.md).
+The CI run of one system, the same command on a GitHub runner and on a developer's machine. Steps, in order: **deps** (`bysl deps --yes`), **packages** (`Pkg.instantiate()` of `dev`, `test`, `docs`, `setup-wizard` and `tui/julia`), **tool-tests**, **unit-tests**, **tui-tests** (`npm test` in `tui/`), **wizard-tests** (instantiates `setup-wizard/`, then its tests), **build** (`bysl pkg --out DIR`, with its clean room; `--defer-cleanroom` skips the clean room) and **report** (the path and the size in bytes of each installer of this system in `DIR`). The run stops at the first failed step; the rest show `skipped`, and the exit status is 0 only when every step passed. `--skip-build` runs the first six steps. `--defer-cleanroom` passes `--defer-cleanroom` to `bysl pkg`. `--out` defaults to `gh-ci-out` in the repository (ignored by git). The workflow and the release route: [CI](../guides/ci.md).
+
+`--clean DIR` is the mode of the CI clean job. It runs **packages** (`dev` only), **audit** (not done: `bysl audit` reads a bundle folder, not an installer), **cleanroom** (`bysl cleanroom --installer FILE`, for the one installer of this system in `DIR`) and **marker**. The marker writes `FILE.clean-ok` next to the installer, with the lines `system=`, `sha256=`, `utc=` and `run=` (the `GITHUB_RUN_ID`, or `none`). It is written only when the steps before it passed. `--clean` is exclusive with `--out`, `--skip-build` and `--defer-cleanroom`.
 
 ```bash
 bysl gh-ci --dry-run                       # the steps and their commands, nothing runs
-bysl gh-ci --skip-build --threads 4        # the five test steps only
+bysl gh-ci --skip-build --threads 4        # the six test steps only
+bysl gh-ci --defer-cleanroom --dry-run     # the build step with --defer-cleanroom
+bysl gh-ci --clean clean-in --dry-run      # the clean-mode steps for the installer in clean-in
 ```
 
 ## bysl precommit

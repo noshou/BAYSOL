@@ -87,4 +87,107 @@ end
     @test status == 2 && says(out, "unexpected argument extra")
 end
 
+@testset "--defer-cleanroom reaches the build step only" begin
+    build(; defer) = only(filter(s -> s.name == "build",
+        GhCi.steps(:windows; out = "o", defer)))
+    @test build(defer = true).commands == [["bysl", "pkg", "--out", "o",
+        "--defer-cleanroom"]]
+    @test build(defer = false).commands == [["bysl", "pkg", "--out", "o"]]
+    status, out = run_tool("gh-ci", "--dry-run", "--defer-cleanroom")
+    @test status == 0 && says(out, "\$ bysl pkg --out", "--defer-cleanroom")
+end
+
+@testset "the --clean steps: dev packages, audit not done, cleanroom, marker" begin
+    steps = GhCi.clean_steps(; installer = "in/baysol-1-windows-x64.exe")
+    @test [s.name for s in steps] == ["packages", "audit", "cleanroom", "marker"]
+    @test steps[1].commands == [GhCi.instantiate_command("julia", "dev")]
+    @test steps[1].commands[1][3] == "--project=" * in_root("dev")
+    @test steps[2].kind === :notdone
+    @test steps[3].commands == [["bysl", "cleanroom", "--installer",
+        "in/baysol-1-windows-x64.exe"]]
+    @test steps[4].kind === :marker && steps[4].file == "in/baysol-1-windows-x64.exe"
+    threaded = GhCi.clean_steps(; installer = "x.exe", threads = "4")
+    @test threaded[3].commands == [["bysl", "cleanroom", "--installer", "x.exe",
+        "--threads", "4"]]
+end
+
+@testset "the marker text and the system label" begin
+    text = GhCi.marker_text(; system = "windows-x64", sha256 = "ab", utc = "t",
+        run = "none")
+    @test text == "system=windows-x64\nsha256=ab\nutc=t\nrun=none\n"
+    @test GhCi.system_label(:windows, :x86_64) == "windows-x64"
+    @test GhCi.system_label(:macos, :aarch64) == "macos-arm64"
+    @test GhCi.system_label(:macos, :x86_64) == "macos-x64"
+    @test GhCi.marker_path("a/b.exe") == "a/b.exe.clean-ok"
+end
+
+@testset "the SHA-256 of a fake installer and its marker" begin
+    dir = scratch_dir()
+    file = write_file(joinpath(dir, "baysol-1-windows-x64.exe"), "abc")
+    @test GhCi.file_sha256(file) ==
+          "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    path = GhCi.write_marker(file, Dict("GITHUB_RUN_ID" => "42");
+        system = "windows-x64", utc = "2026-01-02T03:04:05Z")
+    @test path == file * ".clean-ok"
+    @test read(path, String) ==
+          "system=windows-x64\nsha256=" *
+          "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n" *
+          "utc=2026-01-02T03:04:05Z\nrun=42\n"
+    other = write_file(joinpath(dir, "b.dmg"), "abc")
+    GhCi.write_marker(other, Dict{String,String}(); system = "macos-x64",
+        utc = "t")
+    @test endswith(read(other * ".clean-ok", String), "run=none\n")
+end
+
+@testset "the marker is written only when every step before it passed" begin
+    dir = scratch_dir()
+    file = write_file(joinpath(dir, "x-1.run"), "abc")
+    marker = GhCi.Step("marker", Vector{String}[], nothing, :marker, file)
+    empty = scratch_dir()
+    # the report step finds no installer in `empty`: it fails, the marker is skipped
+    failing = [GhCi.Step("report", Vector{String}[], nothing, :report), marker]
+    status = Ref(-1)
+    capture_stdout(
+        () -> (status[] = GhCi.execute(failing, empty, :linux;
+            env = Dict{String,String}())),
+    )
+    @test status[] == 1 && !isfile(file * ".clean-ok")
+    # every step passes: the marker is written next to the installer
+    passing = [GhCi.Step("report", Vector{String}[], nothing, :report), marker]
+    status = Ref(-1)
+    capture_stdout(
+        () -> (
+            status[] = GhCi.execute(passing, dir, :linux;
+                env = Dict("GITHUB_RUN_ID" => "9"))
+        ),
+    )
+    @test status[] == 0 && isfile(file * ".clean-ok")
+    @test occursin("run=9", read(file * ".clean-ok", String))
+    # a step that is not done does not fail the run and is named in the table
+    audit = GhCi.Step("audit", Vector{String}[], nothing, :notdone, "")
+    text = capture_stdout(() -> GhCi.execute([audit], dir, :linux))
+    @test occursin("not done", text) && occursin("bysl audit reads a bundle folder", text)
+end
+
+@testset "--clean: dry run, exclusive options, one installer" begin
+    dir = scratch_dir()
+    status, out = run_tool("gh-ci", "--clean", dir, "--dry-run")
+    @test status == 0
+    @test says(out, "=== packages", "=== audit", "=== cleanroom", "=== marker",
+        "\$ bysl cleanroom --installer", "<installer>.clean-ok")
+    @test !occursin("=== summary", out)
+    for flag in (["--skip-build"], ["--defer-cleanroom"], ["--out", "o"])
+        status, out = run_tool("gh-ci", "--clean", dir, flag...)
+        @test status == 2 && says(out, "--clean is exclusive with")
+    end
+    # no installer, and two installers, are refused before any step runs
+    status, out = run_tool("gh-ci", "--clean", dir)
+    @test status == 1 && says(out, "need one installer of this system")
+    ext = GhCi.installer_extension()
+    write_file(joinpath(dir, "a-1" * ext), "x")
+    write_file(joinpath(dir, "b-1" * ext), "x")
+    status, out = run_tool("gh-ci", "--clean", dir)
+    @test status == 1 && says(out, "found 2")
+end
+
 end # module TGhCi

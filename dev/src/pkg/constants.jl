@@ -11,7 +11,7 @@ script with a SquashFS image), `baysol-<semver>-windows-<arch>.exe` (an NSIS ins
 and `baysol-<semver>-macos-<arch>.dmg`.
 
     bysl pkg    [--out DIR] [--work DIR] [--workload DIR] [--stage NAME] [--resume]
-                [--keep-work] [--dry-run]
+                [--keep-work] [--defer-cleanroom] [--dry-run]
     bysl pkg log [NAME...] [--steps]
     bysl pkg size DIR [--archive FILE]
     bysl pkg memcheck                 a synthetic stage with known allocations, tracked
@@ -31,6 +31,9 @@ and `baysol-<semver>-macos-<arch>.dmg`.
     --resume        continue the folder of a failed build (its caches included) instead
                     of starting cold; stages with a marker are skipped
     --keep-work     keep the scratch folder after the archive is written
+    --defer-cleanroom  skip the clean-room step (the CI build of Windows and macOS: a
+                    separate job runs `bysl gh-ci --clean`); the preflight then needs
+                    no clean-room prerequisite, and the report says `deferred`
     --dry-run       print the plan and the preflight, build nothing
 
     The last step of a full build is the clean-room install test of the archive (`bysl
