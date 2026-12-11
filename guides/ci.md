@@ -3,18 +3,17 @@
 This guide describes the CI workflow, the command it runs, and how a built installer reaches
 the owner. The workflow file is `.github/workflows/ci.yml`.
 
-## The two jobs
+## The job
 
-The workflow has two jobs. Both start on a push to `master` or `ci`, on a pull request, and
-on a manual start.
+The workflow has one job. It starts on a push to `master` or `ci`, on a pull request, and
+on a manual start. It does not run `bysl precommit`: that is a check before a commit, and the
+developer runs it on the developer's own machine.
 
-- **checks** runs on one Linux runner (`ubuntu-24.04`). It runs `bysl precommit --threads 4`
-  once. The file checks give the same result on every system, so one runner is enough.
 - **build** runs on a matrix of five runners: `linux-x64`, `linux-arm64`, `windows-x64`,
   `macos-arm64` and `macos-x64`. Each runner runs `bysl gh-ci --threads 4 --out gh-ci-out`.
   When that command passes, the job uploads the installer to a draft release (see below).
 
-The jobs do not stop each other: `fail-fast` is off. A failed runner does not cancel the others.
+The runners do not stop each other: `fail-fast` is off. A failed runner does not cancel the others.
 A new push to the same branch cancels the older run of that branch.
 
 ## The command: bysl gh-ci

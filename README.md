@@ -20,7 +20,7 @@ their uncertainties, not one best guess.
 | Know how to report and check a result | [Notes on validating and reporting results](guides/validation-notes.md) and What the numbers mean (below) |
 | Browse worked examples | [fitting tests](test/fitting_tests/README.md): 300 SASBDB entries (protein, DNA, RNA), each a copyable script |
 | Work on the code | [How the code fits together](guides/code-overview.md), For developers (below), the [dev tools](dev/README.md) |
-| Know how the CI checks and builds run | [Continuous integration](guides/ci.md) |
+| Know how the CI tests and builds run | [Continuous integration](guides/ci.md) |
 
 The module guides (one `README.md` per folder of `src/`) are also pages of the
 [documentation site](https://noshou.github.io/BAYSOL/): data grid, runtime, geometry, bulk
