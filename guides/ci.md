@@ -61,8 +61,9 @@ The steps, in order:
    the run.
 5. The command watches the run. It prints one line each time a job or its current step changes.
 6. The command prints a summary table. Each chosen system shows `ok` or
-   `FAILED (<step name>)`. Windows, macOS and clean results also show the clean job. When a
-   build passed, the command prints the draft release tag `build-<run number>`.
+   `FAILED (<step name>)`. The rows of `windows-x64`, `macos-arm64` and `macos-x64` also show
+   the result of their clean job. When a build passed, the command prints the draft release
+   tag `build-<run number>`.
 7. The command cancels the run when it still runs. It deletes the branch. It releases the
    locks.
 

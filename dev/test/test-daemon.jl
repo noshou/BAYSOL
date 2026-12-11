@@ -339,3 +339,64 @@ end
     end
     @test istaskdone(srv)
 end
+
+@testset "daemon: gh-ci takes the system locks, refuses busy ones, ends a left run" begin
+    state = mktempdir()
+    socket =
+        Platform.iswindows() ? "\\\\.\\pipe\\bysl-test-$(rand(1:10^8))" :
+        joinpath(state, "sock")
+    # the child appends its arguments to `args.txt`; it sleeps BAYSOL_TEST_SLEEP seconds and
+    # leaves the state file (BYSL_GHCI_STATE) when BAYSOL_TEST_LEAVE is 1
+    code = """
+        open(joinpath(ENV["BAYSOL_TEST_STATE"], "args.txt"), "a") do io
+            println(io, join(ARGS, " | "))
+        end
+        sleep(parse(Float64, get(ENV, "BAYSOL_TEST_SLEEP", "0")))
+        get(ENV, "BAYSOL_TEST_LEAVE", "") == "1" && write(ENV["BYSL_GHCI_STATE"], "{}")
+        exit(0)
+        """
+    launcher = (root, args, julia) -> `$(Base.julia_cmd()) --startup-file=no -e $code $args`
+    srv = @async Server.serve(state, socket; idle = 0, launcher)
+    for _ in 1:100
+        isfile(joinpath(state, "started")) && break
+        sleep(0.1)
+    end
+    @test isfile(joinpath(state, "started"))
+    base = ["BAYSOL_TEST_STATE=$state"]
+    cd(state) do
+        t1 = @async request(socket, state, ["gh-ci", "windows-x64", "macos-arm64"];
+            env = [base; "BAYSOL_TEST_SLEEP=3"])
+        sleep(1.0)
+        # the status shows the system locks with their holder
+        @test occursin("gh-ci: windows-x64, macos-arm64", ask_daemon(socket, "JOBS"))
+        # a busy system refuses the call at once, with status 3, and names the system
+        s2, o2, e2 = request(socket, state, ["gh-ci", "macos-arm64"]; env = base)
+        @test s2 == 3
+        @test occursin("system macos-arm64 is busy", o2 * e2)
+        # a disjoint system runs while the first call runs
+        s3, _, _ = request(socket, state, ["gh-ci", "linux-x64"]; env = base)
+        @test s3 == 0
+        s1, _, _ = fetch(t1)
+        @test s1 == 0
+        # the locks end with the call: the busy system is free again
+        s4, _, _ = request(socket, state, ["gh-ci", "macos-arm64"]; env = base)
+        @test s4 == 0
+        # a run that its child left behind is ended by the daemon: `gh-ci --finish FILE`
+        s5, _, _ = request(socket, state, ["gh-ci", "linux-x64"];
+            env = [base; "BAYSOL_TEST_LEAVE=1"])
+        @test s5 == 0
+        lines = readlines(joinpath(state, "args.txt"))
+        @test any(l -> startswith(l, "gh-ci | --finish | "), lines)
+        # a dry run takes no lock: the busy system stays free for a real call
+        s6, _, _ = request(socket, state, ["gh-ci", "--dry-run", "macos-arm64"]; env = base)
+        @test s6 == 0
+    end
+    s = Sockets.connect(socket)
+    println(s, "STOP")
+    close(s)
+    for _ in 1:100
+        istaskdone(srv) && break
+        sleep(0.1)
+    end
+    @test istaskdone(srv)
+end

@@ -344,4 +344,17 @@ end
           endswith(pushes[1][4], "-linux-x64")
 end
 
+@testset "the real runner: directory, variables, status, and a missing program" begin
+    dir = scratch_dir()
+    exec = collect(String, Base.julia_cmd().exec)
+    code = "print(get(ENV, \"BYSL_TEST_VAR\", \"none\"), \"|\", basename(pwd()))"
+    status, out, _ = GhCi.real_runner(vcat(exec, ["--startup-file=no", "-e", code]);
+        dir, env = Dict("BYSL_TEST_VAR" => "bar"))
+    @test status == 0
+    @test out == "bar|" * basename(dir)
+    status, out, err = GhCi.real_runner(["bysl-no-such-program-xyz"];
+        dir, env = Dict{String,String}())
+    @test status == 127 && out == "" && !isempty(err)
+end
+
 end # module TGhCi

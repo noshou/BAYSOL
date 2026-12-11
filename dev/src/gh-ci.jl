@@ -278,9 +278,9 @@ with the same arguments. A program that cannot start gives status 127.
 function real_runner(cmd::Vector{String}; dir::AbstractString, env::AbstractDict)
     out = IOBuffer()
     err = IOBuffer()
-    c = addenv(Cmd(cmd; dir = String(dir)),
-        Dict{String,String}(String(k) => String(v) for (k, v) in env))
     try
+        c = addenv(Cmd(Cmd(cmd); dir = String(dir)),
+            Dict{String,String}(String(k) => String(v) for (k, v) in env))
         p = Base.run(pipeline(ignorestatus(c); stdin = devnull, stdout = out,
             stderr = err))
         return (p.exitcode, String(take!(out)), String(take!(err)))
