@@ -531,7 +531,7 @@ snapshot of the working tree and waits for the result. SYSTEM is `linux-x64`, `l
 
 The command takes the daemon lock of each chosen system. It commits a snapshot with a temporary
 index, so your branch and index do not change. It pushes the snapshot to the branch
-`ci/<UTC yyyymmddHHMMSS>-<systems>`, finds the run of that commit and prints one line when a
+`gh-ci/<UTC yyyymmddHHMMSS>-<systems>`, finds the run of that commit and prints one line when a
 job or its step changes. At the end it prints a summary, cancels the run if it still runs,
 deletes the branch and releases the locks. `--dry-run` prints the plan and runs nothing.
 `--no-wait` stops after the run is found and keeps the run and the branch; delete the branch

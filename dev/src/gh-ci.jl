@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
-# `bysl gh-ci`: the controller on the developer's machine. It pushes a snapshot of the
-# working tree to a branch `ci/<stamp>-<systems>`. GitHub Actions runs the workflow of that
-# branch. The controller waits for the run, prints its progress and a summary, then ends
-# the run and deletes the branch. The daemon takes the locks of the systems first
-# (`Jobs.SYSTEM_TOOLS`); this module only runs git and gh.
+# `bysl gh-ci`: the controller on the developer's machine. It pushes a snapshot of
+# the working tree to a branch `gh-ci/<stamp>-<systems>`. GitHub Actions runs the
+# workflow of that branch. The controller waits for the run, prints its progress and
+# a summary, then ends the run and deletes the branch. The daemon takes the locks of
+# the systems first (`Jobs.SYSTEM_TOOLS`); this module only runs git and gh.
 module GhCi
 
 using ..Common
@@ -40,7 +40,7 @@ No SYSTEM means all five. Any subset is allowed; a name given twice counts once.
 Steps, in order:
     1. take the lock of each chosen system in the daemon (exit status 3 when one is busy)
     2. commit a snapshot of the working tree, with the HEAD commit as its parent
-    3. push the snapshot to the branch ci/<UTC time>-<systems>
+    3. push the snapshot to the branch gh-ci/<UTC time>-<systems>
     4. find the GitHub Actions run of that commit (up to 2 minutes)
     5. watch the run; print one line when a job or its current step changes
     6. print the summary; cancel the run when it still runs; delete the branch
@@ -89,12 +89,12 @@ end
 """
     branch_name(systems, t = now(UTC)) -> String
 
-The branch of the snapshot: `ci/<yyyymmddHHMMSS>-<systems>`, where the systems are `all` or
-their names joined with `+`.
+The branch of the snapshot: `gh-ci/<yyyymmddHHMMSS>-<systems>`,
+where the systems are `all` or their names joined with `+`.
 """
 function branch_name(systems, t::DateTime = now(UTC))::String
     label = length(systems) == length(SYSTEMS) ? "all" : join(systems, "+")
-    return "ci/" * Dates.format(t, "yyyymmddHHMMSS") * "-" * label
+    return "gh-ci/" * Dates.format(t, "yyyymmddHHMMSS") * "-" * label
 end
 
 """

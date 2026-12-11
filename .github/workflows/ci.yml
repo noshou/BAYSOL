@@ -1,20 +1,20 @@
 name: CI
 
 # Three jobs. `plan` reads the branch name and picks the systems
-# (`ci/<stamp>-<systems>`; any other branch means all five). `build` runs `bysl ci-run`
+# (`gh-ci/<stamp>-<systems>`; any other branch means all five). `build` runs `bysl ci-run`
 # on each chosen runner and, when it passes, uploads the installer to one draft release.
 # `clean` runs on a fresh runner per chosen system (Windows, macOS), downloads the
 # installer of that system, runs its clean room and uploads a marker file (FILE.clean-ok)
 # to the same release. Linux runs its clean room in `build`. The file checks of
 # `bysl precommit` run on the developer's machine, not here. The controller that starts
 # these runs is `bysl gh-ci`. See guides/ci.md. There is no pull_request trigger: only
-# people with write access can push `ci` or `ci/**`. Public repository: standard runners
+# people with write access can push `ci` or `gh-ci/**`. Public repository: standard runners
 # cost nothing.
 on:
   push:
     branches:
       - ci
-      - ci/**
+      - gh-ci/**
   workflow_dispatch:
 
 concurrency:
@@ -39,7 +39,7 @@ jobs:
         run: |
           all="linux-x64 linux-arm64 windows-x64 macos-arm64 macos-x64"
           sys=all
-          if [[ "$REF" =~ ^ci/[0-9]{14}-(.+)$ ]]; then sys="${BASH_REMATCH[1]}"; fi
+          if [[ "$REF" =~ ^gh-ci/[0-9]{14}-(.+)$ ]]; then sys="${BASH_REMATCH[1]}"; fi
           picked=" "
           if [ "$sys" = all ]; then
             picked=" $all "

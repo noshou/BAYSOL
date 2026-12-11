@@ -108,9 +108,9 @@ end
 @testset "the branch name" begin
     t = DateTime(2026, 12, 11, 4, 15, 0)
     @test GhCi.branch_name(["windows-x64", "macos-arm64"], t) ==
-          "ci/20261211041500-windows-x64+macos-arm64"
-    @test GhCi.branch_name(collect(GhCi.SYSTEMS), t) == "ci/20261211041500-all"
-    @test GhCi.branch_name(["linux-x64"], t) == "ci/20261211041500-linux-x64"
+          "gh-ci/20261211041500-windows-x64+macos-arm64"
+    @test GhCi.branch_name(collect(GhCi.SYSTEMS), t) == "gh-ci/20261211041500-all"
+    @test GhCi.branch_name(["linux-x64"], t) == "gh-ci/20261211041500-linux-x64"
 end
 
 @testset "the matrix JSON for a few subsets" begin
@@ -137,10 +137,10 @@ end
         ["git", "write-tree"],
         ["git", "commit-tree", "<tree>", "-p", "HEADSHA", "-m", "gh-ci snapshot of HEADSH"],
     ]
-    @test GhCi.push_command("abc", "ci/x-all") ==
-          ["git", "push", "origin", "abc:refs/heads/ci/x-all"]
-    @test GhCi.delete_command("ci/x-all") ==
-          ["git", "push", "origin", "--delete", "ci/x-all"]
+    @test GhCi.push_command("abc", "gh-ci/x-all") ==
+          ["git", "push", "origin", "abc:refs/heads/gh-ci/x-all"]
+    @test GhCi.delete_command("gh-ci/x-all") ==
+          ["git", "push", "origin", "--delete", "gh-ci/x-all"]
 end
 
 @testset "the summary: ok, failed step, failed clean job, job not run" begin
@@ -211,12 +211,12 @@ end
     status = GhCi.control(["windows-x64", "macos-arm64", "--dry-run"]; runner, out = io)
     text = String(take!(io))
     @test status == 0 && isempty(calls)
-    @test says(text, "systems: windows-x64, macos-arm64", "branch:  ci/",
-        "windows-x64+macos-arm64", "\$ git push origin <snapshot>:refs/heads/ci/",
+    @test says(text, "systems: windows-x64, macos-arm64", "branch:  gh-ci/",
+        "windows-x64+macos-arm64", "\$ git push origin <snapshot>:refs/heads/gh-ci/",
         "\$ gh run list --branch", "\$ gh run cancel <run>",
         "\$ git push origin --delete")
     status, out = run_tool("gh-ci", "windows-x64", "--dry-run", "--no-wait")
-    @test status == 0 && says(out, "branch:  ci/", "The run and the branch are kept")
+    @test status == 0 && says(out, "branch:  gh-ci/", "The run and the branch are kept")
     @test !occursin("\$ git push origin --delete", out)
 end
 
@@ -322,12 +322,12 @@ end
     @test !isfile(state)
     # a state file left by a killed controller: the daemon runs `--finish`
     left = joinpath(dir, "left.json")
-    write(left, """{"branch":"ci/x-all","root":"/r","run":7}""")
+    write(left, """{"branch":"gh-ci/x-all","root":"/r","run":7}""")
     runner2, calls2 = fake_runner([nothing])
     io = IOBuffer()
     @test GhCi.finish_file(left; runner = runner2, out = io) == 0
     @test cancelled(calls2) && deleted(calls2)
-    @test any(c -> c == ["git", "push", "origin", "--delete", "ci/x-all"], calls2)
+    @test any(c -> c == ["git", "push", "origin", "--delete", "gh-ci/x-all"], calls2)
     @test !isfile(left)
 end
 
@@ -340,7 +340,7 @@ end
     # the snapshot commit goes to the new branch, and nothing else is pushed
     pushes = [c for c in calls if starts(c, ["git", "push", "origin"])]
     @test length(pushes) == 1
-    @test startswith(pushes[1][4], "$COMMIT:refs/heads/ci/") &&
+    @test startswith(pushes[1][4], "$COMMIT:refs/heads/gh-ci/") &&
           endswith(pushes[1][4], "-linux-x64")
 end
 

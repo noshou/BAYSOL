@@ -7,7 +7,7 @@ This guide describes the CI workflow, the controller `bysl gh-ci`, the runner co
 ## Who can run the CI
 
 The workflow has no `pull_request` trigger. Only a push to the branch `ci` or to a branch
-`ci/**` starts it. Only people with write access to the repository can push these branches.
+`gh-ci/**` starts it. Only people with write access to the repository can push these branches.
 A person without write access who wants the CI must fork the repository. The fork runs the
 workflow on that person's own account and uses that person's minutes. The owner can also give
 that person write access. The workflow uses no secret. The release is a draft. Only people
@@ -17,10 +17,10 @@ request could run code on it.
 ## The jobs
 
 The workflow has three jobs: `plan`, `build` and `clean`. It starts on a push to `ci` or to a
-branch `ci/**`, and on a manual start. It does not run `bysl precommit`. That is a check before
+branch `gh-ci/**`, and on a manual start. It does not run `bysl precommit`. That is a check before
 a commit, and the developer runs it on the developer's own machine.
 
-- **plan** runs on `ubuntu-24.04`. It reads the branch name. A branch `ci/<stamp>-<systems>`
+- **plan** runs on `ubuntu-24.04`. It reads the branch name. A branch `gh-ci/<stamp>-<systems>`
   names the systems: `all`, or the names joined with `+`. Any other branch means all five. It
   makes the matrix of the other two jobs. An unknown name fails the job.
 - **build** runs on a matrix of the chosen systems: `linux-x64`, `linux-arm64`, `windows-x64`,
@@ -55,8 +55,8 @@ The steps, in order:
    refuses the call at once, and the command exits with status 3.
 2. The command commits a snapshot of the working tree. It uses a temporary index. Your branch,
    your index and your files do not change.
-3. The command pushes the snapshot to the branch `ci/<UTC yyyymmddHHMMSS>-<systems>`. An example
-   is `ci/20261211041500-windows-x64+macos-arm64`.
+3. The command pushes the snapshot to the branch `gh-ci/<UTC yyyymmddHHMMSS>-<systems>`. An example
+   is `gh-ci/20261211041500-windows-x64+macos-arm64`.
 4. The command finds the run of that commit. It looks for up to 2 minutes. It prints the URL of
    the run.
 5. The command watches the run. It prints one line each time a job or its current step changes.
