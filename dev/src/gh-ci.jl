@@ -10,10 +10,17 @@ module GhCi
 
 using ..Common
 using ..Platform: Platform
+using ..CiRun
 using Dates
 using JSON3
 
 const WHO = "bysl gh-ci"
+
+"The options that take a value (the CI run's steps and fit IDs)."
+const VALUE_OPTIONS = ["--only", "--fit", "--seeds"]
+
+"The options that take no value."
+const FLAG_OPTIONS = ["--dry-run", "--no-wait"]
 
 "The runners of the workflow (`.github/workflows/ci.yml`), in the fixed order."
 const RUNNERS = (
@@ -33,10 +40,19 @@ The CI run on GitHub, started and watched from this machine. It runs the workflo
 snapshot of the working tree for the chosen systems, waits for the result and prints a
 summary. Your branch, index and files are not changed.
 
-    bysl gh-ci [SYSTEM ...] [--dry-run] [--no-wait]
+    bysl gh-ci [SYSTEM ...] [--only STEP,...] [--fit ID,...] [--seeds S,...]
+               [--dry-run] [--no-wait]
 
 SYSTEM is one of linux-x64, linux-arm64, windows-x64, macos-arm64, macos-x64, or all.
 No SYSTEM means all five. Any subset is allowed; a name given twice counts once.
+
+    --only STEP,...   run only these CI steps (deps and packages always run first)
+    --fit ID,...      run the fitting tests ID... (no build, unless --only names build)
+    --seeds S,...     with --fit: run each fit once per seed (1 to 40 integers)
+
+The options go to the run through the branch name (`__only=...`, `__fit=...`,
+`__seeds=...`). A fit ID may not contain `__`. Read "Rerun only what failed" in the CI
+guide.
 
 Steps, in order:
     1. take the lock of each chosen system in the daemon (exit status 3 when one is busy)
@@ -81,7 +97,8 @@ status 2 by itself.
 function lock_systems(argv::AbstractVector{<:AbstractString})::Vector{String}
     any(a -> a in ("--dry-run", "--help", "-h", "--finish"), argv) && return String[]
     try
-        return parse_systems(String[a for a in argv if !startswith(a, "-")])
+        args = split_args(WHO, VALUE_OPTIONS, FLAG_OPTIONS, String[argv...])
+        return parse_systems(args.specs)
     catch e
         e isa Common.ToolError && return String[]
         rethrow()
@@ -89,14 +106,20 @@ function lock_systems(argv::AbstractVector{<:AbstractString})::Vector{String}
 end
 
 """
-    branch_name(systems, t = now(UTC)) -> String
+    branch_name(systems, t = now(UTC); only = nothing, fit = String[]) -> String
 
-The branch of the snapshot: `gh-ci/<yyyymmddHHMMSS>-<systems>`,
-where the systems are `all` or their names joined with `+`.
+The branch of the snapshot: `gh-ci/<yyyymmddHHMMSS>-<systems>`, where the systems are `all`
+or their names joined with `+`. Each option adds `__only=<steps>`, `__fit=<IDs>` or
+`__seeds=<seeds>` (the names, IDs or seeds joined with `,`), in that order.
 """
-function branch_name(systems, t::DateTime = now(UTC))::String
+function branch_name(systems, t::DateTime = now(UTC); only = nothing,
+    fit = String[], seeds = Int[])::String
     label = length(systems) == length(SYSTEMS) ? "all" : join(systems, "+")
-    return "gh-ci/" * Dates.format(t, "yyyymmddHHMMSS") * "-" * label
+    opts = String[]
+    only === nothing || push!(opts, "__only=" * join(only, ","))
+    isempty(fit) || push!(opts, "__fit=" * join(fit, ","))
+    isempty(seeds) || push!(opts, "__seeds=" * join(seeds, ","))
+    return "gh-ci/" * Dates.format(t, "yyyymmddHHMMSS") * "-" * label * join(opts)
 end
 
 """
@@ -187,15 +210,17 @@ end
 """
     summary_rows(systems, jobs) -> Vector{NamedTuple}
 
-One row per chosen system: the result of its build job and of its clean job (`-` when the
-system has none). `jobs` are the job objects of the run.
+One row per chosen system: the result of its build job and of its clean job. The clean
+column is `-` when the system has no clean job, or when `builds` is false (a run with no
+build makes no installer, so its clean jobs do not run). `jobs` are the job objects of the
+run.
 """
-function summary_rows(systems, jobs)
+function summary_rows(systems, jobs; builds::Bool = true)
     return [
         (
             system = s,
             result = job_result(named_job(jobs, s)),
-            clean = s in [r.name for r in RUNNERS if r.clean] ?
+            clean = builds && s in [r.name for r in RUNNERS if r.clean] ?
                     job_result(named_job(jobs, "clean $s")) : "-",
         ) for s in systems
     ]
@@ -205,25 +230,30 @@ end
 all_passed(rows) = all(r -> r.result == "ok" && r.clean in ("ok", "-"), rows)
 
 """
-    summary_text(rows, number) -> String
+    summary_text(rows, number; builds = true) -> String
 
-The summary table of the run `number`, and the draft release tag when a build passed.
+The summary table of the run `number`, and the draft release tag when a build passed. The
+tag is left out when `builds` is false.
 """
-function summary_text(rows, number)::String
+function summary_text(rows, number; builds::Bool = true)::String
     lines = ["", "=== summary (run $number)",
         "  " * rpad("system", 14) * rpad("build", 36) * "clean"]
     for r in rows
         push!(lines, "  " * rpad(r.system, 14) * rpad(r.result, 36) * r.clean)
     end
-    if any(r -> r.result == "ok", rows)
+    if builds && any(r -> r.result == "ok", rows)
         push!(lines, "  draft release tag: build-$number")
     end
     return join(lines, "\n") * "\n"
 end
 
-"The names of the jobs the summary follows: each system and its clean job."
-wanted_jobs(systems) = vcat(collect(systems),
-    ["clean $(r.name)" for r in RUNNERS if r.clean && r.name in systems])
+"""
+    wanted_jobs(systems; builds = true) -> Vector{String}
+
+The names of the jobs the summary follows: each system, and its clean job when `builds`.
+"""
+wanted_jobs(systems; builds::Bool = true) = vcat(collect(systems),
+    ["clean $(r.name)" for r in RUNNERS if builds && r.clean && r.name in systems])
 
 "The step of a job that runs now: the first one not completed, else the last one."
 function current_step(job)
@@ -235,18 +265,19 @@ function current_step(job)
 end
 
 """
-    system_done(system, jobs) -> Bool
+    system_done(system, jobs; builds = true) -> Bool
 
 True when the work on `system` has ended: its build job is completed, and either the build
 failed (no clean job runs for it) or the system has no clean job, or its clean job is
-completed. A system whose build job is not in `jobs` is not done.
+completed. With `builds` false no clean job runs, so the build job alone ends the work. A
+system whose build job is not in `jobs` is not done.
 """
-function system_done(system::AbstractString, jobs)::Bool
+function system_done(system::AbstractString, jobs; builds::Bool = true)::Bool
     build = named_job(jobs, system)
     build === nothing && return false
     text(get(build, :status, nothing)) == "completed" || return false
     text(get(build, :conclusion, nothing)) == "success" || return true
-    system in [r.name for r in RUNNERS if r.clean] || return true
+    builds && system in [r.name for r in RUNNERS if r.clean] || return true
     clean = named_job(jobs, "clean $system")
     return clean !== nothing && text(get(clean, :status, nothing)) == "completed"
 end
@@ -274,9 +305,9 @@ between two calls with `sleeper`. When the work on a system ends (see `system_do
 `released: <system>` once, so the daemon gives back that lock.
 """
 function watch(view, systems; interval::Real = 30, sleeper = sleep, clock = time,
-    out::IO = stdout)
+    out::IO = stdout, builds::Bool = true)
     start = clock()
-    names = wanted_jobs(systems)
+    names = wanted_jobs(systems; builds)
     seen = Dict{String,String}()
     released = String[]
     while true
@@ -302,7 +333,7 @@ function watch(view, systems; interval::Real = 30, sleeper = sleep, clock = time
         end
         for s in systems
             s in released && continue
-            system_done(s, jobs) || continue
+            system_done(s, jobs; builds) || continue
             push!(released, s)
             println(out, RELEASED, s, " (its jobs ended; the lock is free)")
             flush(out)
@@ -472,13 +503,29 @@ function check_gh(runner, root)
     return nothing
 end
 
+"The options that the run gives to `bysl ci-run`, as text: `--only a,b --fit X`."
+function options_text(only, fit, seeds = Int[])::String
+    parts = String[]
+    only === nothing || push!(parts, "--only " * join(only, ","))
+    isempty(fit) || push!(parts, "--fit " * join(fit, ","))
+    isempty(seeds) || push!(parts, "--seeds " * join(seeds, ","))
+    return isempty(parts) ? "(none: every step)" : join(parts, " ")
+end
+
 "Prints the systems, the branch, the matrices and every command. Runs nothing."
-function print_plan(io::IO, systems, branch::AbstractString, nowait::Bool)
+function print_plan(io::IO, systems, branch::AbstractString, nowait::Bool;
+    only = nothing, fit = String[], seeds = Int[])
     build, clean = matrix_text(systems)
     println(io, "systems: ", join(systems, ", "))
     println(io, "branch:  ", branch)
     println(io, "matrix build: ", build)
-    println(io, "matrix clean: ", clean)
+    println(
+        io,
+        "matrix clean: ",
+        CiRun.runs_build(only, !isempty(fit)) ? clean :
+        "[] (no build: the clean jobs do not run)",
+    )
+    println(io, "ci-run:  ", options_text(only, fit, seeds))
     println(io, "\nThe commands, in order (nothing runs):")
     say(c; env = "") = println(io, "\$ ", env, join(c, " "))
     say(["gh", "auth", "status"])
@@ -515,13 +562,20 @@ function control(argv::Vector{String}; runner = real_runner, sleeper = sleep,
         usage(USAGE)
         return 0
     end
-    args = split_args(WHO, String[], ["--dry-run", "--no-wait"], argv)
+    args = split_args(WHO, VALUE_OPTIONS, FLAG_OPTIONS, argv)
     systems = parse_systems(args.specs)
+    opts = Dict(args.opts)
+    only = haskey(opts, "--only") ? CiRun.parse_only(opts["--only"]; who = WHO) : nothing
+    fit = haskey(opts, "--fit") ? CiRun.parse_fit(opts["--fit"]; who = WHO) : String[]
+    seeds = haskey(opts, "--seeds") ? CiRun.parse_seeds(opts["--seeds"]; who = WHO) : Int[]
+    isempty(seeds) || !isempty(fit) ||
+        Common.fail(WHO, "--seeds needs --fit (the seeds run the fits)")
+    builds = CiRun.runs_build(only, !isempty(fit))
     dry = "--dry-run" in args.flags
     nowait = "--no-wait" in args.flags
-    branch = branch_name(systems)
+    branch = branch_name(systems; only, fit, seeds)
     if dry
-        print_plan(out, systems, branch, nowait)
+        print_plan(out, systems, branch, nowait; only, fit, seeds)
         return 0
     end
     root = Common.root()
@@ -549,11 +603,11 @@ function control(argv::Vector{String}; runner = real_runner, sleeper = sleep,
                 )
                 JSON3.read(o)
             end,
-            systems; interval, sleeper, out,
+            systems; interval, sleeper, out, builds,
         )
         ctx.done = true
-        rows = summary_rows(systems, something(get(final, :jobs, nothing), []))
-        print(out, summary_text(rows, found.number))
+        rows = summary_rows(systems, something(get(final, :jobs, nothing), []); builds)
+        print(out, summary_text(rows, found.number; builds))
         return all_passed(rows) ? 0 : 1
     finally
         finish!(ctx, runner; keep = nowait && ctx.run !== nothing, out)
