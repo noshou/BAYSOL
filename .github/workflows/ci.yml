@@ -58,6 +58,8 @@ jobs:
           echo "C:\Program Files\LLVM\bin" >> "$GITHUB_PATH"
       - name: Install the Node packages
         run: npm ci
+      - name: Install the Julia packages of the developer tool
+        run: julia --startup-file=no --project=dev -e 'using Pkg; Pkg.instantiate()'
       - name: Report the developer tools
         run: $BYSL deps || true
       - name: Precommit
