@@ -172,13 +172,25 @@ function start_daemon()
     return false
 end
 
+# The variables of the caller that a command gets from the daemon: its PATH (Windows names
+# it `Path`, sent as PATH) and the variables of the tools. A value with a newline is
+# skipped, since the protocol sends one `k=v` per line.
+function request_env(env::AbstractDict)
+    names = ("BAYSOL_ROOT", "JULIA", "BIOME", "NO_COLOR", "BYSL_LOCK_TOKEN")
+    prefixes = ("BAYSOL_", "BYSL_", "JULIA_", "UV_")
+    out = String[]
+    for (k, v) in env
+        name = uppercase(k) == "PATH" ? "PATH" : k
+        wanted = name == "PATH" || name in names || any(p -> startswith(k, p), prefixes)
+        (wanted && !occursin('\n', v)) && push!(out, "$name=$v")
+    end
+    return out
+end
+
 # Sends the command to the daemon, relays its output and returns its exit status.
 function run_in_daemon(args)
     id = string(getpid(), ".", rand(1:32767))
-    env = [
-        "$v=$(ENV[v])" for v in ("BAYSOL_ROOT", "JULIA", "BIOME", "NO_COLOR",
-            "BYSL_LOCK_TOKEN") if haskey(ENV, v)
-    ]
+    env = request_env(ENV)
     push!(env, "BYSL_CHECKOUT=$ROOT")
     # stderr travels on a connection of its own, stdout on the command's
     err = Sockets.connect(SOCKET)

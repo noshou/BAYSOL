@@ -89,6 +89,36 @@ end
     @test exit_status(0xC0000142 % Int) == reinterpret(Int32, 0xC0000142)
 end
 
+@testset "the client sends its PATH and the tool variables, never others" begin
+    text = read(joinpath(@__DIR__, "..", "bysl.jl"), String)
+    m = match(r"^function request_env\(.*?^end$"ms, text)
+    @test m !== nothing
+    env_of = eval(Meta.parse(m.match))
+    caller = Dict(
+        "Path" => "C:\\client\\bin",                 # Windows names the variable Path
+        "BAYSOL_ROOT" => "/r", "BYSL_LOCK_TOKEN" => "tok", "BIOME" => "b",
+        "NO_COLOR" => "1", "JULIA" => "/j", "JULIA_DEPOT_PATH" => "/d",
+        "UV_CACHE_DIR" => "/u",
+        "BAYSOL_BROKEN" => "a\nb", "HOME" => "/home/me", "PATHEXT" => ".EXE",
+    )
+    sent = Base.invokelatest(env_of, caller)
+    @test "PATH=C:\\client\\bin" in sent
+    @test "BAYSOL_ROOT=/r" in sent
+    @test "BYSL_LOCK_TOKEN=tok" in sent
+    @test "BIOME=b" in sent
+    @test "NO_COLOR=1" in sent
+    @test "JULIA=/j" in sent
+    @test "JULIA_DEPOT_PATH=/d" in sent
+    @test "UV_CACHE_DIR=/u" in sent
+    @test !any(startswith("HOME="), sent)
+    @test !any(startswith("PATHEXT="), sent)
+    @test !any(startswith("Path="), sent)
+    @test !any(startswith("BAYSOL_BROKEN="), sent)
+    # a PATH with a newline is skipped: the daemon keeps its own
+    newline = Base.invokelatest(env_of, Dict("PATH" => "a\nb"))
+    @test isempty(filter(startswith("PATH="), newline))
+end
+
 function process_alive(pid)
     Platform.iswindows() ?
     occursin(string(pid), read(ignorestatus(`tasklist /FI "PID eq $pid" /NH`), String)) :
@@ -221,6 +251,46 @@ field(text, name) = parse(Float64, match(Regex("$name=(\\S*)"), text)[1])
         @test ask_daemon(socket, "CANCEL 0") == "none"
         s8, _, _ = request(socket, state, ["fits", "0.1", "0"])
         @test s8 == 0
+    end
+    s = Sockets.connect(socket)
+    println(s, "STOP")
+    close(s)
+    for _ in 1:100
+        istaskdone(srv) && break
+        sleep(0.1)
+    end
+    @test istaskdone(srv)
+end
+
+@testset "daemon: a sub process gets the PATH and the tool variables of the client" begin
+    state = mktempdir()
+    socket =
+        Platform.iswindows() ? "\\\\.\\pipe\\bysl-test-$(rand(1:10^8))" :
+        joinpath(state, "sock")
+    # prints what the sub process sees: the daemon's own PATH differs from the client's
+    code = """
+        println("path=", get(ENV, "PATH", ""))
+        println("mark=", get(ENV, "BAYSOL_TEST_MARK", ""))
+        """
+    launcher = (root, args, julia) -> `$(Base.julia_cmd()) --startup-file=no -e $code`
+    srv = @async Server.serve(state, socket; idle = 0, launcher)
+    for _ in 1:100
+        isfile(joinpath(state, "started")) && break
+        sleep(0.1)
+    end
+    @test isfile(joinpath(state, "started"))
+    client_path = joinpath(state, "client-bin")
+    @test client_path != get(ENV, "PATH", "")
+    cd(state) do
+        s, o, _ = request(socket, state, ["fmt"];
+            env = [
+                "BYSL_CHECKOUT=" * joinpath(state, "elsewhere"),
+                "PATH=" * client_path,
+                "BAYSOL_TEST_MARK=client",
+            ])
+        @test s == 0
+        @test occursin("path=$client_path\n", o)
+        @test occursin("mark=client\n", o)
     end
     s = Sockets.connect(socket)
     println(s, "STOP")
