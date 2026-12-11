@@ -12,6 +12,9 @@ const HEAVY =
     ("fits", "docs", "unit", "test", "precommit", "vis", "assets", "pkg", "cleanroom",
         "gh-ci")
 
+"The tools of which one command at most runs or waits per daemon: a second is refused."
+const SINGLE = ("gh-ci",)
+
 "A command that holds, or waits for, the lock."
 struct Job
     token::String
@@ -26,6 +29,11 @@ end
 
 Job(token, tool, root, started::Float64) =
     Job(token, tool, root, started, Ref(started), Ref{Any}(nothing))
+
+"Thrown by [`acquire!`](@ref) when a tool of [`SINGLE`](@ref) already runs or waits."
+struct Duplicate <: Exception
+    job::Job
+end
 
 "The lock, its queue and the number of sub processes that run."
 mutable struct Registry
@@ -50,17 +58,31 @@ new_token() =
 Job(tool::AbstractString, root::AbstractString) =
     Job(new_token(), String(tool), String(root), time())
 
+"The command of `tool` that holds the lock or waits for it, or `nothing`."
+function find_tool(reg::Registry, tool::AbstractString)
+    return lock(reg.lock) do
+        reg.holder !== nothing && reg.holder.tool == tool && return reg.holder
+        i = findfirst(q -> q[1].tool == tool, reg.queue)
+        return i === nothing ? nothing : reg.queue[i][1]
+    end
+end
+
 """
-    acquire!(reg, job; waiting = (holder, place) -> nothing) -> Bool
+    acquire!(reg, job; single = false, waiting = (holder, place) -> nothing) -> Bool
 
 Takes the lock for `job`, or waits for it in a plain first-in, first-out queue: nothing
 polls and nothing is timed, the one that releases hands the lock straight to the next in
 line. `waiting(holder, place)` is called once when the job has to queue (`place` 1 is
 next). The result is `false` when [`cancel!`](@ref) took the job out of the queue.
 """
-function acquire!(reg::Registry, job::Job; waiting = (holder, place) -> nothing)
+function acquire!(reg::Registry, job::Job; single::Bool = false,
+    waiting = (holder, place) -> nothing)
     ready = Channel{Nothing}(1)
     holder, place = lock(reg.lock) do
+        if single
+            dup = find_tool(reg, job.tool)
+            dup === nothing || throw(Duplicate(dup))
+        end
         if reg.holder === nothing && isempty(reg.queue)
             reg.holder = job
             return (nothing, 0)

@@ -96,13 +96,22 @@ function run_sub(sock, err, reg, launcher, root, cwd, env, args; heavy)
             end
             Jobs.cancel!(reg, job)
         end
-        got = Jobs.acquire!(
-            reg,
-            job;
-            waiting = (holder, place) -> println(out, "bysl: waiting for ",
-                holder === nothing ? "the lock" : "`bysl $(holder.tool)` of " * holder.root,
-                " (place $place in the queue)"),
-        )
+        got = try
+            Jobs.acquire!(
+                reg,
+                job;
+                single = first(args) in Jobs.SINGLE,
+                waiting = (holder, place) -> println(out, "bysl: waiting for ",
+                    holder === nothing ? "the lock" :
+                    "`bysl $(holder.tool)` of " * holder.root,
+                    " (place $place in the queue)"),
+            )
+        catch err
+            err isa Jobs.Duplicate || rethrow()
+            println(out, "bysl: `bysl ", job.tool, "` of ", err.job.root,
+                " already runs or waits; one per daemon (see `bysl daemon status`)")
+            return 1
+        end
         got || return 1
     end
     Jobs.count_run!(reg, 1)

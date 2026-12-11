@@ -71,6 +71,48 @@ using Dev: Jobs, Server, Platform
     @test !Jobs.busy(reg)
 end
 
+@testset "jobs: one gh-ci per daemon, a second is refused and not queued" begin
+    reg = Jobs.Registry()
+    a = Jobs.Job("gh-ci", "/x")
+    @test Jobs.acquire!(reg, a; single = true)
+    b = Jobs.Job("gh-ci", "/y")
+    err = try
+        Jobs.acquire!(reg, b; single = true)
+        nothing
+    catch e
+        e
+    end
+    @test err isa Jobs.Duplicate && err.job === a
+    @test isempty(reg.queue)
+    # another tool queues as before, and a second gh-ci is refused while the first waits
+    c = Jobs.Job("unit", "/z")
+    task = @async Jobs.acquire!(reg, c)
+    while isempty(reg.queue)
+        yield()
+    end
+    @test Jobs.find_tool(reg, "unit") === c && Jobs.find_tool(reg, "pkg") === nothing
+    Jobs.release!(reg, a)
+    @test fetch(task)
+    # a gh-ci that waits behind another tool is found too
+    d = Jobs.Job("gh-ci", "/w")
+    task = @async Jobs.acquire!(reg, d; single = true)
+    while isempty(reg.queue)
+        yield()
+    end
+    err = try
+        Jobs.acquire!(reg, Jobs.Job("gh-ci", "/v"); single = true)
+        nothing
+    catch e
+        e
+    end
+    @test err isa Jobs.Duplicate && err.job === d
+    Jobs.release!(reg, c)
+    @test fetch(task)
+    Jobs.release!(reg, d)
+    # a tool outside SINGLE is never refused
+    @test "gh-ci" in Jobs.SINGLE && !("unit" in Jobs.SINGLE)
+end
+
 @testset "the launcher and the daemon agree on the heavy tools" begin
     text = read(joinpath(@__DIR__, "..", "bysl.jl"), String)
     m = match(r"const HEAVY = \(([^)]*)\)", text)

@@ -73,7 +73,8 @@ Every tool prints its usage with `--help`. A tool with subcommands (`fits`, `har
 | Kind | Commands | What the daemon does |
 |---|---|---|
 | Light | `fmt`, `harvest`, `results`, `deps`, `audit`, `cache`, `fixtures`, `extract`, `plots`, `help` | Runs it at once, inside the daemon. Light commands never wait for each other or for the lock. |
-| Heavy | `fits`, `docs`, `unit`, `test`, `precommit`, `vis`, `assets`, `pkg`, `cleanroom`, `gh-ci` | Runs it as a sub process, and **only one heavy command runs at a time**. The others wait in a first-in, first-out queue. |
+| Heavy | `fits`, `docs`, `unit`, `test`, `precommit`, `vis`, `assets`, `pkg`, `cleanroom` | Runs it as a sub process, and **only one heavy command runs at a time**. The others wait in a first-in, first-out queue. |
+| Heavy, one per daemon | `gh-ci` | Holds the lock like the other heavy commands. A second `bysl gh-ci` is **refused at once**, not queued, while one runs or waits (`Jobs.SINGLE`). |
 
 4. A heavy command that calls `bysl` again (`precommit` calls `test`) does not wait behind itself. It passes a token, `BYSL_LOCK_TOKEN`, and the nested call shares the lock of its parent.
 5. `bysl daemon status` shows the running command and the queue. `bysl daemon cancel [N]` ends the running command, or the command at place N.
