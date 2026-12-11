@@ -56,43 +56,41 @@ bysl deps --yes                                        # install the missing req
 bysl deps --manager choco --install-manager            # prefer a package manager; get one when none is found
 ```
 
-With no file names, the unit suite runs in `UNIT_JOBS` Julia processes at once (default 2; `UNIT_JOBS=1` is one process). The files are shared out by their measured times in `dev/scripts/unittests.jl`. A run that names files stays in one process. `bysl precommit` takes about 5.5 minutes with it.
+With no file names, the unit suite runs in `UNIT_JOBS` Julia processes at once (2 with 12 GiB of memory, else 1; `UNIT_JOBS=1` is one process). The files are shared out by their measured times in `dev/scripts/unittests.jl`. A run that names files stays in one process. `bysl precommit` takes about 5.5 minutes with it.
 
 Every tool prints its usage with `--help`. A tool with subcommands (`fits`, `harvest`, `results`, `plots`, `extract`) lists them; `bysl fits run --help` describes one. The tools that start long jobs (`fits run`, `fits diagnose`, `fits profile`, `fits radius`, `fits bench`, `precommit`) accept `--dry-run`, which prints the commands they would run and runs nothing. They also stop before running anything if a name you give does not exist.
 
 ## How the tools run
 
-`bysl.jl` is a small client. The tools run in a **daemon**, a Julia process that stays alive with the tools compiled. The client needs only Julia. A command costs about 100 ms, not a Julia start and a compile.
+The tools run in a **daemon**, a Julia process that stays alive with the tools compiled. The client needs only Julia. A command costs about 100 ms, not a Julia start and a compile.
 
 **In short**
 
-1. You type `bysl <command>`. The client sends the command to the daemon and prints what comes back (stdout, stderr, the exit status).
-2. The first command of the day starts the daemon and waits until it answers. Every later command, from any shell, session or checkout, connects to the same daemon.
-3. Many callers can talk to the daemon at the same time. What happens next depends on the kind of command:
+1. The client sends `bysl <command>` to the daemon and prints what comes back (stdout, stderr, the exit status). The first command starts the daemon; every later one, from any shell or checkout, uses it.
+2. Many callers can talk to the daemon at once. What happens next depends on the kind of command:
 
 | Kind | Commands | What the daemon does |
 |---|---|---|
-| Light | `fmt`, `harvest`, `results`, `deps`, `audit`, `cache`, `fixtures`, `extract`, `plots`, `help` | Runs it at once, inside the daemon. Light commands never wait for each other or for the lock. |
-| Heavy | `fits`, `docs`, `unit`, `test`, `precommit`, `vis`, `assets`, `pkg`, `cleanroom`, `ci-run` | Runs it as a sub process, and **only one heavy command runs at a time**. The others wait in a first-in, first-out queue. |
-| Per system | `gh-ci` | Not heavy and never queued. It takes the lock of each system it names (`linux-x64`, `windows-x64`, ...), all or none. A busy system **refuses the call at once** (status 3). Calls with other systems run at the same time. A system lock is free again when the jobs of that system end (the controller prints `released: <system>`). |
+| Light | `fmt`, `harvest`, `results`, `deps`, `audit`, `cache`, `fixtures`, `extract`, `plots`, `help` | Runs it at once, inside the daemon. Light commands never wait. |
+| Heavy | `fits`, `docs`, `unit`, `test`, `precommit`, `vis`, `assets`, `pkg`, `cleanroom`, `ci-run` | Runs it as a sub process, and **only one heavy command runs at a time**. The others queue (first in, first out). |
+| Per system | `gh-ci` | Never queued. It takes the lock of each system it names, all or none; a busy system refuses the call at once (status 3). |
 
-4. A heavy command that calls `bysl` again (`precommit` calls `test`) does not wait behind itself. It passes a token, `BYSL_LOCK_TOKEN`, and the nested call shares the lock of its parent.
-5. `bysl daemon status` shows the running command and the queue. `bysl daemon cancel [N]` ends the running command, or the command at place N.
+3. A heavy command that calls `bysl` again (`precommit` calls `test`) shares the lock of its parent through `BYSL_LOCK_TOKEN`.
 
 **Details**
 
-The daemon listens on a Unix domain socket (Linux, macOS) or a named pipe (Windows) that only the user can reach. A command gets its own exit status, its stdout and stderr on separate streams, the working directory it was typed in, and from the environment its `PATH` (sent under the name `PATH` on Windows too) and the variables `BAYSOL_ROOT`, `JULIA`, `BIOME`, `NO_COLOR`, `BYSL_LOCK_TOKEN`, plus every variable whose name starts with `BAYSOL_`, `BYSL_`, `JULIA_` or `UV_`. A value with a newline is not sent.
+The daemon listens on a socket or named pipe that only the user can reach. A command gets its own exit status, its stdout and stderr on separate streams, the working directory it was typed in, and from the environment its `PATH` (sent under the name `PATH` on Windows too) and the variables `BAYSOL_ROOT`, `JULIA`, `BIOME`, `NO_COLOR`, `BYSL_LOCK_TOKEN`, plus every variable whose name starts with `BAYSOL_`, `BYSL_`, `JULIA_` or `UV_`. A value with a newline is not sent.
 
 - The daemon restarts by itself when a source file of the tools has changed, and stops after 8 hours without a command (`BYSL_IDLE=seconds` changes that, `0` means never). `bysl daemon start|stop|status|restart` manages it.
-- **One daemon per user**, shared by every checkout and `git worktree`. It always starts from the main checkout, never from a linked worktree (a deleted worktree would take its code away). On Windows the client starts it through WMI (`Win32_Process.Create`), so it is not a child of the terminal, of an ssh session or of a Claude session: a daemon that stays a child loses its console when that session ends, and then every command it starts fails with status `0xC0000142`. On Linux and macOS it is started with `detach` (its own process group; not tested with a closed session). The client waits up to 5 minutes for a cold start (the first start compiles the tools).
-- **Where a command runs.** A light command of the checkout the daemon was started from runs inside the daemon. A light command of another checkout runs as a sub process of the daemon with that checkout's own tools. `BYSL_DIRECT=1` runs a light command in a fresh Julia process instead; it never applies to a heavy command.
-- **The environment of a command.** A sub process runs with the PATH and the variables that the client sent, not with those of the daemon: the daemon can start from another shell, and on Windows it starts with the machine PATH. So a tool that a setup action adds to the caller's PATH (on GitHub Actions, `setup-node` or `setup-uv`) is found.
-- **The heavy-run lock** (`Jobs.HEAVY` lists the commands). The queue is plain first-in, first-out: no polling, no timer. The end of one command hands the lock to the next. A waiting client prints `bysl: waiting for ... (place N in the queue)`. A client that is interrupted (^c) takes its command with it, or leaves the queue. The daemon is neither stopped nor restarted while a command runs or waits. `bysl daemon status` lists the running command with the seconds since its last output (a hung command shows a growing number) and the waiting ones with their place. `bysl daemon cancel` ends the running command (its whole process tree) and frees the lock; `bysl daemon cancel N` takes the command at place N out of the queue. The command that was ended returns a non-zero status. The system locks of `bysl gh-ci` are not in the queue: `bysl daemon status` lists them as `gh-ci: linux-x64 (of <root>, N s)`. Each one ends when the jobs of its system end, or with the command.
+- **One daemon per user**, shared by every checkout and `git worktree`. It always starts from the main checkout, never from a linked worktree (a deleted worktree would take its code away). On Windows the client starts it through WMI, so it is not a child of the terminal or of an ssh session (a child loses its console when the session ends). On Linux and macOS it is started with `detach`. The client waits up to 5 minutes for a cold start.
+- **Where a command runs.** A light command of the daemon's own checkout runs inside the daemon; one of another checkout runs as a sub process with that checkout's tools. `BYSL_DIRECT=1` runs a light command in a fresh Julia process (never a heavy one).
+- **The environment of a command.** A sub process gets the PATH and the variables that the client sent, not those of the daemon. So a tool that a setup action adds to the caller's PATH (`setup-node`, `setup-uv`) is found.
+- **The heavy-run lock** (`Jobs.HEAVY` lists the commands). The queue is plain first-in, first-out: no polling, no timer. The end of one command hands the lock to the next. A waiting client prints its place in the queue. A client that is interrupted (^c) takes its command with it, or leaves the queue. `bysl daemon status` lists the running command with the seconds since its last output and the waiting ones with their place; `bysl daemon cancel [N]` ends the running command (its whole process tree) or takes place N out of the queue. The system locks of `bysl gh-ci` are listed there as `gh-ci: linux-x64 (of <root>, N s)`; each one ends when the jobs of its system end.
 
 - Julia comes from `JULIA` if that is set, otherwise from the `PATH`. `--threads N` (4, auto, 4,1; as `julia -t N`) sets the thread count of the Julia processes a tool starts; the default is one.
 - The `-O0 --compile=min` flags of the launcher make Julia interpret the client script instead of compiling it, so a command starts faster.
 
-**The cache.** The programs the tools start (the unit suite, the fits, the benchmark) keep their downloads and derived files in the structure cache, the folder the terminal interface and the launcher use: `BAYSOL_CACHE` if that is an absolute path, otherwise `_structures` in the caches folder (`Platform.cache_dir`: `baysol` in the cache home, `$XDG_CACHE_HOME` or `~/.cache`, `~/Library/Caches` on macOS; on Windows the sibling `%LOCALAPPDATA%\baysol-cache`, since `%LOCALAPPDATA%\baysol` is the projects folder), never a folder of the repository (the old `<repo>/_cache/` is no longer used and can be deleted). What a program creates there is recorded in `dev-cache-manifest.txt` beside the cache, and the daemon removes those files when it exits. Downloaded structures (`.pdb`, `.cif`, `.mmcif`, `.ent`), the component files under `components/` and everything that was in the cache before a program ran stay. `bysl cache list` shows what would go; `bysl cache clear` removes it at once.
+**The cache.** The programs the tools start keep their downloads and derived files in the structure cache (`BAYSOL_CACHE` if absolute, otherwise `_structures` in `Platform.cache_dir`; never a folder of the repository). What a program creates there is recorded in `dev-cache-manifest.txt` beside the cache, and the daemon removes those files when it exits. Downloaded structures, `components/` and what was there before stay. `bysl cache list` shows what would go; `bysl cache clear` removes it at once.
 
 ## Files
 
@@ -501,53 +499,24 @@ bysl docs
 
 Builds the site with Documenter.jl in `../docs/` (`julia --project=docs docs/make.jl`), strict: a broken cross-reference or an undocumented docstring fails the build. It first copies the READMEs of `src/`, `test/` and `dev/` into `docs/src/` (edit a README, never its copy) and writes the site to `../docs/build/`. `bysl precommit` runs the same build as its last step.
 
-## bysl ci-run
+## bysl gh-ci, bysl ci-run
 
-```
-bysl ci-run [--out DIR] [--skip-build | --defer-cleanroom] [--dry-run] [--threads N]
-bysl ci-run --clean DIR [--dry-run] [--threads N]
-```
-
-The CI run of one system, the command a GitHub runner runs (see `bysl gh-ci` below for the controller). Steps, in order: **deps** (`bysl deps --yes`), **packages** (`Pkg.instantiate()` of `dev`, `test`, `docs`, `setup-wizard` and `tui/julia`), **tool-tests**, **unit-tests**, **tui-tests** (`npm test` in `tui/`), **wizard-tests** (instantiates `setup-wizard/`, then its tests), **build** (`bysl pkg --out DIR`, with its clean room; `--defer-cleanroom` skips the clean room) and **report** (the path and the size in bytes of each installer of this system in `DIR`). The run stops at the first failed step; the rest show `skipped`, and the exit status is 0 only when every step passed. `--skip-build` runs the first six steps. `--defer-cleanroom` passes `--defer-cleanroom` to `bysl pkg`. `--out` defaults to `gh-ci-out` in the repository (ignored by git). The workflow and the release route: [CI](../guides/ci.md).
-
-`--clean DIR` is the mode of the CI clean job. It runs **packages** (`dev` only), **audit** (not done: `bysl audit` reads a bundle folder, not an installer), **cleanroom** (`bysl cleanroom --installer FILE`, for the one installer of this system in `DIR`) and **marker**. The marker writes `FILE.clean-ok` next to the installer, with the lines `system=`, `sha256=`, `utc=` and `run=` (the `GITHUB_RUN_ID`, or `none`). It is written only when the steps before it passed. `--clean` is exclusive with `--out`, `--skip-build` and `--defer-cleanroom`.
+`bysl gh-ci [SYSTEM ...] [--only STEP,...] [--fit ID,...] [--dry-run] [--no-wait]` is the
+controller on your machine: it starts the CI on GitHub for a snapshot of the working tree, for
+any subset of the five systems, and waits for the result. Each system has its own lock; it is
+free again when the jobs of that system end. `bysl ci-run` is the command of one runner.
+`--only` and `--fit` rerun only the step or the fits that failed. The exit statuses are 0, 1
+(a job failed), 2 (a wrong option) and 3 (a system is busy).
 
 ```bash
-bysl ci-run --dry-run                      # the steps and their commands, nothing runs
-bysl ci-run --skip-build --threads 4       # the six test steps only
-bysl ci-run --defer-cleanroom --dry-run    # the build step with --defer-cleanroom
-bysl ci-run --clean clean-in --dry-run     # the clean-mode steps for the installer in clean-in
+bysl gh-ci --dry-run                           # the systems, the branch and the commands
+bysl gh-ci windows-x64 macos-arm64             # two systems, then the summary
+bysl gh-ci linux-arm64 --fit SASDJ66,SASDX52   # two fits on one system, no build
+bysl ci-run --dry-run                          # the steps of one runner
 ```
 
-## bysl gh-ci
-
-```
-bysl gh-ci [SYSTEM ...] [--dry-run] [--no-wait]
-```
-
-The controller of the CI on GitHub. It runs on your machine, starts the workflow for a
-snapshot of the working tree and waits for the result. SYSTEM is `linux-x64`, `linux-arm64`,
-`windows-x64`, `macos-arm64`, `macos-x64` or `all`. No SYSTEM means all five. Any subset works.
-
-The command takes the daemon lock of each chosen system. It commits a snapshot with a temporary
-index, so your branch and index do not change. It pushes the snapshot to the branch
-`gh-ci/<UTC yyyymmddHHMMSS>-<systems>`, finds the run of that commit and prints one line when a
-job or its step changes. When the jobs of one system end, it prints `released: <system>`, and
-that system lock is free at once: rerun one system with `bysl gh-ci <system>` while the others
-still run. At the end it prints a summary, cancels the run if it still runs, deletes the branch
-and releases the remaining locks. `--dry-run` prints the plan and runs nothing.
-`--no-wait` stops after the run is found and keeps the run and the branch; delete the branch
-when the run ends.
-
-The exit status is 0 when every chosen system and its clean job passed, 1 when a job failed or
-gh is missing or not logged in, 2 for a wrong name or option, and 3 when a chosen system is busy.
-The details: [CI](../guides/ci.md).
-
-```bash
-bysl gh-ci --dry-run                       # the systems, the branch and the commands
-bysl gh-ci windows-x64 macos-arm64         # two systems, then the summary
-bysl gh-ci linux-x64 --no-wait             # start the run and keep it
-```
+The details of every option, the branch names, the locks and the release route:
+[CI](../guides/ci.md).
 
 ## bysl precommit
 
