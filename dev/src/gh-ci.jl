@@ -18,7 +18,7 @@ clean room) and the list of the installers it made.
 
 Steps, in order. The run stops at the first failed step; the steps after it are skipped
 and the exit status is 1:
-    deps, tool-tests, unit-tests, tui-tests, wizard-tests, build, report
+    deps, packages, tool-tests, unit-tests, tui-tests, wizard-tests, build, report
 
     --out DIR     the folder of the installers (default: gh-ci-out in the repository)
     --skip-build  run the first five steps only (no build, no report)
@@ -46,6 +46,9 @@ struct Step
     report::Bool
 end
 
+"The Julia projects whose packages the steps need (folders under the repository)."
+const PROJECTS = (("dev",), ("test",), ("docs",), ("setup-wizard",), ("tui", "julia"))
+
 """
     steps(system = Platform.os(); out, threads = nothing, julia = "julia") -> Vector{Step}
 
@@ -58,9 +61,12 @@ function steps(system::Symbol = Platform.os(); out::AbstractString = "gh-ci-out"
     th = threads === nothing ? String[] : ["--threads", String(threads)]
     bysl(args...) = ["bysl", args..., th...]
     wizard = in_root("setup-wizard")
+    inst(p) = [julia, "--startup-file=no", "--project=" * in_root(p...), "-e",
+        "using Pkg; Pkg.instantiate()"]
     base = ["--startup-file=no", "--project=" * wizard]
     return [
         Step("deps", [bysl("deps", "--yes")], nothing, false),
+        Step("packages", [inst(p) for p in PROJECTS], nothing, false),
         Step("tool-tests", [bysl("test")], nothing, false),
         Step("unit-tests", [bysl("unit")], nothing, false),
         Step("tui-tests", [[npm, "test"]], in_root("tui"), false),

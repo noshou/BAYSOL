@@ -13,8 +13,8 @@ using Dev.GhCi
 using Dev.Common: in_root
 using .Main.Helpers
 
-const NAMES = ["deps", "tool-tests", "unit-tests", "tui-tests", "wizard-tests", "build",
-    "report"]
+const NAMES = ["deps", "packages", "tool-tests", "unit-tests", "tui-tests",
+    "wizard-tests", "build", "report"]
 
 @testset "the step list and its order, on every system" begin
     for system in (:windows, :linux, :macos, :other)

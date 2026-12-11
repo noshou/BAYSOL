@@ -24,13 +24,15 @@ a developer's own machine. The steps run in this order:
 
 1. **deps**: `bysl deps --yes` installs the missing required tools. It never runs a command that
    needs administrator rights.
-2. **tool-tests**: `bysl test`.
-3. **unit-tests**: `bysl unit`.
-4. **tui-tests**: `npm test` in the folder `tui/`.
-5. **wizard-tests**: instantiates the project `setup-wizard/`, then runs its tests.
-6. **build**: `bysl pkg --out DIR`, a full cold build for this system. The build ends with its
+2. **packages**: instantiates the Julia packages of `dev`, `test`, `docs`, `setup-wizard`
+   and `tui/julia`. A fresh runner has none of them.
+3. **tool-tests**: `bysl test`.
+4. **unit-tests**: `bysl unit`.
+5. **tui-tests**: `npm test` in the folder `tui/`.
+6. **wizard-tests**: instantiates the project `setup-wizard/`, then runs its tests.
+7. **build**: `bysl pkg --out DIR`, a full cold build for this system. The build ends with its
    clean room (see "The clean room on a runner").
-7. **report**: prints the path and the size in bytes of each installer file in `DIR`. It fails
+8. **report**: prints the path and the size in bytes of each installer file in `DIR`. It fails
    when `DIR` holds no installer of this system.
 
 The run stops at the first failed step. The steps after it show `skipped`. The exit status is 0
@@ -40,7 +42,7 @@ only when every step passed. A summary table at the end lists each step with `ok
 Options:
 
 - `--out DIR`: the folder of the installers. The default is `gh-ci-out` in the repository.
-- `--skip-build`: runs steps 1 to 5 only.
+- `--skip-build`: runs steps 1 to 6 only.
 - `--dry-run`: prints the steps and runs nothing.
 - `--threads N`: the Julia threads, as in the other tools.
 

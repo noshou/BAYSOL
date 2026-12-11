@@ -485,7 +485,7 @@ Builds the site with Documenter.jl in `../docs/` (`julia --project=docs docs/mak
 bysl gh-ci [--out DIR] [--skip-build] [--dry-run] [--threads N]
 ```
 
-The CI run of one system, the same command on a GitHub runner and on a developer's machine. Steps, in order: **deps** (`bysl deps --yes`), **tool-tests**, **unit-tests**, **tui-tests** (`npm test` in `tui/`), **wizard-tests** (instantiates `setup-wizard/`, then its tests), **build** (`bysl pkg --out DIR`, with its clean room) and **report** (the path and the size in bytes of each installer of this system in `DIR`). The run stops at the first failed step; the rest show `skipped`, and the exit status is 0 only when every step passed. `--skip-build` runs the first five steps. `--out` defaults to `gh-ci-out` in the repository (ignored by git). The workflow and the release route: [CI](../guides/ci.md).
+The CI run of one system, the same command on a GitHub runner and on a developer's machine. Steps, in order: **deps** (`bysl deps --yes`), **packages** (`Pkg.instantiate()` of `dev`, `test`, `docs`, `setup-wizard` and `tui/julia`), **tool-tests**, **unit-tests**, **tui-tests** (`npm test` in `tui/`), **wizard-tests** (instantiates `setup-wizard/`, then its tests), **build** (`bysl pkg --out DIR`, with its clean room) and **report** (the path and the size in bytes of each installer of this system in `DIR`). The run stops at the first failed step; the rest show `skipped`, and the exit status is 0 only when every step passed. `--skip-build` runs the first five steps. `--out` defaults to `gh-ci-out` in the repository (ignored by git). The workflow and the release route: [CI](../guides/ci.md).
 
 ```bash
 bysl gh-ci --dry-run                       # the steps and their commands, nothing runs
