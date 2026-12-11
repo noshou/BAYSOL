@@ -117,6 +117,23 @@ of the stage (empty for a reader that keeps none).
 reader_peaks(::Any) = Dict{Int,Int}()
 
 """
+Waits one tick of `period` seconds. On macOS `Libc.systemsleep` (`usleep`)
+is coalesced by the kernel: a 5 ms sleep took 12 to 20 ms on the hosted
+runners, while `poll` with a timeout and no file took 5.4 to 5.9 ms with a
+small p99 (measured, GitHub macos-15 and macos-15-intel). `poll` counts
+whole milliseconds, so a period under 1 ms keeps `systemsleep`.
+"""
+function tick_sleep(period::Real; os::Symbol = Platform.os())
+    ms = round(Int, period * 1000)
+    if os === :macos && ms >= 1
+        ccall(:poll, Cint, (Ptr{Cvoid}, Culong, Cint), C_NULL, 0, ms)
+    else
+        Libc.systemsleep(period)
+    end
+    return nothing
+end
+
+"""
 The sampler loop: while the monitor runs and a stage window is open, finds the
 descendants of the registered processes, reads the resident bytes of all of them and
 keeps the highest sum; the achieved interval between two samples goes into the ring.
@@ -155,7 +172,7 @@ function monitor_loop(m::MemoryMonitor)
         GC.safepoint()
         # an OS sleep, not `sleep`: Julia's timers are served by the main thread, which a
         # CPU-bound task of the build keeps busy; this thread is the sampler's alone
-        Libc.systemsleep(m.period)
+        tick_sleep(m.period)
     end
     return nothing
 end
