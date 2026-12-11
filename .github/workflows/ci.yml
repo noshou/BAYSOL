@@ -87,9 +87,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y zsh tmux squashfs-tools fuse3 uidmap \
             p7zip-full llvm xz-utils
+      - name: Swap file (Linux; the build preflight wants 18 GiB of RAM plus swap)
+        if: runner.os == 'Linux'
+        run: |
+          sudo fallocate -l 16G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -g | head -3
       - name: System packages (macOS)
         if: runner.os == 'macOS'
-        run: brew install sevenzip llvm
+        run: |
+          brew install sevenzip llvm
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
       - name: System packages (Windows)
         if: runner.os == 'Windows'
         run: |
