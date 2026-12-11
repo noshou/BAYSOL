@@ -109,6 +109,9 @@ end
     P.open_build_monitor(; os = :linux)          # Linux keeps every figure as a peak
     @test P.MONITOR[] === nothing
     P.open_build_monitor(; reader = fake_reader(Ref(1 * 2^20)))
+    P.MONITOR[] === nothing && println(stderr, "monitor not opened: threads ",
+        Threads.nthreads(:default), " cpus ", Sys.CPU_THREADS, "; ",
+        last(P.open_monitor(fake_reader(Ref(1 * 2^20)); period = 0.005)))
     @test P.MONITOR[] isa P.MemoryMonitor
     mon = P.MONITOR[]
     P.close_build_monitor()
@@ -452,4 +455,16 @@ end
     @test first_mib(inner) !== nothing && first_mib(inner) >= 250
     @test first_mib(outer) !== nothing && first_mib(outer) >= first_mib(inner)
     @test !occursin("no process spawned", outer)
+end
+
+@testset "the tick sleep keeps a 5 ms tick (macOS: poll, not the coalesced usleep)" begin
+    @test P.tick_sleep(0.001; os = :linux) === nothing
+    @test P.tick_sleep(0.0001; os = :macos) === nothing   # under 1 ms: systemsleep
+    if Platform.ismacos()
+        gaps = [(t = time_ns(); P.tick_sleep(0.005); (time_ns() - t) / 1.0e6) for _ in 1:60]
+        # measured on the hosted runners: poll 5.4 to 5.9 ms, usleep 12 to 20 ms
+        @test sum(gaps) / length(gaps) < 8
+    else
+        skipped("the macOS tick sleep (poll)", "poll is the macOS route")
+    end
 end

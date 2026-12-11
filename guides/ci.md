@@ -22,7 +22,9 @@ a commit, and the developer runs it on the developer's own machine.
 
 - **plan** runs on `ubuntu-24.04`. It reads the branch name. A branch `gh-ci/<stamp>-<systems>`
   names the systems: `all`, or the names joined with `+`. Any other branch means all five. It
-  makes the matrix of the other two jobs. An unknown name fails the job.
+  makes the matrix of the other two jobs. An unknown name fails the job. A part after `__`
+  gives the options `only=<steps>` and `fit=<IDs>`; see "Rerun only what failed". The plan
+  passes them to `bysl ci-run` in the build and clean jobs.
 - **build** runs on a matrix of the chosen systems: `linux-x64`, `linux-arm64`, `windows-x64`,
   `macos-arm64` and `macos-x64`. Each runner runs `bysl ci-run --threads 4 --out gh-ci-out`.
   The Windows and macOS runners add `--defer-cleanroom`: their clean room does not run here.
@@ -31,7 +33,8 @@ a commit, and the developer runs it on the developer's own machine.
   `macos-x64`. It starts after the build jobs, and it runs even when one of them failed. Each
   clean job downloads the installer of its own system from the draft release, runs
   `bysl ci-run --clean clean-in`, and uploads the marker file `FILE.clean-ok` to the same
-  release. An empty matrix skips the job.
+  release. An empty matrix skips the job. A run with `--fit` and no `build` makes no installer,
+  so the clean jobs and the release upload are skipped.
 
 The runners do not stop each other: `fail-fast` is off. A failed runner does not cancel the
 others. A new push to the same branch cancels the older run of that branch.
@@ -42,12 +45,13 @@ others. A new push to the same branch cancels the older run of that branch.
 developer's machine. It needs `git`, and `gh` logged in with `gh auth login`.
 
 ```
-bysl gh-ci [SYSTEM ...] [--dry-run] [--no-wait]
+bysl gh-ci [SYSTEM ...] [--only STEP,...] [--fit ID,...] [--dry-run] [--no-wait]
 ```
 
 SYSTEM is one of `linux-x64`, `linux-arm64`, `windows-x64`, `macos-arm64`, `macos-x64`, or
 `all`. No SYSTEM means all five. Any subset is allowed. A name that is given twice counts once.
-The systems run in the fixed order above.
+The systems run in the fixed order above. `--only` and `--fit` choose the steps of the run; see
+"Rerun only what failed".
 
 The steps, in order:
 
@@ -93,6 +97,34 @@ The other locks of the run stay held until their jobs end. To rerun one system w
 others still run, start `bysl gh-ci <system>` again. Linux has no clean job; its build job alone
 frees its lock. If the controller ends before a system is released, the daemon frees the rest.
 
+## Rerun only what failed
+
+A full run takes hours. Rerun only the step or the fit that failed.
+
+- `--only STEP,...` runs only the named steps of `bysl ci-run`. The steps `deps` and `packages`
+  always run first. The names are the step names of "The runner command" below. Use `--fit`
+  for the `fits` step.
+- `--fit ID,...` runs `bysl fits run ID...` in a step named `fits`. This step needs no build.
+  With `--fit` and no `--only`, a run has only `deps`, `packages` and `fits`.
+
+Example: rerun two fits on Linux arm64.
+
+```
+bysl gh-ci linux-arm64 --fit SASDJ66,SASDX52
+```
+
+The branch is `gh-ci/<stamp>-linux-arm64__fit=SASDJ66,SASDX52`. The workflow runs
+`bysl ci-run --fit SASDJ66,SASDX52` on the runner. The run makes no installer, so it has no
+clean job and no release. The result of the fits is in the build column of the summary.
+
+The rules:
+
+- A fit ID starts with a letter or a digit. It has only letters, digits, `-` and `_`, and it
+  does not contain `__`. The separator `__` of the branch name must stay unique.
+- An unknown step name or a bad fit ID fails with status 2 before anything is pushed.
+- A run with `build` in `--only` makes installers. Its clean jobs and release upload run as usual.
+- `bysl ci-run --fit SASDJ66,SASDX52 --dry-run` on your machine prints the steps and runs none.
+
 ## The runner command: bysl ci-run
 
 `bysl ci-run` is the one command that the build job runs. A developer can run the same command
@@ -106,9 +138,10 @@ on a developer's own machine. The steps run in this order:
 4. **unit-tests**: `bysl unit`.
 5. **tui-tests**: `npm test` in the folder `tui/`.
 6. **wizard-tests**: instantiates the project `setup-wizard/`, then runs its tests.
-7. **build**: `bysl pkg --out DIR`, a full cold build for this system. The build ends with its
+7. **fits**: `bysl fits run ID...` for the fit IDs of `--fit`. It runs only with `--fit`.
+8. **build**: `bysl pkg --out DIR`, a full cold build for this system. The build ends with its
    clean room on Linux. On Windows and macOS the build adds `--defer-cleanroom` (see below).
-8. **report**: prints the path and the size in bytes of each installer file in `DIR`. It fails
+9. **report**: prints the path and the size in bytes of each installer file in `DIR`. It fails
    when `DIR` holds no installer of this system.
 
 The run stops at the first failed step. The steps after it show `skipped`. The exit status is 0
@@ -118,8 +151,10 @@ only when every step passed. A summary table at the end lists each step with `ok
 Options:
 
 - `--out DIR`: the folder of the installers. The default is `gh-ci-out` in the repository.
-- `--skip-build`: runs steps 1 to 6 only.
+- `--skip-build`: runs steps 1 to 6 only. It is exclusive with `--only` and `--fit`.
 - `--defer-cleanroom`: the build skips its clean room (`bysl pkg --defer-cleanroom`).
+- `--only STEP,...`: runs only these steps; see "Rerun only what failed".
+- `--fit ID,...`: runs the fits `bysl fits run ID...` in the fits step.
 - `--dry-run`: prints the steps and runs nothing.
 - `--threads N`: the Julia threads, as in the other tools.
 
@@ -206,6 +241,8 @@ The following points are not checked on GitHub. Check them before you rely on th
 - The `plan` job has not run on a GitHub runner. Its script was run locally with sample branch
   names.
 - The workflow file has not run on GitHub after the rename to `bysl ci-run`.
+- The options `--only` and `--fit` have not run on GitHub. Their branch names were checked
+  only with the plan script run locally.
 - When the controller process is killed, the daemon ends the run and deletes the branch
   (through a state file). This is not tested on a real run.
 - The size limit of a release file is 2 GiB. The installer sizes are not checked against it.
