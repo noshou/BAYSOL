@@ -164,7 +164,7 @@ function start_daemon()
         run(pipeline(detach(cmd); stdout = log, stderr = log); wait = false)
         close(log)
     end
-    for _ in 1:600
+    for _ in 1:3000   # a cold start compiles the dev package: up to 5 minutes
         alive() && return true
         sleep(0.1)
     end

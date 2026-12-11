@@ -78,8 +78,13 @@ jobs:
           echo "C:\Program Files\LLVM\bin" >> "$GITHUB_PATH"
       - name: Install the Node packages
         run: npm ci
-      - name: Install the Julia packages of the developer tool
-        run: julia --startup-file=no --project=dev -e 'using Pkg; Pkg.instantiate()'
+      - name: Install and precompile the developer tool
+        run: |
+          julia --startup-file=no --project=dev -e '
+            using Pkg
+            Pkg.instantiate()
+            Pkg.precompile()
+            using Dev'
       - name: CI run (tools, tests, build; the clean room of Linux)
         env:
           DEFER: ${{ matrix.defer && '--defer-cleanroom' || '' }}
@@ -149,8 +154,13 @@ jobs:
       - uses: julia-actions/setup-julia@v2
         with:
           version: '1.12'
-      - name: Install the Julia packages of the developer tool
-        run: julia --startup-file=no --project=dev -e 'using Pkg; Pkg.instantiate()'
+      - name: Install and precompile the developer tool
+        run: |
+          julia --startup-file=no --project=dev -e '
+            using Pkg
+            Pkg.instantiate()
+            Pkg.precompile()
+            using Dev'
       - name: Download the installer of this system (not the markers)
         run: |
           mkdir -p clean-in
