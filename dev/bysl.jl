@@ -179,7 +179,8 @@ end
 # it `Path`, sent as PATH) and the variables of the tools. A value with a newline is
 # skipped, since the protocol sends one `k=v` per line.
 function request_env(env::AbstractDict)
-    names = ("BAYSOL_ROOT", "JULIA", "BIOME", "NO_COLOR", "BYSL_LOCK_TOKEN")
+    names = ("BAYSOL_ROOT", "JULIA", "BIOME", "NO_COLOR", "BYSL_LOCK_TOKEN",
+        "GITHUB_ACTIONS")
     prefixes = ("BAYSOL_", "BYSL_", "JULIA_", "UV_")
     out = String[]
     for (k, v) in env
