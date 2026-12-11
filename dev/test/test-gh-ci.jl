@@ -108,9 +108,9 @@ end
 @testset "the branch name" begin
     t = DateTime(2026, 12, 11, 4, 15, 0)
     @test GhCi.branch_name(["windows-x64", "macos-arm64"], t) ==
-          "ci/20261211041500-windows-x64+macos-arm64"
-    @test GhCi.branch_name(collect(GhCi.SYSTEMS), t) == "ci/20261211041500-all"
-    @test GhCi.branch_name(["linux-x64"], t) == "ci/20261211041500-linux-x64"
+          "gh-ci/20261211041500-windows-x64+macos-arm64"
+    @test GhCi.branch_name(collect(GhCi.SYSTEMS), t) == "gh-ci/20261211041500-all"
+    @test GhCi.branch_name(["linux-x64"], t) == "gh-ci/20261211041500-linux-x64"
 end
 
 @testset "the matrix JSON for a few subsets" begin
@@ -137,10 +137,10 @@ end
         ["git", "write-tree"],
         ["git", "commit-tree", "<tree>", "-p", "HEADSHA", "-m", "gh-ci snapshot of HEADSH"],
     ]
-    @test GhCi.push_command("abc", "ci/x-all") ==
-          ["git", "push", "origin", "abc:refs/heads/ci/x-all"]
-    @test GhCi.delete_command("ci/x-all") ==
-          ["git", "push", "origin", "--delete", "ci/x-all"]
+    @test GhCi.push_command("abc", "gh-ci/x-all") ==
+          ["git", "push", "origin", "abc:refs/heads/gh-ci/x-all"]
+    @test GhCi.delete_command("gh-ci/x-all") ==
+          ["git", "push", "origin", "--delete", "gh-ci/x-all"]
 end
 
 @testset "the summary: ok, failed step, failed clean job, job not run" begin
@@ -205,18 +205,97 @@ end
     @test rows[1].clean == "FAILED (not run)" && rows[2].clean == "-"
 end
 
+@testset "a system is done when its build and clean jobs ended" begin
+    # the jobs go through JSON, as `gh run view` gives them
+    as_jobs(js) = JSON3.read(JSON3.write(js))
+    done = GhCi.system_done
+    @test !done("windows-x64", as_jobs([]))
+    @test !done("linux-x64", as_jobs([job("linux-x64", "in_progress", nothing)]))
+    # Linux has no clean job: its build job alone ends the system
+    @test done("linux-x64", as_jobs([job("linux-x64", "completed", "success")]))
+    win = [job("windows-x64", "completed", "success"),
+        job("clean windows-x64", "in_progress", nothing)]
+    @test !done("windows-x64", as_jobs(win))
+    win[2] = job("clean windows-x64", "completed", "success")
+    @test done("windows-x64", as_jobs(win))
+    # a failed build: no clean job runs, so the system is done at once
+    @test done("macos-arm64", as_jobs([job("macos-arm64", "completed", "failure")]))
+end
+
+@testset "the released line: the system name, else nothing" begin
+    @test GhCi.released_system(
+        "released: windows-x64 (its jobs ended; the lock is free)",
+    ) ==
+          "windows-x64"
+    @test GhCi.released_system("released: macos-arm64") == "macos-arm64"
+    @test GhCi.released_system("released: ") === nothing
+    @test GhCi.released_system("run: released: linux-x64") === nothing
+    @test GhCi.released_system("  30 s  linux-x64 completed") === nothing
+end
+
+@testset "watch announces each finished system exactly once" begin
+    names = ["windows-x64", "macos-arm64", "linux-x64"]
+    v1 = view_json(
+        "in_progress",
+        nothing,
+        [
+            job("windows-x64", "completed", "success"),
+            job("clean windows-x64", "in_progress", nothing),
+            job("macos-arm64", "in_progress", nothing),
+            job("linux-x64", "in_progress", nothing),
+        ],
+    )
+    v2 = view_json(
+        "in_progress",
+        nothing,
+        [
+            job("windows-x64", "completed", "success"),
+            job("clean windows-x64", "completed", "success"),
+            job("macos-arm64", "completed", "failure"),
+            job("linux-x64", "in_progress", nothing),
+        ],
+    )
+    v3 = view_json(
+        "completed",
+        "failure",
+        [
+            job("windows-x64", "completed", "success"),
+            job("clean windows-x64", "completed", "success"),
+            job("macos-arm64", "completed", "failure"),
+            job("linux-x64", "completed", "success"),
+        ],
+    )
+    views = [v1, v2, v2, v3]   # v2 twice: the announcement must not repeat
+    i = Ref(0)
+    view = () -> begin
+        i[] += 1
+        JSON3.read(views[min(i[], length(views))])
+    end
+    io = IOBuffer()
+    final = GhCi.watch(view, names; sleeper = noop, clock = () -> 0.0, out = io)
+    text = String(take!(io))
+    @test final.status == "completed"
+    @test count("released: windows-x64", text) == 1
+    @test count("released: macos-arm64", text) == 1
+    @test count("released: linux-x64", text) == 1
+    # windows-x64 is released after its clean job ended (in the view v2), not before
+    @test findfirst("released: windows-x64", text)[1] >
+          findlast("clean windows-x64", text)[1]
+    @test occursin("released: windows-x64 (its jobs ended; the lock is free)", text)
+end
+
 @testset "the dry run prints the plan and runs nothing" begin
     runner, calls = fake_runner([nothing])
     io = IOBuffer()
     status = GhCi.control(["windows-x64", "macos-arm64", "--dry-run"]; runner, out = io)
     text = String(take!(io))
     @test status == 0 && isempty(calls)
-    @test says(text, "systems: windows-x64, macos-arm64", "branch:  ci/",
-        "windows-x64+macos-arm64", "\$ git push origin <snapshot>:refs/heads/ci/",
+    @test says(text, "systems: windows-x64, macos-arm64", "branch:  gh-ci/",
+        "windows-x64+macos-arm64", "\$ git push origin <snapshot>:refs/heads/gh-ci/",
         "\$ gh run list --branch", "\$ gh run cancel <run>",
         "\$ git push origin --delete")
     status, out = run_tool("gh-ci", "windows-x64", "--dry-run", "--no-wait")
-    @test status == 0 && says(out, "branch:  ci/", "The run and the branch are kept")
+    @test status == 0 && says(out, "branch:  gh-ci/", "The run and the branch are kept")
     @test !occursin("\$ git push origin --delete", out)
 end
 
@@ -322,12 +401,12 @@ end
     @test !isfile(state)
     # a state file left by a killed controller: the daemon runs `--finish`
     left = joinpath(dir, "left.json")
-    write(left, """{"branch":"ci/x-all","root":"/r","run":7}""")
+    write(left, """{"branch":"gh-ci/x-all","root":"/r","run":7}""")
     runner2, calls2 = fake_runner([nothing])
     io = IOBuffer()
     @test GhCi.finish_file(left; runner = runner2, out = io) == 0
     @test cancelled(calls2) && deleted(calls2)
-    @test any(c -> c == ["git", "push", "origin", "--delete", "ci/x-all"], calls2)
+    @test any(c -> c == ["git", "push", "origin", "--delete", "gh-ci/x-all"], calls2)
     @test !isfile(left)
 end
 
@@ -340,7 +419,7 @@ end
     # the snapshot commit goes to the new branch, and nothing else is pushed
     pushes = [c for c in calls if starts(c, ["git", "push", "origin"])]
     @test length(pushes) == 1
-    @test startswith(pushes[1][4], "$COMMIT:refs/heads/ci/") &&
+    @test startswith(pushes[1][4], "$COMMIT:refs/heads/gh-ci/") &&
           endswith(pushes[1][4], "-linux-x64")
 end
 

@@ -7,7 +7,7 @@ This guide describes the CI workflow, the controller `bysl gh-ci`, the runner co
 ## Who can run the CI
 
 The workflow has no `pull_request` trigger. Only a push to the branch `ci` or to a branch
-`ci/**` starts it. Only people with write access to the repository can push these branches.
+`gh-ci/**` starts it. Only people with write access to the repository can push these branches.
 A person without write access who wants the CI must fork the repository. The fork runs the
 workflow on that person's own account and uses that person's minutes. The owner can also give
 that person write access. The workflow uses no secret. The release is a draft. Only people
@@ -17,10 +17,10 @@ request could run code on it.
 ## The jobs
 
 The workflow has three jobs: `plan`, `build` and `clean`. It starts on a push to `ci` or to a
-branch `ci/**`, and on a manual start. It does not run `bysl precommit`. That is a check before
+branch `gh-ci/**`, and on a manual start. It does not run `bysl precommit`. That is a check before
 a commit, and the developer runs it on the developer's own machine.
 
-- **plan** runs on `ubuntu-24.04`. It reads the branch name. A branch `ci/<stamp>-<systems>`
+- **plan** runs on `ubuntu-24.04`. It reads the branch name. A branch `gh-ci/<stamp>-<systems>`
   names the systems: `all`, or the names joined with `+`. Any other branch means all five. It
   makes the matrix of the other two jobs. An unknown name fails the job.
 - **build** runs on a matrix of the chosen systems: `linux-x64`, `linux-arm64`, `windows-x64`,
@@ -55,11 +55,13 @@ The steps, in order:
    refuses the call at once, and the command exits with status 3.
 2. The command commits a snapshot of the working tree. It uses a temporary index. Your branch,
    your index and your files do not change.
-3. The command pushes the snapshot to the branch `ci/<UTC yyyymmddHHMMSS>-<systems>`. An example
-   is `ci/20261211041500-windows-x64+macos-arm64`.
+3. The command pushes the snapshot to the branch `gh-ci/<UTC yyyymmddHHMMSS>-<systems>`. An example
+   is `gh-ci/20261211041500-windows-x64+macos-arm64`.
 4. The command finds the run of that commit. It looks for up to 2 minutes. It prints the URL of
    the run.
 5. The command watches the run. It prints one line each time a job or its current step changes.
+   When the jobs of one system end, it prints `released: <system>`. That system lock is free
+   at once.
 6. The command prints a summary table. Each chosen system shows `ok` or
    `FAILED (<step name>)`. The rows of `windows-x64`, `macos-arm64` and `macos-x64` also show
    the result of their clean job. When a build passed, the command prints the draft release
@@ -83,6 +85,13 @@ Exit status:
 
 The daemon takes the system locks. A system lock is not a heavy lock. Two runs with systems
 that do not overlap can run at the same time.
+
+A system is free again when its jobs end. Its build job and, for `windows-x64`, `macos-arm64`
+and `macos-x64`, its clean job must end. When the build job fails, the system is free at once:
+the controller does not wait for a clean job of that system, even when GitHub still runs it.
+The other locks of the run stay held until their jobs end. To rerun one system while the
+others still run, start `bysl gh-ci <system>` again. Linux has no clean job; its build job alone
+frees its lock. If the controller ends before a system is released, the daemon frees the rest.
 
 ## The runner command: bysl ci-run
 

@@ -4,7 +4,8 @@
 The lock of the memory-heavy tools. A daemon runs at most one heavy command at a time: the
 others wait in the order they came. The sub processes of the running command (a nested
 `bysl` call that carries its token) inherit the lock and never wait for it. The system
-tools (`SYSTEM_TOOLS`) take the lock of each system they name, all or none, at once.
+tools (`SYSTEM_TOOLS`) take the lock of each system they name, all or none, at once. A
+system tool gives back the lock of one system when its work on that system ends.
 """
 module Jobs
 
@@ -117,6 +118,15 @@ end
 "Releases every system lock that `job` holds."
 release_systems!(reg::Registry, job::Job) =
     lock(() -> filter!(e -> e[2] !== job, reg.systems), reg.lock)
+
+"""
+    release_one!(reg, job, system)
+
+Releases the lock of one `system` that `job` holds, when `job` holds it. Other locks of the
+job stay. Idempotent: a system the job does not hold is left as it is.
+"""
+release_one!(reg::Registry, job::Job, system::AbstractString) =
+    lock(() -> filter!(e -> !(e[1] == system && e[2] === job), reg.systems), reg.lock)
 
 "Takes a waiting `job` out of the queue (its client went away); false if it is not in it."
 function cancel!(reg::Registry, job::Job)

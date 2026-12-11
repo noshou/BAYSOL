@@ -65,11 +65,21 @@ function kill_tree(proc)
     return nothing
 end
 
-function relay(from, to; touch = () -> nothing)
+# `on_line` (when given) gets each complete line of the output, without its line end.
+function relay(from, to; touch = () -> nothing, on_line = nothing)
+    pending = ""
     try
         while !eof(from)
-            write(to, readavailable(from))
+            data = readavailable(from)
+            write(to, data)
             touch()
+            on_line === nothing && continue
+            pending *= String(data)
+            while (i = findfirst('\n', pending)) !== nothing
+                on_line(pending[1:prevind(pending, i)])
+                pending = pending[nextind(pending, i):end]
+            end
+            length(pending) > 65536 && (pending = "")   # a line that never ends
         end
     catch e
         e isa Union{Base.IOError,EOFError} || rethrow()
@@ -158,7 +168,14 @@ function run_sub(sock, err, reg, launcher, root, cwd, env, args; heavy, state)
         close(se.in)
         job === nothing || (job.proc[] = proc)
         touch = () -> Jobs.touch!(reg)
-        relays = [@async(relay(so, sock; touch)), @async(relay(se, out; touch))]
+        # a `released: <system>` line of the controller gives back that system lock
+        on_line =
+            held === nothing ? nothing :
+            line -> begin
+                system = Dev.GhCi.released_system(line)
+                system === nothing || Jobs.release_one!(reg, held, system)
+            end
+        relays = [@async(relay(so, sock; touch, on_line)), @async(relay(se, out; touch))]
         # a client that went away (^c) takes its command with it
         @async begin
             try

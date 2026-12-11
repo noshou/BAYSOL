@@ -74,7 +74,7 @@ Every tool prints its usage with `--help`. A tool with subcommands (`fits`, `har
 |---|---|---|
 | Light | `fmt`, `harvest`, `results`, `deps`, `audit`, `cache`, `fixtures`, `extract`, `plots`, `help` | Runs it at once, inside the daemon. Light commands never wait for each other or for the lock. |
 | Heavy | `fits`, `docs`, `unit`, `test`, `precommit`, `vis`, `assets`, `pkg`, `cleanroom`, `ci-run` | Runs it as a sub process, and **only one heavy command runs at a time**. The others wait in a first-in, first-out queue. |
-| Per system | `gh-ci` | Not heavy and never queued. It takes the lock of each system it names (`linux-x64`, `windows-x64`, ...), all or none. A busy system **refuses the call at once** (status 3). Calls with other systems run at the same time. |
+| Per system | `gh-ci` | Not heavy and never queued. It takes the lock of each system it names (`linux-x64`, `windows-x64`, ...), all or none. A busy system **refuses the call at once** (status 3). Calls with other systems run at the same time. A system lock is free again when the jobs of that system end (the controller prints `released: <system>`). |
 
 4. A heavy command that calls `bysl` again (`precommit` calls `test`) does not wait behind itself. It passes a token, `BYSL_LOCK_TOKEN`, and the nested call shares the lock of its parent.
 5. `bysl daemon status` shows the running command and the queue. `bysl daemon cancel [N]` ends the running command, or the command at place N.
@@ -87,7 +87,7 @@ The daemon listens on a Unix domain socket (Linux, macOS) or a named pipe (Windo
 - **One daemon per user**, shared by every checkout and `git worktree`. It always starts from the main checkout, never from a linked worktree (a deleted worktree would take its code away). On Windows the client starts it through WMI (`Win32_Process.Create`), so it is not a child of the terminal, of an ssh session or of a Claude session: a daemon that stays a child loses its console when that session ends, and then every command it starts fails with status `0xC0000142`. On Linux and macOS it is started with `detach` (its own process group; not tested with a closed session). The client waits up to 5 minutes for a cold start (the first start compiles the tools).
 - **Where a command runs.** A light command of the checkout the daemon was started from runs inside the daemon. A light command of another checkout runs as a sub process of the daemon with that checkout's own tools. `BYSL_DIRECT=1` runs a light command in a fresh Julia process instead; it never applies to a heavy command.
 - **The environment of a command.** A sub process runs with the PATH and the variables that the client sent, not with those of the daemon: the daemon can start from another shell, and on Windows it starts with the machine PATH. So a tool that a setup action adds to the caller's PATH (on GitHub Actions, `setup-node` or `setup-uv`) is found.
-- **The heavy-run lock** (`Jobs.HEAVY` lists the commands). The queue is plain first-in, first-out: no polling, no timer. The end of one command hands the lock to the next. A waiting client prints `bysl: waiting for ... (place N in the queue)`. A client that is interrupted (^c) takes its command with it, or leaves the queue. The daemon is neither stopped nor restarted while a command runs or waits. `bysl daemon status` lists the running command with the seconds since its last output (a hung command shows a growing number) and the waiting ones with their place. `bysl daemon cancel` ends the running command (its whole process tree) and frees the lock; `bysl daemon cancel N` takes the command at place N out of the queue. The command that was ended returns a non-zero status. The system locks of `bysl gh-ci` are not in the queue: `bysl daemon status` lists them as `gh-ci: linux-x64 (of <root>, N s)`, and they end with their command.
+- **The heavy-run lock** (`Jobs.HEAVY` lists the commands). The queue is plain first-in, first-out: no polling, no timer. The end of one command hands the lock to the next. A waiting client prints `bysl: waiting for ... (place N in the queue)`. A client that is interrupted (^c) takes its command with it, or leaves the queue. The daemon is neither stopped nor restarted while a command runs or waits. `bysl daemon status` lists the running command with the seconds since its last output (a hung command shows a growing number) and the waiting ones with their place. `bysl daemon cancel` ends the running command (its whole process tree) and frees the lock; `bysl daemon cancel N` takes the command at place N out of the queue. The command that was ended returns a non-zero status. The system locks of `bysl gh-ci` are not in the queue: `bysl daemon status` lists them as `gh-ci: linux-x64 (of <root>, N s)`. Each one ends when the jobs of its system end, or with the command.
 
 - Julia comes from `JULIA` if that is set, otherwise from the `PATH`. `--threads N` (4, auto, 4,1; as `julia -t N`) sets the thread count of the Julia processes a tool starts; the default is one.
 - The `-O0 --compile=min` flags of the launcher make Julia interpret the client script instead of compiling it, so a command starts faster.
@@ -531,9 +531,11 @@ snapshot of the working tree and waits for the result. SYSTEM is `linux-x64`, `l
 
 The command takes the daemon lock of each chosen system. It commits a snapshot with a temporary
 index, so your branch and index do not change. It pushes the snapshot to the branch
-`ci/<UTC yyyymmddHHMMSS>-<systems>`, finds the run of that commit and prints one line when a
-job or its step changes. At the end it prints a summary, cancels the run if it still runs,
-deletes the branch and releases the locks. `--dry-run` prints the plan and runs nothing.
+`gh-ci/<UTC yyyymmddHHMMSS>-<systems>`, finds the run of that commit and prints one line when a
+job or its step changes. When the jobs of one system end, it prints `released: <system>`, and
+that system lock is free at once: rerun one system with `bysl gh-ci <system>` while the others
+still run. At the end it prints a summary, cancels the run if it still runs, deletes the branch
+and releases the remaining locks. `--dry-run` prints the plan and runs nothing.
 `--no-wait` stops after the run is found and keeps the run and the branch; delete the branch
 when the run ends.
 

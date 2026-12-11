@@ -105,6 +105,35 @@ end
     @test "ci-run" in Jobs.HEAVY && !("ci-run" in Jobs.SYSTEM_TOOLS)
 end
 
+@testset "jobs: release_one! gives back one system; a second release does nothing" begin
+    reg = Jobs.Registry()
+    a = Jobs.Job("gh-ci", "/x")
+    b = Jobs.Job("gh-ci", "/y")
+    Jobs.take_systems!(reg, a, ["windows-x64", "macos-arm64"])
+    Jobs.release_one!(reg, a, "windows-x64")
+    @test [s for (s, _) in reg.systems] == ["macos-arm64"]
+    # the released system is free for another job; the held one is still refused
+    Jobs.take_systems!(reg, b, ["windows-x64"])
+    err = try
+        Jobs.take_systems!(reg, b, ["macos-arm64"])
+        nothing
+    catch e
+        e
+    end
+    @test err isa Jobs.Busy && err.system == "macos-arm64" && err.job === a
+    # a job releases only the systems it holds: a does not release windows-x64 of b
+    Jobs.release_one!(reg, a, "windows-x64")
+    owner = [j for (s, j) in reg.systems if s == "windows-x64"]
+    @test owner == [b]
+    Jobs.release_one!(reg, a, "macos-arm64")
+    Jobs.release_one!(reg, a, "macos-arm64")                 # idempotent
+    @test [s for (s, _) in reg.systems] == ["windows-x64"]
+    lines = Jobs.describe(reg; now = b.started + 1)
+    @test lines == ["gh-ci: windows-x64 (of /y, 1 s)"]
+    Jobs.release_systems!(reg, b)
+    @test !Jobs.busy(reg)
+end
+
 @testset "the launcher and the daemon agree on the heavy tools" begin
     text = read(joinpath(@__DIR__, "..", "bysl.jl"), String)
     m = match(r"const HEAVY = \(([^)]*)\)", text)
@@ -390,6 +419,66 @@ end
         # a dry run takes no lock: the busy system stays free for a real call
         s6, _, _ = request(socket, state, ["gh-ci", "--dry-run", "macos-arm64"]; env = base)
         @test s6 == 0
+    end
+    s = Sockets.connect(socket)
+    println(s, "STOP")
+    close(s)
+    for _ in 1:100
+        istaskdone(srv) && break
+        sleep(0.1)
+    end
+    @test istaskdone(srv)
+end
+
+@testset "daemon: a released line gives back one system lock while the call runs" begin
+    state = mktempdir()
+    socket =
+        Platform.iswindows() ? "\\\\.\\pipe\\bysl-test-$(rand(1:10^8))" :
+        joinpath(state, "sock")
+    # the child prints `released: <system>` for each system of BAYSOL_TEST_RELEASE, then
+    # sleeps BAYSOL_TEST_SLEEP seconds, like the controller does when a system ends
+    code = """
+        open(joinpath(ENV["BAYSOL_TEST_STATE"], "args.txt"), "a") do io
+            println(io, join(ARGS, " | "))
+        end
+        for s in split(get(ENV, "BAYSOL_TEST_RELEASE", ""))
+            println("released: ", s, " (its jobs ended; the lock is free)")
+        end
+        flush(stdout)
+        sleep(parse(Float64, get(ENV, "BAYSOL_TEST_SLEEP", "0")))
+        exit(0)
+        """
+    launcher = (root, args, julia) -> `$(Base.julia_cmd()) --startup-file=no -e $code $args`
+    srv = @async Server.serve(state, socket; idle = 0, launcher)
+    for _ in 1:100
+        isfile(joinpath(state, "started")) && break
+        sleep(0.1)
+    end
+    @test isfile(joinpath(state, "started"))
+    base = ["BAYSOL_TEST_STATE=$state"]
+    cd(state) do
+        t1 = @async request(socket, state, ["gh-ci", "windows-x64", "macos-arm64"];
+            env = [base; "BAYSOL_TEST_RELEASE=windows-x64"; "BAYSOL_TEST_SLEEP=8"])
+        # wait until the call holds both locks, then until the released line gives one back
+        for _ in 1:300
+            occursin("windows-x64", ask_daemon(socket, "JOBS")) && break
+            sleep(0.1)
+        end
+        for _ in 1:300
+            occursin("windows-x64", ask_daemon(socket, "JOBS")) || break
+            sleep(0.1)
+        end
+        jobs = ask_daemon(socket, "JOBS")
+        @test !occursin("windows-x64", jobs) && occursin("macos-arm64", jobs)
+        # the released system is free for another call; the held one is still busy
+        s2, _, _ = request(socket, state, ["gh-ci", "windows-x64"]; env = base)
+        @test s2 == 0
+        s3, o3, e3 = request(socket, state, ["gh-ci", "macos-arm64"]; env = base)
+        @test s3 == 3
+        @test occursin("system macos-arm64 is busy", o3 * e3)
+        s1, o1, _ = fetch(t1)
+        @test s1 == 0
+        @test occursin("released: windows-x64 (its jobs ended; the lock is free)", o1)
     end
     s = Sockets.connect(socket)
     println(s, "STOP")
