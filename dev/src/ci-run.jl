@@ -18,15 +18,24 @@ The CI run of one system: the developer tools, the tests, the packaged build and
 of the installers it made. With --clean, the clean room of one downloaded installer.
 
     bysl ci-run [--out DIR] [--skip-build | --defer-cleanroom] [--dry-run] [--threads N]
-    bysl ci-run --clean DIR [--dry-run] [--threads N]
+                [--only STEP,...] [--fit ID,...] [--seeds S,...]
+    bysl ci-run --clean DIR [--dry-run] [--threads N] [--only STEP,...] [--fit ID,...]
 
 Steps, in order. The run stops at the first failed step; the steps after it are skipped
 and the exit status is 1:
-    deps, packages, tool-tests, unit-tests, tui-tests, wizard-tests, build, report
+    deps, packages, tool-tests, unit-tests, tui-tests, wizard-tests, fits, build, report
 
     --out DIR           the folder of the installers (default: gh-ci-out in the repository)
     --skip-build        run the first six steps only (no build, no report)
     --defer-cleanroom   the build skips its clean room (bysl pkg --defer-cleanroom)
+    --only STEP,...     run only these steps; deps and packages always run first
+    --fit ID,...        run bysl fits run ID... (the fits step); with no --only, only
+                        deps, packages and fits run, and no build
+    --seeds S,...       with --fit: run the fits once for each seed, in the given order,
+                        with BAYSOL_FIT_SEED set to that seed (1 to 40 non-negative
+                        integers; duplicates allowed). A failed seed does not stop the
+                        next one. The fits step prints a table and passes when one seed
+                        passed.
     --clean DIR         the clean-room mode: packages, audit, cleanroom, marker
     --dry-run           print the steps, run nothing
     --threads N         Julia threads (4, auto, 4,1); default one
@@ -35,8 +44,88 @@ The --clean mode finds the one installer of this system in DIR and runs its clea
 (bysl cleanroom --installer FILE). When every step before the marker passed, it writes
 FILE.clean-ok: the system, the SHA-256 of the installer, the UTC time and the GitHub run
 number (none outside GitHub). --clean is exclusive with --out, --skip-build and
---defer-cleanroom.
+--defer-cleanroom. In the --clean mode, --only, --fit and --seeds are checked and not used.
 """
+
+"The step names that `--only` takes, in the order of the run. The fits step is `--fit`."
+const STEP_NAMES = ("deps", "packages", "tool-tests", "unit-tests", "tui-tests",
+    "wizard-tests", "build", "report")
+
+"The steps that every selection runs, first."
+const ALWAYS_STEPS = ("deps", "packages")
+
+"A fit ID starts with a letter or a digit, then letters, digits, `-` and `_`."
+const FIT_ID = r"^[A-Za-z0-9][A-Za-z0-9_-]*$"
+
+"A seed is a non-negative integer of at most 18 digits (it fits an `Int`)."
+const SEED = r"^[0-9]{1,18}$"
+
+"The most seeds of one `--seeds` list (gh-ci checks the same limit)."
+const MAX_SEEDS = 40
+
+"The environment variable that sets the `rngSeed` of every fit of a seed run."
+const SEED_ENV = "BAYSOL_FIT_SEED"
+
+"""
+    parse_only(text; who = WHO) -> Vector{String}
+
+The step names of `--only` (`a,b`), in the order of the run, each one once. A name that is
+not a step name fails with status 2 and the list of the step names.
+"""
+function parse_only(text::AbstractString; who = WHO)::Vector{String}
+    names = split(text, ","; keepempty = true)
+    for n in names
+        n in STEP_NAMES || fail(
+            who,
+            "unknown step '$n' in --only; the steps are: " *
+            join(STEP_NAMES, ", ") * " (use --fit for the fits)",
+        )
+    end
+    return [s for s in STEP_NAMES if s in names]
+end
+
+"""
+    parse_fit(text; who = WHO) -> Vector{String}
+
+The fit IDs of `--fit` (`A,B`), in the given order, each one once. An ID is checked with
+`FIT_ID` and may not contain `__` (the separator of the branch name). A bad ID fails with
+status 2.
+"""
+function parse_fit(text::AbstractString; who = WHO)::Vector{String}
+    ids = String[String(x) for x in split(text, ","; keepempty = true)]
+    for id in ids
+        occursin(FIT_ID, id) && !occursin("__", id) || fail(who,
+            "bad fit ID '$id': use letters, digits, '-' and '_', start with a letter " *
+            "or digit, and no '__'")
+    end
+    return unique(ids)
+end
+
+"""
+    parse_seeds(text; who = WHO) -> Vector{Int}
+
+The seeds of `--seeds` (`S1,S2,...`), in the given order. Duplicates stay, so a seed can run
+twice. A seed that is not a non-negative integer of at most 18 digits, or a list of more
+than `MAX_SEEDS` seeds, fails with status 2.
+"""
+function parse_seeds(text::AbstractString; who = WHO)::Vector{Int}
+    parts = split(text, ","; keepempty = true)
+    all(p -> occursin(SEED, p), parts) && length(parts) <= MAX_SEEDS || fail(who,
+        "bad --seeds '$text': give 1 to $MAX_SEEDS non-negative integers, separated " *
+        "by commas")
+    return [parse(Int, p) for p in parts]
+end
+
+"""
+    runs_build(only = nothing, fit = false) -> Bool
+
+True when the run makes installers: every run, or a run with `build` in `only`. A run with
+`fit` and no `build` makes none, so its clean jobs are not run.
+"""
+function runs_build(only::Union{Nothing,Vector{String}} = nothing, fit::Bool = false)::Bool
+    only === nothing && return !fit
+    return "build" in only
+end
 
 "The installer extension of a system: the file `bysl pkg` makes there."
 function installer_extension(system::Symbol = Platform.os())
@@ -49,8 +138,9 @@ end
 """
 One step of the run: `commands` run in order (a `bysl` command, or a program), `dir` is
 the folder they run in (nothing: the tool's own). `kind` is `:commands`, `:report` (the
-installers are listed), `:marker` (the marker of `file` is written) or `:notdone` (the
-step is listed and not run).
+installers are listed), `:marker` (the marker of `file` is written), `:notdone` (the
+step is listed and not run) or `:seeds`. A `:seeds` step runs all its commands but the
+last one, then the last one once for each seed of `seeds`, each with `SEED_ENV` set.
 """
 struct Step
     name::String
@@ -58,9 +148,27 @@ struct Step
     dir::Union{Nothing,String}
     kind::Symbol
     file::String
+    seeds::Vector{Int}
 end
 
-Step(name, commands, dir, kind::Symbol) = Step(name, commands, dir, kind, "")
+Step(name, commands, dir, kind::Symbol, file::AbstractString = "") =
+    Step(name, commands, dir, kind, String(file), Int[])
+
+"""
+    selected(all_steps; only = nothing, fit = false) -> Vector{Step}
+
+The steps of a run with the options `only` (the names, or nothing) and `fit`, in the order
+of `all_steps`. With no option every step runs. Otherwise `deps` and `packages` run, then
+the named steps and `fits` when `fit` is true.
+"""
+function selected(all_steps::Vector{Step}; only::Union{Nothing,Vector{String}} = nothing,
+    fit::Bool = false)::Vector{Step}
+    only === nothing && !fit && return all_steps
+    wanted = Set{String}(ALWAYS_STEPS)
+    only === nothing || union!(wanted, only)
+    fit && push!(wanted, "fits")
+    return [s for s in all_steps if s.name in wanted]
+end
 
 "The Julia projects whose packages the steps need (folders under the repository)."
 const PROJECTS = ((), ("dev",), ("test",), ("docs",), ("setup-wizard",), ("tui", "julia"))
@@ -82,17 +190,34 @@ end
 
 The steps of the run on `system`, in order. A pure function: it runs nothing and reads no
 environment. `threads` is the `--threads` value of the `bysl` steps (nothing: none given).
-`defer` gives the build the `--defer-cleanroom` option.
+`defer` gives the build the `--defer-cleanroom` option. `fits` is the list of fit IDs of
+the fits step; with no ID that step is not in the list. `seeds` (with `fits`) makes the
+fits step a `:seeds` step: one fits run for each seed.
 """
 function steps(system::Symbol = Platform.os(); out::AbstractString = "gh-ci-out",
     threads::Union{Nothing,AbstractString} = nothing, julia::AbstractString = "julia",
-    defer::Bool = false)
+    defer::Bool = false, fits::Vector{String} = String[], seeds::Vector{Int} = Int[])
     npm = system === :windows ? "npm.cmd" : "npm"
     th = threads === nothing ? String[] : ["--threads", String(threads)]
     bysl(args...) = ["bysl", args..., th...]
     wizard = in_root("setup-wizard")
     base = ["--startup-file=no", "--project=" * wizard]
     build = defer ? ["--out", String(out), "--defer-cleanroom"] : ["--out", String(out)]
+    fit =
+        isempty(fits) ? Step[] :
+        [
+            Step(
+                "fits",
+                [
+                    instantiate_command(julia, "test", "fitting_tests"),
+                    bysl("fits", "run", fits...),
+                ],
+                nothing,
+                isempty(seeds) ? :commands : :seeds,
+                "",
+                seeds,
+            ),
+        ]
     return [
         Step("deps", [bysl("deps", "--yes")], nothing, :commands),
         Step("packages", [instantiate_command(julia, p...) for p in PROJECTS], nothing,
@@ -109,6 +234,7 @@ function steps(system::Symbol = Platform.os(); out::AbstractString = "gh-ci-out"
                     in_root("setup-wizard", "test", "runtests.jl"),
                 ],
             ], nothing, :commands),
+        fit...,
         Step("build", [bysl("pkg", build...)], nothing, :commands),
         Step("report", Vector{String}[], nothing, :report),
     ]
@@ -220,14 +346,64 @@ function print_summary(results)
     end
 end
 
+"The lines that a dry run prints for `s`: each command; a seed run with its variable."
+function dry_lines(s::Step)::Vector{String}
+    s.kind === :seeds || return ["\$ " * join(c, " ") for c in s.commands]
+    head = ["\$ " * join(c, " ") for c in s.commands[1:(end-1)]]
+    seeded = ["\$ $SEED_ENV=$seed " * join(s.commands[end], " ") for seed in s.seeds]
+    return vcat(head, seeded)
+end
+
 """
-    execute(all_steps, out, system; dry) -> Int
+    seed_table(rows) -> String
+
+The table of a seed run: one line per seed, its result (`ok` or `FAILED`) and the seconds.
+`rows` holds `(seed, passed, seconds)` tuples, in the order of the run.
+"""
+function seed_table(rows)::String
+    lines = ["", "=== seed table", "  " * rpad("seed", 14) * rpad("result", 9) * "seconds"]
+    for (seed, passed, secs) in rows
+        push!(
+            lines,
+            "  " * rpad(string(seed), 14) * rpad(passed ? "ok" : "FAILED", 9) *
+            fmt("%.1f", secs) * " s",
+        )
+    end
+    return join(lines, "\n") * "\n"
+end
+
+"""
+    run_seeds(step, runner; io = stdout) -> Bool
+
+Runs the setup commands of a `:seeds` step (all but its last command) with
+`runner`, then the last command once for each seed, with `SEED_ENV` set to that
+seed for that command only. A failed seed does not stop the next one. Prints the
+table after the last seed. True when the setup passed and at least one seed passed.
+"""
+function run_seeds(s::Step, runner; io::IO = stdout)::Bool
+    all(runner, s.commands[1:(end-1)]) || return false
+    rows = Tuple{Int,Bool,Float64}[]
+    for seed in s.seeds
+        t0 = time()
+        scoped = merge(Common.EXTRA_ENV[], Dict(SEED_ENV => string(seed)))
+        passed = Common.with(Common.EXTRA_ENV => scoped) do
+            runner(s.commands[end])
+        end
+        push!(rows, (seed, passed, time() - t0))
+    end
+    print(io, seed_table(rows))
+    return any(r -> r[2], rows)
+end
+
+"""
+    execute(all_steps, out, system; dry, env, runner) -> Int
 
 Runs the steps in order, or prints them when `dry`. The run stops at the first failed step
-(the rest show `skipped`). Returns the exit status: 0 only when no step failed.
+(the rest show `skipped`). Returns the exit status: 0 only when no step failed. `runner`
+runs one command (the default runs it, see `run_command`).
 """
 function execute(all_steps::Vector{Step}, out::AbstractString, system::Symbol;
-    dry::Bool = false, env::AbstractDict = ENV)::Int
+    dry::Bool = false, env::AbstractDict = ENV, runner = run_command)::Int
     if dry
         for s in all_steps
             println("\n=== ", s.name)
@@ -235,8 +411,8 @@ function execute(all_steps::Vector{Step}, out::AbstractString, system::Symbol;
                 println("(list the installers of this system in ", out, ")")
             s.kind === :marker && println("(write ", marker_path(s.file), ")")
             s.kind === :notdone && println("(not done: ", AUDIT_NOT_DONE, ")")
-            for c in s.commands
-                println("\$ ", join(c, " "))
+            for line in dry_lines(s)
+                println(line)
             end
         end
         return 0
@@ -259,9 +435,13 @@ function execute(all_steps::Vector{Step}, out::AbstractString, system::Symbol;
             report(out, system)
         elseif s.kind === :marker
             marker_step(s.file, env)
+        elseif s.kind === :seeds
+            Common.with(Common.CMD_DIR => s.dir) do
+                run_seeds(s, runner)
+            end
         else
             Common.with(Common.CMD_DIR => s.dir) do
-                all(run_command, s.commands)
+                all(runner, s.commands)
             end
         end
         push!(results, (s.name, ok ? "ok" : "FAILED", time() - t0))
@@ -278,10 +458,13 @@ function run(argv::Vector{String})::Int
         usage(USAGE)
         return 0
     end
-    args = split_args(WHO, ["--out", "--clean"],
+    args = split_args(WHO, ["--out", "--clean", "--only", "--fit", "--seeds"],
         ["--skip-build", "--defer-cleanroom", "--dry-run"], argv)
     isempty(args.specs) || fail(WHO, "unexpected argument $(first(args.specs))")
     opts = Dict(args.opts)
+    only = haskey(opts, "--only") ? parse_only(opts["--only"]) : nothing
+    fit = haskey(opts, "--fit") ? parse_fit(opts["--fit"]) : String[]
+    seeds = haskey(opts, "--seeds") ? parse_seeds(opts["--seeds"]) : Int[]
     threads = get(Common.EXTRA_ENV[], "JULIA_NUM_THREADS", nothing)
     dry = "--dry-run" in args.flags
     system = Platform.os()
@@ -301,9 +484,15 @@ function run(argv::Vector{String})::Int
         file = dry && length(found) != 1 ? joinpath(dir, "<installer>") : only(found)
         return execute(clean_steps(; installer = file, threads, julia), dir, system; dry)
     end
+    if "--skip-build" in args.flags && (only !== nothing || !isempty(fit))
+        fail(WHO, "--skip-build is exclusive with --only and --fit")
+    end
+    isempty(seeds) || !isempty(fit) ||
+        fail(WHO, "--seeds needs --fit (the seeds run the fits)")
     out = abspath(get(opts, "--out", in_root("gh-ci-out")))
     defer = "--defer-cleanroom" in args.flags
-    all_steps = steps(system; out, threads, julia, defer)
+    all_steps = steps(system; out, threads, julia, defer, fits = fit, seeds)
+    all_steps = selected(all_steps; only, fit = !isempty(fit))
     if "--skip-build" in args.flags
         all_steps = filter(s -> !(s.name in ("build", "report")), all_steps)
     end
