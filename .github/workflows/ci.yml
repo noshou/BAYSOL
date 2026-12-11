@@ -40,11 +40,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh tmux squashfs-tools fuse3 uidmap \
-            p7zip-full llvm xz-utils
+            p7zip-full llvm xz-utils squashfuse
       - name: Install the Node packages
         run: npm ci
-      - name: Install the Julia packages of the developer tool
-        run: julia --startup-file=no --project=dev -e 'using Pkg; Pkg.instantiate()'
+      - name: Install the Julia packages of every project
+        run: |
+          for p in . dev test docs setup-wizard tui/julia; do
+            julia --startup-file=no --project=$p -e 'using Pkg; Pkg.instantiate()'
+          done
       - name: Precommit
         run: $BYSL precommit --threads 4
 
@@ -86,7 +89,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y zsh tmux squashfs-tools fuse3 uidmap \
-            p7zip-full llvm xz-utils
+            p7zip-full llvm xz-utils squashfuse
       - name: Swap file (Linux; the build preflight wants 18 GiB of RAM plus swap)
         if: runner.os == 'Linux'
         run: |

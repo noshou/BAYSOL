@@ -47,7 +47,7 @@ struct Step
 end
 
 "The Julia projects whose packages the steps need (folders under the repository)."
-const PROJECTS = (("dev",), ("test",), ("docs",), ("setup-wizard",), ("tui", "julia"))
+const PROJECTS = ((), ("dev",), ("test",), ("docs",), ("setup-wizard",), ("tui", "julia"))
 
 """
     steps(system = Platform.os(); out, threads = nothing, julia = "julia") -> Vector{Step}

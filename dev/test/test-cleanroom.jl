@@ -826,7 +826,8 @@ end
         status, out = run_tool("cleanroom", "--dry-run", "--runner", "--installer", "x.exe")
         @test status == 0 && says(out, "== runner: install, fit and remove")
     else
-        status, out = run_tool("cleanroom", "--runner", "--installer", "x.exe")
+        status, out =
+            run_tool("cleanroom", "--dry-run", "--runner", "--installer", "x.exe")
         @test status == 2 && says(out, "--runner is the Windows clean room")
     end
     status, out = run_tool("cleanroom", "--runner", "--installer", "x.run")
