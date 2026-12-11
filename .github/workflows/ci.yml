@@ -1,8 +1,10 @@
 name: CI
 
 # Three jobs. `plan` reads the branch name and picks the systems
-# (`gh-ci/<stamp>-<systems>`; any other branch means all five). `build` runs `bysl ci-run`
-# on each chosen runner and, when it passes, uploads the installer to one draft release.
+# (`gh-ci/<stamp>-<systems>`; any other branch means all five). A part after `__`
+# (`only=<steps>`, `fit=<IDs>`, `seeds=<numbers>`) becomes the arguments of `bysl ci-run`.
+# `build` runs `bysl ci-run` on each chosen runner and, when it passes, uploads the
+# installer to one draft release.
 # `clean` runs on a fresh runner per chosen system (Windows, macOS), downloads the
 # installer of that system, runs its clean room and uploads a marker file (FILE.clean-ok)
 # to the same release. Linux runs its clean room in `build`. The file checks of
@@ -29,17 +31,75 @@ jobs:
     outputs:
       has_build: ${{ steps.plan.outputs.has_build }}
       build: ${{ steps.plan.outputs.build }}
+      builds: ${{ steps.plan.outputs.builds }}
+      ci_args: ${{ steps.plan.outputs.ci_args }}
       has_clean: ${{ steps.plan.outputs.has_clean }}
       clean: ${{ steps.plan.outputs.clean }}
+      clean_tag: ${{ steps.plan.outputs.clean_tag }}
     steps:
-      - name: The chosen systems (from the branch name)
+      - name: The chosen systems and options (from the branch name)
         id: plan
         env:
           REF: ${{ github.ref_name }}
         run: |
+          # Branch: gh-ci/<stamp>-<systems>[__only=<steps>][__fit=<IDs>][__seeds=<n,...>]
+          # or [__clean=build-<n>]: only the clean rooms, of the installers of that draft release
+          fail() { echo "::error::$1 in $REF"; exit 1; }
           all="linux-x64 linux-arm64 windows-x64 macos-arm64 macos-x64"
+          known=" deps packages tool-tests unit-tests tui-tests wizard-tests build report "
           sys=all
-          if [[ "$REF" =~ ^gh-ci/[0-9]{14}-(.+)$ ]]; then sys="${BASH_REMATCH[1]}"; fi
+          rest_opts=""
+          if [[ "$REF" =~ ^gh-ci/[0-9]{14}-(.+)$ ]]; then
+            rest="${BASH_REMATCH[1]}"
+            sys="${rest%%__*}"
+            rest_opts="${rest#"$sys"}"
+          fi
+          only=""
+          fit=""
+          seeds=""
+          cleantag=""
+          while [ -n "$rest_opts" ]; do
+            rest_opts="${rest_opts#__}"
+            opt="${rest_opts%%__*}"
+            rest_opts="${rest_opts#"$opt"}"
+            case "$opt" in
+              only=*)
+                [ -z "$only" ] || fail "repeated option only"
+                only="${opt#only=}"
+                [[ "$only" =~ ^[a-z-]+(,[a-z-]+)*$ ]] || fail "bad steps in $opt"
+                for s in ${only//,/ }; do
+                  case "$known" in *" $s "*) ;; *) fail "unknown step $s" ;; esac
+                done ;;
+              fit=*)
+                [ -z "$fit" ] || fail "repeated option fit"
+                fit="${opt#fit=}"
+                [[ "$fit" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*(,[A-Za-z0-9][A-Za-z0-9_-]*)*$ \
+                  && "$fit" != *__* ]] || fail "bad fit IDs in $opt" ;;
+              seeds=*)
+                [ -z "$seeds" ] || fail "repeated option seeds"
+                seeds="${opt#seeds=}"
+                [[ "$seeds" =~ ^[0-9]{1,18}(,[0-9]{1,18})*$ ]] || fail "bad seeds in $opt"
+                IFS=, read -ra seed_list <<< "$seeds"
+                [ "${#seed_list[@]}" -le 40 ] || fail "more than 40 seeds in $opt" ;;
+              clean=*)
+                [ -z "$cleantag" ] || fail "repeated option clean"
+                cleantag="${opt#clean=}"
+                [[ "$cleantag" =~ ^build-[0-9]{1,12}$ ]] || fail "bad release tag in $opt" ;;
+              *) fail "unknown option $opt" ;;
+            esac
+          done
+          [ -z "$seeds" ] || [ -n "$fit" ] || fail "seeds need fit"
+          [ -z "$cleantag" ] || [ -z "$only$fit$seeds" ] || fail "clean excludes other options"
+          args=""
+          if [ -n "$only" ]; then args="--only $only"; fi
+          if [ -n "$fit" ]; then args="$args${args:+ }--fit $fit"; fi
+          if [ -n "$seeds" ]; then args="$args${args:+ }--seeds $seeds"; fi
+          builds=true
+          if [ -n "$only" ] || [ -n "$fit" ]; then
+            builds=false
+            case ",$only," in *,build,*) builds=true ;; esac
+          fi
+          [ -z "$cleantag" ] || builds=false
           picked=" "
           if [ "$sys" = all ]; then
             picked=" $all "
@@ -47,7 +107,7 @@ jobs:
             for name in ${sys//+/ }; do
               case " $all " in
                 *" $name "*) picked="$picked$name " ;;
-                *) echo "::error::unknown system $name in $REF"; exit 1 ;;
+                *) fail "unknown system $name" ;;
               esac
             done
           fi
@@ -70,7 +130,12 @@ jobs:
             esac
           done
           echo "systems: ${picked# }"
+          echo "ci-run arguments: ${args:-none}"
+          [ -z "$cleantag" ] || build=""
           echo "build=[$build]" >> "$GITHUB_OUTPUT"
+          echo "clean_tag=$cleantag" >> "$GITHUB_OUTPUT"
+          echo "builds=$builds" >> "$GITHUB_OUTPUT"
+          echo "ci_args=$args" >> "$GITHUB_OUTPUT"
           echo "clean=[$clean]" >> "$GITHUB_OUTPUT"
           echo "has_build=$([ -n "$build" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "has_clean=$([ -n "$clean" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -126,8 +191,16 @@ jobs:
       - name: System packages (macOS)
         if: runner.os == 'macOS'
         run: |
-          brew install sevenzip llvm
-          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          # the images may hold llvm; Homebrew builds no bottles for Intel any more, so an
+          # install there would build llvm from source (hours)
+          llvm=""
+          for name in llvm llvm@22 llvm@18; do
+            p="$(brew --prefix "$name" 2>/dev/null || true)"
+            if [ -x "$p/bin/llvm-strip" ]; then llvm="$p"; break; fi
+          done
+          if [ -z "$llvm" ]; then brew install llvm; llvm="$(brew --prefix llvm)"; fi
+          echo "$llvm/bin" >> "$GITHUB_PATH"
+          command -v 7z > /dev/null || brew install sevenzip
       - name: System packages (Windows)
         if: runner.os == 'Windows'
         run: |
@@ -148,7 +221,8 @@ jobs:
       - name: CI run (tools, tests, build; the clean room of Linux)
         env:
           DEFER: ${{ matrix.defer && '--defer-cleanroom' || '' }}
-        run: $BYSL ci-run --threads 4 --out gh-ci-out $DEFER
+          CI_ARGS: ${{ needs.plan.outputs.ci_args }}
+        run: $BYSL ci-run --threads 4 --out gh-ci-out $DEFER $CI_ARGS
       - name: Daemon diagnostics
         if: failure()
         run: |
@@ -168,7 +242,22 @@ jobs:
             echo "== $f"
             tail -n 40 "$f" || true
           done
+          # the whole logs of the build go to an artifact (the tail above is not enough)
+          mkdir -p pkg-logs
+          for d in $(find "${roots[@]}" -type d -name baysol-pkg-work 2>/dev/null); do
+            cp -R "$d/logs" pkg-logs/ 2>/dev/null || true
+            cp "$d/julia.log" pkg-logs/ 2>/dev/null || true
+          done
+      - name: Upload the build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pkg-logs-${{ matrix.name }}
+          path: pkg-logs
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload the installer to the draft release
+        if: ${{ needs.plan.outputs.builds == 'true' }}
         run: |
           shopt -s nullglob
           files=(gh-ci-out/*.run gh-ci-out/*.exe gh-ci-out/*.dmg)
@@ -178,14 +267,15 @@ jobs:
           fi
           # several jobs of one run may make the same draft: a failed create is not an
           # error, and the upload is tried again once
+          NOTES="Installers of CI run $RUN_NO. A draft: not public until published."
+          NOTES="$NOTES A file counts only with a .clean-ok file of its name"
+          NOTES="$NOTES in this release."
+          NOTES="$NOTES Linux files need no marker: their clean room ran in the build job."
           ensure() {
             gh release view "$TAG" > /dev/null 2>&1 && return 0
             gh release create "$TAG" --draft --target "$GITHUB_SHA" \
               --title "BAYSOL build $RUN_NO" \
-              --notes "Installers of CI run $RUN_NO. A draft: not public until " \
-              "published. " \
-              "A file counts only with a .clean-ok file of its name in this release. " \
-              "Linux files need no marker: their clean room ran in the build job." \
+              --notes "$NOTES" \
               || echo "release create failed (another job may have made it)"
           }
           ensure
@@ -197,7 +287,9 @@ jobs:
   clean:
     name: clean ${{ matrix.name }}
     needs: [plan, build]
-    if: ${{ !cancelled() && needs.plan.outputs.has_clean == 'true' }}
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.has_clean == 'true'
+      && (needs.plan.outputs.builds == 'true' || needs.plan.outputs.clean_tag != '') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     permissions:
@@ -212,7 +304,8 @@ jobs:
     env:
       BYSL: julia --startup-file=no -O0 --compile=min dev/bysl.jl
       GH_TOKEN: ${{ github.token }}
-      TAG: build-${{ github.run_number }}
+      TAG: ${{ needs.plan.outputs.clean_tag || format('build-{0}', github.run_number) }}
+      CI_ARGS: ${{ needs.plan.outputs.ci_args }}
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
@@ -232,7 +325,7 @@ jobs:
           gh release download "$TAG" --pattern "*-${{ matrix.name }}.${{ matrix.ext }}" \
             --dir clean-in
       - name: Clean room of the downloaded installer (writes the marker)
-        run: $BYSL ci-run --clean clean-in --threads 4
+        run: $BYSL ci-run --clean clean-in --threads 4 $CI_ARGS
       - name: Daemon diagnostics
         if: failure()
         run: |
