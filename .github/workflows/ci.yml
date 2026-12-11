@@ -67,6 +67,9 @@ jobs:
           sudo mkswap /swapfile-baysol
           sudo swapon /swapfile-baysol
           free -g | head -3
+          # Ubuntu 24.04 blocks unprivileged user namespaces; the clean room and the
+          # squashfuse build of `bysl pkg` need them
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: System packages (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -102,6 +105,13 @@ jobs:
           $BYSL daemon status || true
           echo "== daemon log: $state/log"
           cat "$state/log" || true
+          # the log of every build step that wrote one (the step that failed is last)
+          roots=("$HOME/.cache" "$HOME/Library/Caches" "${LOCALAPPDATA:-/nonexistent}")
+          for f in $(find "${roots[@]}" -path '*baysol-pkg-work/logs/*.log' -size +0 \
+              2>/dev/null); do
+            echo "== $f"
+            tail -n 40 "$f" || true
+          done
       - name: Upload the installer to the draft release
         run: |
           shopt -s nullglob
@@ -182,6 +192,13 @@ jobs:
           $BYSL daemon status || true
           echo "== daemon log: $state/log"
           cat "$state/log" || true
+          # the log of every build step that wrote one (the step that failed is last)
+          roots=("$HOME/.cache" "$HOME/Library/Caches" "${LOCALAPPDATA:-/nonexistent}")
+          for f in $(find "${roots[@]}" -path '*baysol-pkg-work/logs/*.log' -size +0 \
+              2>/dev/null); do
+            echo "== $f"
+            tail -n 40 "$f" || true
+          done
       - name: Upload the marker to the draft release
         run: |
           shopt -s nullglob
