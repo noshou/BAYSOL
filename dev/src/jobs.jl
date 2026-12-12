@@ -9,8 +9,7 @@ module Jobs
 
 "The tools that start long, memory-heavy programs (one at a time per daemon)."
 const HEAVY =
-    ("fits", "docs", "unit", "test", "precommit", "vis", "assets", "pkg", "cleanroom",
-        "gh-ci")
+    ("fits", "docs", "unit", "test", "precommit", "vis", "assets", "pkg", "cleanroom")
 
 "A command that holds, or waits for, the lock."
 struct Job

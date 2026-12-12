@@ -27,7 +27,6 @@ include("audit.jl")
 include("deps/deps.jl")
 include("checks.jl")
 include("test.jl")
-include("gh-ci.jl")
 include("jobs.jl")
 include("server.jl")
 
@@ -70,10 +69,6 @@ const TASKS = [
     "assets" => (Assets, "Preview the logos and other assets in the terminal"),
     "test" =>
         (TestTool, "The tests of the dev tools (names pick the files: bysl test fmt)"),
-    "gh-ci" => (
-        GhCi,
-        "The CI run on a runner: tools, tests, the build, the clean room",
-    ),
 ]
 
 """
