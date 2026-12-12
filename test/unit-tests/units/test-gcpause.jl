@@ -5,13 +5,31 @@
 
 include(joinpath(@__DIR__, "..", "testsetup.jl"))
 
-using BAYSOL.Runtime: withGcPaused, gcCheckpoint, GC_PAUSE_BUDGET
+using BAYSOL.Runtime:
+    withGcPaused, gcCheckpoint, GC_PAUSE_BUDGET, gcBudgetFor, gcPauseBudget
 
 # GC.enable returns the previous state
 gcEnabled() = (prev = GC.enable(true); GC.enable(prev); prev)
 nCollections() = Base.gc_num().pause
 
 @testset "GCPause" begin
+
+    @testset "the budget follows the free memory (a quarter, 128 MiB to the full budget)" begin
+        gib = 1 << 30
+        @test gcBudgetFor(16gib) == GC_PAUSE_BUDGET
+        @test gcBudgetFor(4gib) == GC_PAUSE_BUDGET
+        @test gcBudgetFor(gib + gib ÷ 2) == (gib + gib ÷ 2) ÷ 4   # the 7 GiB macOS runner
+        @test gcBudgetFor(0) == 128 << 20
+        @test gcBudgetFor(typemax(Int)) == GC_PAUSE_BUDGET
+    end
+
+    @testset "gcPauseBudget is the budget in force, else the full one" begin
+        @test gcPauseBudget() == GC_PAUSE_BUDGET
+        withGcPaused(; budget = 1 << 20) do
+            @test gcPauseBudget() == 1 << 20
+        end
+        @test gcPauseBudget() == GC_PAUSE_BUDGET
+    end
 
     # …with the call's value returned
     @testset "the collector is off inside a pause and back on after" begin

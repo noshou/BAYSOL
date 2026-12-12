@@ -709,6 +709,17 @@ end
     @test occursin("grep -q x86_64", x64[6].script)
     @test occursin("grep -q arm64", steps[6].script)
     @test cmd.dir == "/t/home"
+    # a fresh user: the same command through sudo; with none, no sudo
+    @test !("/usr/bin/sudo" in cmd.exec)
+    as = C.macos_command("true", "/t", "/t/p.sb"; user = "u1")
+    @test as.exec[1:4] == ["/usr/bin/sudo", "-n", "-u", "u1"]
+    @test C.SANDBOX_EXEC in as.exec
+    # the user is made only where sudo needs no password and the creation works
+    @test C.macos_fresh_user(sudo_free = () -> false, create = _ -> error("no")) === nothing
+    @test C.macos_fresh_user(sudo_free = () -> true, create = _ -> false) === nothing
+    @test C.macos_fresh_user(sudo_free = () -> true, create = _ -> true) ==
+          C.MACOS_CLEAN_USER
+    @test !C.quiet_success(`/no/such/program`)
     installed = steps[3].check
     said(note) = "RC 0\nINSTALLED\nMARKS 0\nKEPT\n" * note
     @test installed(0, said(""))[1]
@@ -720,7 +731,7 @@ end
     dmg = tempname() * ".dmg"
     write(dmg, "")
     out = IOBuffer()
-    @test !C.run_macos(dmg, mktempdir(); io = out, runner = _ -> (1, ""))
+    @test !C.run_macos(dmg, mktempdir(); io = out, runner = _ -> (1, ""), user = nothing)
     @test occursin("FAIL    macos: the build machine is out of reach", String(take!(out)))
 end
 
@@ -819,6 +830,36 @@ end
         location = () -> joinpath(cache, "elsewhere"))
     @test !ran[] && occursin("would overwrite it", String(take!(refuse)))
     rm(installer; force = true)
+end
+
+@testset "fresh_script really runs a batch file as the fresh user (Windows)" begin
+    if Platform.iswindows()
+        mktempdir() do d
+            bat = joinpath(d, "t.cmd")
+            write(bat, "@echo off\r\nexit /b 7\r\n")
+            p = C.fresh_script(bat, joinpath(d, "home"))
+            @test p.exitcode == 7   # the exit code of the script comes back
+        end
+    else
+        Helpers.skipped("fresh_script", "it runs a Windows batch file")
+    end
+end
+
+@testset "remove_install removes a folder with the installer's tooltip attributes" begin
+    if Platform.iswindows()
+        mktempdir() do d
+            install = joinpath(d, "install")
+            mkpath(joinpath(install, "baysol"))
+            ini = joinpath(install, "baysol", "desktop.ini")
+            write(ini, "[.ShellClassInfo]\r\n")
+            Base.run(`attrib +r +s +h $ini`)
+            Base.run(`attrib +r +s $(joinpath(install, "baysol"))`)
+            C.remove_install(install)
+            @test !ispath(install)
+        end
+    else
+        Helpers.skipped("remove_install", "it clears Windows file attributes")
+    end
 end
 
 @testset "bysl cleanroom --runner: the option needs the Windows host and an .exe" begin

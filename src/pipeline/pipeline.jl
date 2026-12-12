@@ -11,7 +11,8 @@ using Printf: @sprintf
 using StaticArrays: SVector
 using ..Platform: Platform
 using ..PhysicalConstants: NS_PER_S, UNIT_OF_δρ, KELVIN_OFFSET, LN10
-using ..Runtime: StageLog, tick, tock!, timed!, stageSeconds, withGcPaused, tmapBlocks
+using ..Runtime: StageLog, tick, tock!, timed!, stageSeconds, withGcPaused, gcBudgetFor,
+    tmapBlocks
 using ..MolecularStructure: MolecularStructure
 using ..Hydrogenator: Hydrogenator, Propka
 using ..Geometry: Geometry, sasa, PROBE_RADIUS
