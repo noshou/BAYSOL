@@ -13,7 +13,26 @@
 # garbage piles up at most `budget` bytes beyond the live data, and is cleared in a few
 # large young collections, not many small ones.
 
-export withGcPaused, gcCheckpoint, GC_PAUSE_BUDGET
+export withGcPaused, gcCheckpoint, GC_PAUSE_BUDGET, gcBudgetFor, gcPauseBudget
+
+"""
+    gcBudgetFor(free) -> Int
+
+The byte budget of [`withGcPaused`](@ref) for a machine with `free` bytes of free memory:
+a quarter of it, but at least 128 MiB and at most [`GC_PAUSE_BUDGET`](@ref). A machine with
+4 GiB or more free keeps the full budget. A smaller one collects more often, so the garbage
+the pause may leave stays small (the result is the same, the run is a little slower).
+"""
+gcBudgetFor(free::Integer)::Int = clamp(Int(free) ÷ 4, 128 << 20, GC_PAUSE_BUDGET)
+
+"""
+    gcPauseBudget() -> Int
+
+The byte budget in force: that of the open [`withGcPaused`](@ref), else
+[`GC_PAUSE_BUDGET`](@ref) (outside a pause no garbage piles up beyond what the collector
+leaves).
+"""
+gcPauseBudget()::Int = _DEPTH[] > 0 ? _BUDGET[] : GC_PAUSE_BUDGET
 
 """
 Runs `f()` with automatic garbage collection off, and returns its value.

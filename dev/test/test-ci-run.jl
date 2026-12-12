@@ -8,9 +8,9 @@ using Test
 
 module TCiRun
 using Test
-using Dev: Platform
+using Dev: Platform, Common
 using Dev.CiRun
-using Dev.Common: in_root
+using Dev.Common: in_root, ToolError
 using .Main.Helpers
 
 const NAMES = ["deps", "packages", "tool-tests", "unit-tests", "tui-tests",
@@ -189,6 +189,262 @@ end
     write_file(joinpath(dir, "b-1" * ext), "x")
     status, out = run_tool("ci-run", "--clean", dir)
     @test status == 1 && says(out, "found 2")
+end
+
+# The names of the steps of a selection, in order.
+names_of(steps) = [s.name for s in steps]
+
+@testset "--only: the step names, in the order of the run, each once" begin
+    @test CiRun.parse_only("build,unit-tests,build") == ["unit-tests", "build"]
+    @test CiRun.parse_only("report") == ["report"]
+    @test CiRun.parse_only("wizard-tests,deps") == ["deps", "wizard-tests"]
+    for bad in ("", "build,", "a,,b", "unit-test", "fits")
+        err = try
+            CiRun.parse_only(bad)
+            nothing
+        catch e
+            e
+        end
+        @test err isa ToolError && err.status == 2
+        @test occursin("unknown step", err.message) && occursin("tool-tests", err.message)
+    end
+    err = try
+        CiRun.parse_only("fits")
+    catch e
+        e
+    end
+    @test occursin("use --fit for the fits", err.message)
+end
+
+@testset "--fit: the fit IDs, checked; a bad ID fails with status 2" begin
+    @test CiRun.parse_fit("SASDX52,SASDJ66,SASDX52") == ["SASDX52", "SASDJ66"]
+    @test CiRun.parse_fit("a_b-1") == ["a_b-1"]
+    for bad in ("", "A,", "-x", "_x", "A__B", "A B", "A\$(id)", "A/B")
+        err = try
+            CiRun.parse_fit(bad)
+            nothing
+        catch e
+            e
+        end
+        @test err isa ToolError && err.status == 2
+        @test occursin("bad fit ID", err.message)
+    end
+end
+
+@testset "the fits step runs one bysl fits run, before the build" begin
+    steps = CiRun.steps(:linux; out = "o", threads = "4", fits = ["SASDJ66", "SASDX52"])
+    @test names_of(steps) == [
+        "deps", "packages", "tool-tests", "unit-tests", "tui-tests", "wizard-tests",
+        "fits", "build", "report",
+    ]
+    fit = only(filter(s -> s.name == "fits", steps))
+    # the fitting-test project is instantiated first (the packages step has not done it)
+    @test length(fit.commands) == 2
+    @test any(a -> occursin("fitting_tests", a), fit.commands[1])
+    @test fit.commands[2] == ["bysl", "fits", "run", "SASDJ66", "SASDX52", "--threads", "4"]
+    @test names_of(CiRun.steps(:linux; out = "o")) == NAMES
+end
+
+@testset "the selected steps of --only and --fit" begin
+    all = CiRun.steps(:linux; out = "o", fits = ["A1"])
+    pick(only, fit) = names_of(CiRun.selected(all; only, fit))
+    @test pick(nothing, false) == names_of(all)
+    @test pick(["build"], false) == ["deps", "packages", "build"]
+    @test pick(nothing, true) == ["deps", "packages", "fits"]
+    @test pick(["unit-tests"], true) == ["deps", "packages", "unit-tests", "fits"]
+    @test pick(["report"], false) == ["deps", "packages", "report"]
+    @test pick(["build", "unit-tests"], false) ==
+          ["deps", "packages", "unit-tests", "build"]
+end
+
+@testset "a run makes installers unless it has --fit and no build" begin
+    @test CiRun.runs_build(nothing, false)
+    @test !CiRun.runs_build(nothing, true)
+    @test CiRun.runs_build(["build"], true)
+    @test CiRun.runs_build(["build", "unit-tests"], false)
+    @test !CiRun.runs_build(["unit-tests"], false)
+end
+
+@testset "--only and --fit in the dry run; their exclusive options" begin
+    status, out = run_tool("ci-run", "--dry-run", "--only", "build")
+    @test status == 0
+    @test says(out, "=== deps", "=== packages", "=== build", "\$ bysl pkg --out")
+    @test !occursin("=== unit-tests", out) && !occursin("=== report", out)
+    status, out = run_tool("ci-run", "--dry-run", "--fit", "SASDJ66,SASDX52",
+        "--threads", "4")
+    @test status == 0
+    @test says(out, "=== fits", "\$ bysl fits run SASDJ66 SASDX52 --threads 4")
+    @test !occursin("=== build", out) && !occursin("=== unit-tests", out)
+    status, out = run_tool("ci-run", "--dry-run", "--only", "fits")
+    @test status == 2 && says(out, "unknown step 'fits'")
+    status, out = run_tool("ci-run", "--dry-run", "--fit", "A__B")
+    @test status == 2 && says(out, "bad fit ID")
+    status, out = run_tool("ci-run", "--dry-run", "--skip-build", "--fit", "A1")
+    @test status == 2 && says(out, "--skip-build is exclusive with --only and --fit")
+    status, out = run_tool("ci-run", "--dry-run", "--fit", "A1", "--seeds", "0")
+    @test status == 0 && says(out, "=== fits")
+    # the workflow passes --only and --fit to the clean mode too: checked, not used
+    dir = scratch_dir()
+    status, out = run_tool("ci-run", "--clean", dir, "--only", "build", "--dry-run")
+    @test status == 0 && says(out, "=== cleanroom")
+    status, out = run_tool("ci-run", "--clean", dir, "--fit", "A1", "--dry-run")
+    @test status == 0
+    # with one installer present the clean mode picks it, also with --only (the workflow
+    # passes --only build,report; the variable `only` must not hide the function)
+    one = scratch_dir()
+    write_file(joinpath(one, "a-1" * CiRun.installer_extension()), "x")
+    status, out = run_tool("ci-run", "--clean", one, "--only", "build,report", "--dry-run")
+    @test status == 0 && says(out, "=== cleanroom")
+    # the defer flag is no conflict: the workflow passes it with --fit on Windows
+    status, out = run_tool("ci-run", "--dry-run", "--fit", "A1", "--defer-cleanroom")
+    @test status == 0 && says(out, "=== fits")
+end
+
+# --- seed runs (--seeds)
+
+# A fake runner for a seed run: it records each command with the variables of its scope,
+# answers true for the setup commands and the next answer of `passes` for each seed run.
+function seed_probe(passes::Vector{Bool})
+    seen = Tuple{Vector{String},Dict{String,String}}[]
+    left = copy(passes)
+    runner(cmd) = begin
+        push!(seen, (cmd, copy(Common.EXTRA_ENV[])))
+        cmd[1] == "bysl" ? popfirst!(left) : true
+    end
+    return runner, seen
+end
+
+# The fits step of a run with the seeds `seeds`.
+seed_step(seeds) = only(
+    filter(s -> s.name == "fits",
+        CiRun.steps(:linux; out = "o", fits = ["A1"], seeds)),
+)
+
+@testset "--seeds: the seeds, checked; a bad list fails with status 2" begin
+    @test CiRun.parse_seeds("0,1,0") == [0, 1, 0]
+    @test CiRun.parse_seeds("12") == [12]
+    @test length(CiRun.parse_seeds(join(0:39, ","))) == 40
+    @test CiRun.parse_seeds("999999999999999999") == [999999999999999999]
+    for bad in ("", "1,", ",1", "1,,2", "-1", "1.5", "a", "1 2", "1,\$(id)",
+        "9999999999999999999", join(0:40, ","))
+        err = try
+            CiRun.parse_seeds(bad)
+            nothing
+        catch e
+            e
+        end
+        @test err isa ToolError && err.status == 2
+        @test occursin("bad --seeds", err.message)
+    end
+end
+
+@testset "the fits step with seeds is a seeds step; without seeds it is not" begin
+    seeded = seed_step([0, 7, 0])
+    @test seeded.kind === :seeds && seeded.seeds == [0, 7, 0]
+    @test seeded.commands[end] == ["bysl", "fits", "run", "A1"]
+    plain = seed_step(Int[])
+    @test plain.kind === :commands && isempty(plain.seeds)
+    @test length(plain.commands) == 2
+end
+
+@testset "--seeds in the dry run: one line per seed, with its variable" begin
+    status, out = run_tool("ci-run", "--dry-run", "--fit", "SASDJ66", "--seeds", "0,7",
+        "--threads", "4")
+    @test status == 0
+    @test says(out, "=== fits", "\$ BAYSOL_FIT_SEED=0 bysl fits run SASDJ66 --threads 4",
+        "\$ BAYSOL_FIT_SEED=7 bysl fits run SASDJ66 --threads 4")
+    @test !occursin("\$ bysl fits run", out)
+    status, out = run_tool("ci-run", "--dry-run", "--seeds", "0")
+    @test status == 2 && says(out, "--seeds needs --fit")
+    status, out = run_tool("ci-run", "--dry-run", "--fit", "A1", "--seeds", "1,-2")
+    @test status == 2 && says(out, "bad --seeds")
+    dir = scratch_dir()
+    status, out = run_tool("ci-run", "--clean", dir, "--fit", "A1", "--seeds", "1",
+        "--dry-run")
+    @test status == 0 && says(out, "=== cleanroom")
+end
+
+@testset "a seed run: each seed once, in order, with its own variable" begin
+    step = seed_step([5, 6, 5])
+    runner, seen = seed_probe([false, true, false])
+    passed = CiRun.run_seeds(step, runner; io = IOBuffer())
+    @test passed
+    @test length(seen) == 4
+    @test seen[1][1][1] == "julia" && !haskey(seen[1][2], CiRun.SEED_ENV)
+    @test seen[2][1] == ["bysl", "fits", "run", "A1"]
+    @test [s[2][CiRun.SEED_ENV] for s in seen[2:end]] == ["5", "6", "5"]
+    @test all(s -> s[1] == ["bysl", "fits", "run", "A1"], seen[2:end])
+    # the variable is set for that command only
+    @test !haskey(Common.EXTRA_ENV[], CiRun.SEED_ENV)
+end
+
+@testset "a seed run keeps the variables of its scope (the threads)" begin
+    runner, seen = seed_probe([true])
+    Common.with(Common.EXTRA_ENV => Dict("JULIA_NUM_THREADS" => "4")) do
+        CiRun.run_seeds(seed_step([9]), runner; io = IOBuffer())
+    end
+    @test seen[end][2][CiRun.SEED_ENV] == "9"
+    @test seen[end][2]["JULIA_NUM_THREADS"] == "4"
+end
+
+@testset "a seed run: the table; a failed setup runs no seed" begin
+    runner, _ = seed_probe([false, true, false])
+    io = IOBuffer()
+    CiRun.run_seeds(seed_step([5, 6, 5]), runner; io)
+    text = String(take!(io))
+    @test count(r"(?m)^  5 +FAILED +\d+\.\d s$", text) == 2
+    @test count(r"(?m)^  6 +ok +\d+\.\d s$", text) == 1
+    @test occursin("=== seed table", text)
+    calls = Vector{String}[]
+    failing(cmd) = (push!(calls, cmd); false)
+    @test !CiRun.run_seeds(seed_step([1, 2]), failing; io = IOBuffer())
+    @test length(calls) == 1
+    @test calls[1][1] == "julia"
+end
+
+@testset "the fits step ends with status 0 when one seed passed, else 1" begin
+    for (passes, want) in (([false, true], 0), ([false, false], 1))
+        runner, _ = seed_probe(passes)
+        status = Ref(-1)
+        text = capture_stdout(
+            () -> (status[] = CiRun.execute([seed_step([1, 2])], "o", :linux; runner)),
+        )
+        @test status[] == want
+        @test occursin("=== summary", text)
+        @test occursin("NOT passed", text) == (want == 1)
+    end
+end
+
+@testset "the seed table text" begin
+    text = CiRun.seed_table([(3, true, 2.0), (4, false, 10.0)])
+    @test occursin(r"(?m)^  3 +ok +2\.0 s$", text)
+    @test occursin(r"(?m)^  4 +FAILED +10\.0 s$", text)
+    @test occursin("seed", text) && occursin("result", text)
+end
+
+@testset "BAYSOL_FIT_SEED: fitSeed gives the variable, else the default" begin
+    src = read(joinpath(repo_dir, "test", "fitting_tests", "common.jl"), String)
+    # the helper is read from the file and evaluated alone: the file needs BAYSOL
+    fn = nothing
+    for ex in Meta.parseall(src).args
+        e = ex isa Expr && ex.head === :macrocall ? ex.args[end] : ex
+        if e isa Expr && e.head === :(=) && occursin("fitSeed", string(e.args[1]))
+            fn = e
+        end
+    end
+    @test fn !== nothing
+    m = Module(:FitSeedProbe)
+    Core.eval(m, fn)
+    withenv("BAYSOL_FIT_SEED" => nothing) do
+        @test m.fitSeed(3) == 3
+    end
+    withenv("BAYSOL_FIT_SEED" => "7") do
+        @test m.fitSeed(3) == 7
+    end
+    for name in
+        ("MARGINAL_FIT_SEED", "SASDAP8_FIT_SEED", "X64_FIT_SEED", "SASDX52_FIT_SEED")
+        @test occursin("const $name = fitSeed(", src)
+    end
 end
 
 end # module TCiRun
