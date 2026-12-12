@@ -15,7 +15,7 @@
 
 using ..MolecularStructure: Molecule, elms, vols
 using ..Platform: Platform
-using ..Runtime: Stage, StageLog, tick, timed!, GC_PAUSE_BUDGET
+using ..Runtime: Stage, StageLog, tick, timed!, gcPauseBudget
 
 export MemoryBudgetError
 
@@ -212,7 +212,7 @@ _systemMemory() = (Platform.free_memory(), Int(Sys.total_memory()))
 Estimated peak bytes of the static build of a block of `b` q values, for `nAtoms` atoms and
 `nShell` beads per shell class: the amplitudes, the accumulators and work buffers of
 [`_bLmBytes`](@ref), the multipoles held while the next species is built, and the garbage
-the paused collector may leave ([`GC_PAUSE_BUDGET`](@ref)). Deliberately on the high side
+the paused collector may leave (`budget`, default the one in force: [`gcPauseBudget`](@ref)). Deliberately on the high side
 (the vacuum term counted with two channels).
 
 # Returns
@@ -223,7 +223,7 @@ None.
 """
 function _forwardBytes(
     nAtoms::Integer, nShell::NTuple{3,<:Integer}, lMax::Integer, b::Integer;
-    chunk::Integer = B_LM_CHUNK,
+    chunk::Integer = B_LM_CHUNK, budget::Integer = gcPauseBudget(),
 )
     K = (lMax + 1) * (lMax + 2) ÷ 2
     one = 16 * K * b                         # one channel of one species, complex
@@ -233,7 +233,7 @@ function _forwardBytes(
         peak = max(peak, held + n * b * 8 + _bLmBytes(n, lMax, b, 1, 1; chunk) + one)
         held += one
     end
-    return Int(ceil(FORWARD_BYTES_SAFETY * max(peak, held)) + GC_PAUSE_BUDGET)
+    return Int(ceil(FORWARD_BYTES_SAFETY * max(peak, held)) + budget)
 end
 
 """

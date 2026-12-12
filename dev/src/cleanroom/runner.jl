@@ -88,13 +88,37 @@ installed_location() = Platform.registry_value(Platform.uninstall_key(),
     "InstallLocation")
 
 """
+    remove_install(path; tries = 5)
+
+Removes the folder `path` of a test install. The installer makes the `baysol` folder
+read-only and system and its `desktop.ini` read-only, system and hidden (the wizard clears
+these bits before an uninstall), and `rm` fails on them with ENOTEMPTY. This function clears
+them first and tries again a few times, as a program that has just ended can still hold a file.
+"""
+function remove_install(path::AbstractString; tries::Integer = 5)
+    for n in 1:tries
+        for item in (joinpath(path, "baysol", "desktop.ini"), joinpath(path, "baysol"))
+            ispath(item) && Base.run(ignorestatus(`attrib -r -s -h $item`))
+        end
+        try
+            rm(path; recursive = true, force = true)
+            return nothing
+        catch
+            n == tries && rethrow()
+            sleep(2)
+        end
+    end
+    return nothing
+end
+
+"""
     runner_uninstall(install, loc, root) -> String
 
 Removes the test install: its folder, and the uninstall entry of this user when its
 `InstallLocation` `loc` lies in `root` (the scratch folder of the runner). Returns a line.
 """
 function runner_uninstall(install::AbstractString, loc, root::AbstractString)::String
-    rm(install; recursive = true, force = true)
+    remove_install(install)
     loc !== nothing && Platform.within(loc, root) &&
         Platform.registry_delete(Platform.uninstall_key())
     return "removed " * install * (isdir(install) ? " (STILL PRESENT)" : "")
@@ -105,14 +129,22 @@ end
 
 The runner target: two installs on this machine, one silent (the installer must delete
 itself) and one with `/KEEP` (the file must stay). Each run is checked and then removed.
-`exec(script, home)` runs the batch file as a fresh user (the default: `fresh_user` of the
-smoke test, with an empty home). Refuses to run when a BAYSOL uninstall entry of another
+`exec(script, home)` runs the batch file: in a new container when `container` is true (a GitHub
+runner with Docker), else as a fresh user (`fresh_user` of the smoke test, an empty home). Refuses to run when a BAYSOL uninstall entry of another
 install exists: the silent install would overwrite it. Returns true when both checks pass.
 """
 function run_runner(installer::AbstractString, cache::AbstractString;
     workload = nothing, project::AbstractString = "SASDMJ9", io::IO = stdout,
-    exec = fresh_script, location = installed_location)::Bool
+    exec = nothing, location = installed_location,
+    container = get(ENV, "GITHUB_ACTIONS", "") == "true" && container_ready(),
+)::Bool
     root = joinpath(cache, "runner")
+    if container
+        exec === nothing && (exec = container_exec(root, workload))
+        workload === nothing || (workload = CONTAINER_WORKLOAD)
+        println(io, "runner: the steps run in a new container (", CONTAINER_IMAGE, ")")
+    end
+    exec === nothing && (exec = fresh_script)
     loc = location()
     if loc !== nothing && !Platform.within(loc, root)
         println(io, "FAILED: runner: a BAYSOL uninstall entry of another install is at ",
@@ -152,6 +184,53 @@ function run_runner(installer::AbstractString, cache::AbstractString;
     return ok
 end
 
+"The image of the container that runs the steps (it matches the Windows of the runner)."
+const CONTAINER_IMAGE = "mcr.microsoft.com/windows/servercore:ltsc2025"
+
+"Where a container sees the workload folder (a folder of another drive is not mounted there)."
+const CONTAINER_WORKLOAD = "C:\\workload"
+
+"The output of `cmd` without its line ends, or an empty text when it fails."
+function docker_text(cmd::Cmd)::String
+    try
+        return strip(read(pipeline(cmd; stderr = devnull), String))
+    catch
+        return ""
+    end
+end
+
+"""
+    container_ready(; query, start) -> Bool
+
+Whether Docker answers and runs Windows containers. The service of a runner is stopped at
+first: `start()` starts it and the question is asked again. `query() -> String` and
+`start()` are arguments for the tests.
+"""
+function container_ready(;
+    query = () -> docker_text(`docker info --format "{{.OSType}}"`),
+    start = () -> quiet_success(`net start docker`),
+)::Bool
+    query() == "windows" && return true
+    start()
+    return query() == "windows"
+end
+
+"""
+    container_exec(root, workload) -> Function
+
+The `exec(script, home)` of [`run_runner`](@ref) that runs the batch file in a new
+container (`docker run --rm`). The folder `root` is mounted at the same path, so the paths
+in the script stay true. The folder `workload` is mounted at `CONTAINER_WORKLOAD`.
+"""
+function container_exec(root::AbstractString, workload = nothing)
+    return function (script::AbstractString, home::AbstractString)
+        mounts = ["-v", "$root:$root"]
+        workload === nothing || append!(mounts, ["-v", "$workload:$CONTAINER_WORKLOAD"])
+        return Base.run(ignorestatus(`docker run --rm $mounts $CONTAINER_IMAGE
+            cmd /c $script`))
+    end
+end
+
 "Runs the batch file `script` as a fresh user (no depot, an empty `home`)."
 fresh_script(script::AbstractString, home::AbstractString) =
-    run(ignorestatus(fresh_user(Cmd(["cmd", "/c", script]), home)))
+    Base.run(ignorestatus(fresh_user(Cmd(["cmd", "/c", script]), home)))

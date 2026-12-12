@@ -709,6 +709,17 @@ end
     @test occursin("grep -q x86_64", x64[6].script)
     @test occursin("grep -q arm64", steps[6].script)
     @test cmd.dir == "/t/home"
+    # a fresh user: the same command through sudo; with none, no sudo
+    @test !("/usr/bin/sudo" in cmd.exec)
+    as = C.macos_command("true", "/t", "/t/p.sb"; user = "u1")
+    @test as.exec[1:4] == ["/usr/bin/sudo", "-n", "-u", "u1"]
+    @test C.SANDBOX_EXEC in as.exec
+    # the user is made only where sudo needs no password and the creation works
+    @test C.macos_fresh_user(sudo_free = () -> false, create = _ -> error("no")) === nothing
+    @test C.macos_fresh_user(sudo_free = () -> true, create = _ -> false) === nothing
+    @test C.macos_fresh_user(sudo_free = () -> true, create = _ -> true) ==
+          C.MACOS_CLEAN_USER
+    @test !C.quiet_success(`/no/such/program`)
     installed = steps[3].check
     said(note) = "RC 0\nINSTALLED\nMARKS 0\nKEPT\n" * note
     @test installed(0, said(""))[1]
@@ -720,7 +731,7 @@ end
     dmg = tempname() * ".dmg"
     write(dmg, "")
     out = IOBuffer()
-    @test !C.run_macos(dmg, mktempdir(); io = out, runner = _ -> (1, ""))
+    @test !C.run_macos(dmg, mktempdir(); io = out, runner = _ -> (1, ""), user = nothing)
     @test occursin("FAIL    macos: the build machine is out of reach", String(take!(out)))
 end
 
@@ -779,6 +790,38 @@ end
     @test !C.sandbox_result(replace(good, "SELFDELETE 0" => "SELFDELETE 1"); fit = false)[1]
 end
 
+@testset "container_ready: Docker answers, or its service is started once" begin
+    @test C.container_ready(query = () -> "windows", start = () -> error("no start"))
+    started = Ref(0)
+    answers = Ref("")
+    @test C.container_ready(query = () -> answers[],
+        start = () -> (started[] += 1; answers[] = "windows"; true))
+    @test started[] == 1
+    @test !C.container_ready(query = () -> "linux", start = () -> true)
+    @test !C.container_ready(query = () -> "", start = () -> false)
+    @test C.docker_text(`/no/such/program`) == ""
+end
+
+@testset "run_runner: the container runs the steps and sees the workload at C:/workload" begin
+    cache = mktempdir()
+    installer = joinpath(cache, "baysol-0.6.0-windows-x64.exe")
+    write(installer, "x")
+    seen = Ref("")
+    out = IOBuffer()
+    exec = (script, home) -> begin
+        seen[] = read(script, String)
+        dir = dirname(script)
+        write(joinpath(dir, "result", "result.txt"),
+            occursin("/KEEP", seen[]) ? "INSTALL 0\nKEPT 0\nEXIT 0\n" :
+            "INSTALL 0\nSELFDELETE 0\nVERSION 0\nTUI 0\nFIT 0\nEXIT 0\n")
+    end
+    C.run_runner(installer, cache; io = out, exec, location = () -> nothing,
+        container = true, workload = "D:\\w", project = "P")
+    @test occursin("run in a new container", String(take!(out)))
+    @test occursin(joinpath(C.CONTAINER_WORKLOAD, "P"), seen[]) || occursin("KEEP", seen[])
+    rm(cache; recursive = true, force = true)
+end
+
 @testset "run_runner: the two installs, checked and removed (injected runs)" begin
     installer = tempname() * ".exe"
     write(installer, "installer")
@@ -795,7 +838,7 @@ end
             write(joinpath(dir, "result", "result.txt"), text)
         end
     out = IOBuffer()
-    @test C.run_runner(installer, cache; io = out, exec = good, location = () -> nothing)
+    @test C.run_runner(installer, cache; io = out, exec = good, location = () -> nothing, container = false)
     text = String(take!(out))
     @test occursin("ok      runner: silent", text) && occursin("ok      runner: keep", text)
     @test !isdir(joinpath(cache, "runner"))   # every scratch folder is removed
@@ -810,15 +853,45 @@ end
                 "INSTALL 0\nSELFDELETE 1\nVERSION 0\nTUI 0\nEXIT 0\n")
         end
     @test !C.run_runner(installer, cache; io = IOBuffer(), exec = bad,
-        location = () -> nothing)
+        location = () -> nothing, container = false)
     # another install's uninstall entry: refused before anything is written or run
     ran = Ref(false)
     other = (script, home) -> (ran[] = true)
     refuse = IOBuffer()
     @test !C.run_runner(installer, cache; io = refuse, exec = other,
-        location = () -> joinpath(cache, "elsewhere"))
+        location = () -> joinpath(cache, "elsewhere"), container = false)
     @test !ran[] && occursin("would overwrite it", String(take!(refuse)))
     rm(installer; force = true)
+end
+
+@testset "fresh_script really runs a batch file as the fresh user (Windows)" begin
+    if Platform.iswindows()
+        mktempdir() do d
+            bat = joinpath(d, "t.cmd")
+            write(bat, "@echo off\r\nexit /b 7\r\n")
+            p = C.fresh_script(bat, joinpath(d, "home"))
+            @test p.exitcode == 7   # the exit code of the script comes back
+        end
+    else
+        Helpers.skipped("fresh_script", "it runs a Windows batch file")
+    end
+end
+
+@testset "remove_install removes a folder with the installer's tooltip attributes" begin
+    if Platform.iswindows()
+        mktempdir() do d
+            install = joinpath(d, "install")
+            mkpath(joinpath(install, "baysol"))
+            ini = joinpath(install, "baysol", "desktop.ini")
+            write(ini, "[.ShellClassInfo]\r\n")
+            Base.run(`attrib +r +s +h $ini`)
+            Base.run(`attrib +r +s $(joinpath(install, "baysol"))`)
+            C.remove_install(install)
+            @test !ispath(install)
+        end
+    else
+        Helpers.skipped("remove_install", "it clears Windows file attributes")
+    end
 end
 
 @testset "bysl cleanroom --runner: the option needs the Windows host and an .exe" begin
