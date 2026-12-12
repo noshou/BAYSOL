@@ -88,13 +88,37 @@ installed_location() = Platform.registry_value(Platform.uninstall_key(),
     "InstallLocation")
 
 """
+    remove_install(path; tries = 5)
+
+Removes the folder `path` of a test install. The installer makes the `baysol` folder
+read-only and system and its `desktop.ini` read-only, system and hidden (the wizard clears
+these bits before an uninstall), and `rm` fails on them with ENOTEMPTY. This function clears
+them first and tries again a few times, as a program that has just ended can still hold a file.
+"""
+function remove_install(path::AbstractString; tries::Integer = 5)
+    for n in 1:tries
+        for item in (joinpath(path, "baysol", "desktop.ini"), joinpath(path, "baysol"))
+            ispath(item) && Base.run(ignorestatus(`attrib -r -s -h $item`))
+        end
+        try
+            rm(path; recursive = true, force = true)
+            return nothing
+        catch
+            n == tries && rethrow()
+            sleep(2)
+        end
+    end
+    return nothing
+end
+
+"""
     runner_uninstall(install, loc, root) -> String
 
 Removes the test install: its folder, and the uninstall entry of this user when its
 `InstallLocation` `loc` lies in `root` (the scratch folder of the runner). Returns a line.
 """
 function runner_uninstall(install::AbstractString, loc, root::AbstractString)::String
-    rm(install; recursive = true, force = true)
+    remove_install(install)
     loc !== nothing && Platform.within(loc, root) &&
         Platform.registry_delete(Platform.uninstall_key())
     return "removed " * install * (isdir(install) ? " (STILL PRESENT)" : "")
@@ -154,4 +178,4 @@ end
 
 "Runs the batch file `script` as a fresh user (no depot, an empty `home`)."
 fresh_script(script::AbstractString, home::AbstractString) =
-    run(ignorestatus(fresh_user(Cmd(["cmd", "/c", script]), home)))
+    Base.run(ignorestatus(fresh_user(Cmd(["cmd", "/c", script]), home)))
