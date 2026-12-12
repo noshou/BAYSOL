@@ -90,9 +90,11 @@ function share_out(files, jobs)
     return filter(!isempty, groups)
 end
 
-# The whole suite runs in `UNIT_JOBS` processes at once (default 2: each needs a few GB,
-# and a run that names files stays in one process, as the concurrency tests need).
-const JOBS = parse(Int, get(ENV, "UNIT_JOBS", "2"))
+# The whole suite runs in `UNIT_JOBS` processes at once. Each needs a few GB (a scattering
+# build wants 1 GiB for one q value, and the free memory must keep a headroom): the default
+# is 2 with 12 GiB of memory or more, else 1 (a 7 GB macOS runner ran out of memory with
+# 2). A run that names files stays in one process, as the concurrency tests need.
+const JOBS = parse(Int, get(ENV, "UNIT_JOBS", Sys.total_memory() >= 12 * 2^30 ? "2" : "1"))
 
 if !haskey(ENV, WORKER_FILES) && isempty(ARGS) && JOBS > 1
     groups = share_out(collect(SELECTED), JOBS)
