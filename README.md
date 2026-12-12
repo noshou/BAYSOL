@@ -133,6 +133,26 @@ No dates or promises. The details of every open problem are in [Known bugs](guid
 - [ ] A faster package build that uses more of the machine.
 - [ ] Comparison with CRYSOL3, FoXS and Pepsi-SAXS (before 1.0.0).
 
+### Future release
+
+Not part of the next bug-fix release. These need a release of their own.
+
+- [ ] A `.cif` model loses its hydrogens at conversion, so with `addHydrogens = false` the fit has none. Load such a `.cif` directly.
+- [ ] A large `.cif` model (more than 99,999 atoms, or chain ids of 2 or more characters) stops with an error, because BAYSOL converts it to `.pdb`. Use `.cif` for the stored model and the loader.
+- [ ] Hydrogenation of large structures: `pdb2pqr` writes only `.pdb` and cuts long ids and numbers without a warning. Run it on groups of chains in contact, within the `.pdb` limits, and compare the result with one full run.
+- [ ] oxDNA (DNA), oxRNA (RNA) and oxNA (DNA-RNA hybrid) input, all three in the first version (topology and configuration, one or more frames): build an all-atom model, minimize its energy with restraints, and save a hydrogenated `.cif` that the user can get. The minimizer is not chosen: see the table below. Needs the three `.cif` items above for large structures. Raw caDNAno files are not an input.
+
+Minimizer candidates. None is tested in BAYSOL. Check each point before a decision.
+
+| Tool | Pros | Cons |
+| --- | --- | --- |
+| [Molly.jl](https://github.com/JuliaMolSim/Molly.jl) (first candidate) | Julia, so no Python and no Nuitka step. Reads OpenMM `.xml` force fields. Has energy minimization and implicit solvent. GPU support for NVIDIA, AMD, Intel and Apple. | DNA support is not verified. The non-NVIDIA GPU paths are less tested, and Apple GPUs use 32-bit numbers only. The effect on the `juliac` build, the install size and the speed is unknown. |
+| OpenMM | Mature, with AMBER DNA force fields and implicit solvent. Reads and writes `.cif`. Has Windows packages. | Python and C++. Nuitka must collect its plugins and data files, or the package ships a Python environment. Larger install. |
+| GROMACS | Mature and very fast on CPUs. | A C++ dependency with no Windows package found on conda-forge. Uses `.gro` and `.pdb`, not `.cif`. No implicit solvent in current releases. |
+| AmberTools | The reference tools for AMBER force fields, with implicit solvent. | A large dependency with no simple Windows package. |
+
+First test for Molly.jl: minimize a short DNA duplex, RNA duplex and hybrid duplex with Molly.jl and with OpenMM (same force field, same start). Compare the energy of each term, the structures and the SAXS curves.
+
 ### Further ahead
 
 - [ ] Ensemble modelling.
