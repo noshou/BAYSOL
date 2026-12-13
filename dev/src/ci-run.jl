@@ -8,6 +8,7 @@ module CiRun
 
 using ..Common
 using ..Platform: Platform
+using ..PkgTool: PkgTool
 using Dates
 using SHA
 
@@ -19,6 +20,7 @@ of the installers it made. With --clean, the clean room of one downloaded instal
 
     bysl ci-run [--out DIR] [--skip-build | --defer-cleanroom] [--dry-run] [--threads N]
                 [--only STEP,...] [--fit ID,...] [--seeds S,...]
+    bysl ci-run --continue DIR [--defer-cleanroom] [--out DIR] [--threads N]
     bysl ci-run --clean DIR [--dry-run] [--threads N] [--only STEP,...] [--fit ID,...]
 
 Steps, in order. The run stops at the first failed step; the steps after it are skipped
@@ -37,6 +39,8 @@ and the exit status is 1:
                         next one. The fits step prints a table and passes when one seed
                         passed.
     --clean DIR         the clean-room mode: packages, workload, audit, cleanroom, marker
+    --continue DIR      the second job of a build that stopped near the time limit of
+                        its job: unpacks DIR/handover.tar.zst, then resumes the build
     --dry-run           print the steps, run nothing
     --threads N         Julia threads (4, auto, 4,1); default one
 
@@ -450,7 +454,8 @@ function execute(all_steps::Vector{Step}, out::AbstractString, system::Symbol;
         end
         t0 = time()
         ok = if s.kind === :report
-            report(out, system)
+            # a build that stopped has no installer: pack it for the second job
+            isfile(handover_marker(out)) ? pack_handover(out, env) : report(out, system)
         elseif s.kind === :marker
             marker_step(s.file, env)
         elseif s.kind === :seeds
@@ -470,14 +475,17 @@ function execute(all_steps::Vector{Step}, out::AbstractString, system::Symbol;
     return failed ? 1 : 0
 end
 
+include("ci-handover.jl")
+
 "`bysl ci-run`: the run; returns its exit status."
 function run(argv::Vector{String})::Int
     if any(a -> a in ("--help", "-h"), argv)
         usage(USAGE)
         return 0
     end
-    args = split_args(WHO, ["--out", "--clean", "--only", "--fit", "--seeds"],
-        ["--skip-build", "--defer-cleanroom", "--dry-run"], argv)
+    args =
+        split_args(WHO, ["--out", "--clean", "--continue", "--only", "--fit", "--seeds"],
+            ["--skip-build", "--defer-cleanroom", "--dry-run"], argv)
     isempty(args.specs) || fail(WHO, "unexpected argument $(first(args.specs))")
     opts = Dict(args.opts)
     only = haskey(opts, "--only") ? parse_only(opts["--only"]) : nothing
@@ -511,6 +519,10 @@ function run(argv::Vector{String})::Int
     defer = "--defer-cleanroom" in args.flags
     all_steps = steps(system; out, threads, julia, defer, fits = fit, seeds)
     all_steps = selected(all_steps; only, fit = !isempty(fit))
+    if haskey(opts, "--continue")
+        dry || unpack_handover(abspath(opts["--continue"]), ENV) || return 1
+        return execute(continue_steps(all_steps), out, system; dry)
+    end
     if "--skip-build" in args.flags
         all_steps = filter(s -> !(s.name in ("build", "report")), all_steps)
     end

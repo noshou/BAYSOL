@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+# Prints and uploads the logs of a failed build.
+name: build-logs
+description: Prints and uploads the logs of a failed build.
+inputs:
+  name:
+    description: the system
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Daemon diagnostics
+      shell: bash
+      run: |
+        case "$RUNNER_OS" in
+          Windows) state="$(cygpath -u "$LOCALAPPDATA" || true)/bysl" ;;
+          macOS) state="${TMPDIR:-/tmp}/bysl-$(id -u)" ;;
+          *) state="${XDG_RUNTIME_DIR:-/tmp}/bysl-$(id -u)" ;;
+        esac
+        echo "== daemon status"
+        $BYSL daemon status || true
+        echo "== daemon log: $state/log"
+        cat "$state/log" || true
+        # the log of every build step that wrote one (the step that failed is last)
+        roots=("$HOME/.cache" "$HOME/Library/Caches" "${LOCALAPPDATA:-/nonexistent}")
+        for f in $(find "${roots[@]}" -path '*baysol-pkg-work/logs/*.log' -size +0 \
+            2>/dev/null); do
+          echo "== $f"
+          tail -n 40 "$f" || true
+        done
+        # the whole logs of the build go to an artifact (the tail above is not enough)
+        mkdir -p pkg-logs
+        cp "$RUNNER_TEMP/memory.log" pkg-logs/ 2>/dev/null || true
+        for d in $(find "${roots[@]}" -type d -name baysol-pkg-work 2>/dev/null); do
+          cp -R "$d/logs" pkg-logs/ 2>/dev/null || true
+          cp "$d/julia.log" pkg-logs/ 2>/dev/null || true
+        done
+    - name: Upload the build logs
+      uses: actions/upload-artifact@v4
+      with:
+        name: pkg-logs-${{ inputs.name }}
+        overwrite: true
+        path: pkg-logs
+        if-no-files-found: ignore
+        retention-days: 7

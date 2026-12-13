@@ -716,3 +716,20 @@ end
         @test isdir(joinpath(out, "share", "julia", "artifacts", "b"^40))
     end
 end
+
+@testset "handover: a part starts only when it can end before the deadline" begin
+    reset() = (P.HANDED_OVER[] = "")
+    reset()
+    @test P.time_for("fit", "fit A1"; env = Dict(), now = 0.0)
+    env = Dict(P.DEADLINE_ENV => "10000")
+    @test P.time_for("fit", "fit A1"; env, now = 10000.0 - P.EXPECTED_SECONDS["fit"])
+    @test !P.time_for("julia"; env, now = 9000.0) && P.HANDED_OVER[] == "julia"
+    # after a stop no later part starts
+    @test !P.time_for("tui"; env = Dict(), now = 0.0)
+    reset()
+    at = Dict(P.HANDOVER_AT_ENV => "fit A1")
+    @test P.time_for("fit", "fit B2"; env = at, now = 0.0)
+    @test !P.time_for("fit", "fit A1"; env = at, now = 0.0)
+    reset()
+    @test issubset(P.STAGES, keys(P.EXPECTED_SECONDS))
+end

@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+# The handover of a CI build: a hosted runner ends a job after 6 h. The workflow gives the
+# end time of the job (`DEADLINE_ENV`). Before each stage and each trace fit, the build
+# compares it with the expected time of that part. When the part does not fit, the build
+# stops, keeps its work folder and writes `HANDOVER_FILE` next to the archive. A second job
+# continues it (`bysl ci-run --continue`). A part that stops is never marked as done.
+
+"The variable with the end time of the CI job (Unix seconds). Unset: never hand over."
+const DEADLINE_ENV = "BAYSOL_CI_DEADLINE"
+
+"A test of the handover: the part (a stage, or `fit <ID>`) before which the build stops."
+const HANDOVER_AT_ENV = "BAYSOL_CI_HANDOVER_AT"
+
+"The marker of a build that stopped for a second job, in the `--out` folder."
+const HANDOVER_FILE = "handover.txt"
+
+"""
+The seconds that a part needs, with margin, from the slowest runner (macos-x64: pytools
+755 s, tui 82 s, trace 10408 s, julia 4857 s; the slowest trace fit 2097 s). `julia` also
+holds the bundle, the archive and its tests, which follow it.
+"""
+const EXPECTED_SECONDS = Dict(
+    "pytools" => 1500,
+    "tui" => 600,
+    "trace" => 2700,
+    "fit" => 2700,
+    "trace-step" => 1200,
+    "julia" => 7800,
+    "bundle" => 2400,
+)
+
+"The part before which this run stopped, else an empty text."
+const HANDED_OVER = Ref("")
+
+"""
+    time_for(kind, name = kind; env = ENV, now = time()) -> Bool
+
+True when the part `name` of the kind `kind` (a key of `EXPECTED_SECONDS`) can start. False
+sets `HANDED_OVER` to `name`: the deadline is too near, or `name` is the part of the test
+variable. Without the two variables the answer is always true.
+"""
+function time_for(kind::AbstractString, name::AbstractString = kind;
+    env::AbstractDict = ENV, now::Real = time())::Bool
+    isempty(HANDED_OVER[]) || return false
+    deadline = tryparse(Float64, get(env, DEADLINE_ENV, ""))
+    late = deadline !== nothing && now + EXPECTED_SECONDS[kind] > deadline
+    (late || get(env, HANDOVER_AT_ENV, "") == name) || return true
+    HANDED_OVER[] = name
+    return false
+end

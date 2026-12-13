@@ -454,15 +454,15 @@ end
     @test !occursin("no process spawned", outer)
 end
 
-@testset "the tick sleep keeps a 5 ms tick (macOS: poll, not the coalesced usleep)" begin
+@testset "the tick sleep keeps a 5 ms tick (macOS: a critical timer)" begin
     @test P.tick_sleep(0.001; os = :linux) === nothing
     @test P.tick_sleep(0.0001; os = :macos) === nothing   # under 1 ms: systemsleep
     if Platform.ismacos()
         gaps = [(t = time_ns(); P.tick_sleep(0.005); (time_ns() - t) / 1.0e6) for _ in 1:60]
-        # measured on the hosted runners: poll 5.4 to 5.9
-        # ms (mean 8.6 ms under load), usleep 12 to 20 ms
+        # measured on the hosted runners: a critical timer 5.1 to
+        # 6.3 ms, poll up to 9.4 ms, usleep 12 to 32 ms
         @test sort(gaps)[30] < 7.5   # the median
     else
-        skipped("the macOS tick sleep (poll)", "poll is the macOS route")
+        skipped("the macOS tick sleep", "the critical timer is the macOS route")
     end
 end

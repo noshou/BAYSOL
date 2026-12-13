@@ -116,17 +116,41 @@ of the stage (empty for a reader that keeps none).
 """
 reader_peaks(::Any) = Dict{Int,Int}()
 
+"The C `struct kevent` of macOS."
+struct KEvent
+    ident::UInt
+    filter::Int16
+    flags::UInt16
+    fflags::UInt32
+    data::Int
+    udata::UInt
+end
+
 """
-Waits one tick of `period` seconds. On macOS `Libc.systemsleep` (`usleep`)
-is coalesced by the kernel: a 5 ms sleep took 12 to 20 ms on the hosted
-runners, while `poll` with a timeout and no file took 5.4 to 5.9 ms with a
-small p99 (measured, GitHub macos-15 and macos-15-intel). `poll` counts
-whole milliseconds, so a period under 1 ms keeps `systemsleep`.
+Waits `ns` nanoseconds on a one-shot `kevent` timer with `NOTE_CRITICAL`, which macOS does
+not coalesce. It returns early only when the system refuses the timer.
+"""
+function critical_timer(ns::Int)
+    kq = ccall(:kqueue, Cint, ())
+    # EVFILT_TIMER; EV_ADD and EV_ONESHOT; NOTE_NSECONDS and NOTE_CRITICAL
+    change = Ref(KEvent(1, -7, 0x0011, 0x00000024, ns, 0))
+    event = Ref(KEvent(0, 0, 0, 0, 0, 0))
+    ccall(:kevent, Cint, (Cint, Ref{KEvent}, Cint, Ref{KEvent}, Cint, Ptr{Cvoid}),
+        kq, change, 1, event, 1, C_NULL)
+    ccall(:close, Cint, (Cint,), kq)
+    return nothing
+end
+
+"""
+Waits one tick of `period` seconds. macOS coalesces timers: a 5 ms `Libc.systemsleep`
+took 12 to 32 ms on the hosted runners, and `poll` with a timeout took 9 ms (median) in the
+tool tests on `macos-15`. A critical timer ([`critical_timer`](@ref)) took 5.1 to 6.3 ms
+(median) on `macos-15` and `macos-15-intel`, idle and busy. A period under 1 ms keeps
+`systemsleep`.
 """
 function tick_sleep(period::Real; os::Symbol = Platform.os())
-    ms = round(Int, period * 1000)
-    if os === :macos && ms >= 1
-        ccall(:poll, Cint, (Ptr{Cvoid}, Culong, Cint), C_NULL, 0, ms)
+    if os === :macos && period >= 0.001
+        critical_timer(round(Int, period * 1.0e9))
     else
         Libc.systemsleep(period)
     end

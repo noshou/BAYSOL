@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+# Starts the memory log of a macOS runner.
+name: memory-log
+description: Starts the memory log of a macOS runner.
+runs:
+  using: composite
+  steps:
+    - name: Memory log (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        loop='while true; do date -u; vm_stat | head -8'
+        loop="$loop; ps -Ao rss,comm -m | head -8; sleep 60; done"
+        nohup bash -c "$loop" > "$RUNNER_TEMP/memory.log" 2>&1 &

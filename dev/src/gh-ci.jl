@@ -11,6 +11,7 @@ module GhCi
 using ..Common
 using ..Platform: Platform
 using ..CiRun
+using ..CiBuilds: CiBuilds
 using Dates
 using JSON3
 
@@ -199,6 +200,26 @@ end
 # The text of a JSON value, `""` for null.
 text(x)::String = x === nothing ? "" : string(x)
 
+"The jobs that end a build which stopped near the time limit of the job before, in order."
+const LATER_JOBS = ("continue", "finish")
+
+"""
+    build_result(jobs, system; builds = true) -> String
+
+The result of the build of `system`: that of its job and, when `builds`, of its
+`LATER_JOBS`. They end a build that stopped near the time limit of the job before; each
+passes at once when there is nothing to continue.
+"""
+function build_result(jobs, system::AbstractString; builds::Bool = true)::String
+    result = job_result(named_job(jobs, system))
+    builds || return result
+    for later in LATER_JOBS
+        result == "ok" || break
+        result = job_result(named_job(jobs, "$later $system"))
+    end
+    return result
+end
+
 "The job of the run named `name`, or `nothing`."
 function named_job(jobs, name::AbstractString)
     for j in jobs
@@ -219,7 +240,7 @@ function summary_rows(systems, jobs; builds::Bool = true)
     return [
         (
             system = s,
-            result = job_result(named_job(jobs, s)),
+            result = build_result(jobs, s; builds),
             clean = builds && s in [r.name for r in RUNNERS if r.clean] ?
                     job_result(named_job(jobs, "clean $s")) : "-",
         ) for s in systems
@@ -250,9 +271,11 @@ end
 """
     wanted_jobs(systems; builds = true) -> Vector{String}
 
-The names of the jobs the summary follows: each system, and its clean job when `builds`.
+The names of the jobs the summary follows: each system, and when `builds` its
+`LATER_JOBS` and its clean job.
 """
 wanted_jobs(systems; builds::Bool = true) = vcat(collect(systems),
+    ["$j $s" for s in systems if builds for j in LATER_JOBS],
     ["clean $(r.name)" for r in RUNNERS if builds && r.clean && r.name in systems])
 
 "The step of a job that runs now: the first one not completed, else the last one."
@@ -267,17 +290,24 @@ end
 """
     system_done(system, jobs; builds = true) -> Bool
 
-True when the work on `system` has ended: its build job is completed, and either the build
-failed (no clean job runs for it) or the system has no clean job, or its clean job is
-completed. With `builds` false no clean job runs, so the build job alone ends the work. A
-system whose build job is not in `jobs` is not done.
+True when the work on `system` has ended: its build job is completed, and either that job
+failed, or one of its `LATER_JOBS` failed, or all of them are completed and the system has
+no clean job, or its clean job is completed. With `builds` false none of them runs, so the
+job alone ends the work. A system whose build job is not in `jobs` is not done.
 """
 function system_done(system::AbstractString, jobs; builds::Bool = true)::Bool
     build = named_job(jobs, system)
     build === nothing && return false
     text(get(build, :status, nothing)) == "completed" || return false
     text(get(build, :conclusion, nothing)) == "success" || return true
-    builds && system in [r.name for r in RUNNERS if r.clean] || return true
+    builds || return true
+    for later in LATER_JOBS
+        rest = named_job(jobs, "$later $system")
+        rest !== nothing && text(get(rest, :status, nothing)) == "completed" ||
+            return false
+        text(get(rest, :conclusion, nothing)) == "success" || return true
+    end
+    system in [r.name for r in RUNNERS if r.clean] || return true
     clean = named_job(jobs, "clean $system")
     return clean !== nothing && text(get(clean, :status, nothing)) == "completed"
 end
@@ -557,7 +587,8 @@ The whole command: the snapshot, the run, the watch, the summary and the end. `r
 git and gh; `sleeper` waits between two calls (tests pass a fake). Returns the exit status.
 """
 function control(argv::Vector{String}; runner = real_runner, sleeper = sleep,
-    interval::Real = 30, attempts::Int = 24, pause::Real = 5, out::IO = stdout)::Int
+    interval::Real = 30, attempts::Int = 24, pause::Real = 5, out::IO = stdout,
+    registry::Union{Nothing,AbstractString} = nothing)::Int
     if any(a -> a in ("--help", "-h"), argv)
         usage(USAGE)
         return 0
@@ -592,6 +623,8 @@ function control(argv::Vector{String}; runner = real_runner, sleeper = sleep,
         ctx.run = found.id
         save_state(ctx)
         println(out, "run: ", found.url)
+        # the daemon lists it, and the precommit fails while it runs
+        builds && registry !== nothing && CiBuilds.register(registry, found.id, branch)
         nowait && return 0
         final = watch(
             () -> begin
@@ -621,7 +654,7 @@ function run(argv::Vector{String})::Int
         i < length(argv) || Common.fail(WHO, "--finish needs the state file")
         return finish_file(argv[i+1])
     end
-    return control(argv)
+    return control(argv; registry = CiBuilds.registry_path())
 end
 
 end

@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+# The tools and packages of a build runner.
+name: setup-build
+description: The tools and packages of a build runner.
+runs:
+  using: composite
+  steps:
+    - uses: julia-actions/setup-julia@v2
+      with:
+        version: '1.12'
+    - uses: julia-actions/cache@v2
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+        cache: npm
+    - uses: astral-sh/setup-uv@v5
+    - name: System packages (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y zsh tmux squashfs-tools fuse3 uidmap \
+          p7zip-full llvm xz-utils squashfuse
+    - name: Swap file (Linux; the build preflight wants 18 GiB of RAM plus swap)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo fallocate -l 16G /swapfile-baysol
+        sudo chmod 600 /swapfile-baysol
+        sudo mkswap /swapfile-baysol
+        sudo swapon /swapfile-baysol
+        free -g | head -3
+        # Ubuntu 24.04 blocks unprivileged user namespaces; the clean room and the
+        # squashfuse build of `bysl pkg` need them
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+    - name: System packages (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        # the images may hold llvm; Homebrew builds no bottles for Intel any more, so an
+        # install there would build llvm from source (hours)
+        llvm=""
+        for name in llvm llvm@22 llvm@18; do
+          p="$(brew --prefix "$name" 2>/dev/null || true)"
+          if [ -x "$p/bin/llvm-strip" ]; then llvm="$p"; break; fi
+        done
+        if [ -z "$llvm" ]; then brew install llvm; llvm="$(brew --prefix llvm)"; fi
+        echo "$llvm/bin" >> "$GITHUB_PATH"
+        command -v 7z > /dev/null || brew install sevenzip
+    - name: System packages (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        echo "C:\Program Files\7-Zip" >> "$GITHUB_PATH"
+        echo "C:\Program Files\LLVM\bin" >> "$GITHUB_PATH"
+        # the Windows installer tests build and run a real installer: they need makensis
+        choco install nsis -y --no-progress
+        echo "C:\Program Files (x86)\NSIS" >> "$GITHUB_PATH"
+    - name: Install the Node packages
+      shell: bash
+      run: npm ci
+    - name: Install and precompile the developer tool
+      shell: bash
+      run: |
+        julia --startup-file=no --project=dev -e '
+          using Pkg
+          Pkg.instantiate()
+          Pkg.precompile()
+          using Dev'

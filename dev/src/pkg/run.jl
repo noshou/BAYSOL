@@ -54,6 +54,8 @@ function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
     empty!(REPORT)
     empty!(STEP_LOGS)
     reset_machine_state()   # pkg/machine/ (the state of this process)
+    HANDED_OVER[] = ""
+    rm(joinpath(dirname(archive), HANDOVER_FILE); force = true)
     # pkg/machine/monitor.jl: opened once; the build goes on when it answers
     open_build_monitor()
     LOG_DIR[] = mkpath(joinpath(work, "logs"))
@@ -88,6 +90,8 @@ function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
                 note(rpad(s, 10) * " skipped (done before)"; terminal = true)
                 continue
             end
+            # pkg/handover.jl: a CI job near its time limit stops here
+            time_for(s) || break
             ok = step("stage $s",
                 () -> if s == "pytools"
                     stage_pytools(work)
@@ -103,7 +107,16 @@ function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
                 end; top = true)
             write_report(report, archive)
             ok || (failed = true; break)
+            isempty(HANDED_OVER[]) || break
         end
+    end
+    if !failed && !isempty(HANDED_OVER[])
+        note("handover: stopped before $(HANDED_OVER[]); a second job continues";
+            terminal = true)
+        close_build_monitor()
+        write_report(report, archive)
+        write(joinpath(dirname(archive), HANDOVER_FILE), HANDED_OVER[] * "\n")
+        return 0
     end
     if !failed && (only === nothing || only == "bundle")
         # the size of the bundle (for the build log)

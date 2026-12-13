@@ -5,6 +5,7 @@
 module Checks
 
 using ..Common
+using ..CiBuilds: CiBuilds
 
 # --- the unit suite and the documentation build
 
@@ -62,6 +63,7 @@ module Precommit
 
 using ...Common
 using ...Deps: Deps
+using ..CiBuilds: CiBuilds
 
 const WHO = "bysl precommit"
 
@@ -71,8 +73,9 @@ Every check before a commit.
     bysl precommit [--quick] [--dry-run] [--threads N]
 
 Steps, in order; all run, and the exit status is 1 if any failed:
-    tool-tests, pmv-mean, solute-index, residue-table, unit-tests, concurrency-tests,
-    whitespace, default-settings, ts-format, ts-unused, julia-format, line-length,
+    ci-builds, tool-tests, pmv-mean, solute-index, residue-table, unit-tests,
+    concurrency-tests, whitespace, default-settings, ts-format, ts-unused,
+    julia-format, line-length,
     results-table, q-units, docs-build
 
     --quick     skip the Julia steps (unit-tests, concurrency-tests,
@@ -80,8 +83,9 @@ Steps, in order; all run, and the exit status is 1 if any failed:
     --dry-run   print the steps, run nothing
     --threads N Julia threads (4, auto, 4,1); default one
 
-whitespace strips trailing blanks on changed lines and fails on conflict markers. The
-harvest steps rewrite stale files, which belong in the commit.
+ci-builds fails while a CI run that makes an installer is not completed: a commit during
+a build is not allowed. whitespace strips trailing blanks on changed lines and fails on
+conflict markers. The harvest steps rewrite stale files, which belong in the commit.
 """
 
 # File types scanned for trailing whitespace in untracked files.
@@ -177,6 +181,7 @@ function steps(julia)
     unit = [julia, "--startup-file=no", "--project=" * in_root("test"),
         in_root("dev", "scripts", "unittests.jl")]
     return [
+        ("ci-builds", true, :ci_builds),
         ("tool-tests", true, ["bysl", "test"]),
         ("pmv-mean", true, ["bysl", "harvest", "pmv-mean"]),
         ("solute-index", true, ["bysl", "harvest", "solutes"]),
@@ -203,7 +208,9 @@ end
 # Runs one step. Returns `(state, seconds)`, state "ok" or "FAILED".
 function run_one(action)
     t0 = time()
-    ok = action === :whitespace ? whitespace() : run_step(false, action)
+    ok =
+        action === :whitespace ? whitespace() :
+        action === :ci_builds ? CiBuilds.check() : run_step(false, action)
     return (ok ? "ok" : "FAILED", time() - t0)
 end
 
@@ -243,6 +250,7 @@ function run(argv::Vector{String}; absent = Deps.missing_test_tools)::Int
         println("\n=== ", name)
         if dry
             println(
+                action === :ci_builds ? "(fail while a CI build runs on GitHub)" :
                 action === :whitespace ?
                 "(strip trailing whitespace from the changed lines; fail on conflict " *
                 "markers)" :

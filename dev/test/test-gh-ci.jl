@@ -150,6 +150,8 @@ end
             "success",
             [
                 job("windows-x64", "completed", "success"),
+                job("continue windows-x64", "completed", "success"),
+                job("finish windows-x64", "completed", "success"),
                 job("clean windows-x64", "completed", "success"),
             ],
         ),
@@ -186,6 +188,8 @@ end
             "failure",
             [
                 job("macos-arm64", "completed", "success"),
+                job("continue macos-arm64", "completed", "success"),
+                job("finish macos-arm64", "completed", "success"),
                 job(
                     "clean macos-arm64",
                     "completed",
@@ -212,14 +216,46 @@ end
     @test !done("windows-x64", as_jobs([]))
     @test !done("linux-x64", as_jobs([job("linux-x64", "in_progress", nothing)]))
     # Linux has no clean job: its build job alone ends the system
-    @test done("linux-x64", as_jobs([job("linux-x64", "completed", "success")]))
+    @test done(
+        "linux-x64",
+        as_jobs([
+            job("linux-x64", "completed", "success"),
+            job("continue linux-x64", "completed", "success"),
+            job("finish linux-x64", "completed", "success"),
+        ]),
+    )
     win = [job("windows-x64", "completed", "success"),
+        job("continue windows-x64", "completed", "success"),
+        job("finish windows-x64", "completed", "success"),
         job("clean windows-x64", "in_progress", nothing)]
     @test !done("windows-x64", as_jobs(win))
-    win[2] = job("clean windows-x64", "completed", "success")
+    win[4] = job("clean windows-x64", "completed", "success")
     @test done("windows-x64", as_jobs(win))
     # a failed build: no clean job runs, so the system is done at once
     @test done("macos-arm64", as_jobs([job("macos-arm64", "completed", "failure")]))
+end
+
+@testset "the job `continue` is the second half of a build" begin
+    as_jobs(js) = JSON3.read(JSON3.write(js))
+    first_half = job("linux-x64", "completed", "success")
+    @test !GhCi.system_done("linux-x64", as_jobs([first_half]))
+    running = job("continue linux-x64", "in_progress", nothing)
+    @test !GhCi.system_done("linux-x64", as_jobs([first_half, running]))
+    failed = job("continue linux-x64", "completed", "failure";
+        steps = [step("Continue the build", "completed", "failure")])
+    jobs = as_jobs([first_half, failed])
+    @test GhCi.system_done("linux-x64", jobs)
+    @test GhCi.summary_rows(["linux-x64"], jobs)[1].result ==
+          "FAILED (Continue the build)"
+    # the third job: the system waits for it, and its failure is the result
+    second = job("continue linux-x64", "completed", "success")
+    @test !GhCi.system_done("linux-x64", as_jobs([first_half, second]))
+    third = job("finish linux-x64", "completed", "failure";
+        steps = [step("Continue the build", "completed", "failure")])
+    jobs = as_jobs([first_half, second, third])
+    @test GhCi.system_done("linux-x64", jobs)
+    @test GhCi.summary_rows(["linux-x64"], jobs)[1].result ==
+          "FAILED (Continue the build)"
 end
 
 @testset "the released line: the system name, else nothing" begin
@@ -240,6 +276,8 @@ end
         nothing,
         [
             job("windows-x64", "completed", "success"),
+            job("continue windows-x64", "completed", "success"),
+            job("finish windows-x64", "completed", "success"),
             job("clean windows-x64", "in_progress", nothing),
             job("macos-arm64", "in_progress", nothing),
             job("linux-x64", "in_progress", nothing),
@@ -250,6 +288,8 @@ end
         nothing,
         [
             job("windows-x64", "completed", "success"),
+            job("continue windows-x64", "completed", "success"),
+            job("finish windows-x64", "completed", "success"),
             job("clean windows-x64", "completed", "success"),
             job("macos-arm64", "completed", "failure"),
             job("linux-x64", "in_progress", nothing),
@@ -260,9 +300,13 @@ end
         "failure",
         [
             job("windows-x64", "completed", "success"),
+            job("continue windows-x64", "completed", "success"),
+            job("finish windows-x64", "completed", "success"),
             job("clean windows-x64", "completed", "success"),
             job("macos-arm64", "completed", "failure"),
             job("linux-x64", "completed", "success"),
+            job("continue linux-x64", "completed", "success"),
+            job("finish linux-x64", "completed", "success"),
         ],
     )
     views = [v1, v2, v2, v3]   # v2 twice: the announcement must not repeat
@@ -305,9 +349,15 @@ end
 end
 
 @testset "a run that passes: the summary and the exit status 0" begin
-    done = view_json("completed", "success", [
-        job("linux-x64", "completed", "success"),
-    ])
+    done = view_json(
+        "completed",
+        "success",
+        [
+            job("linux-x64", "completed", "success"),
+            job("continue linux-x64", "completed", "success"),
+            job("finish linux-x64", "completed", "success"),
+        ],
+    )
     runner, calls = fake_runner([done])
     io = IOBuffer()
     status = GhCi.control(["linux-x64"]; runner, sleeper = noop, out = io, interval = 0)
@@ -459,9 +509,15 @@ end
 end
 
 @testset "a run with --fit and no build: no clean job, no tag, exit 0" begin
-    done = view_json("completed", "success", [
-        job("windows-x64", "completed", "success"),
-    ])
+    done = view_json(
+        "completed",
+        "success",
+        [
+            job("windows-x64", "completed", "success"),
+            job("continue windows-x64", "completed", "success"),
+            job("finish windows-x64", "completed", "success"),
+        ],
+    )
     runner, calls = fake_runner([done])
     io = IOBuffer()
     status = GhCi.control(["windows-x64", "--fit", "SASDJ66"]; runner, sleeper = noop,
@@ -475,10 +531,16 @@ end
 
 @testset "a run with no build: system_done, summary and jobs without clean" begin
     as_jobs(js) = JSON3.read(JSON3.write(js))
-    build_only = as_jobs([job("windows-x64", "completed", "success")])
+    build_only = as_jobs([
+        job("windows-x64", "completed", "success"),
+        job("continue windows-x64", "completed", "success"),
+        job("finish windows-x64", "completed", "success"),
+    ])
     @test !GhCi.system_done("windows-x64", build_only)
     @test GhCi.system_done("windows-x64", build_only; builds = false)
-    @test GhCi.wanted_jobs(["windows-x64"]) == ["windows-x64", "clean windows-x64"]
+    @test GhCi.wanted_jobs(["windows-x64"]) ==
+          ["windows-x64", "continue windows-x64", "finish windows-x64",
+        "clean windows-x64"]
     @test GhCi.wanted_jobs(["windows-x64"]; builds = false) == ["windows-x64"]
     rows = GhCi.summary_rows(["windows-x64"], build_only; builds = false)
     @test rows[1].clean == "-" && GhCi.all_passed(rows)
@@ -516,6 +578,15 @@ function run_plan(ref::AbstractString)
     cmd = setenv(ignorestatus(Cmd([bash, Platform.posix_path(script)])), env)
     p = run(pipeline(cmd; stdout = buf, stderr = buf))
     return (p.exitcode, String(take!(buf)), isfile(output) ? read(output, String) : "")
+end
+
+@testset "ci.yml: the handover part of the branch name" begin
+    status, text, out = run_plan("gh-ci/20261213000000-linux-x64__handover=fit.SASDAH5")
+    @test status == 0 && occursin("handover_at=fit SASDAH5\n", out)
+    status, text, out = run_plan("gh-ci/20261213000000-linux-x64__handover=julia")
+    @test status == 0 && occursin("handover_at=julia\n", out)
+    status, text, out = run_plan("gh-ci/20261213000000-linux-x64__handover=nope")
+    @test status != 0 && occursin("bad part", text)
 end
 
 @testset "the plan job of ci.yml reads the options (bash, six refs)" begin

@@ -274,6 +274,7 @@ function stage_trace(work)
     failed = String[]
     saturated = Dict{String,String}()
     for id in pending
+        time_for("fit", "fit $id") || return true    # not done: no finish
         ok = step("fit $id",
             () -> watched(; name = "fit $id", limit_min = fit_timeout_min(),
                 hang_minutes = hang_min()) do
@@ -294,6 +295,7 @@ function stage_trace(work)
             c1 === nothing || (saturated[id] = c1; write(joinpath(fits, id * ".done"), ""))
         end
     end
+    time_for("trace-step", "trace-tests") || return true
     tests = joinpath(dir, "tests")
     mkpath(tests)
     for f in sort(filter(endswith(".test.jl"), readdir(joinpath(root, "tui", "test"))))
@@ -304,7 +306,9 @@ function stage_trace(work)
                 --project=$(joinpath(root, "test")) $(joinpath(root, "tui", "test", f))`,
                 env))
     end
+    time_for("trace-step", "trace-projects") || return true
     trace_project_runs(work, dir, julia, env)
+    time_for("trace-step", "trace-variants") || return true
     trace_output_variants(work, dir, julia, env)
     lines = String[]
     for (d, _, fs) in walkdir(dir), f in fs

@@ -24,6 +24,7 @@ using JSON3
 include("constants.jl")
 include("memory.jl")
 include("report.jl")
+include("handover.jl")
 include("system.jl")
 include("nsis.jl")
 include("stages/stages.jl")

@@ -16,7 +16,8 @@ request could run code on it.
 
 ## The jobs
 
-The workflow has three jobs: `plan`, `build` and `clean`. It starts on a push to `ci` or to a
+The workflow has five jobs: `plan`, `build`, `continue`, `finish` and `clean`. It starts on a push to
+`ci` or to a
 branch `gh-ci/**`, and on a manual start. It does not run `bysl precommit`. That is a check before
 a commit, and the developer runs it on the developer's own machine.
 
@@ -196,6 +197,28 @@ To run only the clean rooms of a draft release, push a branch
 
 The `--clean` mode is exclusive with `--out`, `--skip-build` and `--defer-cleanroom`. `--dry-run`
 prints the steps and runs nothing.
+
+## A build that is longer than one job
+
+GitHub ends a job after 6 hours. The `build` job gives its end time to `bysl pkg`
+(`BAYSOL_CI_DEADLINE`). Before each stage and each trace fit, the build compares that time
+with the expected time of the part (`dev/src/pkg/handover.jl`). When the part does not fit:
+
+1. The build stops and keeps its work folder. A part that stopped is not marked as done.
+2. `bysl ci-run` packs the work folder and the download store with `tar` and `zstd`.
+3. The job saves the file as an artifact for one day. GitHub then deletes it.
+4. The job `continue <system>` starts on a new runner. It runs
+   `bysl ci-run --continue <folder>`, which runs `bysl pkg --resume`.
+
+The job `continue` checks that the packed build is of its own commit, and that the branch did
+not move. A commit during a build is not allowed, and `bysl precommit` fails in that time
+(step `ci-builds`). A system whose build did not stop has nothing to continue.
+
+A slow runner can make the second job stop too. Then the job `finish <system>` goes on
+in the same way on a third runner. The third job never stops.
+
+To test the route, push a branch `gh-ci/<stamp>-<system>__handover=<part>` by hand. The part
+is a stage (`pytools`, `tui`, `trace`, `julia`) or one trace fit (`fit.SASDAH5`).
 
 ## GitHub deletes each runner
 

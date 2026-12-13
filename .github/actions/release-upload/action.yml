@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+# Uploads the installer of gh-ci-out to the draft release.
+name: release-upload
+description: Uploads the installer of gh-ci-out to the draft release.
+runs:
+  using: composite
+  steps:
+    - name: Upload the installer to the draft release
+      shell: bash
+      run: |
+        shopt -s nullglob
+        files=(gh-ci-out/*.run gh-ci-out/*.exe gh-ci-out/*.dmg)
+        if [ "${#files[@]}" -eq 0 ]; then
+          echo "no installer in gh-ci-out"
+          exit 1
+        fi
+        # several jobs of one run may make the same draft: a failed create is not an
+        # error, and the upload is tried again once
+        NOTES="Installers of CI run $RUN_NO. A draft: not public until published."
+        NOTES="$NOTES A file counts only with a .clean-ok file of its name"
+        NOTES="$NOTES in this release."
+        NOTES="$NOTES Linux files need no marker: their clean room ran in the build job."
+        ensure() {
+          gh release view "$TAG" > /dev/null 2>&1 && return 0
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" \
+            --title "BAYSOL build $RUN_NO" \
+            --notes "$NOTES" \
+            || echo "release create failed (another job may have made it)"
+        }
+        ensure
+        gh release upload "$TAG" "${files[@]}" || {
+          ensure
+          gh release upload "$TAG" "${files[@]}"
+        }

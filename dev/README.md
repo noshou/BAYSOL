@@ -501,22 +501,17 @@ Builds the site with Documenter.jl in `../docs/` (`julia --project=docs docs/mak
 
 ## bysl gh-ci, bysl ci-run
 
-`bysl gh-ci [SYSTEM ...] [--only STEP,...] [--fit ID,...] [--dry-run] [--no-wait]` is the
-controller on your machine: it starts the CI on GitHub for a snapshot of the working tree, for
-any subset of systems, and waits for the result. Each system has its own lock, free again when
-its jobs end. `bysl ci-run` is the command of one runner. `--only` and `--fit` rerun only what
-failed. `--seeds` runs one fit per seed. The exit statuses are 0, 1 (a job failed), 2 (a wrong
-option) and 3 (a system is busy).
+`bysl gh-ci` starts the CI on GitHub for a snapshot of the working tree and waits.
+`bysl ci-run` is the command of one runner. Exit statuses: 0, 1 (a job failed), 2 (a wrong
+option), 3 (a system is busy).
 
 ```bash
 bysl gh-ci --dry-run                           # the systems, the branch and the commands
 bysl gh-ci windows-x64 macos-arm64             # two systems, then the summary
 bysl gh-ci linux-arm64 --fit SASDJ66,SASDX52   # two fits on one system, no build
-bysl ci-run --dry-run                          # the steps of one runner
 ```
 
-The details of every option, the branch names, the locks and the release route:
-[CI](../guides/ci.md).
+Options, locks, handover and releases: [CI](../guides/ci.md).
 
 ## bysl precommit
 
@@ -524,7 +519,7 @@ The details of every option, the branch names, the locks and the release route:
 bysl precommit [--quick] [--dry-run] [--threads N]
 ```
 
-The single entry point to run before a commit; a failing step does not stop the later ones and the exit status is 1 if any failed. Steps, in order: **tool-tests**, **pmv-mean**, **solute-index** and **residue-table** (the harvesters rewrite what is stale; the changed files belong in the commit), **unit-tests**, **concurrency-tests**, **whitespace** (trailing whitespace on the lines you changed, untracked files included, is stripped and reported, never a failure; only a leftover conflict marker fails), **default-settings** (the harvest of the defaults), **ts-format**, **ts-unused** ([Knip](https://knip.dev), config `knip.jsonc`: an unused dependency, file, export or type of `tui/` refuses the commit), **julia-format**, **line-length** (a line over 92 characters, a tab, or TypeScript, Julia or SCSS indented by anything but a multiple of 4 spaces refuses the commit; Julia lines that continue an expression after a trailing operator are exempt, JuliaFormatter aligns those), **results-table**, **q-units** (`bysl fits units`) and **docs-build** (the strict documentation build). `--quick` skips the Julia steps (unit-tests, concurrency-tests, default-settings, julia-format, docs-build). It never runs a fitting test or a benchmark.
+The single entry point to run before a commit; a failing step does not stop the later ones and the exit status is 1 if any failed. Steps, in order: **ci-builds** (no CI build runs), **tool-tests**, **pmv-mean**, **solute-index** and **residue-table** (the harvesters rewrite what is stale; the changed files belong in the commit), **unit-tests**, **concurrency-tests**, **whitespace** (trailing whitespace on the lines you changed, untracked files included, is stripped and reported, never a failure; only a leftover conflict marker fails), **default-settings** (the harvest of the defaults), **ts-format**, **ts-unused** ([Knip](https://knip.dev), config `knip.jsonc`: an unused dependency, file, export or type of `tui/` refuses the commit), **julia-format**, **line-length** (a line over 92 characters, a tab, or TypeScript, Julia or SCSS indented by anything but a multiple of 4 spaces refuses the commit; Julia lines that continue an expression after a trailing operator are exempt, JuliaFormatter aligns those), **results-table**, **q-units** (`bysl fits units`) and **docs-build** (the strict documentation build). `--quick` skips the Julia steps (unit-tests, concurrency-tests, default-settings, julia-format, docs-build). It never runs a fitting test or a benchmark.
 
 **`pmv`** runs `dev/src/pmv/`, the 3D-RISM partial-molar-volume tools (conformers, AmberTools 3D-RISM with cSPC/E water and the KH closure, a Bayesian group correction fitted on measured solutes, candidate rows for `src/bulk-electron-density/polymers/`, and the redo of the old `estimated` rows). It is Julia (RDKit through RDKitMinimalLib.jl, no MMFF: several ETKDG seeds per run); only `run` and `batch` call the external AmberTools of `$AMBERHOME` (default `~/.conda/envs/amber26`). It is not part of `bysl precommit`: a run takes hours of every core. Every command needs `--out DIR`; the section "pmv: partial molar volumes by 3D-RISM" below has the commands, inputs, outputs, run times and the rebuild-from-scratch recipe.
 

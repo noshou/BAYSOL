@@ -8,6 +8,7 @@ using Test
 
 module TCiRun
 using Test
+using Dev
 using Dev: Platform, Common
 using Dev.CiRun
 using Dev.Common: in_root, ToolError
@@ -459,6 +460,83 @@ end
         ("MARGINAL_FIT_SEED", "SASDAP8_FIT_SEED", "X64_FIT_SEED", "SASDX52_FIT_SEED")
         @test occursin("const $name = fitSeed(", src)
     end
+end
+
+@testset "handover: the second job checks the commit and the branch" begin
+    env = Dict("GITHUB_SHA" => "abc")
+    @test CiRun.stale_reason("julia\ncommit=abc\n", env, "abc") === nothing
+    @test CiRun.stale_reason("julia\ncommit=abc\n", env, "") === nothing
+    @test occursin("is of commit old", CiRun.stale_reason("commit=old\n", env, "abc"))
+    @test occursin("branch moved", CiRun.stale_reason("commit=abc\n", env, "def"))
+    @test occursin("names no commit", CiRun.stale_reason("julia\n", env, "abc"))
+end
+
+@testset "handover: pack, check and unpack the folders" begin
+    base, out, other = mktempdir(), mktempdir(), mktempdir()
+    mkpath(joinpath(base, "baysol-pkg-work"))
+    write(joinpath(base, "baysol-pkg-work", "trace.txt"), "kept")
+    write(CiRun.handover_marker(out), "julia\n")
+    env = Dict("GITHUB_SHA" => "abc")
+    ran = Vector{String}[]
+    runner = c -> (push!(ran, c); write(joinpath(out, CiRun.PACKED_FILE), "x"); true)
+    @test CiRun.pack_handover(out, env; base, runner)
+    @test ran[1][1] == "tar" && "baysol-pkg-work" in ran[1]
+    @test occursin("commit=abc", read(CiRun.handover_marker(out), String))
+    empty!(ran)
+    take = c -> (push!(ran, c); true)
+    @test !CiRun.unpack_handover(out, env; base = other, tip = "def", runner = take)
+    @test isempty(ran) && isfile(joinpath(out, CiRun.PACKED_FILE))
+    @test CiRun.unpack_handover(out, env; base = other, tip = "abc", runner = take)
+    @test ran[1][1] == "tar" && !isfile(joinpath(out, CiRun.PACKED_FILE))
+end
+
+@testset "handover: the second job resumes the build only" begin
+    steps = CiRun.continue_steps(CiRun.steps(:linux; defer = true))
+    @test [s.name for s in steps] == ["deps", "packages", "build", "report"]
+    build = steps[3].commands[1]
+    @test build[1:2] == ["bysl", "pkg"] && build[end] == "--resume"
+    @test "--defer-cleanroom" in build
+    first_job = CiRun.steps(:linux)
+    @test !any(c -> "--resume" in c, [c for s in first_job for c in s.commands])
+end
+
+@testset "ci-builds: which branches can make an installer" begin
+    b = Dev.CiBuilds.can_build
+    @test b("ci") && b("gh-ci/20261213000000-all")
+    @test b("gh-ci/1-linux-x64__only=deps,build") && b("gh-ci/1-linux-x64__handover=julia")
+    @test !b("gh-ci/1-windows-x64__only=unit-tests,tui-tests")
+    @test !b("gh-ci/1-linux-x64__fit=A1__seeds=1,2")
+    @test !b("gh-ci/1-macos-x64__clean=build-4")
+end
+
+@testset "ci-builds: the check fails while a build runs, and keeps the registry" begin
+    B = Dev.CiBuilds
+    path = tempname()
+    B.register(path, 7, "ci")
+    B.register(path, 8, "gh-ci/1-all")
+    B.register(path, 7, "ci")
+    @test sort(B.registered(path)) == [(7, "ci"), (8, "gh-ci/1-all")]
+    io = IOBuffer()
+    run_of(
+        id,
+        status,
+        branch,
+    ) = "{\"databaseId\":$id,\"status\":\"$status\",\"headBranch\":\"$branch\"}"
+    text =
+        "[" * run_of(7, "in_progress", "ci") * "," *
+        run_of(8, "completed", "gh-ci/1-all") * "]"
+    @test !B.check(; list = () -> text, path, io)
+    @test occursin("run 7  ci", String(take!(io)))
+    @test B.registered(path) == [(7, "ci")]
+    done = "[" * run_of(7, "completed", "ci") * "]"
+    @test B.check(; list = () -> done, path, io) && isempty(B.registered(path))
+    # a run of fits only does not block
+    fits = "[" * run_of(9, "queued", "gh-ci/1-linux-x64__fit=A1") * "]"
+    @test B.check(; list = () -> fits, path, io)
+    # gh cannot answer: a recorded build blocks, none does not
+    @test B.check(; list = () -> nothing, path, io)
+    B.register(path, 9, "ci")
+    @test !B.check(; list = () -> nothing, path, io)
 end
 
 end # module TCiRun

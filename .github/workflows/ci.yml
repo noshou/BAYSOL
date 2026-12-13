@@ -1,10 +1,11 @@
 name: CI
 
-# Three jobs. `plan` reads the branch name and picks the systems
+# Five jobs. `plan` reads the branch name and picks the systems
 # (`gh-ci/<stamp>-<systems>`; any other branch means all five). A part after `__`
 # (`only=<steps>`, `fit=<IDs>`, `seeds=<numbers>`) becomes the arguments of `bysl ci-run`.
 # `build` runs `bysl ci-run` on each chosen runner and, when it passes, uploads the
-# installer to one draft release.
+# installer to one draft release. A build near the time limit of its job stops after a
+# stage or a fit; `continue` goes on with it on a second runner, `finish` on a third.
 # `clean` runs on a fresh runner per chosen system (Windows, macOS), downloads the
 # installer of that system, runs its clean room and uploads a marker file (FILE.clean-ok)
 # to the same release. Linux runs its clean room in `build`. The file checks of
@@ -30,6 +31,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       has_build: ${{ steps.plan.outputs.has_build }}
+      handover_at: ${{ steps.plan.outputs.handover_at }}
       build: ${{ steps.plan.outputs.build }}
       builds: ${{ steps.plan.outputs.builds }}
       ci_args: ${{ steps.plan.outputs.ci_args }}
@@ -58,6 +60,7 @@ jobs:
           fit=""
           seeds=""
           cleantag=""
+          handover=""
           while [ -n "$rest_opts" ]; do
             rest_opts="${rest_opts#__}"
             opt="${rest_opts%%__*}"
@@ -81,6 +84,13 @@ jobs:
                 [[ "$seeds" =~ ^[0-9]{1,18}(,[0-9]{1,18})*$ ]] || fail "bad seeds in $opt"
                 IFS=, read -ra seed_list <<< "$seeds"
                 [ "${#seed_list[@]}" -le 40 ] || fail "more than 40 seeds in $opt" ;;
+              handover=*)
+                [ -z "$handover" ] || fail "repeated option handover"
+                handover="${opt#handover=}"
+                parts='^(pytools|tui|trace|julia|trace-(tests|projects|variants)'
+                parts="$parts|fit\\.[A-Za-z0-9_-]+)\$"
+                [[ "$handover" =~ $parts ]] || fail "bad part in $opt"
+                handover="${handover/fit./fit }" ;;
               clean=*)
                 [ -z "$cleantag" ] || fail "repeated option clean"
                 cleantag="${opt#clean=}"
@@ -135,6 +145,7 @@ jobs:
           echo "ci-run arguments: ${args:-none}"
           [ -z "$cleantag" ] || build=""
           echo "build=[$build]" >> "$GITHUB_OUTPUT"
+          echo "handover_at=$handover" >> "$GITHUB_OUTPUT"
           echo "clean_tag=$cleantag" >> "$GITHUB_OUTPUT"
           echo "builds=$builds" >> "$GITHUB_OUTPUT"
           echo "ci_args=$args" >> "$GITHUB_OUTPUT"
@@ -163,139 +174,134 @@ jobs:
       TAG: build-${{ github.run_number }}
       RUN_NO: ${{ github.run_number }}
     steps:
+      # the build hands over to the job `continue` when it cannot end before this time
+      # (GitHub ends a job after 360 min; the pack and its upload need the rest)
+      - name: End time of this job
+        run: echo "BAYSOL_CI_DEADLINE=$(($(date +%s) + 335 * 60))" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
-        with:
-          version: '1.12'
-      - uses: julia-actions/cache@v2
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-      - uses: astral-sh/setup-uv@v5
-      - name: System packages (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y zsh tmux squashfs-tools fuse3 uidmap \
-            p7zip-full llvm xz-utils squashfuse
-      - name: Swap file (Linux; the build preflight wants 18 GiB of RAM plus swap)
-        if: runner.os == 'Linux'
-        run: |
-          sudo fallocate -l 16G /swapfile-baysol
-          sudo chmod 600 /swapfile-baysol
-          sudo mkswap /swapfile-baysol
-          sudo swapon /swapfile-baysol
-          free -g | head -3
-          # Ubuntu 24.04 blocks unprivileged user namespaces; the clean room and the
-          # squashfuse build of `bysl pkg` need them
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: System packages (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          # the images may hold llvm; Homebrew builds no bottles for Intel any more, so an
-          # install there would build llvm from source (hours)
-          llvm=""
-          for name in llvm llvm@22 llvm@18; do
-            p="$(brew --prefix "$name" 2>/dev/null || true)"
-            if [ -x "$p/bin/llvm-strip" ]; then llvm="$p"; break; fi
-          done
-          if [ -z "$llvm" ]; then brew install llvm; llvm="$(brew --prefix llvm)"; fi
-          echo "$llvm/bin" >> "$GITHUB_PATH"
-          command -v 7z > /dev/null || brew install sevenzip
-      - name: System packages (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          echo "C:\Program Files\7-Zip" >> "$GITHUB_PATH"
-          echo "C:\Program Files\LLVM\bin" >> "$GITHUB_PATH"
-          # the Windows installer tests build and run a real installer: they need makensis
-          choco install nsis -y --no-progress
-          echo "C:\Program Files (x86)\NSIS" >> "$GITHUB_PATH"
-      - name: Install the Node packages
-        run: npm ci
-      - name: Install and precompile the developer tool
-        run: |
-          julia --startup-file=no --project=dev -e '
-            using Pkg
-            Pkg.instantiate()
-            Pkg.precompile()
-            using Dev'
-      - name: Memory log (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          loop='while true; do date -u; vm_stat | head -8'
-          loop="$loop; ps -Ao rss,comm -m | head -8; sleep 60; done"
-          nohup bash -c "$loop" > "$RUNNER_TEMP/memory.log" 2>&1 &
+      - uses: ./.github/actions/setup-build
+      - uses: ./.github/actions/memory-log
       - name: CI run (tools, tests, build; the clean room of Linux)
         env:
+          BAYSOL_CI_HANDOVER_AT: ${{ needs.plan.outputs.handover_at }}
           DEFER: ${{ matrix.defer && '--defer-cleanroom' || '' }}
           CI_ARGS: ${{ needs.plan.outputs.ci_args }}
         run: $BYSL ci-run --threads 4 --out gh-ci-out $DEFER $CI_ARGS
-      - name: Daemon diagnostics
-        if: failure()
+      - name: Logs of a failed build
+        # cancelled() also covers a job that reached its time limit
+        if: failure() || cancelled()
+        uses: ./.github/actions/build-logs
+        with:
+          name: ${{ matrix.name }}
+      - name: Did the build hand over?
+        id: state
         run: |
-          case "$RUNNER_OS" in
-            Windows) state="$(cygpath -u "$LOCALAPPDATA" || true)/bysl" ;;
-            macOS) state="${TMPDIR:-/tmp}/bysl-$(id -u)" ;;
-            *) state="${XDG_RUNTIME_DIR:-/tmp}/bysl-$(id -u)" ;;
-          esac
-          echo "== daemon status"
-          $BYSL daemon status || true
-          echo "== daemon log: $state/log"
-          cat "$state/log" || true
-          # the log of every build step that wrote one (the step that failed is last)
-          roots=("$HOME/.cache" "$HOME/Library/Caches" "${LOCALAPPDATA:-/nonexistent}")
-          for f in $(find "${roots[@]}" -path '*baysol-pkg-work/logs/*.log' -size +0 \
-              2>/dev/null); do
-            echo "== $f"
-            tail -n 40 "$f" || true
-          done
-          # the whole logs of the build go to an artifact (the tail above is not enough)
-          mkdir -p pkg-logs
-          cp "$RUNNER_TEMP/memory.log" pkg-logs/ 2>/dev/null || true
-          for d in $(find "${roots[@]}" -type d -name baysol-pkg-work 2>/dev/null); do
-            cp -R "$d/logs" pkg-logs/ 2>/dev/null || true
-            cp "$d/julia.log" pkg-logs/ 2>/dev/null || true
-          done
-      - name: Upload the build logs
-        if: failure()
+          if [ -f gh-ci-out/handover.txt ]; then
+            echo "handed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save the packed build for the job continue
+        if: steps.state.outputs.handed == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: pkg-logs-${{ matrix.name }}
-          path: pkg-logs
-          if-no-files-found: ignore
-          retention-days: 7
+          name: handover-${{ matrix.name }}
+          path: |
+            gh-ci-out/handover.tar.zst
+            gh-ci-out/handover.txt
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
+          if-no-files-found: error
       - name: Upload the installer to the draft release
-        if: ${{ needs.plan.outputs.builds == 'true' }}
+        if: needs.plan.outputs.builds == 'true' && steps.state.outputs.handed != 'true'
+        uses: ./.github/actions/release-upload
+
+  # The second part of a build that stopped near the time limit of its job. A system whose
+  # build did not stop ends here at once.
+  continue:
+    name: continue ${{ matrix.name }}
+    needs: [plan, build]
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.has_build == 'true'
+      && needs.plan.outputs.builds == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    permissions:
+      contents: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.build) }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      BYSL: julia --startup-file=no -O0 --compile=min dev/bysl.jl
+      GH_TOKEN: ${{ github.token }}
+      TAG: build-${{ github.run_number }}
+      RUN_NO: ${{ github.run_number }}
+    steps:
+      - name: Is there a packed build?
+        id: found
         run: |
-          shopt -s nullglob
-          files=(gh-ci-out/*.run gh-ci-out/*.exe gh-ci-out/*.dmg)
-          if [ "${#files[@]}" -eq 0 ]; then
-            echo "no installer in gh-ci-out"
-            exit 1
-          fi
-          # several jobs of one run may make the same draft: a failed create is not an
-          # error, and the upload is tried again once
-          NOTES="Installers of CI run $RUN_NO. A draft: not public until published."
-          NOTES="$NOTES A file counts only with a .clean-ok file of its name"
-          NOTES="$NOTES in this release."
-          NOTES="$NOTES Linux files need no marker: their clean room ran in the build job."
-          ensure() {
-            gh release view "$TAG" > /dev/null 2>&1 && return 0
-            gh release create "$TAG" --draft --target "$GITHUB_SHA" \
-              --title "BAYSOL build $RUN_NO" \
-              --notes "$NOTES" \
-              || echo "release create failed (another job may have made it)"
-          }
-          ensure
-          gh release upload "$TAG" "${files[@]}" || {
-            ensure
-            gh release upload "$TAG" "${files[@]}"
-          }
+          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            --jq '[.artifacts[]|select(.name=="handover-${{ matrix.name }}")]|length')"
+          echo "packed build: $n"
+          if [ "$n" != 0 ]; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.found.outputs.yes == 'true'
+      - uses: ./.github/actions/continue-build
+        if: steps.found.outputs.yes == 'true'
+        with:
+          name: ${{ matrix.name }}
+          from: handover-${{ matrix.name }}
+          to: handover2-${{ matrix.name }}
+          defer: ${{ matrix.defer && '--defer-cleanroom' || '' }}
+
+  # The third part, for a slow runner: the second job stopped too. This job never stops.
+  finish:
+    name: finish ${{ matrix.name }}
+    needs: [plan, build, continue]
+    if: >-
+      ${{ !cancelled() && needs.plan.outputs.has_build == 'true'
+      && needs.plan.outputs.builds == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    permissions:
+      contents: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.build) }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      BYSL: julia --startup-file=no -O0 --compile=min dev/bysl.jl
+      GH_TOKEN: ${{ github.token }}
+      TAG: build-${{ github.run_number }}
+      RUN_NO: ${{ github.run_number }}
+    steps:
+      - name: Is there a packed build?
+        id: found
+        run: |
+          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            --jq '[.artifacts[]|select(.name=="handover2-${{ matrix.name }}")]|length')"
+          echo "packed build: $n"
+          if [ "$n" != 0 ]; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.found.outputs.yes == 'true'
+      - uses: ./.github/actions/continue-build
+        if: steps.found.outputs.yes == 'true'
+        with:
+          name: ${{ matrix.name }}
+          from: handover2-${{ matrix.name }}
+          defer: ${{ matrix.defer && '--defer-cleanroom' || '' }}
 
   clean:
     name: clean ${{ matrix.name }}
-    needs: [plan, build]
+    needs: [plan, build, continue, finish]
     if: >-
       ${{ !cancelled() && needs.plan.outputs.has_clean == 'true'
       && (needs.plan.outputs.builds == 'true' || needs.plan.outputs.clean_tag != '') }}

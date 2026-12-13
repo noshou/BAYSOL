@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: LGPL-3.0-or-later
+# A later job of a build that stopped near the time limit of its job: it unpacks the build,
+# resumes it, and then uploads the installer or packs the build again for one more job.
+# The job gives BYSL, GH_TOKEN, TAG and RUN_NO in its environment.
+name: continue-build
+description: Continues a build that stopped near the time limit of its job.
+inputs:
+  name:
+    description: the system
+    required: true
+  from:
+    description: the artifact with the packed build
+    required: true
+  to:
+    description: the artifact to write when this job stops too (empty - it never stops)
+    required: false
+    default: ''
+  defer:
+    description: the option that leaves the clean room to the job clean
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: End time of this job
+      if: inputs.to != ''
+      shell: bash
+      run: echo "BAYSOL_CI_DEADLINE=$(($(date +%s) + 335 * 60))" >> "$GITHUB_ENV"
+    - uses: ./.github/actions/setup-build
+    - uses: ./.github/actions/memory-log
+    - uses: actions/download-artifact@v4
+      with:
+        name: ${{ inputs.from }}
+        path: handover-in
+    - name: Continue the build
+      shell: bash
+      env:
+        DEFER: ${{ inputs.defer }}
+      run: $BYSL ci-run --continue handover-in --threads 4 --out gh-ci-out $DEFER
+    - name: Logs of a failed build
+      # cancelled() also covers a job that reached its time limit
+      if: failure() || cancelled()
+      uses: ./.github/actions/build-logs
+      with:
+        name: ${{ inputs.from }}
+    - name: Did the build hand over?
+      id: state
+      shell: bash
+      run: |
+        if [ -f gh-ci-out/handover.txt ]; then
+          echo "handed=true" >> "$GITHUB_OUTPUT"
+        fi
+    - name: Save the packed build for the next job
+      if: steps.state.outputs.handed == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.to }}
+        path: |
+          gh-ci-out/handover.tar.zst
+          gh-ci-out/handover.txt
+        compression-level: 0
+        retention-days: 1
+        overwrite: true
+        if-no-files-found: error
+    - name: Upload the installer to the draft release
+      if: steps.state.outputs.handed != 'true'
+      uses: ./.github/actions/release-upload
