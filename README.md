@@ -1,8 +1,8 @@
 # BAYSOL: Bayesian CRYSOL
 
 BAYSOL fits SAXS and WAXS curves of proteins and DNA/RNA the way CRYSOL does, but Bayesian. It
-samples the posterior of the nuisance parameters (solvent density, excluded-volume correction,
-hydration-shell contrasts) with NUTS instead of fitting them to a single point. Give it a measured
+samples the posterior of the solvent density and the hydration-shell contrasts with NUTS instead of
+fitting them to a single point, and fits CRYSOL's excluded-volume correction for each draw. Give it a measured
 curve, a 3D structure (PDB or mmCIF) and the buffer recipe. It returns the fit parameters with
 their uncertainties, not one best guess.
 
@@ -97,6 +97,18 @@ bysl <tool> --help           # the usage of one tool
 - Before a commit, run `bysl precommit`: the tool tests, the unit suite, formatting, the line-length check, the Results-table check and a strict docs build.
 
 ## What the numbers mean
+
+Two values describe the physics of the sample: the electron density of the buffer (`rhoE`, ρₑ) and
+the excluded-volume correction (`c1`). Report these two. The hydration-shell and cavity contrasts
+(`deltaRho1` to `3`), the `scale` and the background (`bkgrndCorr`) are nuisance parameters. The data
+constrain them weakly, and they are not physical measurements. Their values can change much between
+seeds, so do not interpret a single value.
+
+A small change of χ² between seeds or processors is expected. The same seed on the same processor
+model gives the same numbers. A different processor model rounds differently, so the sampler takes a
+different path. If the posterior has more than one solution, a run can find a different one, and then
+`c1` changes too. So repeat an important fit with a second seed, and compare `rhoE` and `c1`
+(see [Notes on validating and reporting results](guides/validation-notes.md)).
 
 The reported parameters and uncertainties are conditional on the Gaussian scattering model, the measurement errors and the priors. The errors are not inflated, and no correlated discrepancy is modelled. So a systematic misfit shows up as a large χ², not as wider intervals.
 

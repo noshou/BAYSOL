@@ -28,10 +28,18 @@ runs:
       run: echo "BAYSOL_CI_DEADLINE=$(($(date +%s) + 335 * 60))" >> "$GITHUB_ENV"
     - uses: ./.github/actions/setup-build
     - uses: ./.github/actions/memory-log
-    - uses: actions/download-artifact@v4
-      with:
-        name: ${{ inputs.from }}
-        path: handover-in
+    # not actions/download-artifact: on macOS it stopped in the middle of a 0.8 GB file
+    # and still reported success
+    - name: Download the packed build
+      shell: bash
+      env:
+        FROM: ${{ inputs.from }}
+      run: |
+        gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+          --name "$FROM" --dir handover-in
+        for f in handover.txt handover.tar.zst; do
+          test -s "handover-in/$f" || { echo "missing after the download: $f"; exit 1; }
+        done
     - name: Continue the build
       shell: bash
       env:

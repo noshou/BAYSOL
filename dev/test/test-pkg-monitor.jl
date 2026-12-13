@@ -454,13 +454,25 @@ end
     @test !occursin("no process spawned", outer)
 end
 
-@testset "the tick sleep keeps a 5 ms tick (macOS: a critical timer)" begin
+@testset "the tick wait ends at its deadline with exact and with late timers" begin
+    # a clock that only the fake timer moves; `late` is the factor of each timer
+    for late in (1.0, 1.25, 1.5)
+        now = Ref(0)
+        asked = Int[]
+        wait = ns -> (push!(asked, ns); now[] += round(Int, late * ns))
+        P.deadline_wait(5_000_000; wait, clock = () -> now[])
+        @test 5_000_000 - P.TICK_REST_NS <= now[] <= 5_000_000
+        @test length(asked) <= 8
+    end
+end
+
+@testset "the tick sleep keeps a 5 ms tick (macOS: critical timers)" begin
     @test P.tick_sleep(0.001; os = :linux) === nothing
     @test P.tick_sleep(0.0001; os = :macos) === nothing   # under 1 ms: systemsleep
     if Platform.ismacos()
         gaps = [(t = time_ns(); P.tick_sleep(0.005); (time_ns() - t) / 1.0e6) for _ in 1:60]
-        # measured on the hosted runners: a critical timer 5.1 to
-        # 6.3 ms, poll up to 9.4 ms, usleep 12 to 32 ms
+        # measured on the hosted runners: one critical timer up to 7.6 ms under load,
+        # poll up to 9.4 ms, usleep 12 to 32 ms
         @test sort(gaps)[30] < 7.5   # the median
     else
         skipped("the macOS tick sleep", "the critical timer is the macOS route")

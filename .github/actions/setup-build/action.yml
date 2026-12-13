@@ -18,6 +18,10 @@ runs:
       if: runner.os == 'Linux'
       shell: bash
       run: |
+        # the runner image adds Microsoft's repositories; none of these packages is from
+        # there, and their server can refuse a request (403), which fails the update
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* \
+          /etc/apt/sources.list.d/azure-cli.*
         sudo apt-get update
         sudo apt-get install -y zsh tmux squashfs-tools fuse3 uidmap \
           p7zip-full llvm xz-utils squashfuse

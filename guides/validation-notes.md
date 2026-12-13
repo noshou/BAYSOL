@@ -14,6 +14,11 @@ reviewed it. It is guidance, not a validation.
   sampler settings); the commit, the seed and the architecture; the weakly constrained
   parameters (`deltaRho1` to `3`, `scale`, `bkgrndCorr`) as nuisance parameters with their
   intervals, labelled as weakly identified.
+- *Expect:* small changes of chi² between seeds and processors. The same seed on the same
+  processor model gives the same numbers, but another processor model rounds differently and the
+  sampler takes another path. In a test on 13 December 2026, two of 40 pairs of runs (both of
+  SASDVA2) found another solution: `c1` was 1.18 in one run and 1.21 in the other, and `rhoE`
+  agreed. Each run passed its checks. So compare `c1` over two or more seeds.
 - *Do not report:* a single value of a weakly constrained parameter as a physical quantity (a
   MAP of a multimodal region is the mode that run found); a chi² far below 1 as evidence of a
   good fit; a result found by trying seeds until one converges, without saying so (give the
