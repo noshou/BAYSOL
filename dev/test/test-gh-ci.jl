@@ -423,6 +423,156 @@ end
           endswith(pushes[1][4], "-linux-x64")
 end
 
+@testset "the branch name carries --only and --fit (after __)" begin
+    t = DateTime(2026, 12, 11, 8, 0, 0)
+    @test GhCi.branch_name(["linux-arm64"], t; fit = ["SASDJ66", "SASDX52"]) ==
+          "gh-ci/20261211080000-linux-arm64__fit=SASDJ66,SASDX52"
+    @test GhCi.branch_name(collect(GhCi.SYSTEMS), t; only = ["build", "unit-tests"]) ==
+          "gh-ci/20261211080000-all__only=build,unit-tests"
+    @test GhCi.branch_name(["linux-x64"], t; only = ["build"], fit = ["A-1"]) ==
+          "gh-ci/20261211080000-linux-x64__only=build__fit=A-1"
+    @test GhCi.branch_name(["linux-x64"], t) == "gh-ci/20261211080000-linux-x64"
+end
+
+@testset "the option values are not system names (the daemon locks)" begin
+    @test GhCi.lock_systems(["linux-x64", "--fit", "SASDJ66"]) == ["linux-x64"]
+    @test GhCi.lock_systems(["--only", "build", "windows-x64"]) == ["windows-x64"]
+    @test GhCi.lock_systems(["--only", "build"]) == collect(GhCi.SYSTEMS)
+    @test GhCi.lock_systems(["--fit", "A1", "--no-wait"]) == collect(GhCi.SYSTEMS)
+end
+
+@testset "--only and --fit: parsed in gh-ci, bad values fail with status 2" begin
+    status, out = run_tool("gh-ci", "linux-x64", "--fit", "A__B", "--dry-run")
+    @test status == 2 && says(out, "bad fit ID")
+    status, out = run_tool("gh-ci", "linux-x64", "--only", "nope", "--dry-run")
+    @test status == 2 && says(out, "bysl gh-ci: unknown step 'nope'")
+end
+
+@testset "the dry run shows the branch and the options" begin
+    status, out = run_tool("gh-ci", "linux-arm64", "--fit", "SASDJ66,SASDX52", "--dry-run")
+    @test status == 0
+    @test says(out, "branch:  gh-ci/", "linux-arm64__fit=SASDJ66,SASDX52",
+        "ci-run:  --fit SASDJ66,SASDX52", "(no build: the clean jobs do not run)")
+    io = IOBuffer()
+    @test GhCi.control(["windows-x64", "--only", "build", "--dry-run"]; out = io) == 0
+    @test says(String(take!(io)), "ci-run:  --only build", "matrix clean: [{")
+end
+
+@testset "a run with --fit and no build: no clean job, no tag, exit 0" begin
+    done = view_json("completed", "success", [
+        job("windows-x64", "completed", "success"),
+    ])
+    runner, calls = fake_runner([done])
+    io = IOBuffer()
+    status = GhCi.control(["windows-x64", "--fit", "SASDJ66"]; runner, sleeper = noop,
+        out = io, interval = 0)
+    text = String(take!(io))
+    @test status == 0
+    @test says(text, "=== summary (run 42)", "windows-x64")
+    @test !occursin("draft release tag", text) && !occursin("not run", text)
+    @test occursin("released: windows-x64", text) && deleted(calls)
+end
+
+@testset "a run with no build: system_done, summary and jobs without clean" begin
+    as_jobs(js) = JSON3.read(JSON3.write(js))
+    build_only = as_jobs([job("windows-x64", "completed", "success")])
+    @test !GhCi.system_done("windows-x64", build_only)
+    @test GhCi.system_done("windows-x64", build_only; builds = false)
+    @test GhCi.wanted_jobs(["windows-x64"]) == ["windows-x64", "clean windows-x64"]
+    @test GhCi.wanted_jobs(["windows-x64"]; builds = false) == ["windows-x64"]
+    rows = GhCi.summary_rows(["windows-x64"], build_only; builds = false)
+    @test rows[1].clean == "-" && GhCi.all_passed(rows)
+    text = GhCi.summary_text(rows, 42; builds = false)
+    @test !occursin("draft release tag", text)
+end
+
+# The plan job of ci.yml: its `run:` script, as the workflow file has it.
+function plan_script()::String
+    lines = readlines(joinpath(repo_dir, ".github", "workflows", "ci.yml"))
+    i = findfirst(l -> strip(l) == "id: plan", lines)
+    i === nothing && error("no step with id: plan in ci.yml")
+    j = findfirst(==("        run: |"), lines[i:end]) + i - 1
+    body = String[]
+    for l in lines[(j+1):end]
+        isempty(strip(l)) && (push!(body, ""); continue)
+        startswith(l, " "^10) || break
+        push!(body, l[11:end])
+    end
+    return join(body, "\n") * "\n"
+end
+
+# Runs the plan script with bash, the branch `ref` as REF. Returns the exit status, the
+# text of the script and the GITHUB_OUTPUT file.
+function run_plan(ref::AbstractString)
+    bash = need_tool("bash")
+    dir = scratch_dir()
+    script = joinpath(dir, "plan.sh")
+    write(script, plan_script())
+    output = joinpath(dir, "github-output.txt")
+    env = Dict{String,String}(ENV)
+    env["REF"] = String(ref)
+    env["GITHUB_OUTPUT"] = Platform.posix_path(output)
+    buf = IOBuffer()
+    cmd = setenv(ignorestatus(Cmd([bash, Platform.posix_path(script)])), env)
+    p = run(pipeline(cmd; stdout = buf, stderr = buf))
+    return (p.exitcode, String(take!(buf)), isfile(output) ? read(output, String) : "")
+end
+
+@testset "the plan job of ci.yml reads the options (bash, six refs)" begin
+    s = "gh-ci/20261211080000-"
+    status, text, out = run_plan("ci")
+    @test status == 0 && says(out, "builds=true\n", "ci_args=\n")
+    status, text, out = run_plan(s * "linux-arm64__fit=SASDJ66,SASDX52")
+    @test status == 0 && says(out, "builds=false\n", "ci_args=--fit SASDJ66,SASDX52\n")
+    status, text, out = run_plan(s * "all__only=build,unit-tests__fit=SASDJ66")
+    @test status == 0 && says(out, "builds=true\n",
+        "ci_args=--only build,unit-tests --fit SASDJ66\n")
+    status, text, out = run_plan(s * "windows-x64+macos-arm64__only=unit-tests")
+    @test status == 0 && says(out, "builds=false\n", "ci_args=--only unit-tests\n")
+    status, text, out = run_plan(s * "linux-x64__fit=A\$(id)")
+    @test status == 1 && says(text, "::error::bad fit IDs")
+    @test !says(out, "ci_args=")
+    status, text, out = run_plan(s * "linux-x64__only=fits")
+    @test status == 1 && says(text, "::error::unknown step fits")
+end
+
+@testset "the plan job reads __clean: only the clean rooms of a draft release" begin
+    s = "gh-ci/20261211080000-"
+    status, text, out = run_plan(s * "windows-x64+macos-arm64__clean=build-21")
+    @test status == 0 && says(out, "builds=false\n", "clean_tag=build-21\n", "build=[]\n")
+    @test says(out, "has_clean=true\n", "has_build=false\n")
+    status, text, out = run_plan(s * "windows-x64__clean=build-21__only=build")
+    @test status == 1 && says(text, "::error::clean excludes other options")
+    for bad in ("v0.6.0", "build-", "build-1x", "x;y")
+        status, text, out = run_plan(s * "windows-x64__clean=" * bad)
+        @test status == 1 && says(text, "::error::bad release tag")
+    end
+end
+
+@testset "the plan job reads the seeds: numbers, at most 40, and only with fit" begin
+    s = "gh-ci/20261211080000-"
+    status, text, out = run_plan(s * "linux-x64__fit=SASDJ66__seeds=0,1,0")
+    @test status == 0 && says(out, "builds=false\n",
+        "ci_args=--fit SASDJ66 --seeds 0,1,0\n")
+    status, text, out = run_plan(s * "all__only=build__fit=SASDJ66__seeds=7")
+    @test status == 0 && says(out, "builds=true\n",
+        "ci_args=--only build --fit SASDJ66 --seeds 7\n")
+    status, text, out = run_plan(s * "linux-x64__seeds=1")
+    @test status == 1 && says(text, "::error::seeds need fit")
+    @test !says(out, "ci_args=")
+    for bad in ("1,x", "1,,2", "1,2,", "-1")
+        status, text, out = run_plan(s * "linux-x64__fit=A1__seeds=" * bad)
+        @test status == 1 && says(text, "::error::bad seeds")
+    end
+    forty = join(0:39, ",")
+    status, text, out = run_plan(s * "linux-x64__fit=A1__seeds=" * forty)
+    @test status == 0 && says(out, "ci_args=--fit A1 --seeds " * forty * "\n")
+    status, text, out = run_plan(s * "linux-x64__fit=A1__seeds=" * join(0:40, ","))
+    @test status == 1 && says(text, "::error::more than 40 seeds")
+    status, text, out = run_plan(s * "linux-x64__fit=A1__seeds=1__seeds=2")
+    @test status == 1 && says(text, "::error::repeated option seeds")
+end
+
 @testset "the real runner: directory, variables, status, and a missing program" begin
     dir = scratch_dir()
     exec = collect(String, Base.julia_cmd().exec)
@@ -434,6 +584,35 @@ end
     status, out, err = GhCi.real_runner(["bysl-no-such-program-xyz"];
         dir, env = Dict{String,String}())
     @test status == 127 && out == "" && !isempty(err)
+end
+
+@testset "--seeds: the branch segment, and the plan of the seeds" begin
+    t = DateTime(2026, 12, 11, 4, 15, 0)
+    @test GhCi.branch_name(["linux-x64"], t; fit = ["SASDJ66"], seeds = [0, 1, 2]) ==
+          "gh-ci/20261211041500-linux-x64__fit=SASDJ66__seeds=0,1,2"
+    @test GhCi.branch_name(["linux-x64"], t; only = ["build"], fit = ["A1"], seeds = [4]) ==
+          "gh-ci/20261211041500-linux-x64__only=build__fit=A1__seeds=4"
+    runner, calls = fake_runner([nothing])
+    io = IOBuffer()
+    status =
+        GhCi.control(["linux-x64", "--fit", "SASDJ66", "--seeds", "0,7,0", "--dry-run"];
+            runner, out = io)
+    text = String(take!(io))
+    @test status == 0 && isempty(calls)
+    @test says(text, "__fit=SASDJ66__seeds=0,7,0", "ci-run:  --fit SASDJ66 --seeds 0,7,0")
+end
+
+@testset "--seeds: a seed without --fit, or a bad list, fails with status 2" begin
+    status, out = run_tool("gh-ci", "linux-x64", "--seeds", "1", "--dry-run")
+    @test status == 2 && says(out, "--seeds needs --fit")
+    for bad in ("1,x", "1,,2", "-1", join(0:40, ","))
+        status, out = run_tool("gh-ci", "linux-x64", "--fit", "A1", "--seeds", bad,
+            "--dry-run")
+        @test status == 2 && says(out, "bad --seeds")
+    end
+    status, out = run_tool("gh-ci", "linux-x64", "--fit", "A1", "--seeds", join(0:39, ","),
+        "--dry-run")
+    @test status == 0
 end
 
 end # module TGhCi

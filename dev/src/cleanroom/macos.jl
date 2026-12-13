@@ -2,7 +2,9 @@
 
 # The macOS runner: the shipped disk image installed under `sandbox-exec`, with an empty
 # home, no inherited environment and the build machine's tools out of reach. It is the same
-# macOS as the host, not a clean machine; an older macOS is not a target.
+# macOS as the host, not a clean machine; an older macOS is not a target. Where `sudo` needs
+# no password (a CI runner), the steps run as a new user of this Mac as well: a second wall
+# next to the empty home and the hidden folders.
 
 "The `PATH` of a macOS clean-room step: the system's own folders only."
 const MACOS_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
@@ -30,18 +32,56 @@ function macos_profile(hidden)::String
 end
 
 """
-    macos_command(script, root, profile) -> Cmd
+    macos_command(script, root, profile; user = nothing) -> Cmd
 
 `script` run by zsh in the sandbox of the file `profile`, with an empty environment whose
 home and temporary folder are inside `root`. It starts in that home: the caller's folder
-is hidden, and a program that asks for its working folder would fail there.
+is hidden, and a program that asks for its working folder would fail there. With a `user`
+(see [`macos_fresh_user`](@ref)) the command runs as that user, through `sudo`. The folder
+`root/tools` is first on the `PATH` (see [`run_macos`](@ref)).
 """
 function macos_command(script::AbstractString, root::AbstractString,
-    profile::AbstractString)::Cmd
+    profile::AbstractString; user = nothing)::Cmd
+    path = root * "/tools:" * MACOS_PATH
     cmd = `/usr/bin/env -i HOME=$(root * "/home") TMPDIR=$(root * "/tmp") USER=tester
-        PATH=$MACOS_PATH $SANDBOX_EXEC -f $profile /bin/zsh -f -c $script`
+        PATH=$path $SANDBOX_EXEC -f $profile /bin/zsh -f -c $script`
+    user === nothing || (cmd = `/usr/bin/sudo -n -u $user $cmd`)
     return Cmd(cmd; dir = root * "/home")
 end
+
+"The name of the user that the steps run as when `sudo` needs no password."
+const MACOS_CLEAN_USER = "baysolclean"
+
+"""
+    macos_fresh_user(; sudo_free, create) -> Union{String,Nothing}
+
+Creates a new user of this Mac (`sysadminctl -addUser`, no home folder: the steps use a home
+folder inside the scratch folder) and returns its name, or `nothing` when `sudo` asks for a
+password (a developer's Mac: the sandbox and the empty home are used alone). `sudo_free() ->
+Bool` and `create(name) -> Bool` are arguments for the tests.
+"""
+function macos_fresh_user(; sudo_free = () -> quiet_success(`/usr/bin/sudo -n true`),
+    create = name -> quiet_success(
+        `/usr/bin/sudo -n /usr/sbin/sysadminctl -addUser $name -password clean-room-pw`,
+    ),
+)::Union{String,Nothing}
+    sudo_free() || return nothing
+    return create(MACOS_CLEAN_USER) ? MACOS_CLEAN_USER : nothing
+end
+
+"True when `cmd` ran and exited with 0; false when it failed or the program is missing."
+function quiet_success(cmd::Cmd)::Bool
+    try
+        return Base.run(pipeline(ignorestatus(cmd); stdout = devnull,
+            stderr = devnull)).exitcode == 0
+    catch
+        return false
+    end
+end
+
+"Removes the user that [`macos_fresh_user`](@ref) made."
+macos_drop_user(name::AbstractString) =
+    Base.run(ignorestatus(`/usr/bin/sudo -n /usr/sbin/sysadminctl -deleteUser $name`))
 
 """
     macos_scenario(root; installer, workload, project, home) -> Vector{Step}
@@ -226,37 +266,70 @@ end
 """
     run_macos(installer, cache; workload, project, io, home, runner) -> Bool
 
-Runs [`macos_scenario`](@ref) in a fresh temporary folder (not under `cache`, which is in
-the hidden home), then detaches what is still mounted and removes the folder. A failed step
-prints its output. `runner(cmd) -> (code, text)` is an argument for the tests.
+Runs [`macos_scenario`](@ref) in a fresh temporary folder (not under `cache`,
+which is in the hidden home), then detaches what is still mounted and removes
+the folder. A failed step prints its output. `runner(cmd) -> (code, text)` is
+an argument for the tests. `applesauce` is the path of the host's program (or
+`nothing`), copied into the scratch folder for the installer.
 """
 function run_macos(installer::AbstractString, cache::AbstractString; workload = nothing,
     project::AbstractString = "SASDMJ9", io::IO = stdout,
-    home::AbstractString = homedir(), runner = captured)::Bool
-    root = realpath(mktempdir())
+    home::AbstractString = homedir(), runner = captured, user = macos_fresh_user(),
+    applesauce = Sys.which("applesauce"),
+)::Bool
+    # The temporary folder of this user is closed to every other one: with a new user the
+    # scratch folder is in /private/tmp, which every user can enter.
+    root = realpath(user === nothing ? mktempdir() : mktempdir("/private/tmp"))
+    user === nothing || chmod(root, 0o755)
     ok = true
     try
         foreach(d -> mkpath(joinpath(root, d)), ("home", "tmp", "dl", "dl2", "noapps"))
         cp(installer, joinpath(root, "dl", basename(installer)))
         cp(installer, joinpath(root, "dl2", basename(installer)))
+        # The installer installs applesauce by default (Homebrew),
+        # as ditto leaves `baysol` uncompressed. Homebrew is hidden
+        # here, so the host's applesauce is put on the PATH.
+        mkpath(joinpath(root, "tools"))
+        if applesauce === nothing
+            println(io, "no applesauce on this Mac (brew install ",
+                "Dr-Emann/homebrew-tap/applesauce): the compression check will fail")
+        else
+            cp(realpath(applesauce), joinpath(root, "tools", "applesauce"))
+        end
         if workload !== nothing
             mkpath(joinpath(root, "workload"))
             cp(joinpath(workload, project), joinpath(root, "workload", project))
         end
         profile = joinpath(root, "profile.sb")
         write(profile, macos_profile(macos_hidden(realpath(home))))
+        # the files belong to the new user, who must read and write all of them
+        user === nothing ||
+            Base.run(`/usr/bin/sudo -n /usr/sbin/chown -R $user $root`)
         for s in macos_scenario(root; installer, workload, project, home = realpath(home))
             if !isempty(s.skip)
                 println(io, "FAILED (skipped): ", s.name, ": ", s.skip)
                 ok = false
                 continue
             end
-            code, text = runner(macos_command(s.script, root, profile))
+            code, text = runner(macos_command(s.script, root, profile; user))
             good, detail = s.check(code, text)
             println(io, good ? "ok      " : "FAIL    ", "macos: ", s.name, ": ", detail)
             good || (println(io, text); ok = false)
         end
     finally
+        if user !== nothing
+            # the new user's mounts and files are not open to this one: detach and take
+            # the files back before anything is looked at
+            foreach(("mnt", "mnt2")) do m
+                quiet_success(
+                    `/usr/bin/sudo -n /usr/bin/hdiutil detach $(joinpath(root, m))
+                    -force`,
+                )
+            end
+            me = ENV["USER"]
+            Base.run(ignorestatus(`/usr/bin/sudo -n /usr/sbin/chown -R $me $root`))
+            macos_drop_user(user)
+        end
         for m in ("mnt", "mnt2")
             at = joinpath(root, m)
             isdir(at) && !isempty(readdir(at)) &&

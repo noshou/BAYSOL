@@ -778,7 +778,9 @@ winOr(win, other) = Platform.iswindows() ? win : other
             lnk = joinpath(t, "BAYSOL.lnk")
             SetupWizard._makeShortcut(lnk, target, ico, t)
             @test isfile(lnk)
-            @test lowercase(SetupWizard._shortcutTarget(lnk)) == lowercase(target)
+            # a temporary folder can be in the 8.3 form
+            # (`RUNNER~1`); the link keeps the long form
+            @test lowercase(SetupWizard._shortcutTarget(lnk)) == lowercase(realpath(target))
             @test SetupWizard._shortcutTarget(joinpath(t, "none.lnk")) === nothing
             # the uninstall helper removes folders whose names hold shell characters
             names = ["sp ace", "dollar\$env", "uni-\u00e9-\u00df-\u65e5\u672c",

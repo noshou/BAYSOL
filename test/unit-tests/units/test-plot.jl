@@ -552,7 +552,8 @@ end
             @test all(l -> startswith(l, "machine."), machine)
             @test all(
                 k -> haskey(kv(machine), k),
-                ("machine.os", "machine.cpu", "machine.cpus", "machine.threads",
+                ("machine.os", "machine.arch", "machine.cpu", "machine.cpu_target",
+                    "machine.cpus", "machine.threads",
                     "machine.memory_gib", "machine.loadStart", "machine.free_gib_end",
                     "machine.peak_rss_gib"))
             @test startswith(machine[end], "machine.peak_rss_gib")

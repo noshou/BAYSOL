@@ -100,7 +100,8 @@ function main(task::AbstractString, args::AbstractVector{<:AbstractString})::Int
             Common.fail("bysl", "unknown task $task (bysl help lists them)")
         tool, _ = table[task]
         rest, env = Common.take_threads(String.(args))
-        return Common.with(Common.EXTRA_ENV => env) do
+        # merged, not replaced: a `ci-run` seed sets a variable for its nested `fits` call
+        return Common.with(Common.EXTRA_ENV => merge(Common.EXTRA_ENV[], env)) do
             something(tool.run(rest), 0)
         end
     catch err

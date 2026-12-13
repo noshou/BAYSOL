@@ -173,7 +173,7 @@ function runSasdp74(
     nAdapt::Int = N_ADAPT,
 )
     s, data = seedSasdp74(run)
-    res = BAYSOL.runModel(s, nSamples, nAdapt)
+    res = BAYSOL.runModel(s, nSamples, nAdapt; rngSeed = SASDP74_FIT_SEED)
     return res, s.fw.formFactorLog, s.fw.nAtoms, data
 end
 

@@ -375,24 +375,16 @@ end
     end
 end
 
-@testset "trace fits: a failed fit fails the stage unless it is allowed" begin
-    allowed = P.TRACE_MAY_FAIL
+@testset "trace fits: a failed fit fails the stage unless its c1 saturated" begin
     @test P.trace_failures(String[]) == (String[], String[])
-    @test P.trace_failures(["SASDX52", "SASDAP8"]; tolerated = allowed) ==
-          (String[], ["SASDX52", "SASDAP8"])
-    @test P.trace_failures(["SASDJ66", "SASDX52"]; tolerated = allowed) ==
-          (["SASDJ66"], ["SASDX52"])
-    # a workload fit and a synthetic fit are never allowed, even when listed
-    @test P.trace_failures(["SASDMJ9"]; tolerated = ["SASDMJ9"]) == (["SASDMJ9"], String[])
-    @test P.trace_failures(["SYN-1"]; tolerated = allowed) == (["SYN-1"], String[])
-    # macOS tolerates nothing (no seed may fail there); every other system the list
-    @test P.trace_tolerated() == (Sys.isapple() ? String[] : allowed)
-    @test P.trace_failures(["SASDX52"]) ==
-          (Sys.isapple() ? (["SASDX52"], String[]) : (String[], ["SASDX52"]))
+    # no fit is tolerated on any system: the compile coverage is never given up
+    @test P.trace_failures(["SASDX52", "SASDAP8", "SASDP74", "SASDJ66"]) ==
+          (["SASDX52", "SASDAP8", "SASDP74", "SASDJ66"], String[])
+    @test !isdefined(P, :TRACE_MAY_FAIL) && !isdefined(P, :trace_tolerated)
     # a fit that ended with a saturated c1 is a warning on every system, not a workload fit
-    @test P.trace_failures(["SASDJ66"]; tolerated = String[], saturated = ["SASDJ66"]) ==
+    @test P.trace_failures(["SASDJ66"]; saturated = ["SASDJ66"]) ==
           (String[], ["SASDJ66"])
-    @test P.trace_failures(["SASDMJ9"]; tolerated = String[], saturated = ["SASDMJ9"]) ==
+    @test P.trace_failures(["SASDMJ9"]; saturated = ["SASDMJ9"]) ==
           (["SASDMJ9"], String[])
     mktempdir() do d
         log = joinpath(d, "fit.log")
@@ -406,8 +398,6 @@ end
         write(log, "NotConvergedError: the run did not converge")
         @test P.c1_saturated(log) === nothing
     end
-    # the allowlist names real, non-workload entries
-    @test all(id -> id in P.TRACE_FITS && !(id in P.WORKLOAD), P.TRACE_MAY_FAIL)
 end
 
 @testset "logical cores, macOS deployment target, MiB rows" begin

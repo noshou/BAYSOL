@@ -251,7 +251,7 @@ untouched), the Julia tests of the TUI, then every project of `WORKLOAD`
 once through the command line and once through the interface's run code
 (`trace_project_runs`), and the output variants (`trace_output_variants`). A fit that
 fails is reported and does not stop the stage, but the stage ends in an error after
-everything ran unless every failed fit is in `TRACE_MAY_FAIL` ([`trace_failures`](@ref),
+everything ran unless every failed fit ended with a saturated c1 ([`trace_failures`](@ref),
 a warning); one that finished before an interruption
 (its `<ID>.done` marker) is not run again. The merged statements are
 `<work>/statements.jl` (`merge_statements`, restricted to `app_modules`).
@@ -320,10 +320,6 @@ function stage_trace(work)
             "$(saturated[id])): the model is not to be trusted, the build goes on";
             terminal = true)
     end
-    tolerated = filter(id -> !haskey(saturated, id), warned)
-    isempty(tolerated) || note(
-        "  trace: WARNING, tolerated failed fits (compile coverage only): " *
-        join(tolerated, ", "); terminal = true)
     if !isempty(fatal)
         # the partial work is kept: a resume reruns only the fits without a marker
         throw(
