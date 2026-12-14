@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # the fits subcommands run, list, diagnose, profile and bench (modules Fit to Bench)
 

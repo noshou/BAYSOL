@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # text helpers shared by every part: number formatting, JSON dumps and loads (Layout)
 

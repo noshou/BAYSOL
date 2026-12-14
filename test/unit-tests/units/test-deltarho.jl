@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/inference/priors.jl: the κ-parameterised bounded-Beta
 # δρ₁/δρ₂/δρ₃ priors.

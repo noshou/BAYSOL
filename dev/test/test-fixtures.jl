@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The fixture archives (`bysl fixtures`, dev/src/fixture-store.jl) on a synthetic
 # experiments folder: nothing of the real fixtures is touched, no fit runs.

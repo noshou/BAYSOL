@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of `bysl deps`: which items apply on which system, the report and its exit status,
 # the install command of each system, and the installer with a runner that never installs.

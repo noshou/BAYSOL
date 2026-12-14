@@ -3,6 +3,9 @@ uuid = "f10a6c88-74b5-485f-9c8c-589f8f9e3c2a"
 version = "0.6.0"
 release_name = "yãoonda"
 authors = ["noshou"]
+license = "GPL-3.0-or-later"
+copyright = "Nathan Shea Ouedraogo"
+release_year = "2026"
 
 [deps]
 AdvancedHMC = "0bf59076-c3b1-5ca4-86bd-e02cd72cde3d"

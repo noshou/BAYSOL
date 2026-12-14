@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The worker thread of the plot viewer's frames: it answers each request of
 // `frame/render.ts` with a frame, or with the reason it failed.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of the retry-ladder setting (`LADDER`, kind `ladder`): a map from failure class to
 // rungs. The catalog binds the settings a rung may override, `validateValue` refuses what

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The add flow of the solutes table, as a state machine without a terminal. The four add
 // keys (`^n` non-biological solute, `^p` polymer, `^f` protein file, `^e` DNA or RNA file)

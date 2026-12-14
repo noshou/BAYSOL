@@ -1,6 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The stored zip the program writes itself (src/core/zip-writer.ts): the classic format
 // below its limits and zip64 above them. A real 4 GiB zip is out of reach of a unit test,

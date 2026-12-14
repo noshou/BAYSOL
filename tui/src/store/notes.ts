@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Notes: the titled free-text notes that a project, a buffer or a recipe may carry, as the
 // optional `"notes"` array of their file, and the pure rules of a list of them.

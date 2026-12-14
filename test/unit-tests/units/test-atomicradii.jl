@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/molecular-structure/atomic-radii.jl: ion-string parsing, the
 # ionKey round-trip, the raw table lookups, and the resolveOne fallback chain.

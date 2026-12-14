@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Solutes: the solute rows, the index and the wording. The vocabulary of the add flow
 // (names dropdown, params of a row, states, events, steps) is in `./add/state.ts`.

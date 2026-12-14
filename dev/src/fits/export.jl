@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # `bysl fits export`: turns finished fitting tests (test/fitting_tests/<ID>/) into what the
 # terminal interface reads, so nothing is typed by hand. The output is a PROJECT

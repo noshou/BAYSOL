@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The small line under the sidebar's "BAYSOL.jl": the release a page documents
 # (ex: `v0.3.0-wʋsg_n_yɩɩda`: the tag, then its name, which is the tag's message) or `dev`.

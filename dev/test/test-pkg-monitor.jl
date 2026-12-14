@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of `pkg-monitor.jl`: the sampler that is opened once per build. The logic runs on
 # fake readers (any system); the real reader is exercised on Windows with real children.

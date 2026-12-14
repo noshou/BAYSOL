@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // `open runs`, the screen of the project menu that leads to the file viewer. A run's
 // `run.LOG` (`^l`) is the logs menu's `RunLogScreen` (`menus/logs-menu.tsx`, the one

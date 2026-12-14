@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of store/view/column-descriptions.ts: every column the pipeline writes has one
 // sentence, each fits the status line of an 80-column terminal.

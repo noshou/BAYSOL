@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of dev/scripts/extract-formfactor.jl on a tiny synthetic
 # xraydb.sqlite: the rows and blobs it writes, the de-duplication of repeated

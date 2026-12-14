@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The `Seed` of a fitting test, built without fitting it. Included by the developer tools
 # in this directory (`diagnose.jl`, `child.jl`). It is not part of the package and not

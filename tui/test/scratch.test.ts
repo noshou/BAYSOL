@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of core/scratch.ts: where the temporary files are, the sweeps at start, the exit
 // hook, the periodic maintenance. Folders are made for the test (an injected base), and the

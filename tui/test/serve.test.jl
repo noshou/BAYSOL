@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises tui/julia/src/serve.jl: `serveProject`, the warm-up process of the interface.
 # It says `ready`, waits for ONE JSON line (project, temperature, run folder, cache) and

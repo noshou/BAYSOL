@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Workbooks in a run's archive. A `.xlsx` is a zip of XML files, so it is already
 // compressed and 7-Zip can do little with it; the archive holds each workbook as the

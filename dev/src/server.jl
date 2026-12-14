@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The daemon behind the launcher `dev/bysl.jl`: a Julia process that stays alive with the
 # tools compiled, so a command costs milliseconds instead of a start-up and a compile.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Archive: the 7z archive of a finished run, packed and read through 7-Zip (the `7zip-bin`
 // binary, driven by `node-7z`; a 7-Zip on the PATH when the bundled one cannot run).

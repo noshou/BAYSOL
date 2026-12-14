@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Sixel support detection: asks the terminal, never guesses from environment variables.
 // Three queries are sent in one write, the Primary Device Attributes LAST (every terminal

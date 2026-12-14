@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises the pure-Julia form-factor backend: src/scattering/form-factor.jl.
 # f(q,E) = f0(s) + f1(E) + i*f2(E), s = q/(4pi), from the bundled

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # `bysl pkg`: builds the packaged app, one bundle of three executables, for THIS system
 # (juliac and Nuitka do not cross-compile). The scratch folder (`--work`) lives in the

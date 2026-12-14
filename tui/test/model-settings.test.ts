@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of the settings of single models (`model-settings.json`): the store, the rule
 // that run-level settings are never per model (checked against the Julia source), the

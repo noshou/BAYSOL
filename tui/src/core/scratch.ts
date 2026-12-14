@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Scratch space: every temporary folder this program makes (the `.xlsx` copies the viewers
 // open, the models of a running fit, the staging folders of an archive rewrite, ...) lives

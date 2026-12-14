@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/inference/statistics/ (the `StatBuffer` and its recorders) and
 # `writeStatistics` of src/pipeline/log.jl: bounded size, flushes at a phase boundary and

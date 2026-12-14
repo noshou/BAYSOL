@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of Harvest: the mean PMV uncertainty, the solute index and the residue
 # table, on small tables.

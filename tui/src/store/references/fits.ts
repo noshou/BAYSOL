@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Reference fits: the reference curves of a project, kept in `<project>/reference-fit.7z`
 // (`store/packs.ts`, notes/models-7z.md) or, in a project that has no archive yet, in its

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The raster cache: the rasterised figure (the pixels the sixel encoder reads), kept
 // compressed in the run so that showing a plot, a zoom or a pan never rasterises the

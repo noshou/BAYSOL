@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of the help screen text and of the setup wizard call
 // (`screens/menus/help-screen.tsx`,

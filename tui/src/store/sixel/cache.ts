@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The sixel cache: the escape sequence of a plot kept in the run, so a figure is not
 // rasterised and encoded again each time it is shown.

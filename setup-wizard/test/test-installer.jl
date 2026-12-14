@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Included by runtests.jl inside its test set: the exit statuses of `baysol setup
 # --installer`, the ownership rule of the uninstall and the Dock pin of macOS.

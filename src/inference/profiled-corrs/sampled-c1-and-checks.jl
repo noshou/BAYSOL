@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The profiled likelihood, part 3: the derivative in c1 and the centring of a sampled
 # c1 (`_dllDc1`, `_c1Centre`), the profile entry point (`profiledCorrs`), and the checks

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Native files inside the single executable. A program or a native Node addon cannot run
 // from the executable's own bytes, so the build stores each one as an asset

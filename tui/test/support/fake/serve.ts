@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // A stand-in for `baysol serve` in the tests of the warm-up: it records its pid (and
 // the threads it was given) in `FAKE_PIDFILE`, prints `ready` after `FAKE_READY_MS`

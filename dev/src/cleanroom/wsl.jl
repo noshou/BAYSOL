@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The live WSL runs: the wsl command, the WSL cache, distributions, run_wsl.
 

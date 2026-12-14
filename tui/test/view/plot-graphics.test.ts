@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of the pure parts of the graphics view of the plots (store/view/plot-graphics.ts)
 // and

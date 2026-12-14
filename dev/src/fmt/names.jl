@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The release name, the setting names, the kebab-case names of files and folders.
 
@@ -7,6 +7,40 @@
 # A hard cap on the release name `v<version>-<release_name>`: a longer one is hard to read
 # where it is shown.
 const MAX_VERSION_NAME_LENGTH = 35
+
+# The columns of the main menu that the line under the logo cannot use: the margin of the
+# screen and the space on each side of the line.
+const CAPTION_MARGIN = 4
+
+# The source file that sets the smallest width of the terminal interface.
+const MIN_COLUMNS_FILE = "tui/src/ui/interaction.tsx"
+
+"""
+The smallest width of the terminal interface in the text `text` of its source file (`export
+const minColumns = 80`), or `nothing` if the text does not set it.
+"""
+function min_columns(text::AbstractString)
+    found = match(r"(?m)^export const minColumns = (\d+)", text)
+    return found === nothing ? nothing : parse(Int, found[1])
+end
+
+"""
+What is wrong with the line `v<version> <release_name> · © <year> <holder> · <license>` of
+the Project.toml text `toml`, or `nothing` if it fits in a terminal interface that is
+`columns` wide at least.
+"""
+function caption_problem(toml::AbstractString, columns::Integer)
+    field(key) = match(Regex("^$key\\s*=\\s*\"([^\"]*)\"", "m"), toml)
+    keys = ("release_year", "copyright", "license", "version", "release_name")
+    found = map(field, keys)
+    any(isnothing, found) && return "a key of $(join(keys, ", ")) is missing"
+    year, holder, license, version, release = map(m -> m[1], found)
+    n = char_count("v$version $release · © $year $holder · $(license_label(license))")
+    limit = columns - CAPTION_MARGIN
+    n > limit || return nothing
+    return "the main menu line has $n characters, the limit is $limit " *
+           "(the smallest width is $columns)"
+end
 
 """
 The release name `v<version>-<release_name>` of the Project.toml text `toml`, or `nothing`
@@ -161,7 +195,17 @@ end
 # problem and returns false, or returns true.
 function check_version_name()
     path = in_root("Project.toml")
-    problem = isfile(path) ? version_problem(slurp8(path)) : nothing
-    problem === nothing || println(WHO, ": Project.toml: ", problem)
-    return problem === nothing
+    isfile(path) || return true
+    toml = slurp8(path)
+    problems = String[p for p in (version_problem(toml),) if p !== nothing]
+    source = in_root(MIN_COLUMNS_FILE)
+    if isfile(source)
+        columns = min_columns(slurp8(source))
+        found =
+            columns === nothing ? "$MIN_COLUMNS_FILE does not set `minColumns`" :
+            caption_problem(toml, columns)
+        found === nothing || push!(problems, found)
+    end
+    foreach(p -> println(WHO, ": Project.toml: ", p), problems)
+    return isempty(problems)
 end

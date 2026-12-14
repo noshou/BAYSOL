@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Buffer: `buffer.json` of a project, its rows, conditions and checks, and the saved
 // recipes (`recipes.json`: named buffers).

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The macOS runner: the shipped disk image installed under `sandbox-exec`, with an empty
 # home, no inherited environment and the build machine's tools out of reach. It is the same

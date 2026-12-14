@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Folds the per-species multipoles B_lm (from speciesMultipoles) into the species Gram
 # matrix G(q), and bundles G with what the fit needs to evaluate the excluded-volume

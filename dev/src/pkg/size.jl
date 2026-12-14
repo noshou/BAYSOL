@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # `bysl pkg size`: where the bytes of a bundle are, and the size rows of the build log.
 # Included into `PkgTool`.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests for src/data-grid/ (data-grid.jl, shannon.jl, ...): the exact point-cloud diameter,
 # the Shannon binning of a measured curve, the model curve on the

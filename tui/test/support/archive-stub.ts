@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // A stand-in for 7-Zip that needs no compiler and works the same on every OS: the tests
 // run `node` itself as the archive tool with `NODE_OPTIONS=--import <this file>`. Node

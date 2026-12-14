@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Rasterising a figure file (PDF, SVG or PNG) into RGBA pixels, the WHOLE figure scaled to
 // fit a pixel box with its aspect kept (the result is at most the box, not padded to it).

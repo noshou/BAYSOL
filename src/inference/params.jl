@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The tunable constants of `Inference`: prior shapes and bounds, the c1 search, the MAP
 # search, the NUTS sampler, and the chains. Guardrails and numerical internals are not

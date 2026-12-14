@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises what the structure readers keep of a nucleic acid: `nucleotideSelector`,
 # `loadMolecule`, the canonical .pdb that `resolveStruct` writes for a local .cif

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The multi-line text editor: the hook that keeps a [[TextArea]] as state (keys and
 // paste), and the view that draws it with a visible cursor. The rules (cursor moves,

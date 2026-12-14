@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The run statistics, part 2: what each phase records. The settings of an attempt, the
 # MAP search, the kink watch, the divergent draws, the chain tables and the stage

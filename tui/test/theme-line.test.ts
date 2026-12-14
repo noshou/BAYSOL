@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The last row of the frame ends one column short: the bottom-right cell of the terminal
 // is a plain space, never a glyph, and the logo (two cells) sits right before it.

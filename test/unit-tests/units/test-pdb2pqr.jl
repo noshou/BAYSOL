@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/hydrogenator/pdb2pqr.jl: the pdb2pqr subprocess wrapper
 # that adds explicit hydrogens (`resolveHydrogens`), its pKa-record-driven,

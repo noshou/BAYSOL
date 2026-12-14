@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The rule of the owner (2026-11-09): everything the program shows fits the smallest
 // terminal (80 x 24) and is brief, with no message cut mid-sentence by an ellipsis. The

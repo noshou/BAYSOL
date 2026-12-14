@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests for `CustomNonBio` and `CustomPolymer` (src/bulk-electron-density): user-supplied
 # non-biological components and polymer chain families. Each is compared with the

@@ -56,7 +56,7 @@ Windows it is Windows Terminal, else a new console window. The copy that was ope
 second one. A pipe prints `BAYSOL: this program needs a terminal` and stops.
 `npm start -- --view FILE` opens a workbook or table in the viewer instead of the main menu. If the
 window is smaller than 80 x 24, the program shows a message in place of the screen. It returns to
-the same screen when the terminal is big enough again. The release name on the main menu comes from
+the same screen when the terminal is big enough again. The line under the logo (release name, copyright and license) comes from
 the repository's `Project.toml`.
 
 **The data folder** holds everything you make. It is chosen like this:

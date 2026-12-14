@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Shared constants and helpers for the SASBDB fitting scripts.
 # Included by each script so copies cannot drift apart. A script

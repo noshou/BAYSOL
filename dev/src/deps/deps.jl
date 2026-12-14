@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The developer toolchain check: what working on BAYSOL needs, what this machine has, and
 # how to get the rest. Each item gives where it applies (`oses`, or `unavailable` with the

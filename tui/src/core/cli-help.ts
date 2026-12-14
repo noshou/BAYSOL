@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The command line of the program: `--help` and what it prints. The program is an
 // interface, so the only options are the viewer and this text.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The solutes table of a buffer: the screen, the check of a draft against the loader's
 // rules, and the add and edit flows that run under the table.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 using Documenter
 # Loaded for its effect: it makes the HTML pages render ```mermaid fences as diagrams.

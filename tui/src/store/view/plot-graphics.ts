@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The pure parts of the graphics view of the plots (sixel): which rendered file belongs to
 // a plot tab, whether a run's figures are rendered ("render" is offered once), whether the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The statistics log of a model (`statistics-<model>.LOG`, written by the sampler)
 // parsed and laid out for reading. The file is a plain text log of one or more attempts,

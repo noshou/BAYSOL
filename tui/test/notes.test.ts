@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of the notes of a recipe: the rules of the multi-line editor (`core/text-area.ts`),
 // the store (`notes` of a recipe in `recipes.json`), and the screens drawn at 80 x 24.

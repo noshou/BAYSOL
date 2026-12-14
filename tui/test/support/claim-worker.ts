@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 import { existsSync } from "node:fs"
 import { claimRun } from "../../src/store/run/run.js"

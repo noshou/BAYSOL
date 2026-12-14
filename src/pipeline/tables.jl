@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The tables of a run, as the sheets of a workbook (`<name>.xlsx`): the `_sheet` structure
 # that the summary and the figures build their tables with, the writers, and the `draws`

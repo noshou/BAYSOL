@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Definitions of a template: what a recipe that depends on the pH and the temperature
 // carries inside it (`notes/templates-spec.md`, section B). Three kinds, all plain JSON:

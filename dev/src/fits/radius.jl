@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # `bysl fits radius`: the excluded-volume radius r₀ of each fit, BAYSOL's against the
 # reference tool's. BAYSOL's r₀ is `c1 · rM`: the MAP `c1` of the run's LOG times the mean

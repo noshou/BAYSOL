@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The buffer template flow of the solutes table, drawn: `store/template/flow.ts` knows what
 // is asked and in what order; this hook draws the step (a dropdown or a prompt under the

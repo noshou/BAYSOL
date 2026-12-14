@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Named stage of a run, for the timing table of the run log (`BAYSOL.writeLog`).
 # A [`StageLog`](@ref) is made when a run starts and handed to whatever should be timed.

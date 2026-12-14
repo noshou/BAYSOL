@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of the reliable sixel figures: the pixel box against the area, the painter's clip
 // and fill, the cell watcher (debounce, unsettled state, a changed cell size), and the

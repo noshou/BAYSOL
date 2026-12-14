@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The retry ladder of runModel as data (the setting LADDER): a map from failure class to
 # rungs, the validated default, a rung may override fitting settings only (anything else is

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of `pkg-machine.jl` (the machine side of `bysl pkg`): canned input and fakes only,
 # so they run on any system; nothing here starts a build or reads a real Mac or Windows.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The setup wizard of BAYSOL (`baysol setup`): a welcome page, the folders of the user's
 # data and caches, the path-dependent options (desktop entry, PATH link), and the uninstall

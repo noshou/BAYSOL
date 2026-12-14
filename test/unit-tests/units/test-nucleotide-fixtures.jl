@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Pins the nucleic-acid fixtures in test/fixtures/molecules/ (real RCSB entries,
 # unmodified), what the structure loader keeps of them and what pdb2pqr (PARSE, the one

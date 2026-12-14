@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Compresses one native file for the SEA assets of `baysol-tui` (stage `tui` of
 // `bysl pkg`): `node compress-native.ts <in> <out>`. The output is the magic `BRO1`, the

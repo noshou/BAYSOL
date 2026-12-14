@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The rules of the multi-line text editor as pure values: the text with its cursor, every
 // edit a new value, and the cells of a line that a window shows. The editor itself

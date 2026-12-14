@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Theme preference: the one theme name kept in `theme.json` in the BAYSOL folder.
 
