@@ -30,6 +30,7 @@ include("checks.jl")
 include("test.jl")
 include("ci-run.jl")
 include("gh-ci.jl")
+include("ci-status.jl")
 include("jobs.jl")
 include("server.jl")
 

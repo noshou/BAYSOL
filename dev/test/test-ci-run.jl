@@ -539,4 +539,47 @@ end
     @test !B.check(; list = () -> nothing, path, io)
 end
 
+@testset "daemon status: the state of each CI runner" begin
+    S = Dev.CiStatus
+    all5 = collect(Dev.GhCi.SYSTEMS)
+    @test S.systems_of("ci") == all5
+    @test S.systems_of("gh-ci/20260101000000-all__only=build") == all5
+    @test S.systems_of("gh-ci/20260101000000-linux-x64+macos-x64") ==
+          ["linux-x64", "macos-x64"]
+    @test S.systems_of("gh-ci/20260101000000-all__clean=build-3") ==
+          ["windows-x64", "macos-arm64", "macos-x64"]
+    job(name, status, conclusion = nothing) = (; name, status, conclusion, steps = [])
+    running = (status = "in_progress", conclusion = nothing)
+    ended = (status = "completed", conclusion = "failure")
+    stopped = (status = "completed", conclusion = "cancelled")
+    state(run, jobs) = first(S.state_of("linux-x64", "ci", run, jobs))
+    built = job("linux-x64", "completed", "success")
+    later = [job("continue linux-x64", "completed", "success"),
+        job("finish linux-x64", "completed", "success")]
+    @test state(running, []) == "running"
+    @test state(running, [job("linux-x64", "in_progress")]) == "running"
+    @test state(running, [built]) == "running"          # its later jobs do not exist yet
+    @test state(running, vcat(built, later)) == "completed"
+    @test state(ended, [job("linux-x64", "completed", "failure")]) == "failed"
+    @test state(running, [job("linux-x64", "completed", "cancelled")]) == "failed"
+    @test state(stopped, [job("linux-x64", "completed", "cancelled")]) == "idle"
+    # the newest run of a system decides; a system with no run is idle
+    runs = [
+        (databaseId = 2, status = "in_progress", conclusion = nothing,
+            headBranch = "gh-ci/20260101000000-linux-x64"),
+        (databaseId = 1, status = "completed", conclusion = "failure",
+            headBranch = "gh-ci/20260101000000-linux-x64+linux-arm64"),
+    ]
+    jobs = Dict(
+        2 => [job("linux-x64", "in_progress")],
+        1 => [job("linux-arm64", "completed", "failure")],
+    )
+    found = S.states(runs, id -> (; jobs = jobs[id]))
+    @test first.([found[s] for s in all5]) == ["running", "failed", "idle", "idle", "idle"]
+    @test S.states(runs, _ -> nothing) === nothing
+    @test S.lines(; list = () -> nothing) ==
+          ["ci runners: unknown (gh cannot list the runs)"]
+    @test length(S.lines(; list = () -> "[]")) == 6
+end
+
 end # module TCiRun

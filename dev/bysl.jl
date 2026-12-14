@@ -41,6 +41,14 @@ function run_direct(args)
     exit(exit_status(run(ignorestatus(cmd)).exitcode))
 end
 
+# The state of the five CI runners. This checkout's code asks GitHub, not the daemon.
+function show_runners()
+    flush(stdout)
+    expr = "using Dev; Dev.CiStatus.print_status()"
+    run(ignorestatus(`$JULIA_EXE --startup-file=no --project=$PKG -e $expr`))
+    return nothing
+end
+
 # The daemon's reply to `message` (a line), or "" when it does not answer within `timeout`
 # seconds.
 function ask(message::String; timeout = 3.0)
@@ -244,6 +252,7 @@ function manage_daemon(sub)
     elseif sub == "status"
         println(alive() ? "bysl: daemon running ($STATE_DIR)" : "bysl: no daemon")
         alive() && foreach(l -> println("  ", l), ask_lines("JOBS"))
+        show_runners()
     elseif sub == "cancel"
         # place 0 (the default) is the running command, 1 and up are the waiting ones
         place = length(ARGS) >= 3 ? ARGS[3] : "0"

@@ -2,9 +2,9 @@
 
 # The builds that run on GitHub now. A commit must not happen while one runs: the second job
 # of a long build (pkg/handover.jl) checks the commit of its branch and fails when it moved.
-# `bysl gh-ci` records each build it starts in the registry of the daemon, which
-# `bysl daemon status` lists. The precommit step `ci-builds` asks GitHub, so it also sees a
-# run that a plain `git push` started, or one started on another machine.
+# `bysl gh-ci` records each build it starts in a registry file. The precommit step
+# `ci-builds` asks GitHub, so it also sees a run that a plain `git push` started, or one
+# started on another machine; the registry decides only when GitHub cannot answer.
 module CiBuilds
 
 using ..Common
@@ -57,12 +57,12 @@ end
 list_command() = ["gh", "run", "list", "--workflow", "ci.yml", "--limit", "50", "--json",
     "databaseId,status,headBranch"]
 
-"The output of `gh run list`, or nothing when gh cannot answer."
-function gh_runs()
+"The output of the gh command `cmd`, or nothing when gh cannot answer."
+function gh_text(cmd::Vector{String})
     out = IOBuffer()
     try
         p = Base.run(
-            pipeline(ignorestatus(Cmd(Cmd(list_command()); dir = root()));
+            pipeline(ignorestatus(Cmd(Cmd(cmd); dir = root()));
                 stdout = out, stderr = devnull, stdin = devnull),
         )
         p.exitcode == 0 || return nothing
@@ -79,7 +79,8 @@ The precommit step `ci-builds`: false while a CI run that makes an installer is 
 completed. `list` gives the JSON of `list_command`, or nothing when GitHub cannot answer;
 then the recorded builds decide. Completed runs leave the registry.
 """
-function check(; list = gh_runs, path::AbstractString = registry_path(),
+function check(; list = () -> gh_text(list_command()),
+    path::AbstractString = registry_path(),
     io::IO = stdout)::Bool
     text = list()
     if text === nothing

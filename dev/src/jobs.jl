@@ -9,7 +9,6 @@ system tool gives back the lock of one system when its work on that system ends.
 """
 module Jobs
 
-using ..CiBuilds: CiBuilds
 
 "The tools that start long, memory-heavy programs (one at a time per daemon)."
 const HEAVY =
@@ -230,12 +229,6 @@ function describe(reg::Registry; now = time())
                 lines,
                 string(j.tool, ": ", join(names, ", "), " (of ", j.root, ", ",
                     round(Int, now - j.started), " s)"),
-            )
-        end
-        for (id, branch) in CiBuilds.registered()
-            push!(
-                lines,
-                "ci build: run $id ($branch); `bysl precommit` fails until it ends",
             )
         end
         return lines
