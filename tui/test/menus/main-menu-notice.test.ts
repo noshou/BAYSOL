@@ -11,6 +11,14 @@ import { App } from "../../src/app.js"
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
+/** Waits until the condition holds (the first draw is slow on a loaded runner). */
+async function until(condition: () => boolean, what: string): Promise<void> {
+    for (let waited = 0; !condition(); waited += 50) {
+        assert.ok(waited < 20000, `timed out: ${what}`)
+        await sleep(50)
+    }
+}
+
 test("at 80 x 24 a notice has its own row, the grid keeps its rows", async () => {
     let last = ""
     const out = Object.assign(new EventEmitter(), {
@@ -36,12 +44,14 @@ test("at 80 x 24 a notice has its own row, the grid keeps its rows", async () =>
         alternateScreen: true,
     })
     const frame = () => stripVTControlCharacters(last).split("\n")
-    await sleep(600)
+    await until(() => frame().some((line) => line.includes("setup (")), "the menu")
     const before = frame()
     for (let i = 0; i < 3; i++) {
         input.write("A")
         await sleep(120)
     }
+    const noticed = () => frame().some((line) => line.includes("the setup wizard"))
+    await until(noticed, "the notice")
     const after = frame()
     app.unmount()
     assert.equal(before.length, 24)
