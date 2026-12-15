@@ -53,7 +53,10 @@ api_pages(name) = get(API_PAGE_OVERRIDES, name, "api/" * lowercase(name) * ".md"
 # large for a site): one "Testing" page per README under test/, in the order they appear
 # in the navigation. title => README path relative to the repository root. The development
 # commands (dev/README.md): their own section of the site, copied the same way.
-const DEV_GUIDES = ["Commands" => "dev/README.md"]
+const DEV_GUIDES = [
+    "Commands" => "dev/README.md",
+    "Partial molar volumes" => "dev/src/pmv/README.md",
+]
 
 const TEST_GUIDES = [
     "Overview"       => "test/README.md",
