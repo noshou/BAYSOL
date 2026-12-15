@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises how the nucleotide stages are wired into the timing log of `seedModel`
 # (src/pipeline/seed-model.jl) and the timing table (`Pipeline._timingTable`): the names and

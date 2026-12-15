@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Keeping the cell size true. The cell size in pixels is asked for once at start-up
 // (`detectSixel`), but it changes while the program runs: zooming the terminal (`ctrl` and

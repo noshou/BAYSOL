@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Modified nucleotides through their base. pdb2pqr only knows the standard residues, so a
 # modified one (PSU, 5MC, 2MG, ...) is relabelled to the standard residue of its base for

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of store/view/sheets.ts: the sheets, the plots, the pager, search, jump and copy.
 

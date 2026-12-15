@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of Extract on tiny synthetic dictionaries: quoted values, `?` parents, DNA / RNA /
 # L-RNA and terminus types, tab sanitising, sorting, multi-line names, atom and bond loops

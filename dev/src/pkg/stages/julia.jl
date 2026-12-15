@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The julia stage: juliac, its patched text, the runtime copy, relinking and pruning.
 
@@ -732,6 +732,17 @@ function build_log_folder()
     toml = read(joinpath(Common.root(), "Project.toml"), String)
     field(k) = match(Regex("^$k\\s*=\\s*\"([^\"]*)\"", "m"), toml)[1]
     return "v" * field("version") * "-" * field("release_name")
+end
+
+"""
+The copyright and license line of the root `Project.toml`:
+`© <release_year> <copyright> · <license>`.
+"""
+function notice_line()::String
+    toml = read(joinpath(Common.root(), "Project.toml"), String)
+    field(key) = match(Regex("^$key\\s*=\\s*\"([^\"]*)\"", "m"), toml)[1]
+    license = license_label(project_license())
+    return "© $(field("release_year")) $(field("copyright")) · $license"
 end
 
 "The version line of the root `Project.toml`: `v<version> <release_name>`."

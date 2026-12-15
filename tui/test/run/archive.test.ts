@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of core/archive.ts (7-Zip packing and reading) and store/run/archive.ts (what a
 // run packs, and the readers that take the archive or the plain folders).

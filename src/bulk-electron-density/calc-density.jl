@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The electron density of water at the sample temperature, and the bulk electron density
 # of the buffer with its propagated uncertainty (`ρₑ`, the module's one public function).

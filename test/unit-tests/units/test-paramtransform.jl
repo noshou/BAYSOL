@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests for src/inference/priors.jl: the ξ-space (physical fit
 # parameters, bounded/half-bounded domains) <-> θ-space (unconstrained ℝ⁴) bijection that

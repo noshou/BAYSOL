@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Making one frame of the plot viewer: the figure's pixels, cropped to the pan, padded to
 // the box and encoded as sixel. It runs in a worker thread (`frame/worker.ts`, started by

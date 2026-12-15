@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The import screen that reads a table file into a curve: the project's measured curve,
 // or (the reference mode) a reference curve for the comparison. The options of a table

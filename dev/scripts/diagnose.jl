@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Sampler diagnostics on any SASBDB fitting test, without rerunning its fit or report.
 # Normally started through `bysl fits diagnose`, which checks the arguments first:

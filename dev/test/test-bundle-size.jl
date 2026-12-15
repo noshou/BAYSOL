@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of `bysl pkg size` and the size rows of the build log (dev/src/pkg/size.jl), on
 # canned temp trees; nothing here needs a build.
@@ -164,4 +164,11 @@ end
         @test lines[2] == "--- size ---" && any(startswith("archive\tcompressed\t4"), lines)
     end
     P.SIZE_REPORT[] = nothing
+end
+
+@testset "the license line of the packaged interface" begin
+    line = Dev.PkgTool.notice_line()
+    @test startswith(line, "© ")
+    @test Dev.Common.license_label("GPL-3.0-or-later") == "GPLv3+"
+    @test endswith(line, " · " * Dev.Common.license_label(Dev.Common.project_license()))
 end

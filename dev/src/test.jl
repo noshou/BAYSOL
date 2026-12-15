@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Runs the tests of the dev tools (dev/test/test-*.jl, Julia's `Test`).
 module TestTool

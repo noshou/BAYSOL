@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/scattering/partial-wave.jl at the unit level: the packed (l, m)
 # ordering shared by `partialWaveWeights` and `computeBLm`, the real/imaginary

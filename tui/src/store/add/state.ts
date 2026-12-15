@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The vocabulary of the add flow: the dropdown of names, the params of a row (a polymer
 // family's numbers, a custom polymer's counts), and the states, events and steps of

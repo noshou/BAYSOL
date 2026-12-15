@@ -1,6 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
-
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // ========================================================================================
 // zip-writer.ts: a zip of stored (uncompressed) files, in the order given

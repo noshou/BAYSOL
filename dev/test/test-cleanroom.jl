@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of `bysl cleanroom`: the plan gating for every system and processor, the command
 # strings and their checks, the Windows Sandbox configuration text, the skip lines and the

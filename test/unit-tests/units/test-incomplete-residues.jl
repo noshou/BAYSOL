@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/hydrogenator/incomplete.jl, the blank-line filter of pdb2pqr.jl (SASDFZ3:
 # pdb2pqr stops reading at a blank header line) and the pdb2pqr command of pdb2pqr.jl:

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The tunable constants of `Pipeline`: the posterior interval and the default run length of
 # `runModel`, and the look of the figures of `results` (one size for all of them).

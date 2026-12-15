@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # `baysol serve`: the warm-up process of the terminal interface. The packaged executable
 # takes a few seconds to start (its code is loaded at every start, and nothing of it can

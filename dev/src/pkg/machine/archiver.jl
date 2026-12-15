@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The choice of the archiver (7-Zip on the PATH, probed) and the machine log rows.
 

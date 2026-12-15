@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # `bysl gh-ci`: the controller on the developer's machine. It pushes a snapshot of
 # the working tree to a branch `gh-ci/<stamp>-<systems>`. GitHub Actions runs the

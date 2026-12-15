@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The routes of the dependency check come from the package table of `Platform` and the
 # package managers of the system: the preferred one first, the fallbacks after it; an

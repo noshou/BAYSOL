@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The custom solutes being edited, with what has not been saved: pure functions of a
 // state, so none of it needs a terminal. A table of custom solutes is a

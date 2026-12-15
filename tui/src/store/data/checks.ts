@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Checks of a curve the import is about to take: a file that is most likely the wrong
 // one (or the wrong columns). They only WARN, one short line each; nothing is refused.

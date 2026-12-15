@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Shared constants and helpers for the SASBDB fitting scripts.
 # Included by each script so copies cannot drift apart. A script
@@ -39,8 +39,8 @@ fitSeed(default::Int)::Int =
 The `rngSeed` of SASDJ66, a marginal entry: its seed 0 passes on arm64 and Linux
 arm64. On macOS x86_64 seed 0 did not converge on Rosetta 2, and seeds 0 and 1 did not
 converge on the GitHub runner with the fit settings (2026-12-14); seed 4 passed there on
-two runners, so that system takes seed 4. On Linux x86_64 (Ubuntu 24.04 in WSL2) the outcome of a seed
-has not been stable between sessions: seeds 0, 1 and 3 each ended
+two runners, so that system takes seed 4. On Linux x86_64 (Ubuntu 24.04 in WSL2) the
+outcome of a seed has not been stable between sessions: seeds 0, 1 and 3 each ended
 `ladder exhausted` in one session and converged in another, while seed 1 converged
 at the base rung in every session it was run. On the GitHub runner (ubuntu-24.04, 4
 CPUs, 2026-12-11) a seed search gave the same result twice in one run for each seed:

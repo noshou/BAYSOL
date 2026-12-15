@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 """
 The lock of the memory-heavy tools. A daemon runs at most one heavy command at a time: the

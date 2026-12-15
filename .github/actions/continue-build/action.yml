@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # A later job of a build that stopped near the time limit of its job: it unpacks the build,
 # resumes it, and then uploads the installer or packs the build again for one more job.
 # The job gives BYSL, GH_TOKEN, TAG and RUN_NO in its environment.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests for c1 as a fifth sampled parameter (the fallback for a kinked c1 profile): the
 # `Uniform` prior of c1 and its logit, the Jacobian and moments, ∂ℓ/∂c1, the dual-number

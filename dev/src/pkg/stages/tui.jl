@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The tui stage: the Node single executable, its sea config and native assets.
 
@@ -111,12 +111,14 @@ function stage_tui(work)
     need(ok, "esbuild failed")
     version_file = joinpath(dir, "VERSION")
     write(version_file, version_line() * "\n")
+    notice_file = joinpath(dir, "NOTICE")
+    write(notice_file, notice_line() * "\n")
     write(
         joinpath(dir, "sea.json"),
         sea_config(
             joinpath(tui, "assets");
             extra = merge(
-                Dict("VERSION" => version_file),
+                Dict("VERSION" => version_file, "NOTICE" => notice_file),
                 compress_natives(
                     node,
                     native_assets(joinpath(Common.root(), "node_modules")),

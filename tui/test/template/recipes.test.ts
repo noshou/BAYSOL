@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of template recipes: the definition inside a recipe (`store/template/recipes.ts`),
 // the rows it loads, its file round trip, a definition as the link of a row (`custom` and

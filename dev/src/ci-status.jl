@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The state of the five CI runners for `bysl daemon status`. It asks GitHub, so it shows a
 # run of `bysl gh-ci`, of a plain `git push` and of another machine alike. The client of the

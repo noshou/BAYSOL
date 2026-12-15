@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Formats Julia files with JuliaFormatter.jl to the settings of the
 # repository's .JuliaFormatter.toml (92 characters per line, the author's

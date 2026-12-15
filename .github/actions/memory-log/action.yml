@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Starts the memory log of a macOS runner.
 name: memory-log
 description: Starts the memory log of a macOS runner.

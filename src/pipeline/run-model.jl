@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # runModel: NUTS on a Seed, then the MAP draw and the posterior quantiles.
 

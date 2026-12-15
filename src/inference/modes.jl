@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Several posterior modes. Chains are grouped by mode, each mode's mass is estimated by
 # bridge sampling, and the pooled draws are thinned to the modes' mass shares. NUTS chains

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The dev tools. Each tool is a module with a `run(args)::Int` entry point. The registry
 # maps a tool's name (`bysl fmt`) to it. A tool with subcommands (`bysl harvest solutes`)

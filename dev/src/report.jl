@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Parses fitting-test runs into maps of numbers. `parse_log` reads a run log (`<ID>.LOG`,
 # see `BAYSOL.writeLog`), the file every tool reads. `parse_report` reads a text report

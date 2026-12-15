@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # `bysl ci-run`: the one command a GitHub Actions job runs. The steps are the same on a
 # runner and on a developer's machine: the tools, the tests, the build and its clean room,

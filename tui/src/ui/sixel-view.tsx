@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Drawing a sixel graphic in the terminal beside Ink. This is the ONE module that does it.
 //

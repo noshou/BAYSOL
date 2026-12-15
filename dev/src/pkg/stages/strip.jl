@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Stripping the bundle with llvm-strip, its load checks, signing and the bundle stage.
 

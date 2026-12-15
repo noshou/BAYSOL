@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # results, part 3: the terminal preview of each figure (UnicodePlots), the text files
 # of the TUI, and `results`, the entry point that makes every figure of a fit.

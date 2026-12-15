@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Precompile workload: small end-to-end fits (a 16-atom helix, 60 q points, 40-iteration
 # NUTS chains) through the whole pipeline. The methods every fit compiles on its first

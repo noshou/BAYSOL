@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests for src/runtime/parallel.jl: the per-item random streams (deterministic,
 # distinct, independent of the order they are asked for), the ordered task map,

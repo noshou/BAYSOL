@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Code compiled ahead of time (PrecompileTools) on small made-up inputs: the paths every
 # tool run takes. A fresh process or a new daemon's first command then skips the compile.
@@ -28,7 +28,7 @@ using PrecompileTools: @compile_workload, @setup_workload
             Common.split_args("t", ["--out"], ["--dry-run"], ["a", "--out", "x"])
             Common.take_threads(["a", "--threads", "4"])
             # the text rules of fmt
-            Fmt.with_header("x = 1\n", ".jl")
+            Fmt.with_header("x = 1\n", ".jl", "MIT")
             Fmt.reindent_scss("a {\ncolor: red;\n}\n")
             Fmt.reflow_lines(["# " * join(fill("word", 40), " ")], "jl")
             Fmt.trim_trailing_space("a  \nb\t\n")

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The harvesters. Each keeps one generated file of the terminal interface, or one constant
 # of the Julia package, in step with its sources.

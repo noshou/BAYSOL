@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The entry of the packaged app: `baysol`, one executable built by `bysl pkg` with
 # `juliac`. It is the launcher of the other two (`baysol-tui`, `baysol-pytools`), the

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The buffer of a project: `buffer.json`, which the terminal interface writes
 # (concentrations in mM as typed). `loadBuffer` reads it into the `Vector{Solute}` that

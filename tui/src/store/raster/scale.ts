@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Resampling an RGBA image to another size: a separable Lanczos-3 filter (the kernel
 // `sharp` used for the zoom of a figure), written here because a native image library

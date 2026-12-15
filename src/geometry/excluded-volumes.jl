@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Per-atom displaced-solvent volume (Å³) for the excluded-volume dummy species. It is
 # **not** a physical atomic size. Bonded atoms overlap heavily, so an isolated van der Waals

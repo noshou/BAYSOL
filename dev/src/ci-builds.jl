@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The builds that run on GitHub now. A commit must not happen while one runs: the second job
 # of a long build (pkg/handover.jl) checks the commit of its branch and fails when it moved.

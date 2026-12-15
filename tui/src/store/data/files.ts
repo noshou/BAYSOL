@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Data: the data files of a project (`data.tsv`, `data.json`). Reading a table into a
 // curve is in `table.ts`.

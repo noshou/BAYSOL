@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The offline extractors that regenerate the data bundled with the package: the
 # form-factor database (`bysl extract formfactor`), the component table (`bysl extract

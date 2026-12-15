@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Sixel: the types the four sixel modules share, so a screen needs one import to talk to
 // them. The modules (all in `store/`, no React, no UI):

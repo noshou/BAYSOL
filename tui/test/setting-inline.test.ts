@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The inline number editor, the tuple editor part by part, and the rounded-box legend of
 // the smooth footer.

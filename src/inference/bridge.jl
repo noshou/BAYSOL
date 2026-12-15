@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Bridge sampling (Meng and Wong): the log mass of one posterior mode from its draws.
 

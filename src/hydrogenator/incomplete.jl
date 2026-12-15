@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Residues pdb2pqr cannot build on: polymer residues without their backbone (C-alpha-only
 # stretches of a CORAL/EOM-style model, a phosphate split off as a residue). They are held

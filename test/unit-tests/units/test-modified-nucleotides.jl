@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/hydrogenator/modified.jl and the nucleotide guard of content.jl: modified
 # nucleotides (HETATM PSU, 5MC, 2MG, ...) are hydrogenated through the standard residue

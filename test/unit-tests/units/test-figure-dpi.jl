@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Compiles one small figure with a real LaTeX run to a PNG at two DPI values and reads the
 # pixel sizes from the IHDR chunk of each PNG. The size must grow in proportion to the DPI.

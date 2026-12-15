@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Where does the static build of a fit spend its time? Builds the `Seed` of a fitting
 # test twice (the first call warms the compiler), profiles the second with Julia's

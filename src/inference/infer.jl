@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # ---------------------------------------------------------------------------
 #   infer: the driver of a run (MAP search, chains, optima, modes, pooling, retry)

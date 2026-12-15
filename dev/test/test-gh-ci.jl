@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # `bysl gh-ci`: the controller. A fake runner answers every git and gh call, so no program
 # runs and no branch is pushed. Covers the names, the branch, the matrices, the snapshot

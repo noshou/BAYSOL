@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of the screen kit (`ui/frame.tsx`, `ui/input.tsx`, `ui/grid.tsx`) and the look
 // (`ui/theme.tsx`): the corner, the form fields, the input status, the menu taskbar,

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Every setting of the catalog is a keyword of `seedModel`, `runModel` or `results`, so
 # that code that uses the library supplies what the terminal interface keeps in

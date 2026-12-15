@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # End-to-end tests for src/bulk-electron-density/bulk-electron-density.jl
 # and src/inference (`ρₑ_prior`): bulk solution electron density

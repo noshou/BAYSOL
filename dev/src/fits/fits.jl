@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The end-to-end fitting tests (test/fitting_tests/<ID>/) and their subcommands: `run`,
 # `list`, `diagnose` (sampler diagnostics), `profile` (the static build) and `radius` (the

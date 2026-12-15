@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Shared baseline so every units/test-*.jl can run standalone
 # (`julia --project=test test/unit-tests/units/test_X.jl`) or aggregated via

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of the warnings of the import (store/data/checks.ts), of the reference mode's
 // defaults and preview (screens/data/import.tsx) and of the reference curve of a model

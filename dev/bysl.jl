@@ -1,5 +1,5 @@
 #!/usr/bin/env -S julia --startup-file=no -O0 --compile=min
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The launcher of the dev tools, one script for Linux, macOS and Windows:
 

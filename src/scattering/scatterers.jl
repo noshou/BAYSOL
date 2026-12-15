@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Per-species partial-wave terms: one builder per scatterer species in
 # A_total(q) = A_vac(q) - dns*A_ex(q) + Σ_k dro_k*A_sh_k(q) (see the

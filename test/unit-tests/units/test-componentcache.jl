@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises the lookup order of `component` for an id that is not in the bundled table
 # (src/molecular-structure/components.jl): the cache directory first, then a download

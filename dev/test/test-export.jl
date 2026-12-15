@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of `bysl fits export`: the parts that read what a fitting test left (the folder
 # LOG, the script's solutes, the datetime) and one real export into a scratch folder.

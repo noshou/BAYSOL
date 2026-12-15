@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/hydrogenator/content.jl: `hydrogenationChoice`, the titration method the
 # residue content of a structure calls for, on small synthetic .pdb files built from the

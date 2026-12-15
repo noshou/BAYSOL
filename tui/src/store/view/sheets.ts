@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // View: the data of the read-only viewers (sheets, plots, the `run.LOG` pager), no drawing.
 //

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Even point sets drawn from the plastic (`R_d`) family of additive
 # low-discrepancy sequences (Roberts, M. (2018). The Unreasonable Effectiveness

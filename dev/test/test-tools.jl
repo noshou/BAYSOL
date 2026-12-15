@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The command lines of the tools that start Julia processes or LaTeX: a wrong argument
 # must stop with a message and the documented exit status BEFORE anything starts, and

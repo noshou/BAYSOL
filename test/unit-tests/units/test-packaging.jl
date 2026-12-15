@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises what a relocated app (a sysimage built elsewhere) relies on: the bundled
 # tables (`Runtime.memoryDb`, no data folder) and the `REVISION` file that a packaged

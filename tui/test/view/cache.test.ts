@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of store/view/cache.ts: the size cap of the viewers' temporary copies. Every
 // function is given a folder made for the test, so the real temporary folder is never

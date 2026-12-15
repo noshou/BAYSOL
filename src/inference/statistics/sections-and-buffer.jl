@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The run statistics, part 1: the size of the buffer (`statisticsCap`), the grammar of
 # the sections (`STAT_SECTIONS`), and the `StatBuffer` itself: its lines, its flushes

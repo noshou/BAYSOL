@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # compareResults: ONE figure for a whole run. It shows the measured curve with its error
 # bars, the fitted (MAP) curve of every model and the reference curves, plus a table of the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of the screen refresh (`ui/screen-refresh.ts`): the frame taken out of Ink's
 // writes, the bytes that paint it again, the guards, the timer and the triggers, with a

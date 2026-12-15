@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // A smoke test of the retry-ladder editor with an absurd ladder (300 rungs of 20 overrides
 // each): the real component is mounted in Ink on a fake terminal and driven by key bytes.

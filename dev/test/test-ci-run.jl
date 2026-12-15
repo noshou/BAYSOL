@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # `bysl ci-run`: the step list is a pure function of the system, the dry run prints every
 # step and runs none, --skip-build drops the build and the report, and the installer

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The priors of ξ = (ρₑ, δρ₁, δρ₂, δρ₃), and the map to the unconstrained θ.
 

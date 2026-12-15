@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of the runs of a project: the open runs and their rows, the run list, the
 // deletion of a run, the files of a run and the restores of the logs menu.

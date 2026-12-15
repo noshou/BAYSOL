@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The stage helpers (rc, done markers) and the pytools stage: propka and pdb2pqr.
 
@@ -287,7 +287,7 @@ end
 function stage_pytools(work)
     Platform.which("uv") === nothing && need(false, "uv is needed for the Python tools")
     entry = joinpath(work, "baysol-pytools.py")
-    write(entry, "# SPDX-License-Identifier: LGPL-3.0-or-later\n\n" * PYTOOLS_ENTRY)
+    write(entry, "# SPDX-License-Identifier: $(project_license())\n\n" * PYTOOLS_ENTRY)
     if Platform.islinux()
         build_pytools_linux(work)
         check_pytools(work)

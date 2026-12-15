@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/scattering/forward-cache.jl (gram, excludedVolumeFactor,
 # meanAtomicRadius, forwardCache / ForwardCache) and speciesMultipoles

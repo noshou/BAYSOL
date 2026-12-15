@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Runs the unit-test suite:
 #   julia --project=test dev/scripts/unittests.jl            # all of it

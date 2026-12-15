@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Support of the tests that run shell scripts. Plain code, included by `helpers.jl` and by
 # the setup wizard's `runtests.jl`; the including scope binds `Test` and `Platform`.

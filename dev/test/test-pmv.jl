@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of Pmv (`bysl extract pmv`, the port of the former Python tools): the number
 # layout and the JSON writer and reader, the regression checks of the self-test, the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The tables of the user's library: the custom solutes (both kinds in one table: the
 // non-biological solutes, with the form that makes and changes them (a formula gives Z,

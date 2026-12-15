@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The read-only file viewer (a workbook or a delimited file, with its plots text behind
 // `shift+p`) and its legends. `runs/open-runs.tsx` is the screen that leads to it.

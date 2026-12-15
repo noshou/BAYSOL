@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The memory monitor of `bysl pkg`: one sampler on its own thread, opened ONCE at the start
 # of a build and closed at its end. It samples the figures that no OS keeps a high-water

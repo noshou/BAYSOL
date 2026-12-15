@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The notes list: the titled notes of a project, a buffer or a recipe as a table, each
 // opening in the notes editor.

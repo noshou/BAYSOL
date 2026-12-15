@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of core/native-assets.ts: one unversioned native folder in the cache, a stamp
 // written last, one version's files at a time, and the temporary fallback when the cache's

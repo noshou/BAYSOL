@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The sixel encoder: an RGBA image as a DEC sixel escape sequence (`ESC P q ... ESC \`).
 // Written here (a few dozen lines, pure, tested on a tiny image) rather than taken from an

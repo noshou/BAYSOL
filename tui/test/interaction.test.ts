@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of the interaction plumbing (`ui/interaction.tsx`): keys, scroll window and list
 // cursor, the text buffer.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The main program: the options, the language flags, the paths, run.
 
@@ -44,6 +44,9 @@ function run(argv::Vector{String})::Int
     both_ok(language, format_fn) = (formatted = format_fn(apply, paths);
         prose = reflow_prose(apply, language, paths); formatted && prose)
     header_ok = format_headers(apply, every ? LANGUAGES : filter(wanted, LANGUAGES), paths)
+    # the whole repository, whatever the paths; only a git checkout can list its files
+    tracked = Common.git_files()
+    license_ok = tracked === nothing || format_license(apply, tracked)
     julia_ok = !wanted(:julia) || both_ok(:julia, format_julia)
     ts_ok = !wanted(:ts) || both_ok(:ts, format_ts)
     scss_ok = !wanted(:scss) || both_ok(:scss, format_scss)
@@ -51,7 +54,7 @@ function run(argv::Vector{String})::Int
     # stay within their length caps
     version_ok = check_version_name()
     names_ok = check_parameter_names() & check_path_names()
-    ok = all((header_ok, julia_ok, ts_ok, scss_ok, version_ok, names_ok))
+    ok = all((header_ok, license_ok, julia_ok, ts_ok, scss_ok, version_ok, names_ok))
     # how many files of each wanted language were looked at (the formatters count none)
     files = unique(reduce(vcat, code_files.(paths); init = String[]))
     per = [

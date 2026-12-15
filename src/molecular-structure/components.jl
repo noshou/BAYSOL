@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Residue components: what a residue name is (nucleotide, amino acid, water, ligand, ...),
 # from the bundled wwPDB table, then the local cache, then the RCSB, in that order.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The handover between two CI jobs (part of `CiRun`; the build side is pkg/handover.jl).
 # A build that stops near the time limit of its job leaves `HANDOVER_FILE` in `--out`.

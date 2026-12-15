@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/molecular-structure/structure-source.jl: resolving a local path,
 # a bare RCSB PDB ID, or a URL into a canonical, cached .pdb, and loading that

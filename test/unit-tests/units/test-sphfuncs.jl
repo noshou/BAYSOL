@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/scattering/sph-funcs.jl against closed forms and exact identities
 # (Unsold's theorem, the Y = P̄ e^{imφ} definition, the Bessel recurrence).

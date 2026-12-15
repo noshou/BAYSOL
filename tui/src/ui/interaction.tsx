@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Interaction: how a screen listens and keeps its place: the navigation stack, the keys,
 // the layout rules and the lists with a cursor.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The handover of a CI build: a hosted runner ends a job after 6 h. The workflow gives the
 # end time of the job (`DEADLINE_ENV`). Before each stage and each trace fit, the build

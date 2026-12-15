@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The archive of a run: what is packed, how it is packed, and the readers that take the
 // archive or the plain folder alike.

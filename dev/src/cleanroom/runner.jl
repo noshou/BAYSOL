@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The runner target: the shipped .exe is installed on THIS Windows machine, not in a
 # Sandbox.

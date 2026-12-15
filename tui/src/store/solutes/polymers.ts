@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The custom polymers: a generic additive chain of 1 to 4 kinds of repeat unit,
 // `{kind, name, units: [{label, formula, z, slope, sigma}, ...], zEnds, pmvEnds,

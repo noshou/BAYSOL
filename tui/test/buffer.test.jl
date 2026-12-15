@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises tui/julia/src/buffer.jl: `loadBuffer` reads the buffer.json of a project (mM as
 # typed) into the `Vector{Solute}` of `seedModel` (mol/L), against the fixture shared with

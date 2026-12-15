@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Column descriptions: the one sentence the viewer's status line shows for the column
 // under the cursor (`assets/data/column_descriptions.json`). Pure: no screen, no file but

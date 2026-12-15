@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/hydrogenator/balance.jl: the heavy atoms of a structure before and after
 # pdb2pqr. The ones pdb2pqr drops (the phosphorus of a chain's 5' end, with its two
