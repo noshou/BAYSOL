@@ -42,6 +42,7 @@ test("at 80 x 24 a notice has its own row, the grid keeps its rows", async () =>
         patchConsole: false,
         exitOnCtrlC: false,
         alternateScreen: true,
+        interactive: true,
     })
     const frame = () => stripVTControlCharacters(last).split("\n")
     await until(() => frame().some((line) => line.includes("setup (")), "the menu")
