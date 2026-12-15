@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The run log: `<ID>.LOG` in the output folder of a run.
 
@@ -327,7 +327,11 @@ included), not the fit alone. The memory rows are in GiB with one decimal, like
 function _logMachine(log::StageLog)
     cpu = first(Sys.cpu_info())
     gib(x) = _logCell(round(x / 2^30; digits = 1))
+    # the architecture and the target of the compiled code: the same seed can end otherwise
+    # on another processor
     rows = [["machine.os", Platform.describe()],
+        ["machine.arch", string(Platform.arch())],
+        ["machine.cpu_target", Sys.CPU_NAME],
         ["machine.cpu", cpu.model == "unknown" ? Sys.CPU_NAME : strip(cpu.model)],
         ["machine.cpu_mhz", string(cpu.speed)],
         ["machine.cpus", string(Sys.CPU_THREADS)],

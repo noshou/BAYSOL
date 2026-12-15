@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Environment: the system, the checkout, the version, the data folders, the assets.
 //
@@ -172,6 +172,39 @@ function readVersion(): string {
 
 /** The release name shown on the main menu. */
 export const version = readVersion()
+
+/**
+ * @param id - an SPDX license identifier.
+ * @returns the short name for the main menu: `GPLv3+` for `GPL-3.0-or-later`; else `id`.
+ */
+const licenseLabel = (id: string): string =>
+    id.replace(/^GPL-(\d+)\.0-or-later$/, "GPLv$1+")
+
+/**
+ * `© <release_year> <copyright> · <license>`: from the `Project.toml` of the checkout, or
+ * the `NOTICE` asset of a packaged app; else empty.
+ */
+function readNotice(): string {
+    const root = repoRoot()
+    try {
+        if (root === undefined) return readAssetText("NOTICE").trim()
+        const toml = readFileSync(join(root, "Project.toml"), "utf8")
+        const field = (key: string) =>
+            new RegExp(`^${key}\\s*=\\s*"([^"]*)"`, "m").exec(toml)?.[1]
+        const [year, holder, license] =
+            ["release_year", "copyright", "license"].map(field)
+        if (!year || !holder || !license) return ""
+        return `© ${year} ${holder} · ${licenseLabel(license)}`
+    } catch {
+        return ""
+    }
+}
+
+/** The copyright and license line, shown on the main menu to the right of the version. */
+const copyrightNotice = readNotice()
+
+/** The line under the logo of the main menu. */
+export const mainCaption = [version, copyrightNotice].filter(Boolean).join(" · ")
 
 // ========================================================================================
 // 4. Paths: the data folders, the cache and where they live

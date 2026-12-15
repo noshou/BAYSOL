@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // `baysol-tui --help` prints a usage text (it printed nothing and exited 0).
 

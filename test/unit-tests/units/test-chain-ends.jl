@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/hydrogenator/chain-ends.jl: a nucleic chain that starts or ends with a
 # non-nucleotide (the 5' GTP of SASDWJ4, the aminoacyl MET of the tRNA in SASDNP7) runs

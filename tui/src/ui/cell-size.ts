@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The cell size of the terminal as a screen sees it: the verdict taken at start-up, kept
 // true while the program runs (a zoom of the terminal changes it) and flagged unsettled

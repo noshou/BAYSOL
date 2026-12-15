@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The archive and the smoke runs: the bundle, the shipped archive and the smoke fits.
 

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The tunable constants of `Geometry`: the probe radius and the hydration-shell and
 # surface-sampling settings. Included by `geometry.jl`, so they live in the module.

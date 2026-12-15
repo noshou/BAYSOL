@@ -1,5 +1,5 @@
 #!/usr/bin/env -S julia --startup-file=no -O0 --compile=min
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The launcher of the dev tools, one script for Linux, macOS and Windows:
 
@@ -26,7 +26,10 @@ const LOG_FILE = joinpath(STATE_DIR, "log")
 
 # The memory-heavy tools: the daemon runs one at a time (the list of `Jobs.HEAVY`).
 const HEAVY = ("fits", "docs", "unit", "test", "precommit", "vis", "assets", "pkg",
-    "cleanroom")
+    "cleanroom", "ci-run")
+
+# The tools that hold a lock per system (`Jobs.SYSTEM_TOOLS`): a daemon command only.
+const SYSTEM_TOOLS = ("gh-ci",)
 
 # A Windows status such as 0xC0000142 is above `typemax(Int32)`: `exit` takes the bits.
 exit_status(n::Integer) = n > typemax(Int32) ? reinterpret(Int32, UInt32(n)) : Int32(n)
@@ -36,6 +39,14 @@ function run_direct(args)
     expr = "using Dev; exit(Dev.main(ARGS[1], ARGS[2:end]))"
     cmd = `$JULIA_EXE --startup-file=no --project=$PKG -e $expr $args`
     exit(exit_status(run(ignorestatus(cmd)).exitcode))
+end
+
+# The state of the five CI runners. This checkout's code asks GitHub, not the daemon.
+function show_runners()
+    flush(stdout)
+    expr = "using Dev; Dev.CiStatus.print_status()"
+    run(ignorestatus(`$JULIA_EXE --startup-file=no --project=$PKG -e $expr`))
+    return nothing
 end
 
 # The daemon's reply to `message` (a line), or "" when it does not answer within `timeout`
@@ -164,7 +175,7 @@ function start_daemon()
         run(pipeline(detach(cmd); stdout = log, stderr = log); wait = false)
         close(log)
     end
-    for _ in 1:600
+    for _ in 1:3000   # a cold start compiles the dev package: up to 5 minutes
         alive() && return true
         sleep(0.1)
     end
@@ -172,13 +183,26 @@ function start_daemon()
     return false
 end
 
+# The variables of the caller that a command gets from the daemon: its PATH (Windows names
+# it `Path`, sent as PATH) and the variables of the tools. A value with a newline is
+# skipped, since the protocol sends one `k=v` per line.
+function request_env(env::AbstractDict)
+    names = ("BAYSOL_ROOT", "JULIA", "BIOME", "NO_COLOR", "BYSL_LOCK_TOKEN",
+        "GITHUB_ACTIONS")
+    prefixes = ("BAYSOL_", "BYSL_", "JULIA_", "UV_")
+    out = String[]
+    for (k, v) in env
+        name = uppercase(k) == "PATH" ? "PATH" : k
+        wanted = name == "PATH" || name in names || any(p -> startswith(k, p), prefixes)
+        (wanted && !occursin('\n', v)) && push!(out, "$name=$v")
+    end
+    return out
+end
+
 # Sends the command to the daemon, relays its output and returns its exit status.
 function run_in_daemon(args)
     id = string(getpid(), ".", rand(1:32767))
-    env = [
-        "$v=$(ENV[v])" for v in ("BAYSOL_ROOT", "JULIA", "BIOME", "NO_COLOR",
-            "BYSL_LOCK_TOKEN") if haskey(ENV, v)
-    ]
+    env = request_env(ENV)
     push!(env, "BYSL_CHECKOUT=$ROOT")
     # stderr travels on a connection of its own, stdout on the command's
     err = Sockets.connect(SOCKET)
@@ -216,6 +240,15 @@ function run_in_daemon(args)
     return status
 end
 
+const DAEMON_USAGE = """
+usage: bysl daemon start|stop|status|restart|cancel [place]
+
+  status    the running and waiting commands, then each of the five CI runners:
+            idle, running, completed or failed. It asks GitHub (gh), so it also shows
+            a run that a git push or another machine started.
+  cancel N  end the running command (N = 0, the default) or take place N out
+  start, stop, restart    the daemon process itself"""
+
 function manage_daemon(sub)
     if sub == "start"
         alive() ? println("bysl: daemon already running") :
@@ -228,14 +261,17 @@ function manage_daemon(sub)
     elseif sub == "status"
         println(alive() ? "bysl: daemon running ($STATE_DIR)" : "bysl: no daemon")
         alive() && foreach(l -> println("  ", l), ask_lines("JOBS"))
+        show_runners()
     elseif sub == "cancel"
         # place 0 (the default) is the running command, 1 and up are the waiting ones
         place = length(ARGS) >= 3 ? ARGS[3] : "0"
         reply = alive() ? ask("CANCEL $place") : "none"
         println(reply == "none" ? "bysl: no command at place $place" : "bysl: $reply")
         exit(reply == "none" ? 1 : 0)
+    elseif sub in ("help", "--help", "-h")
+        println(DAEMON_USAGE)
     else
-        println(stderr, "usage: bysl daemon start|stop|status|restart|cancel [place]")
+        println(stderr, DAEMON_USAGE)
         exit(2)
     end
     exit(0)
@@ -244,7 +280,7 @@ end
 function main(args)
     isempty(args) && (args = ["help"])
     args[1] == "daemon" && manage_daemon(get(args, 2, "status"))
-    heavy = args[1] in HEAVY
+    heavy = args[1] in HEAVY || args[1] in SYSTEM_TOOLS
     (haskey(ENV, "BYSL_DIRECT") && !heavy) && run_direct(args)
     for a in args
         if '\n' in a

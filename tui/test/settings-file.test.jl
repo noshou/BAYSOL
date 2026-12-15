@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises tui/julia/src/settings-file.jl: the reader of settings.json and `loadSettings`,
 # which checks every saved value before any code uses one. Valid files of every kind of

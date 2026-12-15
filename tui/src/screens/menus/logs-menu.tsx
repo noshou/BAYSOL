@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The logs menu (`logs` of the project menu): the runs of a project, the options of one
 // run (views of the run's own files, from its archive or folder, and the restores that put

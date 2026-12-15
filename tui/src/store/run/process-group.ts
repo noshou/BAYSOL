@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Process groups: signalling and probing the group of a child that leads one (`detached`).
 // Shared by the run (store/run/run.ts) and the warm-up (store/run/warm-up.ts).

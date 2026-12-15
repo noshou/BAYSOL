@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // What the terminal can draw, kept for the whole program: `main.tsx` asks the terminal once
 // (`detectSixel`, before Ink takes the keyboard) and stores the verdict here; the viewer

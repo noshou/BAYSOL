@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises tui/julia/src/baysol-run.jl (and model-references.jl): `runProject` and
 # the run folder it writes (the layout, the states of run.json, the rows of the LOGs, a

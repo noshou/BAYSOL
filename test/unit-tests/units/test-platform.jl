@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The operating-system module (platform/, the one place that detects the system): the
 # predicates agree with each other, and the helpers give what their system uses.

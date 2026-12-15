@@ -1,8 +1,13 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The entry point `run`: the argument parsing and the stage sequence of a build.
 
 next_stage_seq() = (STAGE_SEQ[] += 1)
+
+"The report line of a build that defers its clean room (`--defer-cleanroom`)."
+const CLEANROOM_DEFERRED =
+    "clean room: deferred " *
+    "(run bysl cleanroom --installer FILE on a fresh system)"
 
 "The tool's main program for the argument list `argv`; returns the exit status."
 function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
@@ -14,7 +19,7 @@ function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
     isempty(argv) || argv[1] != "size" || return size_command(argv[2:end])
     isempty(argv) || argv[1] != "memcheck" || return memcheck_command(argv[2:end])
     a = split_args(WHO, ["--out", "--work", "--workload", "--stage"],
-        ["--dry-run", "--keep-work", "--resume"], argv)
+        ["--dry-run", "--keep-work", "--resume", "--defer-cleanroom"], argv)
     isempty(a.specs) || fail(WHO, "unexpected argument $(first(a.specs))")
     opts = Dict(a.opts)
     outdir = abspath(get(opts, "--out", pwd()))
@@ -27,7 +32,8 @@ function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
     SIZE_REPORT[] = nothing    # never the sizes of an earlier build in this process
     resume = "--resume" in a.flags || only !== nothing
     juliac = only === nothing ? !(resume && done(work, "julia")) : only == "julia"
-    cs = preflight(archive; resume, cleanroom = only === nothing, juliac)
+    defer = "--defer-cleanroom" in a.flags
+    cs = preflight(archive; resume, cleanroom = only === nothing && !defer, juliac)
     for (ok, what, detail) in cs
         println(ok ? "ok  " : "FAIL", " ", rpad(what, 48), detail)
     end
@@ -48,6 +54,8 @@ function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
     empty!(REPORT)
     empty!(STEP_LOGS)
     reset_machine_state()   # pkg/machine/ (the state of this process)
+    HANDED_OVER[] = ""
+    rm(joinpath(dirname(archive), HANDOVER_FILE); force = true)
     # pkg/machine/monitor.jl: opened once; the build goes on when it answers
     open_build_monitor()
     LOG_DIR[] = mkpath(joinpath(work, "logs"))
@@ -82,6 +90,8 @@ function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
                 note(rpad(s, 10) * " skipped (done before)"; terminal = true)
                 continue
             end
+            # pkg/handover.jl: a CI job near its time limit stops here
+            time_for(s) || break
             ok = step("stage $s",
                 () -> if s == "pytools"
                     stage_pytools(work)
@@ -97,7 +107,16 @@ function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
                 end; top = true)
             write_report(report, archive)
             ok || (failed = true; break)
+            isempty(HANDED_OVER[]) || break
         end
+    end
+    if !failed && !isempty(HANDED_OVER[])
+        note("handover: stopped before $(HANDED_OVER[]); a second job continues";
+            terminal = true)
+        close_build_monitor()
+        write_report(report, archive)
+        write(joinpath(dirname(archive), HANDOVER_FILE), HANDED_OVER[] * "\n")
+        return 0
     end
     if !failed && (only === nothing || only == "bundle")
         # the size of the bundle (for the build log)
@@ -152,8 +171,12 @@ function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
                 () -> smoke_launcher(joinpath(work, "shipped"), work); top = true) ||
             (failed = true)
         # the last step: the shipped archive installed on a cold system (`bysl cleanroom`);
-        # a skipped run fails it, and so does a run that throws (status 1)
-        failed ||
+        # a skipped run fails it, and so does a run that throws (status 1). With
+        # --defer-cleanroom the step is only named in the report (it does not fail)
+        if defer && !failed
+            note(CLEANROOM_DEFERRED; terminal = true)
+        end
+        failed || defer ||
             step("cleanroom",
                 () -> begin
                     clean[] = 1

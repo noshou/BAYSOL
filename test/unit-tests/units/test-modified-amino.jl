@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises the modified amino acids (MSE, SEP, PTR, TYC, D residues, ...): the component
 # predicates `isAminoAcid` and `aminoParent` (src/molecular-structure/components.jl), the

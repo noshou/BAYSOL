@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The settings as the entry points take them. The checks of one value (`_checkedValue` and
 # its helpers: the type, the limits of `SETTING_LIMITS`, the choices of `SETTING_CHOICES`,

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # pdb2pqr: explicit-hydrogen structure generation, for a chosen force field and
 # titration method.

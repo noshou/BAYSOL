@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The help screen of the main menu: what the program is, where its files are, the keys,
 // the setup wizard and how to uninstall. A read-only text in the pager of the logs menu.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The same solute twice is refused: two rows are duplicates when they resolve to the same
 // solute of the bundled tables (`cl-` and `chloride`), in the add flow, in an edit, in the

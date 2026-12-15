@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # X-ray atomic scattering factors, f(q, E) = f0(s) + f1(E) + i·f2(E),
 # from the bundled `form_factors.sqlite3` (Waasmaier-Kirfel f0,

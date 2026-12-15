@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Run stamps: the names of run folders (`HH-MM-SS-mmm_TZ_±HHMM_YYYY-MM-DD`), their
 // zone labels, display forms, parsing and order. Run folders themselves are in

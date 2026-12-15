@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of the buffer template flow: the state machine (`store/template/flow.ts`) in the
 // way of `add/flow.test.ts`, the steps drawn at 80 x 24, and the rows that follow the pH

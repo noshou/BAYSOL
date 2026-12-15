@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The screen of a run while it lives and after it: the tail of Julia's output and the way
 // back to the project menu.

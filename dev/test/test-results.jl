@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of what is read from the runs: Report (the log and text-report parsers) and the
 # two tools of Results (the table and the comparison).

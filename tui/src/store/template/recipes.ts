@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Template recipes: a recipe of `recipes.json` with a `template` key, the definition of
 // what depends on the pH and the temperature (`template/defs.ts`), stored inside the

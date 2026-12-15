@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 """
 3D-RISM partial molar volumes (PMV) with a Bayesian group correction. One module per part

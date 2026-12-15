@@ -146,3 +146,6 @@ baysol-pkg-report.txt
 *.zip
 # the one exception: the packed SASBDB experiments the fitting tests read (bysl fixtures)
 !test/fixtures/experiments/*.7z
+
+# the installers and the log of `bysl gh-ci` (the CI run on a runner, see guides/ci.md)
+gh-ci-out/

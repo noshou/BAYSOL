@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Harvests the default of every setting into one JSON file,
 # `tui/assets/data/default_settings.json`: setting name -> `{default, type, limits}` and,

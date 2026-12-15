@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The data and structure keywords of `seedModel` (`qMin`, `qMax`, `sigmaScale`,
 # `excludeQ`, `lMax`, `chains`, `model`, `addHydrogens`) and the catalog settings behind

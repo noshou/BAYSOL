@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Helpers shared by the protein (protein/protein.jl) and nucleotide
 # (nucleotide/nucleotide.jl) sequence backends of ϕ°: the pH-dependent

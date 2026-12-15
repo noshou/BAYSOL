@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The memory monitor of `bysl pkg`: one sampler on its own thread, opened ONCE at the start
 # of a build and closed at its end. It samples the figures that no OS keeps a high-water
@@ -116,6 +116,68 @@ of the stage (empty for a reader that keeps none).
 """
 reader_peaks(::Any) = Dict{Int,Int}()
 
+"The C `struct kevent` of macOS."
+struct KEvent
+    ident::UInt
+    filter::Int16
+    flags::UInt16
+    fflags::UInt32
+    data::Int
+    udata::UInt
+end
+
+"""
+Waits `ns` nanoseconds on a one-shot `kevent` timer with `NOTE_CRITICAL`. It returns early
+only when the system refuses the timer. A loaded system can wake it late (see
+[`deadline_wait`](@ref)).
+"""
+function critical_timer(ns::Int)
+    kq = ccall(:kqueue, Cint, ())
+    # EVFILT_TIMER; EV_ADD and EV_ONESHOT; NOTE_NSECONDS and NOTE_CRITICAL
+    change = Ref(KEvent(1, -7, 0x0011, 0x00000024, ns, 0))
+    event = Ref(KEvent(0, 0, 0, 0, 0, 0))
+    ccall(:kevent, Cint, (Cint, Ref{KEvent}, Cint, Ref{KEvent}, Cint, Ptr{Cvoid}),
+        kq, change, 1, event, 1, C_NULL)
+    ccall(:close, Cint, (Cint,), kq)
+    return nothing
+end
+
+"The rest of a tick that is too short to wait for, in nanoseconds."
+const TICK_REST_NS = 250_000
+
+"""
+    deadline_wait(ns; wait = critical_timer, clock = time_ns)
+
+Waits `ns` nanoseconds with timers that may fire late. A loaded `macos-15` runner woke a
+timer after up to 1.5 times its time (4 ms took 6.1 ms, 5 ms took 7.6 ms), critical timer or
+not. So each timer asks for two thirds of the time that is left: a late one then ends at the
+deadline, and an exact one is followed by a shorter one, until `TICK_REST_NS` is left.
+"""
+function deadline_wait(ns::Int; wait = critical_timer, clock = time_ns)
+    deadline = Int(clock()) + ns
+    left = ns
+    while left > TICK_REST_NS
+        wait(2 * left ÷ 3)
+        left = deadline - Int(clock())
+    end
+    return nothing
+end
+
+"""
+Waits one tick of `period` seconds. macOS coalesces timers: a 5 ms `Libc.systemsleep`
+took 12 to 32 ms on the hosted runners, and `poll` with a timeout took 9 ms (median) in the
+tool tests on `macos-15`. macOS therefore uses [`deadline_wait`](@ref). A period under 1 ms
+keeps `systemsleep`.
+"""
+function tick_sleep(period::Real; os::Symbol = Platform.os())
+    if os === :macos && period >= 0.001
+        deadline_wait(round(Int, period * 1.0e9))
+    else
+        Libc.systemsleep(period)
+    end
+    return nothing
+end
+
 """
 The sampler loop: while the monitor runs and a stage window is open, finds the
 descendants of the registered processes, reads the resident bytes of all of them and
@@ -155,7 +217,7 @@ function monitor_loop(m::MemoryMonitor)
         GC.safepoint()
         # an OS sleep, not `sleep`: Julia's timers are served by the main thread, which a
         # CPU-bound task of the build keeps busy; this thread is the sampler's alone
-        Libc.systemsleep(m.period)
+        tick_sleep(m.period)
     end
     return nothing
 end

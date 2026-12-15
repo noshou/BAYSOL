@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The NSIS compiler of the Windows installer: the one found, else the pinned version
 # downloaded once and checked against its SHA-256 before anything in it runs.

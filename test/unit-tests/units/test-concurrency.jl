@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Concurrency and race tests for the threaded stages. A real race detector is
 # not available for Julia code, so these tests stress the architecture instead:

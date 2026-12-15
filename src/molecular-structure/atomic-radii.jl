@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Atomic and ionic radii: parse an ion string, then resolve its radius through a fallback
 # chain over the bundled `atomic_radii.sqlite3` (read once, on first use, into a `Lazy`

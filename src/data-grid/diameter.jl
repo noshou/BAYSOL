@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 "Largest squared distance between two of the columns of `P`, brute force."
 function _bruteMaxSq(P::AbstractMatrix{<:Real})

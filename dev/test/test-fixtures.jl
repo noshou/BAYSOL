@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The fixture archives (`bysl fixtures`, dev/src/fixture-store.jl) on a synthetic
 # experiments folder: nothing of the real fixtures is touched, no fit runs.
@@ -132,7 +132,11 @@ end
         write(joinpath(base, "BAD", "x.dat"), "x\n")
         FS.pack("BAD"; keep_source = true, base)
         write(joinpath(base, "BAD", "x.dat"), "y\n")      # folder differs from the archive
-        run(`touch -d \@1 $(joinpath(base, "BAD", "x.dat"))`)   # ...but looks older: fresh
+        # ...but looks older: fresh (POSIX `-t`, as BSD `touch` has no `-d \@1`)
+        run(
+            addenv(`touch -t 197001010000.01 $(joinpath(base, "BAD", "x.dat"))`,
+                "TZ" => "UTC"),
+        )
         @test !FS.bytes_match("BAD"; base)
         @test_throws ErrorException FS.pack("BAD"; base)   # fresh archive is not enough
         @test isdir(joinpath(base, "BAD"))

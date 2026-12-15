@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The flow of a buffer template on the solutes table: which template, then the questions
 // it needs (concentration, uncertainty, titrant, pH, the rest of the recipe), then the

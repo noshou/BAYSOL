@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The host's names and tools: icons, launchers, archive names, 7-Zip, makensis, Node.
 

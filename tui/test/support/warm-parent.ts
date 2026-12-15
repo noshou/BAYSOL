@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // A stand-in for the interface in the crash test of the warm-up: it opens a `WarmUp` on
 // the fake serve, says `up` once the child is ready, then idles until the test kills it

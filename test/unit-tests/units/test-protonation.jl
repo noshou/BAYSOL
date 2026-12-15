@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises the Henderson-Hasselbalch protonation helpers in
 # src/hydrogenator/propka.jl (used to choose pdb2pqr's

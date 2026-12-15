@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Formats the code: Julia with JuliaFormatter.jl, SCSS with its own indentation rules, the
 # prose of all languages re-wrapped, the license headers, the line-length rule, and the
@@ -11,6 +11,7 @@ using ..Common: LINE_LIMIT
 
 include("languages.jl")
 include("names.jl")
+include("license.jl")
 include("reflow.jl")
 include("lines.jl")
 include("run.jl")

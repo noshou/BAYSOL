@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tries the setup wizard in a sandbox: a temporary HOME with its own XDG folders and a
 # stand-in bundle, so nothing of the real machine is touched. Run it from a terminal:

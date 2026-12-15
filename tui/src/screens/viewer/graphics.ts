@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The graphics side of the plot viewer, as hooks: what the run's cache holds for a plot
 // and the picture to show for a plot, a zoom and a pan.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The reference of a project: `<project>/model-references.json`, which Julia reads
 // (`{"*": {"tag", "software", "refChi2", "fit", "rescale"}}`).

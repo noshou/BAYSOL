@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of `bysl cleanroom`: the plan gating for every system and processor, the command
 # strings and their checks, the Windows Sandbox configuration text, the skip lines and the
@@ -709,6 +709,32 @@ end
     @test occursin("grep -q x86_64", x64[6].script)
     @test occursin("grep -q arm64", steps[6].script)
     @test cmd.dir == "/t/home"
+    # the tools folder of the scratch folder is first on the PATH
+    @test "PATH=/t/tools:" * C.MACOS_PATH in cmd.exec
+    # the host's applesauce is copied there for the installer
+    fake = tempname()
+    write(fake, "x")
+    had = Ref(false)
+    C.run_macos(fake, mktempdir(); io = IOBuffer(), user = nothing, applesauce = fake,
+        runner = c -> (had[] |= isfile(joinpath(dirname(c.dir), "tools", "applesauce"));
+            (1, "")))
+    @test had[]
+    note = IOBuffer()
+    C.run_macos(fake, mktempdir(); io = note, user = nothing, applesauce = nothing,
+        runner = _ -> (1, ""))
+    @test occursin("no applesauce", String(take!(note)))
+    rm(fake; force = true)
+    # a fresh user: the same command through sudo; with none, no sudo
+    @test !("/usr/bin/sudo" in cmd.exec)
+    as = C.macos_command("true", "/t", "/t/p.sb"; user = "u1")
+    @test as.exec[1:4] == ["/usr/bin/sudo", "-n", "-u", "u1"]
+    @test C.SANDBOX_EXEC in as.exec
+    # the user is made only where sudo needs no password and the creation works
+    @test C.macos_fresh_user(sudo_free = () -> false, create = _ -> error("no")) === nothing
+    @test C.macos_fresh_user(sudo_free = () -> true, create = _ -> false) === nothing
+    @test C.macos_fresh_user(sudo_free = () -> true, create = _ -> true) ==
+          C.MACOS_CLEAN_USER
+    @test !C.quiet_success(`/no/such/program`)
     installed = steps[3].check
     said(note) = "RC 0\nINSTALLED\nMARKS 0\nKEPT\n" * note
     @test installed(0, said(""))[1]
@@ -720,6 +746,196 @@ end
     dmg = tempname() * ".dmg"
     write(dmg, "")
     out = IOBuffer()
-    @test !C.run_macos(dmg, mktempdir(); io = out, runner = _ -> (1, ""))
+    @test !C.run_macos(dmg, mktempdir(); io = out, runner = _ -> (1, ""), user = nothing)
     @test occursin("FAIL    macos: the build machine is out of reach", String(take!(out)))
+end
+
+@testset "the runner target: chosen by the option or a GitHub runner, Windows only" begin
+    gh = Dict("GITHUB_ACTIONS" => "true")
+    plain = Dict{String,String}()
+    for system in (:windows, :linux, :macos, :other), env in (gh, plain),
+        flag in (false, true), sandbox in (false, true)
+
+        got = C.use_runner(system; flag, installer = "x.exe", env, sandbox)
+        if system === :windows
+            @test got == (flag || (env === gh && !sandbox))
+        else
+            @test !got   # the runner is the Windows clean room only
+        end
+    end
+    @test !C.use_runner(:windows; flag = true, installer = "x.run")
+    @test C.use_runner(:windows; flag = false, installer = "x.exe", env = gh)
+    @test !C.use_runner(:windows; flag = false, installer = "x.exe", env = gh,
+        sandbox = true)
+end
+
+@testset "the plan: the runner replaces the Sandbox on Windows only" begin
+    runs = C.plan(:windows, :x86_64; installer = "x.exe", runner = true)
+    @test [(r.target, r.kind, r.skip) for r in runs] == [("runner", :runner, "")]
+    arm = C.plan(:windows, :aarch64; installer = "x.exe", runner = true)
+    @test only(arm).kind === :runner && occursin("x86-64", only(arm).skip)
+    off = C.plan(:windows, :x86_64; installer = "x.exe", runner = false, sandbox = true)
+    @test only(off).kind === :sandbox
+    for system in (:linux, :macos)
+        @test C.plan(system, :x86_64; installer = "x.run", runner = true) ==
+              C.plan(system, :x86_64; installer = "x.run")
+    end
+end
+
+@testset "the runner script: the silent run, and the /KEEP run" begin
+    silent = C.runner_script("C:\\t\\a\\i.exe", "C:\\t\\a\\install", "C:\\t\\a\\result";
+        keep = false, workload = "C:\\w", project = "SASDMJ9")
+    @test occursin("\"C:\\t\\a\\i.exe\" /S /D=C:\\t\\a\\install", silent)
+    @test occursin("SELFDELETE 0", silent) && occursin("TUI %errorlevel%", silent)
+    @test occursin("FIT %errorlevel%", silent) && occursin("EXIT %errorlevel%", silent)
+    keep = C.runner_script("C:\\t\\k\\i.exe", "C:\\t\\k\\install", "C:\\t\\k\\result";
+        keep = true)
+    @test occursin("/S /KEEP /D=C:\\t\\k\\install", keep)
+    @test occursin("KEPT 0", keep) && !occursin("SELFDELETE", keep)
+    @test !occursin("FIT", keep) && !occursin("powershell", keep)
+end
+
+@testset "the runner results: the /KEEP result and the silent result" begin
+    @test C.keep_result("INSTALL 0\nKEPT 0\nEXIT 0\n")[1]
+    @test !C.keep_result("INSTALL 0\nKEPT 1\nEXIT 0\n")[1]
+    @test !C.keep_result("INSTALL 3\nKEPT 0\nEXIT 0\n")[1]
+    @test !C.keep_result("INSTALL 0\nKEPT 0\n")[1]   # no EXIT line
+    good = "INSTALL 0\nSELFDELETE 0\nVERSION 0\nTUI 0\nEXIT 0\n"
+    @test C.sandbox_result(good; fit = false)[1]
+    @test !C.sandbox_result(replace(good, "SELFDELETE 0" => "SELFDELETE 1"); fit = false)[1]
+end
+
+@testset "container_ready: Docker answers, or its service is started once" begin
+    @test C.container_ready(query = () -> "windows", start = () -> error("no start"))
+    started = Ref(0)
+    answers = Ref("")
+    @test C.container_ready(query = () -> answers[],
+        start = () -> (started[] += 1; answers[] = "windows"; true))
+    @test started[] == 1
+    @test !C.container_ready(query = () -> "linux", start = () -> true)
+    @test !C.container_ready(query = () -> "", start = () -> false)
+    @test C.docker_text(`/no/such/program`) == ""
+end
+
+@testset "run_runner: the container runs the steps, the workload at C:/workload" begin
+    cache = mktempdir()
+    installer = joinpath(cache, "baysol-0.6.0-windows-x64.exe")
+    write(installer, "x")
+    seen = Ref("")
+    out = IOBuffer()
+    exec =
+        (script, home) -> begin
+            seen[] = read(script, String)
+            dir = dirname(script)
+            write(joinpath(dir, "result", "result.txt"),
+                occursin("/KEEP", seen[]) ? "INSTALL 0\nKEPT 0\nEXIT 0\n" :
+                "INSTALL 0\nSELFDELETE 0\nVERSION 0\nTUI 0\nFIT 0\nEXIT 0\n")
+        end
+    C.run_runner(installer, cache; io = out, exec, location = () -> nothing,
+        container = true, workload = "D:\\w", project = "P")
+    @test occursin("run in a new container", String(take!(out)))
+    @test occursin(joinpath(C.CONTAINER_WORKLOAD, "P"), seen[]) || occursin("KEEP", seen[])
+    rm(cache; recursive = true, force = true)
+end
+
+@testset "run_runner: the two installs, checked and removed (injected runs)" begin
+    installer = tempname() * ".exe"
+    write(installer, "installer")
+    cache = mktempdir()
+    # fake runs: the silent one writes a good result, the /KEEP one a good result too
+    good =
+        (script, home) -> begin
+            dir = dirname(script)
+            mkpath(joinpath(dir, "result"))
+            text =
+                occursin("/KEEP", read(script, String)) ?
+                "INSTALL 0\nKEPT 0\nEXIT 0\n" :
+                "INSTALL 0\nSELFDELETE 0\nVERSION 0\nTUI 0\nEXIT 0\n"
+            write(joinpath(dir, "result", "result.txt"), text)
+        end
+    out = IOBuffer()
+    @test C.run_runner(
+        installer,
+        cache;
+        io = out,
+        exec = good,
+        location = () -> nothing,
+        container = false,
+    )
+    text = String(take!(out))
+    @test occursin("ok      runner: silent", text) && occursin("ok      runner: keep", text)
+    @test !isdir(joinpath(cache, "runner"))   # every scratch folder is removed
+    # a silent install whose file was not deleted fails the run
+    bad =
+        (script, home) -> begin
+            dir = dirname(script)
+            mkpath(joinpath(dir, "result"))
+            write(joinpath(dir, "result", "result.txt"),
+                occursin("/KEEP", read(script, String)) ?
+                "INSTALL 0\nKEPT 0\nEXIT 0\n" :
+                "INSTALL 0\nSELFDELETE 1\nVERSION 0\nTUI 0\nEXIT 0\n")
+        end
+    @test !C.run_runner(installer, cache; io = IOBuffer(), exec = bad,
+        location = () -> nothing, container = false)
+    # another install's uninstall entry: refused before anything is written or run
+    ran = Ref(false)
+    other = (script, home) -> (ran[] = true)
+    refuse = IOBuffer()
+    @test !C.run_runner(installer, cache; io = refuse, exec = other,
+        location = () -> joinpath(cache, "elsewhere"), container = false)
+    @test !ran[] && occursin("would overwrite it", String(take!(refuse)))
+    rm(installer; force = true)
+end
+
+@testset "fresh_script really runs a batch file as the fresh user (Windows)" begin
+    if Platform.iswindows()
+        mktempdir() do d
+            bat = joinpath(d, "t.cmd")
+            write(bat, "@echo off\r\nexit /b 7\r\n")
+            p = C.fresh_script(bat, joinpath(d, "home"))
+            @test p.exitcode == 7   # the exit code of the script comes back
+        end
+    else
+        Helpers.skipped("fresh_script", "it runs a Windows batch file")
+    end
+end
+
+@testset "remove_install removes a folder with the installer's tooltip attributes" begin
+    if Platform.iswindows()
+        mktempdir() do d
+            install = joinpath(d, "install")
+            mkpath(joinpath(install, "baysol"))
+            ini = joinpath(install, "baysol", "desktop.ini")
+            write(ini, "[.ShellClassInfo]\r\n")
+            Base.run(`attrib +r +s +h $ini`)
+            Base.run(`attrib +r +s $(joinpath(install, "baysol"))`)
+            C.remove_install(install)
+            @test !ispath(install)
+        end
+    else
+        Helpers.skipped("remove_install", "it clears Windows file attributes")
+    end
+end
+
+@testset "bysl cleanroom --runner: the option needs the Windows host and an .exe" begin
+    if Platform.iswindows()
+        status, out = run_tool("cleanroom", "--dry-run", "--runner", "--installer", "x.exe")
+        @test status == 0 && says(out, "== runner: install, fit and remove")
+    else
+        status, out =
+            run_tool("cleanroom", "--dry-run", "--runner", "--installer", "x.exe")
+        @test status == 2 && says(out, "--runner is the Windows clean room")
+    end
+    status, out = run_tool("cleanroom", "--runner", "--installer", "x.run")
+    @test status == 2
+end
+
+@testset "the build preflight names the runner on a GitHub runner" begin
+    rows =
+        Dev.PkgTool.cleanroom_checks(:windows, :x86_64; on_runner = true, cache_ok = true)
+    @test [r[2] for r in rows] == ["clean-room runner", "clean-room cache writable"]
+    @test all(r -> r[1], rows)
+    rows =
+        Dev.PkgTool.cleanroom_checks(:windows, :x86_64; on_runner = false, cache_ok = true)
+    @test "Windows Sandbox" in [r[2] for r in rows]
 end

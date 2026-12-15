@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/scattering/scatterers.jl, the per-species partial-wave terms:
 # `_gaussianDummy` (the Fraser/MacRae/Suzuki dummy amplitude),

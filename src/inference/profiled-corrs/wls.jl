@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The profiled likelihood, part 1: the weighted least squares (WLS) fit of the scale and
 # the background (`WLSData`, `wlsFit`, `wlsPredict`, `wlsProfLl`).

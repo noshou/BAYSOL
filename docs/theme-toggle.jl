@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The theme button in the navbar, a sun on a light theme and a crescent moon on a dark
 # one. Each click goes to the next of the four themes (`SITE_THEMES` in

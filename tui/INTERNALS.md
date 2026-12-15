@@ -112,7 +112,7 @@ npm test        # the node:test suite (tsx --test test/*.test.ts); takes minutes
 Formatting and lint are the repository's: `bysl fmt` runs Biome (installed at the root) and the TypeScript
 whitespace rule, `bysl fmt --lines` fails on a line over 92 columns or an indentation that is not a multiple of
 4 (**exactly 4 spaces per level, continuation lines too**), and `bysl precommit` runs everything before a commit.
-Every source file starts with `# SPDX-License-Identifier: LGPL-3.0-or-later` in its comment syntax (`bysl fmt`
+Every source file starts with an `SPDX-License-Identifier` line with the license of the root `Project.toml`, in its comment syntax (`bysl fmt`
 adds it).
 
 **Tests.** Pure logic is unit-tested with `node:test` (`test/*.test.ts`); the run flow is tested with real

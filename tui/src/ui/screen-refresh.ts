@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Screen refresh: a periodic, flicker-free REPAINT of Ink's last frame. THIS IS A
 // WORKAROUND, and a deliberately removable one.

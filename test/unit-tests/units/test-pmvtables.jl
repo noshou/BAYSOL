@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises the three hand-maintained solute tables in
 # src/bulk-electron-density/non-biological/ against each other: `nonbio_lookup.json`

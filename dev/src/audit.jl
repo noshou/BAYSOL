@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Audits a built bundle: every executable and shared library in a folder, the shared
 # libraries each one imports, and where a loader would find them. PE (Windows), ELF

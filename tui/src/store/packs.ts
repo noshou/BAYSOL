@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Packs: the files of a project that are kept in ONE `.7z` archive, flat (the entry is the
 // file name): the models (`models.7z`, the `.cif` and `.pdb` files) and the reference fit

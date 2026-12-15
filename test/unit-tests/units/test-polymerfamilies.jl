@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The polymer families the terminal interface offers (tui/assets/data/polymer_families.json)
 # against the code that parses their `arg` strings (`_polymer_ϕ°`): every template, filled

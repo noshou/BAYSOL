@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Fixture archives of an "archive set": a root folder with one <name>.7z per item. The
 # registered sets are `experiments` and `synthetic`. Any other folder is given with

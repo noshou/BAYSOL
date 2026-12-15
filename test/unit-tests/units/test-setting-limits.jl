@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises the `SETTING_LIMITS` tables of the four `params.jl` files, which the terminal
 # interface enforces when a user edits a setting: every limit names a setting that exists,

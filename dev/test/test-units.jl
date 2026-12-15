@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of `bysl fits units`: the check that a fitting script converts the deposited q
 # to Å⁻¹ exactly when the data are in nm⁻¹.

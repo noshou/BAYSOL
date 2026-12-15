@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The species ladders of the buffer templates (`tui/assets/data/buffer_templates.json`)
 # against the solute table. The speciation itself (fractions from pH and the pK of each

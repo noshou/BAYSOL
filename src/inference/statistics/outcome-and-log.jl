@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The run statistics, part 3: how an attempt ended and what came next (`statStopped!`,
 # `statNext!`, `statKeep!`), the attempt's extra fields, the text of the buffer

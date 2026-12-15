@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Settings store: the settings files of the user and their scopes (the theme preference is
 // in `colour/theme-file.ts`).

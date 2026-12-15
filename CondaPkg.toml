@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Conda environment for BAYSOL, managed by CondaPkg.jl. This exists solely to
 # auto-provision an isolated Python + `propka`/`pdb2pqr` install for

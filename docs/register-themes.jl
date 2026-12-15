@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Documenter knows six theme names (`HTMLWriter.THEMES`, a constant with no keyword to
 # change it): `documenter-light`, `documenter-dark` and four Catppuccin ones. It links

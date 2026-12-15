@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // A hint on the bottom row, left of the theme line, that a screen puts there while it is
 // the one on top (the main menu: the key of the setup wizard).

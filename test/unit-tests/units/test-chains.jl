@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/inference/infer.jl (the chains part): `convergence` (a thin layer
 # over MCMCDiagnosticTools.jl, whose own tests cover the statistics; here the shapes,

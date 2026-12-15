@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Theme: the look of every screen: the palettes, the logo, the bordered `Panel` and the
 // tables drawn in the theme's colours.

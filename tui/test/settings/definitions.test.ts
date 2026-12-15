@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of store/settings/definitions.ts: the definitions and the validation, and the tabs
 // of a `set`

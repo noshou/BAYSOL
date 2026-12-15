@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 """
 Adds hydrogens to structures with pdb2pqr and propka3, run as subprocesses.

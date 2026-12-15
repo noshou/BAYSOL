@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of store/run/warm-up.ts: `baysol serve` in the background while a project is open.
 // The real one is replaced by `support/fake/serve.ts`, which prints `ready`, waits for ONE

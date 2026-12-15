@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Shared helpers of the dev tools: the repository root, the tool error, the code-file walk
 # and the character count the line-length rule depends on.
@@ -8,7 +8,9 @@ using Printf: Printf
 using ..Platform: Platform
 using Base.ScopedValues: ScopedValue, with
 
-export rm_tree, split_lines, run_step, git_output, dispatch, cache_root, clear_cache!,
+export license_label, project_license, rm_tree, split_lines, run_step, fit_flags, fit_env,
+    git_output, dispatch, cache_root,
+    clear_cache!,
     manifest_entries, track_cache, register_cache,
     ToolError, fail, root, in_root, node_bin,
     char_count, code_files, usage, slurp8,
@@ -165,6 +167,30 @@ function split_lines(s::AbstractString)::Vector{String}
     end
     return lines
 end
+
+"""
+    project_license() -> String
+
+The SPDX license identifier of the repository: the `license` string of the root
+`Project.toml`, the one place where it is set. Fails if there is none.
+"""
+function project_license()::String
+    path = in_root("Project.toml")
+    found =
+        isfile(path) ?
+        match(r"(?m)^license\s*=\s*\"([^\"\s]+)\"", read(path, String)) : nothing
+    found === nothing && error("no `license = \"...\"` line in $path")
+    return String(found[1])
+end
+
+"""
+    license_label(id) -> String
+
+The short name of the SPDX license `id` for the main menu of the terminal interface:
+`GPLv3+` for `GPL-3.0-or-later`; else `id`.
+"""
+license_label(id::AbstractString)::String =
+    replace(id, r"^GPL-(\d+)\.0-or-later$" => s"GPLv\1+")
 
 # --- the cache
 #
@@ -427,6 +453,25 @@ function find_julia()::String
         return joinpath(Sys.BINDIR, Platform.exe("julia"))
     throw(ToolError("julia not found (set JULIA to its path)", 1))
 end
+
+# --- the processor of a fit
+
+# A marginal fit follows the processor: one seed converges on one runner of GitHub and not
+# on the next. So the tools run every x86-64 fit with one code target and one BLAS kernel.
+# All x86-64 runners have them.
+
+"The `julia` flags of a process that fits: one code target on x86-64."
+fit_flags(arch::Symbol = Platform.arch()) =
+    arch === :x86_64 ? ["-C", "haswell"] : String[]
+
+"""
+The environment of a process that fits. On x86-64: one BLAS kernel, and package images
+built for the same code target (an image built for another target changes the last digits).
+"""
+fit_env(arch::Symbol = Platform.arch()) =
+    arch === :x86_64 ?
+    ["OPENBLAS_CORETYPE" => "Haswell", "JULIA_CPU_TARGET" => "haswell"] :
+    Pair{String,String}[]
 
 # --- git
 

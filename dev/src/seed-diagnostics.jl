@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Diagnostics for the MAP-whitened NUTS pipeline, generic over any `Inference.Seed` (a
 # unit-test toy, a SASBDB fit, ...). A developer tool: dev/scripts/diagnose.jl is its

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Text repairs a .pdb needs before its readers can take it: chain ids reused by
 # TER-separated blocks, and true duplicate atoms. Also the detection (a log only) of

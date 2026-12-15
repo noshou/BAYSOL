@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The tunable constants of `Scattering`: the hydration-shell thickness and the memory
 # headroom of the static build. Included by

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 """
 Resolve a protein structure from a local file, a bare RCSB PDB ID, or a URL into one

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The command lines of the tools that start Julia processes or LaTeX: a wrong argument
 # must stop with a message and the documented exit status BEFORE anything starts, and
@@ -341,4 +341,14 @@ end
     @test B.json_line("Transaction finished\nsomething else\n") === nothing
 end
 
+end
+
+import Dev
+
+@testset "a fit runs with one code target and one BLAS kernel on x86-64" begin
+    @test Dev.Common.fit_flags(:x86_64) == ["-C", "haswell"]
+    @test Dev.Common.fit_env(:x86_64) ==
+          ["OPENBLAS_CORETYPE" => "Haswell", "JULIA_CPU_TARGET" => "haswell"]
+    @test isempty(Dev.Common.fit_flags(:aarch64))
+    @test isempty(Dev.Common.fit_env(:aarch64))
 end

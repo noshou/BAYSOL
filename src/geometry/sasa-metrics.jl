@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Pairwise sphere tests over a cloud of expanded spheres (radius + probe, atom-centred but
 # agnostic to what "probe" means to the caller). `_caps!` is the exact,

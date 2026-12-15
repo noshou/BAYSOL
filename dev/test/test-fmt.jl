@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of Fmt: the license header, the SCSS indentation, the re-wrapping of prose, the
 # line-length rule, and the release-name, setting-name and settings-page checks.
@@ -16,7 +16,7 @@ using .Main.Helpers
 
 lines(xs...) = join(xs, "\n")
 
-const SPDX = "SPDX-License-Identifier: LGPL-3.0-or-later"
+const SPDX = "SPDX-License-Identifier: " * project_license()
 
 @testset "an unknown option is refused before any formatter runs" begin
     status, out = run_tool("fmt", "--bogus")
@@ -56,7 +56,7 @@ end
 @testset "a missing blank line or a stale identifier is repaired" begin
     @test Fmt.with_header(lines("# $SPDX", "x = 1"), ".jl") == lines("# $SPDX", "", "x = 1")
     @test Fmt.with_header(
-        lines("# SPDX-License-Identifier: LGPL-3.1-or-later", "", "x = 1"), ".jl") ==
+        lines("# SPDX-License-Identifier: MIT", "", "x = 1"), ".jl") ==
           lines("# $SPDX", "", "x = 1")
     @test Fmt.with_header(lines("x = 1", "# $SPDX"), ".jl") ==
           lines("# $SPDX", "", "x = 1", "# $SPDX")
@@ -77,6 +77,32 @@ end
 
         once = Fmt.with_header(text, ext)
         @test Fmt.with_header(once, ext) == once
+    end
+end
+
+@testset "the license comes from the root Project.toml" begin
+    dir = scratch_dir()
+    write_file(joinpath(dir, "Project.toml"), "license = \"MIT\"\n")
+    write_file(joinpath(dir, "a.toml"), "# SPDX-License-Identifier: X-1\n")
+    write_file(joinpath(dir, "package.json"), "{\n    \"license\": \"X-1\"\n}\n")
+    write_file(joinpath(dir, "package-lock.json"),
+        "{\"\": {\"license\": \"X-1\"}, \"node_modules/a\": {\"license\": \"X-2\"}}\n")
+    files = ["a.toml", "package.json", "package-lock.json"]
+    Common.ROOT_OVERRIDE[] = dir
+    try
+        @test project_license() == "MIT"
+        ok = Ref(true)
+        _, out = run_tool_call(() -> ok[] = Fmt.format_license(false, files))
+        @test !ok[] && says(out, "license differs:", files...)
+        run_tool_call(() -> ok[] = Fmt.format_license(true, files))
+        @test ok[]
+        @test read(joinpath(dir, "a.toml"), String) == "# SPDX-License-Identifier: MIT\n"
+        @test occursin("\"MIT\"", read(joinpath(dir, "package.json"), String))
+        lock = read(joinpath(dir, "package-lock.json"), String)
+        @test occursin("\"MIT\"", lock) && occursin("\"X-2\"", lock)
+        @test !occursin("X-1", lock)
+    finally
+        Common.ROOT_OVERRIDE[] = nothing
     end
 end
 
@@ -204,6 +230,16 @@ end
     @test Fmt.version_problem(toml("0.4.0", "a"^29)) !== nothing
     @test Fmt.version_problem("name = \"BAYSOL\"\nversion = \"0.4.0\"\n") !== nothing
     @test Fmt.version_problem(slurp8(in_root("Project.toml"))) === nothing
+    columns = Fmt.min_columns(slurp8(in_root(Fmt.MIN_COLUMNS_FILE)))
+    @test columns !== nothing
+    @test Fmt.caption_problem(slurp8(in_root("Project.toml")), columns) === nothing
+    @test Fmt.min_columns("export const minColumns = 90\n") == 90
+    @test Fmt.min_columns("const rows = 24\n") === nothing
+    long =
+        "release_year = \"2026\"\ncopyright = \"$("a"^60)\"\nlicense = \"MIT\"\n" *
+        toml("0.4.0", "a")
+    @test Fmt.caption_problem(long, 80) !== nothing
+    @test Fmt.caption_problem(long, 200) === nothing
 end
 
 @testset "setting names have a length cap" begin
@@ -247,7 +283,7 @@ function stub(dir; rc = 0)
     return runnable(fake!(shims, dir, "biome-stub", [rule(["log", "{args}"]; rc)]))
 end
 
-SPDX = "SPDX-License-Identifier: LGPL-3.0-or-later"
+SPDX = "SPDX-License-Identifier: " * Dev.Common.project_license()
 
 begin
     @testset "TypeScript layout and lint are Biome's: how it is called" begin

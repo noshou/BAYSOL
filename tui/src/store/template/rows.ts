@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The rows that follow a template. The rows a buffer template made carry its link, the
 // optional `template` key of a buffer row (`buffer.json`, `recipes.json`), recorded in

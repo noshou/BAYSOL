@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The one-line text input: the text and cursor of an input as a value, the hook that keeps
 // it as state (paste and keys), and the field that draws it.

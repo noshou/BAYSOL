@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Helpers for the threaded stages: deterministic per-task random streams, a task-per-item
 # ordered map, and a scope that keeps OpenBLAS single-threaded while Julia threads work.

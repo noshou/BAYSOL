@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of the plot viewer's frame pipeline: the frame key, the byte-limited LRU, the queue
 // (priority, replacement of the waiting list, failures), the verified raster cache file

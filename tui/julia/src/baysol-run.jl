@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # runProject: the fit of a whole project (the terminal interface's, or a plain command
 # line's) in ONE process, and the run folder it leaves. Julia knows nothing of the

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # What the entry of the packaged app does around the fit: where the bundle is, the
 # environment the other programs and the package read, the threads, and the start of the

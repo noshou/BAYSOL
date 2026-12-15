@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Chain ends that are not nucleotides. pdb2pqr patches the first residue of a chain with a
 # 5' patch only if it is nucleic, and the last with a 3' patch only if it is nucleic. A

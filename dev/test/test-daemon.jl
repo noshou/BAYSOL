@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The lock of the heavy tools in the daemon: the queue (`Jobs`), the sub processes that
 # inherit it, and a real daemon on a socket with a fake launcher.
@@ -71,12 +71,79 @@ using Dev: Jobs, Server, Platform
     @test !Jobs.busy(reg)
 end
 
+@testset "jobs: system locks are all or none, refused at once, released at exit" begin
+    reg = Jobs.Registry()
+    a = Jobs.Job("gh-ci", "/x")
+    b = Jobs.Job("gh-ci", "/y")
+    Jobs.take_systems!(reg, a, ["windows-x64", "macos-arm64"])
+    # a busy system refuses the whole set: linux-x64 is not taken either
+    err = try
+        Jobs.take_systems!(reg, b, ["linux-x64", "macos-arm64"])
+        nothing
+    catch e
+        e
+    end
+    @test err isa Jobs.Busy && err.system == "macos-arm64" && err.job === a
+    @test [s for (s, _) in reg.systems] == ["windows-x64", "macos-arm64"]
+    # a disjoint set runs at the same time as the first
+    Jobs.take_systems!(reg, b, ["linux-x64"])
+    @test Jobs.busy(reg)
+    lines = Jobs.describe(reg; now = a.started + 5)
+    @test "gh-ci: windows-x64, macos-arm64 (of /x, 5 s)" in lines
+    @test "gh-ci: linux-x64 (of /y, 5 s)" in lines
+    # the heavy lock is separate from the system locks
+    c = Jobs.Job("unit", "/z")
+    @test Jobs.acquire!(reg, c)
+    Jobs.release!(reg, c)
+    # the locks end with their job
+    Jobs.release_systems!(reg, a)
+    @test [s for (s, _) in reg.systems] == ["linux-x64"]
+    Jobs.release_systems!(reg, b)
+    @test !Jobs.busy(reg) && isempty(Jobs.describe(reg))
+    # a system tool is never on the heavy list, and the heavy list has ci-run
+    @test "gh-ci" in Jobs.SYSTEM_TOOLS && !("gh-ci" in Jobs.HEAVY)
+    @test "ci-run" in Jobs.HEAVY && !("ci-run" in Jobs.SYSTEM_TOOLS)
+end
+
+@testset "jobs: release_one! gives back one system; a second release does nothing" begin
+    reg = Jobs.Registry()
+    a = Jobs.Job("gh-ci", "/x")
+    b = Jobs.Job("gh-ci", "/y")
+    Jobs.take_systems!(reg, a, ["windows-x64", "macos-arm64"])
+    Jobs.release_one!(reg, a, "windows-x64")
+    @test [s for (s, _) in reg.systems] == ["macos-arm64"]
+    # the released system is free for another job; the held one is still refused
+    Jobs.take_systems!(reg, b, ["windows-x64"])
+    err = try
+        Jobs.take_systems!(reg, b, ["macos-arm64"])
+        nothing
+    catch e
+        e
+    end
+    @test err isa Jobs.Busy && err.system == "macos-arm64" && err.job === a
+    # a job releases only the systems it holds: a does not release windows-x64 of b
+    Jobs.release_one!(reg, a, "windows-x64")
+    owner = [j for (s, j) in reg.systems if s == "windows-x64"]
+    @test owner == [b]
+    Jobs.release_one!(reg, a, "macos-arm64")
+    Jobs.release_one!(reg, a, "macos-arm64")                 # idempotent
+    @test [s for (s, _) in reg.systems] == ["windows-x64"]
+    lines = Jobs.describe(reg; now = b.started + 1)
+    @test lines == ["gh-ci: windows-x64 (of /y, 1 s)"]
+    Jobs.release_systems!(reg, b)
+    @test !Jobs.busy(reg)
+end
+
 @testset "the launcher and the daemon agree on the heavy tools" begin
     text = read(joinpath(@__DIR__, "..", "bysl.jl"), String)
     m = match(r"const HEAVY = \(([^)]*)\)", text)
     @test m !== nothing
     names = Tuple(String.(strip.(replace.(split(m[1], ','), r"[\s\"]" => ""))))
     @test Set(filter(!isempty, collect(names))) == Set(Jobs.HEAVY)
+    m = match(r"const SYSTEM_TOOLS = \(([^)]*)\)", text)
+    @test m !== nothing
+    tools = Tuple(String.(strip.(replace.(split(m[1], ','), r"[\s\"]" => ""))))
+    @test Set(filter(!isempty, collect(tools))) == Set(Jobs.SYSTEM_TOOLS)
 end
 
 @testset "the launcher exits with a Windows status above typemax(Int32)" begin
@@ -87,6 +154,37 @@ end
     @test exit_status(0) == 0
     @test exit_status(3) == 3
     @test exit_status(0xC0000142 % Int) == reinterpret(Int32, 0xC0000142)
+end
+
+@testset "the client sends its PATH and the tool variables, never others" begin
+    text = read(joinpath(@__DIR__, "..", "bysl.jl"), String)
+    m = match(r"^function request_env\(.*?^end$"ms, text)
+    @test m !== nothing
+    env_of = eval(Meta.parse(m.match))
+    caller = Dict(
+        "Path" => "C:\\client\\bin",                 # Windows names the variable Path
+        "BAYSOL_ROOT" => "/r", "BYSL_LOCK_TOKEN" => "tok", "BIOME" => "b",
+        "NO_COLOR" => "1", "JULIA" => "/j", "JULIA_DEPOT_PATH" => "/d",
+        "UV_CACHE_DIR" => "/u", "GITHUB_ACTIONS" => "true",
+        "BAYSOL_BROKEN" => "a\nb", "HOME" => "/home/me", "PATHEXT" => ".EXE",
+    )
+    sent = Base.invokelatest(env_of, caller)
+    @test "PATH=C:\\client\\bin" in sent
+    @test "BAYSOL_ROOT=/r" in sent
+    @test "BYSL_LOCK_TOKEN=tok" in sent
+    @test "BIOME=b" in sent
+    @test "NO_COLOR=1" in sent
+    @test "JULIA=/j" in sent
+    @test "JULIA_DEPOT_PATH=/d" in sent
+    @test "UV_CACHE_DIR=/u" in sent
+    @test "GITHUB_ACTIONS=true" in sent   # the clean room picks its runner mode by it
+    @test !any(startswith("HOME="), sent)
+    @test !any(startswith("PATHEXT="), sent)
+    @test !any(startswith("Path="), sent)
+    @test !any(startswith("BAYSOL_BROKEN="), sent)
+    # a PATH with a newline is skipped: the daemon keeps its own
+    newline = Base.invokelatest(env_of, Dict("PATH" => "a\nb"))
+    @test isempty(filter(startswith("PATH="), newline))
 end
 
 function process_alive(pid)
@@ -221,6 +319,167 @@ field(text, name) = parse(Float64, match(Regex("$name=(\\S*)"), text)[1])
         @test ask_daemon(socket, "CANCEL 0") == "none"
         s8, _, _ = request(socket, state, ["fits", "0.1", "0"])
         @test s8 == 0
+    end
+    s = Sockets.connect(socket)
+    println(s, "STOP")
+    close(s)
+    for _ in 1:100
+        istaskdone(srv) && break
+        sleep(0.1)
+    end
+    @test istaskdone(srv)
+end
+
+@testset "daemon: a sub process gets the PATH and the tool variables of the client" begin
+    state = mktempdir()
+    socket =
+        Platform.iswindows() ? "\\\\.\\pipe\\bysl-test-$(rand(1:10^8))" :
+        joinpath(state, "sock")
+    # prints what the sub process sees: the daemon's own PATH differs from the client's
+    code = """
+        println("path=", get(ENV, "PATH", ""))
+        println("mark=", get(ENV, "BAYSOL_TEST_MARK", ""))
+        """
+    launcher = (root, args, julia) -> `$(Base.julia_cmd()) --startup-file=no -e $code`
+    srv = @async Server.serve(state, socket; idle = 0, launcher)
+    for _ in 1:100
+        isfile(joinpath(state, "started")) && break
+        sleep(0.1)
+    end
+    @test isfile(joinpath(state, "started"))
+    client_path = joinpath(state, "client-bin")
+    @test client_path != get(ENV, "PATH", "")
+    cd(state) do
+        s, o, _ = request(socket, state, ["fmt"];
+            env = [
+                "BYSL_CHECKOUT=" * joinpath(state, "elsewhere"),
+                "PATH=" * client_path,
+                "BAYSOL_TEST_MARK=client",
+            ])
+        @test s == 0
+        @test occursin("path=$client_path\n", o)
+        @test occursin("mark=client\n", o)
+    end
+    s = Sockets.connect(socket)
+    println(s, "STOP")
+    close(s)
+    for _ in 1:100
+        istaskdone(srv) && break
+        sleep(0.1)
+    end
+    @test istaskdone(srv)
+end
+
+@testset "daemon: gh-ci takes the system locks, refuses busy ones, ends a left run" begin
+    state = mktempdir()
+    socket =
+        Platform.iswindows() ? "\\\\.\\pipe\\bysl-test-$(rand(1:10^8))" :
+        joinpath(state, "sock")
+    # the child appends its arguments to `args.txt`; it sleeps BAYSOL_TEST_SLEEP seconds and
+    # leaves the state file (BYSL_GHCI_STATE) when BAYSOL_TEST_LEAVE is 1
+    code = """
+        open(joinpath(ENV["BAYSOL_TEST_STATE"], "args.txt"), "a") do io
+            println(io, join(ARGS, " | "))
+        end
+        sleep(parse(Float64, get(ENV, "BAYSOL_TEST_SLEEP", "0")))
+        get(ENV, "BAYSOL_TEST_LEAVE", "") == "1" && write(ENV["BYSL_GHCI_STATE"], "{}")
+        exit(0)
+        """
+    launcher = (root, args, julia) -> `$(Base.julia_cmd()) --startup-file=no -e $code $args`
+    srv = @async Server.serve(state, socket; idle = 0, launcher)
+    for _ in 1:100
+        isfile(joinpath(state, "started")) && break
+        sleep(0.1)
+    end
+    @test isfile(joinpath(state, "started"))
+    base = ["BAYSOL_TEST_STATE=$state"]
+    cd(state) do
+        t1 = @async request(socket, state, ["gh-ci", "windows-x64", "macos-arm64"];
+            env = [base; "BAYSOL_TEST_SLEEP=3"])
+        sleep(1.0)
+        # the status shows the system locks with their holder
+        @test occursin("gh-ci: windows-x64, macos-arm64", ask_daemon(socket, "JOBS"))
+        # a busy system refuses the call at once, with status 3, and names the system
+        s2, o2, e2 = request(socket, state, ["gh-ci", "macos-arm64"]; env = base)
+        @test s2 == 3
+        @test occursin("system macos-arm64 is busy", o2 * e2)
+        # a disjoint system runs while the first call runs
+        s3, _, _ = request(socket, state, ["gh-ci", "linux-x64"]; env = base)
+        @test s3 == 0
+        s1, _, _ = fetch(t1)
+        @test s1 == 0
+        # the locks end with the call: the busy system is free again
+        s4, _, _ = request(socket, state, ["gh-ci", "macos-arm64"]; env = base)
+        @test s4 == 0
+        # a run that its child left behind is ended by the daemon: `gh-ci --finish FILE`
+        s5, _, _ = request(socket, state, ["gh-ci", "linux-x64"];
+            env = [base; "BAYSOL_TEST_LEAVE=1"])
+        @test s5 == 0
+        lines = readlines(joinpath(state, "args.txt"))
+        @test any(l -> startswith(l, "gh-ci | --finish | "), lines)
+        # a dry run takes no lock: the busy system stays free for a real call
+        s6, _, _ = request(socket, state, ["gh-ci", "--dry-run", "macos-arm64"]; env = base)
+        @test s6 == 0
+    end
+    s = Sockets.connect(socket)
+    println(s, "STOP")
+    close(s)
+    for _ in 1:100
+        istaskdone(srv) && break
+        sleep(0.1)
+    end
+    @test istaskdone(srv)
+end
+
+@testset "daemon: a released line gives back one system lock while the call runs" begin
+    state = mktempdir()
+    socket =
+        Platform.iswindows() ? "\\\\.\\pipe\\bysl-test-$(rand(1:10^8))" :
+        joinpath(state, "sock")
+    # the child prints `released: <system>` for each system of BAYSOL_TEST_RELEASE, then
+    # sleeps BAYSOL_TEST_SLEEP seconds, like the controller does when a system ends
+    code = """
+        open(joinpath(ENV["BAYSOL_TEST_STATE"], "args.txt"), "a") do io
+            println(io, join(ARGS, " | "))
+        end
+        for s in split(get(ENV, "BAYSOL_TEST_RELEASE", ""))
+            println("released: ", s, " (its jobs ended; the lock is free)")
+        end
+        flush(stdout)
+        sleep(parse(Float64, get(ENV, "BAYSOL_TEST_SLEEP", "0")))
+        exit(0)
+        """
+    launcher = (root, args, julia) -> `$(Base.julia_cmd()) --startup-file=no -e $code $args`
+    srv = @async Server.serve(state, socket; idle = 0, launcher)
+    for _ in 1:100
+        isfile(joinpath(state, "started")) && break
+        sleep(0.1)
+    end
+    @test isfile(joinpath(state, "started"))
+    base = ["BAYSOL_TEST_STATE=$state"]
+    cd(state) do
+        t1 = @async request(socket, state, ["gh-ci", "windows-x64", "macos-arm64"];
+            env = [base; "BAYSOL_TEST_RELEASE=windows-x64"; "BAYSOL_TEST_SLEEP=8"])
+        # wait until the call holds both locks, then until the released line gives one back
+        for _ in 1:300
+            occursin("windows-x64", ask_daemon(socket, "JOBS")) && break
+            sleep(0.1)
+        end
+        for _ in 1:300
+            occursin("windows-x64", ask_daemon(socket, "JOBS")) || break
+            sleep(0.1)
+        end
+        jobs = ask_daemon(socket, "JOBS")
+        @test !occursin("windows-x64", jobs) && occursin("macos-arm64", jobs)
+        # the released system is free for another call; the held one is still busy
+        s2, _, _ = request(socket, state, ["gh-ci", "windows-x64"]; env = base)
+        @test s2 == 0
+        s3, o3, e3 = request(socket, state, ["gh-ci", "macos-arm64"]; env = base)
+        @test s3 == 3
+        @test occursin("system macos-arm64 is busy", o3 * e3)
+        s1, o1, _ = fetch(t1)
+        @test s1 == 0
+        @test occursin("released: windows-x64 (its jobs ended; the lock is free)", o1)
     end
     s = Sockets.connect(socket)
     println(s, "STOP")

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Table find: the search of a table of named rows (`/`), a dropdown under the table that
 // lists the names that fit what is typed and moves the cursor to the one picked. Used by

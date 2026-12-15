@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of Common (the git helpers, the fitting-test lookups, the command line splitting,
 # the number formatting) and of the cache.

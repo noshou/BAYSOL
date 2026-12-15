@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The form page of a custom polymer (the table of the custom solutes pushes it for `^p`):
 // name, a grid of up to four unit rows, the end groups and the preview of the chain. The

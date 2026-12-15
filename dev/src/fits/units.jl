@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # `bysl fits units`: guards against a curve read in the wrong angular unit (the SASDJL6 /
 # SASDJX7 case: a nm⁻¹ curve fitted as Å⁻¹, or the reverse). For each fitting script that

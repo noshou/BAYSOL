@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises the structure-loading pipeline's primitives composing correctly
 # end to end: resolveStruct -> propkaPkas -> resolveHydrogens ->

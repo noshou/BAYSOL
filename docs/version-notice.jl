@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # A short "Latest: v0.4.0 →" link in the navbar of every older release, in place of
 # Documenter's "This documentation is for an older version ..." pop-up (hidden by

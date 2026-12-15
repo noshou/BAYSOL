@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The temporary copies the viewers open (a workbook held as a tree in a run's
 // archive is zipped again into a `.xlsx` on disk). They live in the `view`

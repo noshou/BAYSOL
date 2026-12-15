@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Build time only (`BAYSOL_WORKLOAD` names a folder of project folders, `bysl pkg` makes
 # it): the fits of those projects run once, with the outputs thrown away, so that the code

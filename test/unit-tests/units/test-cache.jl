@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/runtime/cache.jl (`Lazy` / `force` and `KeyedCache`).
 include(joinpath(@__DIR__, "..", "testsetup.jl"))

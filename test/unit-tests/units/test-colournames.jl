@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/pipeline/colour-notation.jl: the colours a figure setting may name. Julia
 # reads a code (`#rgb`, `#rrggbb`, `rgb()`, `hsl()`, `cmyk()`) and a name that Colors.jl

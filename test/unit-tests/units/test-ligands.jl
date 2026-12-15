@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises the ligands the structure readers keep (owner, 2026-11-11, `KEEP_LIGANDS`):
 # heme, nucleotide triphosphates, sugars, glycerol and ions of a known composition scatter

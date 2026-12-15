@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Tests of store/packs.ts and what is built on it: the models of a project in
 // `models.7z` and the reference fit in `reference-fit.7z` (notes/models-7z.md): add, list,

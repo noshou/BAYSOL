@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The menus: the buffer landing, the project menu and the main menu (the models screen
 // is in `models/list.tsx`).
@@ -19,7 +19,7 @@ import {
     useState,
     useSyncExternalStore,
 } from "react"
-import { appDir, projectsDir, readSystem, version } from "../../core/environment.js"
+import { appDir, mainCaption, projectsDir, readSystem } from "../../core/environment.js"
 import {
     copyOver,
     entryNames,
@@ -905,7 +905,7 @@ export function MainMenu(): ReactNode {
     return (
         <GridMenu
             spec={mainMenuSpec}
-            header={<MenuHeader caption={version} />}
+            header={<MenuHeader caption={mainCaption} />}
             onChoose={choose}
             notice={pickList.note ?? notice}
             noticeIsError={pickList.note === undefined && noticeIsError}

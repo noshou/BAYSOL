@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Buffer templates: from a standard buffer (Tris, HEPES, phosphate, PBS ...), its
 // concentration and the pH, the rows of the solutes table, as the fitting scripts work

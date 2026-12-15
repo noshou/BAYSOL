@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/molecular-structure/components.jl against the bundled table
 # src/molecular-structure/components.tsv: the table's integrity (read here independently of

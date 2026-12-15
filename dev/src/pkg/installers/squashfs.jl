@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The squashfs image of the Linux .run: squashfuse, its checks and the licences.
 
@@ -223,10 +223,13 @@ function squash_library_allowed(name::AbstractString)::Bool
     return any(p -> startswith(name, p), prefixes)
 end
 
-"The output of a command as text; an empty text when the command cannot run."
+"""
+The output of a command as text; an empty text when the command cannot run. Its error
+text is not shown: the caller names the problem ("not an ELF file that readelf can read").
+"""
 squash_output(cmd::Cmd) =
     try
-        read(ignorestatus(cmd), String)
+        read(pipeline(ignorestatus(cmd); stderr = devnull), String)
     catch
         ""
     end

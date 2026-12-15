@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The constants of the tool: usage, trace entries, workload, versions and stage names.
 
@@ -11,7 +11,7 @@ script with a SquashFS image), `baysol-<semver>-windows-<arch>.exe` (an NSIS ins
 and `baysol-<semver>-macos-<arch>.dmg`.
 
     bysl pkg    [--out DIR] [--work DIR] [--workload DIR] [--stage NAME] [--resume]
-                [--keep-work] [--dry-run]
+                [--keep-work] [--defer-cleanroom] [--dry-run]
     bysl pkg log [NAME...] [--steps]
     bysl pkg size DIR [--archive FILE]
     bysl pkg memcheck                 a synthetic stage with known allocations, tracked
@@ -31,6 +31,9 @@ and `baysol-<semver>-macos-<arch>.dmg`.
     --resume        continue the folder of a failed build (its caches included) instead
                     of starting cold; stages with a marker are skipped
     --keep-work     keep the scratch folder after the archive is written
+    --defer-cleanroom  skip the clean-room step (the CI build of Windows and macOS: a
+                    separate job runs `bysl ci-run --clean`); the preflight then needs
+                    no clean-room prerequisite, and the report says `deferred`
     --dry-run       print the plan and the preflight, build nothing
 
     The last step of a full build is the clean-room install test of the archive (`bysl
@@ -114,31 +117,14 @@ const TRACE_ENTRIES = [
 ]
 
 """
-The trace fits that may fail without failing the stage: compile coverage only (`workload =
-false`) and seed- or platform-sensitive at the strict gates (CLAUDE.md; SASDX52 failed on
-Windows x64 and on Linux arm64 in the 0.5.1 builds). A failure of one of them is a warning
-in the report; any other failed fit fails the stage ([`trace_failures`](@ref)).
-"""
-const TRACE_MAY_FAIL = ["SASDX52", "SASDAP8", "SASDP74"]
-
-"""
-    trace_tolerated() -> Vector{String}
-
-The trace fits whose failure is only a warning on this system: [`TRACE_MAY_FAIL`](@ref)
-everywhere except macOS, where none is tolerated (owner, 2026-12-03: no seed may fail
-there; `common.jl` carries a seed per CPU, `ismacosarm64` and `ismacosx64`).
-"""
-trace_tolerated() = Platform.ismacos() ? String[] : TRACE_MAY_FAIL
-
-"""
-    trace_failures(failed; tolerated = trace_tolerated(), saturated = String[])
-        -> (fatal, warned)
+    trace_failures(failed; saturated = String[]) -> (fatal, warned)
 
 Splits the trace fits that failed (`failed`, ids) into those that fail the stage (`fatal`)
-and the allowed ones (`warned`, in `tolerated` or in `saturated`). `saturated` are the fits
-that ended with a saturated c1 (`C1SaturatedError`, see [`c1_saturated`](@ref)): the model
-is bad, not the build, so it is a warning on every system. A fit of `WORKLOAD` is never
-allowed to fail: the image is compiled from its trace and run for real.
+and the allowed ones (`warned`, in `saturated`). No fit may fail for another reason, on any
+system (owner, 2026-12-11): the compile coverage of a fit is never given up. `saturated` are
+the fits that ended with a saturated c1 (`C1SaturatedError`, see [`c1_saturated`](@ref)):
+the model is bad, not the build, so it is a warning on every system. A fit of `WORKLOAD` is
+never allowed to fail: the image is compiled from its trace and run for real.
 
 # Returns
 Two vectors of ids, in the order of `failed`.
@@ -146,8 +132,8 @@ Two vectors of ids, in the order of `failed`.
 # Exceptions
 None.
 """
-function trace_failures(failed; tolerated = trace_tolerated(), saturated = String[])
-    ok(id) = (id in tolerated || id in saturated) && !(id in WORKLOAD)
+function trace_failures(failed; saturated = String[])
+    ok(id) = id in saturated && !(id in WORKLOAD)
     return (filter(!ok, collect(failed)), filter(ok, collect(failed)))
 end
 

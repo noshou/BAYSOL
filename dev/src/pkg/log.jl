@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # `bysl pkg log`: reads the build logs in `dev/build-logs/` and prints each as a short block
 # (what was built, on what, the time of each stage and its peak memory). With several

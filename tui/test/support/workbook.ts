@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // A small real workbook for the tests that pack a run (a run's `.xlsx` goes into the
 // archive as its XML tree, so it must be a zip), and the way to read one back.

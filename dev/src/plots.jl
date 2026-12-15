@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # LaTeX figures: rendering the `.tex` files of a folder (`bysl plots render`) and asking
 # TeX Live which fonts they can use (`bysl plots fonts`).

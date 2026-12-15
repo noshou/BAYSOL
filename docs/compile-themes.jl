@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Compiles the site's themes: every docs/src/assets/themes/<name>.scss to
 # docs/src/assets/themes/<name>.css, the file the built pages load (`register_themes` in

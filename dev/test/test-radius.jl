@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of `bysl fits radius`: the table, the .fit header, the LOG sections, the skip
 # rules and the child's output (no BAYSOL and no fit needed).

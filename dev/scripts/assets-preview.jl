@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The previews of `bysl assets`: the text and pixel assets in the terminal, read from their
 # files at each run. No window and no project packages are needed.

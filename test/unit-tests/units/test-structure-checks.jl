@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/molecular-structure/checks.jl: the repairs of the text of a .pdb that its
 # readers cannot take as it is (`structureIssues`, `sanitizedCopy`: a chain id reused by a

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises the legacy residue names of nucleotides (ADE GUA CYT URI THY, in older and
 # CHARMM-style files such as the SASBDB models SASDT55 and SASDG24):

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Heavy atoms before and after pdb2pqr. The atoms it drops are put back, verbatim. The
 # atoms it adds are counted and warned about.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The command line of a run: `--<setting> VALUE` for every setting that `runProject` takes
 # as a keyword (the table `SETTING_KEYWORDS` of BAYSOL.Pipeline, so a new setting is a flag

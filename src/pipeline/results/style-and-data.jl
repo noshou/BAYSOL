@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # results, part 1: the figure options (`ColorSpec`, `PlotStyle`, the checks of a
 # style, `Reference`) and the data each figure is drawn from (`_curveData`,

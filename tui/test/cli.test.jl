@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises tui/julia/src/cli.jl: the command line of a run. Every flag is the setting of
 # the same name in settings.json, so the test is that the command-line form and the file

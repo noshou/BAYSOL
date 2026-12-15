@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises the chain bookkeeping of the multi-run hydrogenation in
 # src/hydrogenator/pdb2pqr.jl: a chain id reused by several chains (SASDBZ2: ten linkers

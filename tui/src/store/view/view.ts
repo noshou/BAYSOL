@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // View: the read-only file view (sheets, cache, workbook tree, plot graphics).
 //

@@ -56,21 +56,60 @@ bysl deps --yes                                        # install the missing req
 bysl deps --manager choco --install-manager            # prefer a package manager; get one when none is found
 ```
 
-With no file names, the unit suite runs in `UNIT_JOBS` Julia processes at once (default 2; `UNIT_JOBS=1` is one process). The files are shared out by their measured times in `dev/scripts/unittests.jl`. A run that names files stays in one process. `bysl precommit` takes about 5.5 minutes with it.
+With no file names, the unit suite runs in `UNIT_JOBS` Julia processes at once (2 with 12 GiB of memory, else 1; `UNIT_JOBS=1` is one process). The files are shared out by their measured times in `dev/scripts/unittests.jl`. A run that names files stays in one process. `bysl precommit` takes about 5.5 minutes with it.
 
 Every tool prints its usage with `--help`. A tool with subcommands (`fits`, `harvest`, `results`, `plots`, `extract`) lists them; `bysl fits run --help` describes one. The tools that start long jobs (`fits run`, `fits diagnose`, `fits profile`, `fits radius`, `fits bench`, `precommit`) accept `--dry-run`, which prints the commands they would run and runs nothing. They also stop before running anything if a name you give does not exist.
 
 ## How the tools run
 
-`bysl.jl` is a small client. The tools run in a **daemon**, a Julia process that stays alive with the tools compiled. The first command starts it and waits until it answers. Later commands connect to it, so a command costs about 100 ms instead of a Julia start-up and a compile. The client needs only Julia. The daemon listens on a Unix domain socket (Linux, macOS) or a named pipe (Windows) that only the user can reach. A command gets its own exit status, its stdout and stderr on separate streams, the working directory it was typed in, and `BAYSOL_ROOT`, `JULIA`, `BIOME` and `NO_COLOR` from the environment.
+The tools run in a **daemon**, a Julia process that stays alive with the tools compiled. The client needs only Julia. A command costs about 100 ms, not a Julia start and a compile.
+
+**In short**
+
+1. The client sends `bysl <command>` to the daemon and prints what comes back (stdout, stderr, the exit status). The first command starts the daemon; every later one, from any shell or checkout, uses it.
+2. Many callers can talk to the daemon at once. What happens next depends on the kind of command:
+
+| Kind | Commands | What the daemon does |
+|---|---|---|
+| Light | `fmt`, `harvest`, `results`, `deps`, `audit`, `cache`, `fixtures`, `extract`, `plots`, `help` | Runs it at once, inside the daemon. Light commands never wait. |
+| Heavy | `fits`, `docs`, `unit`, `test`, `precommit`, `vis`, `assets`, `pkg`, `cleanroom`, `ci-run` | Runs it as a sub process, and **only one heavy command runs at a time**. The others queue (first in, first out). |
+| Per system | `gh-ci` | Never queued. It takes the lock of each system it names, all or none; a busy system refuses the call at once (status 3). |
+
+3. A heavy command that calls `bysl` again (`precommit` calls `test`) shares the lock of its parent through `BYSL_LOCK_TOKEN`.
+
+**Details**
+
+The daemon listens on a socket or named pipe that only the user can reach. A command gets its own exit status, its stdout and stderr on separate streams, the working directory it was typed in, and from the environment its `PATH` (sent under the name `PATH` on Windows too) and the variables `BAYSOL_ROOT`, `JULIA`, `BIOME`, `NO_COLOR`, `BYSL_LOCK_TOKEN`, plus every variable whose name starts with `BAYSOL_`, `BYSL_`, `JULIA_` or `UV_`. A value with a newline is not sent.
 
 - The daemon restarts by itself when a source file of the tools has changed, and stops after 8 hours without a command (`BYSL_IDLE=seconds` changes that, `0` means never). `bysl daemon start|stop|status|restart` manages it.
-- **One daemon per user**, shared by every checkout and `git worktree`. It always starts from the main checkout, never from a linked worktree (a deleted worktree would take its code away). On Windows the client starts it through WMI (`Win32_Process.Create`), so it is not a child of the terminal, of an ssh session or of a Claude session: a daemon that stays a child loses its console when that session ends, and then every command it starts fails with status `0xC0000142`. On Linux and macOS it is started with `detach` (its own process group; not tested with a closed session). A light command of the checkout the daemon was started from runs inside it; a light command of another checkout runs as a sub process of the daemon with that checkout's own tools. `BYSL_DIRECT=1` runs a light command in a fresh Julia process instead.
-- **The heavy-run lock.** The memory-heavy tools (`fits`, `docs`, `unit`, `test`, `precommit`, `vis`, `assets`, `pkg`, `cleanroom`; `Jobs.HEAVY`) always run as sub processes of the daemon, never outside it (`BYSL_DIRECT` does not apply), and exactly one runs at a time. The others wait in a plain first-in, first-out queue (no polling, no timer: the end of one hands the lock to the next) and the waiting client prints `bysl: waiting for ... (place N in the queue)`. A command that carries the token of the running one (`BYSL_LOCK_TOKEN`, set in its environment, so every nested `bysl` call inherits it) is its sub process: it runs at once and shares the lock. A client that is interrupted (^c) takes its command with it, or leaves the queue. The daemon is neither stopped nor restarted while a command runs or waits. `bysl daemon status` lists the running command (with the seconds since its last output: a hung command shows a growing number) and the waiting ones with their place. `bysl daemon cancel` ends the running command (its whole process tree) and frees the lock; `bysl daemon cancel N` takes the command at place N out of the queue. The command that was ended returns a non-zero status.
+
+```sh
+bysl daemon status      # running and waiting commands, then the five CI runners
+bysl daemon cancel      # end the running command
+bysl daemon restart     # load the tools again
+bysl daemon --help
+```
+
+The runner lines of `status` look like this:
+
+```text
+ci runners:
+  linux-x64    running    build      run 123
+  linux-arm64  completed             run 123
+  windows-x64  failed     continue   run 123
+  macos-x64    idle       cancelled  run 122
+```
+
+`bysl daemon-status` and `bysl status` are not commands. A checkout without `dev/src/ci-status.jl` prints no runner lines.
+- **One daemon per user**, shared by every checkout and `git worktree`. It always starts from the main checkout, never from a linked worktree (a deleted worktree would take its code away). On Windows the client starts it through WMI, so it is not a child of the terminal or of an ssh session (a child loses its console when the session ends). On Linux and macOS it is started with `detach`. The client waits up to 5 minutes for a cold start.
+- **Where a command runs.** A light command of the daemon's own checkout runs inside the daemon; one of another checkout runs as a sub process with that checkout's tools. `BYSL_DIRECT=1` runs a light command in a fresh Julia process (never a heavy one).
+- **The environment of a command.** A sub process gets the PATH and the variables that the client sent, not those of the daemon. So a tool that a setup action adds to the caller's PATH (`setup-node`, `setup-uv`) is found.
+- **The heavy-run lock** (`Jobs.HEAVY` lists the commands). The queue is plain first-in, first-out: no polling, no timer. The end of one command hands the lock to the next. A waiting client prints its place in the queue. A client that is interrupted (^c) takes its command with it, or leaves the queue. `bysl daemon status` lists the running command with the seconds since its last output and the waiting ones with their place; Below them, `status` shows each of the five CI runners as `idle`, `running`, `completed` or `failed`, from the newest run that covers it. It asks GitHub, so it also shows a run that a `git push` or another machine started. `idle` is a system with no run, or one whose run was cancelled. `bysl daemon cancel [N]` ends the running command (its whole process tree) or takes place N out of the queue. The system locks of `bysl gh-ci` are listed there as `gh-ci: linux-x64 (of <root>, N s)`; each one ends when the jobs of its system end.
+
 - Julia comes from `JULIA` if that is set, otherwise from the `PATH`. `--threads N` (4, auto, 4,1; as `julia -t N`) sets the thread count of the Julia processes a tool starts; the default is one.
 - The `-O0 --compile=min` flags of the launcher make Julia interpret the client script instead of compiling it, so a command starts faster.
 
-**The cache.** The programs the tools start (the unit suite, the fits, the benchmark) keep their downloads and derived files in the structure cache, the folder the terminal interface and the launcher use: `BAYSOL_CACHE` if that is an absolute path, otherwise `_structures` in the caches folder (`Platform.cache_dir`: `baysol` in the cache home, `$XDG_CACHE_HOME` or `~/.cache`, `~/Library/Caches` on macOS; on Windows the sibling `%LOCALAPPDATA%\baysol-cache`, since `%LOCALAPPDATA%\baysol` is the projects folder), never a folder of the repository (the old `<repo>/_cache/` is no longer used and can be deleted). What a program creates there is recorded in `dev-cache-manifest.txt` beside the cache, and the daemon removes those files when it exits. Downloaded structures (`.pdb`, `.cif`, `.mmcif`, `.ent`), the component files under `components/` and everything that was in the cache before a program ran stay. `bysl cache list` shows what would go; `bysl cache clear` removes it at once.
+**The cache.** The programs the tools start keep their downloads and derived files in the structure cache (`BAYSOL_CACHE` if absolute, otherwise `_structures` in `Platform.cache_dir`; never a folder of the repository). What a program creates there is recorded in `dev-cache-manifest.txt` beside the cache, and the daemon removes those files when it exits. Downloaded structures, `components/` and what was there before stay. `bysl cache list` shows what would go; `bysl cache clear` removes it at once.
 
 ## Files
 
@@ -119,9 +158,11 @@ The code rule of the repository is **at most 92 characters per line** in code fi
 - formats the Julia files with [JuliaFormatter.jl](https://github.com/domluna/JuliaFormatter.jl) (settings in `.JuliaFormatter.toml`, environment `test/format`) and the SCSS files with its own indentation rules (4 spaces a level);
 - trims the trailing white space of TypeScript files and gives them one final newline, then runs [Biome](https://biomejs.dev) on them for the lint only (`biome check`, with `--write` for its safe fixes; settings in `biome.json` at the repository root, where Biome's formatter is off so the author's own layout and alignment stay). The 92-column limit is `bysl fmt --lines`. Biome comes from `BIOME`, `node_modules/.bin/biome` in the root or a folder below it, or the `PATH`; TypeScript files without one are a failure (`npm install --save-dev @biomejs/biome`). With no TypeScript file Biome is not called;
 - re-wraps comments and docstrings: every comment block and docstring paragraph that contains a line over the limit is filled again, balanced; a block that fits is left alone, so a second run changes nothing. Plain triple-quoted strings (such as the usage texts) are not docstrings and are left alone;
-- gives every code file its license header, `SPDX-License-Identifier: LGPL-3.0-or-later` in the file's comment syntax (the second line after a shebang);
+- gives every code file its license header, `SPDX-License-Identifier: <license>` in the file's comment syntax (the second line after a shebang);
+- takes `<license>` from the `license` string of the root `Project.toml`, the only place to change it. Every SPDX line of a tracked file, the `license` field of each `package.json` and our own entries of `package-lock.json` get that string; `--check` fails on one that differs. The text in `LICENSE` is not generated: replace it by hand;
 - checks the names (kebab-case files, camelCase and UPPER_CASE identifiers) in `src`, `dev`, `test`, `tui` and, since 2026-11-23, `setup-wizard/` (its entry file is `src/setup-wizard.jl`, the module keeps the name `SetupWizard`; likewise `tui/julia/src/baysol-run.jl` holds `BAYSOLRun`; the `entryfile` of the `Project.toml` names the file);
 - checks the release name in `Project.toml` (at most 35 characters) and the names of the constants of every `src/*/Params.jl` (at most 23 characters); both are hard caps, since a longer name is hard to read.
+- checks that the line `v<version> <release_name> · © <release_year> <copyright> · <license>` of the main menu of the terminal interface, from `Project.toml`, fits in the smallest terminal width: `minColumns` of `tui/src/ui/interaction.tsx` less 4 columns;
 
 `--check` lists the files that the formatters or the re-wrapping would change, without touching anything. Long string literals and symbols are split by hand. `bysl fmt --lines` also fails on TypeScript indented by anything but a multiple of 4 spaces. A continuation line (a ternary arm, a wrapped argument) goes one whole level deeper, never half a level. Doc-comment lines and template literals are exempt. The check reports every line still over the limit and every tab, and precommit refuses the commit while there is one.
 
@@ -279,7 +320,7 @@ bysl plots fonts --list
 ## bysl pkg
 
 ```
-bysl pkg [--out DIR] [--work DIR] [--workload DIR] [--stage NAME] [--resume] [--keep-work] [--dry-run]
+bysl pkg [--out DIR] [--work DIR] [--workload DIR] [--stage NAME] [--resume] [--keep-work] [--defer-cleanroom] [--dry-run]
 bysl pkg size DIR [--archive FILE] [--dry-run]
 bysl pkg log [NAME...] [--steps]
 ```
@@ -291,6 +332,7 @@ Builds the packaged app for this system: ONE archive per system; nothing is pack
   - The statuses 23 (cancelled), 22, 130, 1, a crash, a signal and a closed terminal keep the file. Nothing is ordered by a timer or scheduler.
   - A DIR that already holds `baysol` exits with status 4 before anything is unpacked (the file is kept, the folder left alone), as on Windows.
   - By hand: `tail -c +N FILE | tar -x`, with N from `--help`.
+  - The launcher of the installed folder (`LINUX_SQUASH_LAUNCHER`) mounts the image at each start. When the mount fails and `fusermount3` is missing, it prints the install command of the package manager of the machine. It prints no prompt and runs nothing, and it exits with status 1. The command comes from the package table (`LAUNCHER_FUSE_HINT`: `Platform.sh_missing_tools` with `offer = false`).
   - Started without a terminal in a graphical session (a double-click, which needs the executable permission once), it relaunches itself in the default terminal. It tries `$TERMINAL`, `xdg-terminal-exec`, `x-terminal-emulator`, then `gio launch` of a temporary `.desktop` file (there is no list of terminal emulators). `BAYSOL_IN_TERMINAL=1` is the loop guard. `BAYSOL_RUN_WAIT=1` makes the window wait for Enter.
   - No mechanism: the file stays, exit 1, and one line goes to `~/baysol-install.log`.
   - The build smoke check sets `BAYSOL_IN_TERMINAL`. The check runs the `.run` from a scratch copy with `--no-setup` (a build never opens a wizard). It asserts exit 0, that the copy is gone, and that `--keep` keeps it.
@@ -353,7 +395,7 @@ of the user's system (`Platform.MIN_VERSIONS.system.glibc`, 2.34) would do, and 
   - `trace_project_runs`: every `WORKLOAD` project exported by `bysl fits export`, run once by the real `runProjectCli` and once by the real TUI (`tui/test/support/trace-run.ts`, started with `BAYSOL_TRACE_COMPILE`);
   - `trace_output_variants`: `runProject` five times on a copy of the first workload project with a second model (so `compareResults` draws), the settings of `OUTPUT_DRIVER`: `:tui` with the plot sizes, `.tex` figures, rendered pdf/png/svg, another LaTeX font, and two runs that force the `structural` rung (sample c1) and the `generic` rung (the next seed) of the retry ladder for every class through the `ladder` keyword (the rendered variants need `lualatex` and `pdftocairo`, else `.tex` only).
 
-A fit that fails is reported and does not stop the stage.
+A fit that fails is reported and does not stop the stage. A failed fit, TUI test or project run makes the stage fail after everything ran. A fit with a saturated c1 is only a warning.
 - **Runtime layout and natives (2026-11-23):** libjulia sits in `julia/` and the private libraries in `julia/julia/`, as libjulia expects (the executable's RUNPATH is patched to both); no symlinks, no `sys.so` (traced: never loaded). The non-stdlib JLL libraries (EarCut, Rmath, OpenSpecFun, Dierckx, SQLite) are found through generated preferences instead of the build machine's artifact path. CondaPkg is not a dependency of the app: `hydrogenator.jl` loads it by `PkgId` only for the development environments, the app uses `BAYSOL_PYTOOLS`. The interface's native files (resvg, pdf-raster + PDFium, 7-Zip) are SEA assets written to the cache on first use (`native_assets`; `notes/tui.md`); `sharp` is gone. The pytools stage drops docstrings and unittest/setuptools/pytest/pydoc (`requests` stays: `pdb2pqr/io.py` imports it).
 - **Report (2026-11-23):** the terminal and `baysol-pkg-report.txt` (beside the archive) carry only the status, never the output of the programs. Every stage and every step (each fit, each TUI test, each project run, the output variants, juliac, the archive) runs through `step`: its whole output goes to `<work>/logs/<name>.log`, and the report gets one line with `ok` or `FAIL`, the wall time and the peak RAM and swap of the processes of that step (see *Memory of a stage* below). A failed step adds the lines of its log that matter (`problems`: failed tests, errors) and the log's path; the juliac step adds the `statements: N compiled, M not` line and the workload's `model ... failed` lines (any one of them, or `run cannot start`, fails the `julia` stage). A failed stage ends the build (exit 1) and keeps the scratch folder. The swap guard (`guarded`, kills a job when free swap drops under 500 MiB) is separate.
 - **Strip flags (fixed):** stock `juliac.jl` passes `--strip-ir`/`--strip-metadata` to the compile command only under `--trim`. Every build uses `--strip-metadata` (docstrings and source metadata of methods only: safe, nothing a run needs; the IR that run-time inference needs stays, `--strip-ir` would remove it) and `--debug-info=0`; `patched_juliac` (`patch_juliac_text`) rewrites `strip_args` in its copy, and a `juliac.jl` without `strip_args = String[]` exactly once is an error. No environment variable changes it: the mode is the `juliacStrip` row of the build LOG.
@@ -479,13 +521,27 @@ bysl docs
 
 Builds the site with Documenter.jl in `../docs/` (`julia --project=docs docs/make.jl`), strict: a broken cross-reference or an undocumented docstring fails the build. It first copies the READMEs of `src/`, `test/` and `dev/` into `docs/src/` (edit a README, never its copy) and writes the site to `../docs/build/`. `bysl precommit` runs the same build as its last step.
 
+## bysl gh-ci, bysl ci-run
+
+`bysl gh-ci` starts the CI on GitHub for a snapshot of the working tree and waits.
+`bysl ci-run` is the command of one runner. Exit statuses: 0, 1 (a job failed), 2 (a wrong
+option), 3 (a system is busy).
+
+```bash
+bysl gh-ci --dry-run                           # the systems, the branch and the commands
+bysl gh-ci windows-x64 macos-arm64             # two systems, then the summary
+bysl gh-ci linux-arm64 --fit SASDJ66,SASDX52   # two fits on one system, no build
+```
+
+Options, locks, handover and releases: [CI](../guides/ci.md).
+
 ## bysl precommit
 
 ```
 bysl precommit [--quick] [--dry-run] [--threads N]
 ```
 
-The single entry point to run before a commit; a failing step does not stop the later ones and the exit status is 1 if any failed. Steps, in order: **tool-tests**, **pmv-mean**, **solute-index** and **residue-table** (the harvesters rewrite what is stale; the changed files belong in the commit), **unit-tests**, **concurrency-tests**, **whitespace** (trailing whitespace on the lines you changed, untracked files included, is stripped and reported, never a failure; only a leftover conflict marker fails), **default-settings** (the harvest of the defaults), **ts-format**, **ts-unused** ([Knip](https://knip.dev), config `knip.jsonc`: an unused dependency, file, export or type of `tui/` refuses the commit), **julia-format**, **line-length** (a line over 92 characters, a tab, or TypeScript, Julia or SCSS indented by anything but a multiple of 4 spaces refuses the commit; Julia lines that continue an expression after a trailing operator are exempt, JuliaFormatter aligns those), **results-table**, **q-units** (`bysl fits units`) and **docs-build** (the strict documentation build). `--quick` skips the Julia steps (unit-tests, concurrency-tests, default-settings, julia-format, docs-build). It never runs a fitting test or a benchmark.
+The single entry point to run before a commit; a failing step does not stop the later ones and the exit status is 1 if any failed. Steps, in order: **ci-builds** (no CI build runs), **tool-tests**, **pmv-mean**, **solute-index** and **residue-table** (the harvesters rewrite what is stale; the changed files belong in the commit), **unit-tests**, **concurrency-tests**, **whitespace** (trailing whitespace on the lines you changed, untracked files included, is stripped and reported, never a failure; only a leftover conflict marker fails), **default-settings** (the harvest of the defaults), **ts-format**, **ts-unused** ([Knip](https://knip.dev), config `knip.jsonc`: an unused dependency, file, export or type of `tui/` refuses the commit), **julia-format**, **line-length** (a line over 92 characters, a tab, or TypeScript, Julia or SCSS indented by anything but a multiple of 4 spaces refuses the commit; Julia lines that continue an expression after a trailing operator are exempt, JuliaFormatter aligns those), **results-table**, **q-units** (`bysl fits units`) and **docs-build** (the strict documentation build). `--quick` skips the Julia steps (unit-tests, concurrency-tests, default-settings, julia-format, docs-build). It never runs a fitting test or a benchmark.
 
 **`pmv`** runs `dev/src/pmv/`, the 3D-RISM partial-molar-volume tools (conformers, AmberTools 3D-RISM with cSPC/E water and the KH closure, a Bayesian group correction fitted on measured solutes, candidate rows for `src/bulk-electron-density/polymers/`, and the redo of the old `estimated` rows). It is Julia (RDKit through RDKitMinimalLib.jl, no MMFF: several ETKDG seeds per run); only `run` and `batch` call the external AmberTools of `$AMBERHOME` (default `~/.conda/envs/amber26`). It is not part of `bysl precommit`: a run takes hours of every core. Every command needs `--out DIR`; the section "pmv: partial molar volumes by 3D-RISM" below has the commands, inputs, outputs, run times and the rebuild-from-scratch recipe.
 
@@ -674,9 +730,18 @@ bysl cleanroom --dry-run --target ubuntu --installer FILE   # the plan and every
 bysl cleanroom --installer FILE                             # every target (below)
 bysl cleanroom --target alpine --installer FILE             # the refusal check only
 bysl cleanroom --installer FILE --workload DIR --project SASDMJ9   # adds the short fit
+bysl cleanroom --runner --installer FILE                    # Windows: this machine, no Sandbox
 ```
 
 `FILE` is the squashfs `.run` on Linux (it needs FUSE), the `.exe` on Windows.
+
+On Windows, the clean room uses the Windows Sandbox. `--runner` replaces it with the runner
+target: a fresh user installs the `.exe` on this machine, runs a silent install, a fit and a
+`/KEEP` install (the file must stay), then removes the install. A GitHub runner without a
+Sandbox selects the runner target by itself (`GITHUB_ACTIONS=true`). The runner target is a
+weaker clean system: the build tools stay on the machine (the fresh user hides the depot and
+the PATH tools, not the files). The wizard exit codes 23, 22, 130 and 1 are not tested there,
+because the silent install does not start the wizard.
 `--cache DIR` holds the root file systems (checked by SHA-256 on every download) and the
 scratch of the runs.
 

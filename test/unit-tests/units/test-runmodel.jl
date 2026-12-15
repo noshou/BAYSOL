@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/pipeline/run-model.jl: the posterior band of the predicted curve
 # (`_curveBands`) equals the plain quantile-and-filter computation it replaced.

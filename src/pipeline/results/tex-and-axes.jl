@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # results, part 2: the LaTeX side of the figures. The TeX helpers and the fonts, the
 # ticks and axis options, the posterior histograms and the comparison axis, and the

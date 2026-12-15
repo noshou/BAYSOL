@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The reference curve of a project run (`runProject`): the curve of the depositor's fit
 # and the χ² it reports, read from the entry `*` of `<project>/model-references.json`.

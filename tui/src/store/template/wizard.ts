@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The questions that make a template definition (`template/defs.ts`): the kind (a shipped
 // buffer, the user's own buffer, a table of amounts), then what that kind needs. Pure,

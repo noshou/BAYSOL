@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The editors of the settings sheet: a number inside its row, a tuple part by part, one
 // text line, or a colour or font picked from a list.

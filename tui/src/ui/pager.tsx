@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The pager: ONE way to read a text of several pages (a run's `run.LOG`, every view of the
 // logs menu, the Unicode plots of the viewer). The same keys everywhere (shift+↓ and PgDn

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The pure parts of the plot viewer's frame pipeline: the key of a frame, a byte-limited
 // LRU of finished frames, and the queue that makes them one at a time. No React, no

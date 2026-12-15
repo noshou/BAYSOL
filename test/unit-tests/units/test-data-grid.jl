@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests for src/data-grid/ (data-grid.jl, shannon.jl, ...): the exact point-cloud diameter,
 # the Shannon binning of a measured curve, the model curve on the
@@ -416,7 +416,10 @@ bruteDiameter(P) = maximum(
         # q range only, n − 3 degrees of freedom
         fitres = res[1]
         sh = s.shannon
-        yMap = fitres.curves[:, argmax(getproperty.(fitres.stats, :log_density))]
+        # as runModel: a divergent draw is never the MAP draw
+        ok = findall(x -> !x.numerical_error, fitres.stats)
+        best = ok[argmax([fitres.stats[i].log_density for i in ok])]
+        yMap = fitres.curves[:, best]
         use = BAYSOL.Pipeline._chisqMask(sh)
         rMap = ((sh.iRaw .- modelOnRaw(sh, yMap)) ./ sh.σ_raw)[use]
         @test mapParams["chisqRed"] ≈ sum(abs2, rMap) / (length(rMap) - 3)

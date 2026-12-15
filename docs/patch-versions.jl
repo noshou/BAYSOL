@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Releases already deployed keep the pages they were built with, so their theme button and
 # stylesheets stay as they were when the themes change. This brings the older versions of

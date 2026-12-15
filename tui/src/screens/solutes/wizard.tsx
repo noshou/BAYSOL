@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The questions that make a template definition (`store/template/wizard.ts`), drawn: a
 // dropdown or a prompt under a table, one step at a time. The recipes table and the

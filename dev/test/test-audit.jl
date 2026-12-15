@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests of `bysl audit`: the header parsers (on real files of this machine and on small
 # files built here), the allowlists, the search of the loaders (with injected file

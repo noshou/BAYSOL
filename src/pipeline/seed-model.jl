@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # seedModel: structure, data and buffer in, Inference.Seed out (the static build of a run).
 
@@ -278,7 +278,9 @@ function seedModel(
     )
     # The static build allocates large temporaries. Collect once per byte budget, not
     # whenever the heap grows.
-    return withGcPaused() do
+    # (a machine with little free memory collects more often: the budget is part of the
+    # memory estimate of the static build)
+    return withGcPaused(; budget = gcBudgetFor(Platform.free_memory())) do
         # the run's clock starts here; writeLog reads the wall clock off it
         log = StageLog()
         _LAST_LOG[] = log        # a failed run's log section reads it (`_runLogged`)

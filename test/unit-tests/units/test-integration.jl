@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Broad end-to-end integration test proving the whole pipeline built across
 # this package composes correctly on real data: structure -> real PROPKA ->

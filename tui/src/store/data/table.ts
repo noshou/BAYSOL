@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Data table: reading any table a user has into a curve (rows, columns, checks).
 // The project's data files are in `files.ts`.

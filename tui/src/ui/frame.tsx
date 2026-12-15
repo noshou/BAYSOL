@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // Frame: the frame around every screen (title, body, legend, theme line) and the form
 // pages drawn inside it.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The dev tools. Each tool is a module with a `run(args)::Int` entry point. The registry
 # maps a tool's name (`bysl fmt`) to it. A tool with subcommands (`bysl harvest solutes`)
@@ -25,8 +25,12 @@ include("vis.jl")
 include("assets.jl")
 include("audit.jl")
 include("deps/deps.jl")
+include("ci-builds.jl")
 include("checks.jl")
 include("test.jl")
+include("ci-run.jl")
+include("gh-ci.jl")
+include("ci-status.jl")
 include("jobs.jl")
 include("server.jl")
 
@@ -69,6 +73,14 @@ const TASKS = [
     "assets" => (Assets, "Preview the logos and other assets in the terminal"),
     "test" =>
         (TestTool, "The tests of the dev tools (names pick the files: bysl test fmt)"),
+    "ci-run" => (
+        CiRun,
+        "The CI run on a runner: tools, tests, the build, the clean room",
+    ),
+    "gh-ci" => (
+        GhCi,
+        "Run the CI on GitHub for chosen systems (all five by default) and wait",
+    ),
 ]
 
 """
@@ -83,6 +95,9 @@ function main(task::AbstractString, args::AbstractVector{<:AbstractString})::Int
         for (name, (_, doc)) in TASKS
             println(rpad(name, 20), " ", doc)
         end
+        # the launcher handles it (dev/bysl.jl): it is not a task of this table
+        println(rpad("daemon", 20),
+            " status (with the five CI runners), start, stop, restart, cancel")
         return 0
     end
     try
@@ -90,7 +105,8 @@ function main(task::AbstractString, args::AbstractVector{<:AbstractString})::Int
             Common.fail("bysl", "unknown task $task (bysl help lists them)")
         tool, _ = table[task]
         rest, env = Common.take_threads(String.(args))
-        return Common.with(Common.EXTRA_ENV => env) do
+        # merged, not replaced: a `ci-run` seed sets a variable for its nested `fits` call
+        return Common.with(Common.EXTRA_ENV => merge(Common.EXTRA_ENV[], env)) do
             something(tool.run(rest), 0)
         end
     catch err

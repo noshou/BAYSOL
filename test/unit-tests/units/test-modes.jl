@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/inference/modes.jl and bridge.jl: grouping chains into modes, bridge
 # sampling of a mode's mass against targets of known mass, the mode

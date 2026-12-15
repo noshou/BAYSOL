@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # End-to-end correctness tests for src/inference/{Infer,NUTS,Posterior}.jl: the Bayesian
 # fitting pipeline (priors -> initial draw -> θ-space log-posterior -> NUTS

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Exercises src/molecular-structure/mols.jl: construction/centring, the two
 # coordinate frames, the lazy radii/vols/rMax accessors, and the error contract.

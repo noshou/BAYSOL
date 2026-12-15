@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests for dev/src/seed-diagnostics.jl, the sampler diagnostics
 # used on the SASBDB fitting tests (through `bysl fits diagnose`). They run

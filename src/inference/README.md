@@ -1,6 +1,6 @@
 # Inference
 
-Given a measured curve `I_exp(q) ± σ_exp(q)` and the geometry-only `ForwardCache` of `Scattering`, sample the posterior of four physical parameters with NUTS ([AdvancedHMC.jl](https://github.com/TuringLang/AdvancedHMC.jl)). Scale, background and CRYSOL's excluded-volume correction `c1` are nuisance parameters removed by profiling at every evaluation, so the sampled density is a *profiled pseudo-posterior* (see "Profiling is not marginalising").
+Given a measured curve `I_exp(q) ± σ_exp(q)` and the geometry-only `ForwardCache` of `Scattering`, sample the posterior of four physical parameters with NUTS ([AdvancedHMC.jl](https://github.com/TuringLang/AdvancedHMC.jl)). Scale, background and CRYSOL's excluded-volume correction `c1` are removed by profiling at every evaluation, so the sampled density is a *profiled pseudo-posterior* (see "Profiling is not marginalising").
 
 ## Parameters
 
@@ -10,7 +10,7 @@ Given a measured curve `I_exp(q) ± σ_exp(q)` and the geometry-only `ForwardCac
 - `δρ₁, δρ₂ ∈ (−10, 2)`: convex and concave hydration-shell contrasts, in units of `UNIT_OF_δρ = 0.03 e·Å⁻³`.
 - `δρ₃ ∈ (−ρ̄ₑ/0.03, (φ_max − 1)·ρ̄ₑ/0.03)`: cavity contrast, written through the cavity occupancy `φ = ρ_cavity/ρₑ` as `δρ₃ = (φ − 1)ρₑ/0.03`. `φ` only derives the bounds; it is not sampled.
 
-`c1` is not part of `ξ`: it is a mean-field bookkeeping factor (one population-mean radius `rM` over per-atom volumes), not an identifiable physical unknown, so no defensible prior width exists. Scale `m` and background `b` (`I_calc = m·ĥ + b`) are linear and solved in closed form.
+`c1` is not part of `ξ`: it is a mean-field bookkeeping factor (one population-mean radius `rM` over per-atom volumes), not an identifiable physical unknown, so no defensible prior width exists. It is still one of the two values to report, with ρₑ; δρ₁ to δρ₃, `m` and `b` are nuisance values (see "What the numbers mean" on the front page). Scale `m` and background `b` (`I_calc = m·ĥ + b`) are linear and solved in closed form.
 
 The sampler, MAP search, likelihood and report are generic in the number `N` of sampled parameters (`Seed{T,N}`, `Inferred{S,N}`); only the transform `Θ`/`Ξ`, `θ_prior_moments` and the log-prior are specific to the four-parameter priors (and `paramKeys`, which names the report keys). The Gram matrix stays five-species.
 

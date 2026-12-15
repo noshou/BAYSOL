@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # results: the figures of a fit. This is the entry file of the folder: the parts are
 # in `results/` and are included here in order. The data of every figure is prepared

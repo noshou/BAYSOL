@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # PROPKA: per-residue pKa prediction (propka3 run as a subprocess) and the terminus
 # protonation rule the pKas feed ([`Propka`](@ref) titration).

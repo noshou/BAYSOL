@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # The daemon behind the launcher `dev/bysl.jl`: a Julia process that stays alive with the
 # tools compiled, so a command costs milliseconds instead of a start-up and a compile.
@@ -65,11 +65,21 @@ function kill_tree(proc)
     return nothing
 end
 
-function relay(from, to; touch = () -> nothing)
+# `on_line` (when given) gets each complete line of the output, without its line end.
+function relay(from, to; touch = () -> nothing, on_line = nothing)
+    pending = ""
     try
         while !eof(from)
-            write(to, readavailable(from))
+            data = readavailable(from)
+            write(to, data)
             touch()
+            on_line === nothing && continue
+            pending *= String(data)
+            while (i = findfirst('\n', pending)) !== nothing
+                on_line(pending[1:prevind(pending, i)])
+                pending = pending[nextind(pending, i):end]
+            end
+            length(pending) > 65536 && (pending = "")   # a line that never ends
         end
     catch e
         e isa Union{Base.IOError,EOFError} || rethrow()
@@ -79,10 +89,44 @@ end
 # Runs the command as a sub process of the daemon. A heavy command first takes the lock
 # (and queues behind the running one) unless it carries the token of the command that
 # holds it: then it is a sub process of that command and inherits the lock.
-function run_sub(sock, err, reg, launcher, root, cwd, env, args; heavy)
+# Runs a command and relays its output to `out`; returns its exit status.
+function run_relayed(cmd, out)
+    so = Pipe()
+    se = Pipe()
+    proc = run(pipeline(cmd; stdin = devnull, stdout = so, stderr = se); wait = false)
+    close(so.in)
+    close(se.in)
+    relays = [@async(relay(so, out)), @async(relay(se, out))]
+    wait(proc)
+    foreach(wait, relays)
+    return proc.termsignal == 0 ? proc.exitcode : 1
+end
+
+# Runs the command as a sub process of the daemon. A heavy command first takes the lock
+# (and queues behind the running one) unless it carries the token of the command that
+# holds it: then it is a sub process of that command and inherits the lock. A system tool
+# (`Jobs.SYSTEM_TOOLS`) takes the lock of each system it names, all or none, and is
+# refused at once when one is busy. Its state file (`state`) lets the daemon end its run
+# when the client went away before the tool could end it itself.
+function run_sub(sock, err, reg, launcher, root, cwd, env, args; heavy, state)
     out = something(err, sock)
     token = get(env, "BYSL_LOCK_TOKEN", "")
     job = nothing
+    held = nothing
+    systems =
+        first(args) in Jobs.SYSTEM_TOOLS ?
+        Dev.GhCi.lock_systems(args[2:end]) : String[]
+    if !isempty(systems)
+        held = Jobs.Job(first(args), root)
+        try
+            Jobs.take_systems!(reg, held, systems)
+        catch e
+            e isa Jobs.Busy || rethrow()
+            println(out, "bysl: system ", e.system, " is busy: `bysl ", held.tool, "` of ",
+                e.job.root, " holds it (see `bysl daemon status`)")
+            return 3
+        end
+    end
     if !heavy
         token = ""
     elseif !Jobs.inherits(reg, token)    # else: a sub process of the running command
@@ -100,18 +144,21 @@ function run_sub(sock, err, reg, launcher, root, cwd, env, args; heavy)
             reg,
             job;
             waiting = (holder, place) -> println(out, "bysl: waiting for ",
-                holder === nothing ? "the lock" : "`bysl $(holder.tool)` of " * holder.root,
+                holder === nothing ? "the lock" :
+                "`bysl $(holder.tool)` of " * holder.root,
                 " (place $place in the queue)"),
         )
         got || return 1
     end
     Jobs.count_run!(reg, 1)
+    ghci = held === nothing ? nothing : joinpath(state, "gh-ci-$(held.token).json")
+    julia = get(env, "JULIA", get(ENV, "JULIA", "julia"))
+    pass = ["BYSL_CHECKOUT" => root, "BYSL_LOCK_TOKEN" => token]
+    ghci === nothing || push!(pass, "BYSL_GHCI_STATE" => ghci)
+    for (k, v) in env
+        k in ("BYSL_CHECKOUT", "BYSL_LOCK_TOKEN", "BYSL_GHCI_STATE") || push!(pass, k => v)
+    end
     try
-        julia = get(env, "JULIA", get(ENV, "JULIA", "julia"))
-        pass = ["BYSL_CHECKOUT" => root, "BYSL_LOCK_TOKEN" => token]
-        for (k, v) in env
-            k in ("BYSL_CHECKOUT", "BYSL_LOCK_TOKEN") || push!(pass, k => v)
-        end
         cmd = Cmd(addenv(launcher(root, args, julia), pass...); dir = cwd)
         Platform.iswindows() || (cmd = detach(cmd))
         so = Pipe()
@@ -121,7 +168,14 @@ function run_sub(sock, err, reg, launcher, root, cwd, env, args; heavy)
         close(se.in)
         job === nothing || (job.proc[] = proc)
         touch = () -> Jobs.touch!(reg)
-        relays = [@async(relay(so, sock; touch)), @async(relay(se, out; touch))]
+        # a `released: <system>` line of the controller gives back that system lock
+        on_line =
+            held === nothing ? nothing :
+            line -> begin
+                system = Dev.GhCi.released_system(line)
+                system === nothing || Jobs.release_one!(reg, held, system)
+            end
+        relays = [@async(relay(so, sock; touch, on_line)), @async(relay(se, out; touch))]
         # a client that went away (^c) takes its command with it
         @async begin
             try
@@ -134,6 +188,13 @@ function run_sub(sock, err, reg, launcher, root, cwd, env, args; heavy)
         foreach(wait, relays)
         return proc.termsignal == 0 ? proc.exitcode : 1
     finally
+        # the client went away before the tool ended its run: end the run here
+        if ghci !== nothing && isfile(ghci)
+            cleanup = Cmd(addenv(launcher(root, ["gh-ci", "--finish", ghci], julia),
+                pass...); dir = root)
+            run_relayed(cleanup, out)
+        end
+        held === nothing || Jobs.release_systems!(reg, held)
         Jobs.count_run!(reg, -1)
         job === nothing || Jobs.release!(reg, job)
     end
@@ -172,8 +233,9 @@ function run_command(sock, state, reg, launcher)
         )
         root = get(envd, "BYSL_CHECKOUT", OWN_ROOT)
         heavy = first(args) in Jobs.HEAVY
-        status = if heavy || !same_root(root, OWN_ROOT)
-            run_sub(sock, err, reg, launcher, root, cwd, envd, args; heavy)
+        system = first(args) in Jobs.SYSTEM_TOOLS
+        status = if heavy || system || !same_root(root, OWN_ROOT)
+            run_sub(sock, err, reg, launcher, root, cwd, envd, args; heavy, state)
         else
             run_inline(sock, err, cwd, env, args)
         end

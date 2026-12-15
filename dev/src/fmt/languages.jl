@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Per-language formatting: text helpers, license headers, Julia, SCSS, TypeScript.
 
@@ -19,11 +19,13 @@ Formats the code and checks its layout.
                 dev/ over 1000 lines; exit 1 if any
     --julia     only Julia files (likewise --ts, --scss)
 
-Also checked: the release name in Project.toml (35 characters at most), the names in
-src/*/Params.jl (23 at most).
-"""
+The license identifier is the `license` string of the root Project.toml. All SPDX header
+lines and the license fields of the npm files get that string.
 
-const LICENSE_ID = "LGPL-3.0-or-later"
+Also checked: the release name in Project.toml (35 characters at most), the names in
+src/*/Params.jl (23 at most), and the line under the logo of the main menu of the
+terminal interface (76 at most).
+"""
 
 # The line-comment syntax of each code extension (see `Common.CODE_EXTENSIONS`).
 const TS_EXTENSIONS = (".ts", ".tsx", ".mts", ".cts")
@@ -59,16 +61,20 @@ trim_trailing_space(text::AbstractString) = replace(text, r"[ \t]+(?=\n|\z)" => 
 # --- license headers
 
 """
-    with_header(text, ext) -> String
+    with_header(text, ext, id = project_license()) -> String
 
 `text` of a file with extension `ext` (with its dot) with the license header in place:
-`<comment> SPDX-License-Identifier: <LICENSE_ID>` as the first line, or as the second when
+`<comment> SPDX-License-Identifier: <id>` as the first line, or as the second when
 the first is a shebang, and a blank line after it.
 """
-function with_header(text::AbstractString, ext::AbstractString)::String
+function with_header(
+    text::AbstractString,
+    ext::AbstractString,
+    id::AbstractString = project_license(),
+)::String
     prefix = get(COMMENT_PREFIXES, ext, nothing)
     prefix === nothing && return String(text)
-    header = "$prefix SPDX-License-Identifier: $LICENSE_ID"
+    header = "$prefix SPDX-License-Identifier: $id"
     lines = String.(split(text, '\n'; keepempty = true))
     shebang = startswith(lines[1], "#!")
     top, rest = shebang ? (lines[1:1], lines[2:end]) : (String[], lines)
@@ -88,10 +94,11 @@ header_ext(path) = splitext(path)[2]
 # whose extension is in `exts`; returns the files that were (or would be) changed.
 function header_files(apply::Bool, files, exts)
     changed = String[]
+    id = project_license()
     for f in files
         header_ext(f) in exts || continue
         old = slurp8(in_root(f))
-        fresh = with_header(old, header_ext(f))
+        fresh = with_header(old, header_ext(f), id)
         old == fresh && continue
         apply && spit8(in_root(f), fresh)
         push!(changed, f)

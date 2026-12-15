@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LGPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 // The files actions of `open runs`: "move tex" (the `.tex` figures of a model or of the
 // comparison, out of the run's archive or folder, into the plot folder), "move data" (the

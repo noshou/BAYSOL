@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: LGPL-3.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # Tests for src/inference/profiled-corrs/wls.jl: the 2-parameter weighted least squares fit
 # of I_calc(q) = scale*yModel(q) + bkgrndCorr, plus the profile
