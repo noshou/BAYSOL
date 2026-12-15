@@ -118,7 +118,8 @@ function stage_tui(work)
         sea_config(
             joinpath(tui, "assets");
             extra = merge(
-                Dict("VERSION" => version_file, "NOTICE" => notice_file),
+                Dict("VERSION" => version_file, "NOTICE" => notice_file,
+                    "LICENSE" => joinpath(Common.root(), "LICENSE")),
                 compress_natives(
                     node,
                     native_assets(joinpath(Common.root(), "node_modules")),

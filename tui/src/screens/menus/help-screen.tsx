@@ -29,6 +29,8 @@ export function helpText(): string {
         "  arrows, Enter   move and choose          Esc   closes what is open; never quits",
         "  the letter shown on a tile opens it      ^x    back one screen",
         "  q               quit (main menu)         ^t    theme list",
+        `  ${keys.showWarranty.label}   the warranty (main menu)`,
+        `  ${keys.showConditions.label}   the conditions of the license (main menu)`,
         "  ^c, ^d          quit from anywhere, also while a fit runs (it is stopped first)",
         "  In a text: PgUp/PgDn or shift+arrows a page, / find, Home/End.",
         "",

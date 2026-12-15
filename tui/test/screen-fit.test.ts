@@ -20,6 +20,7 @@ import { appDir } from "../src/core/environment.js"
 import { ChangedOnDiskError } from "../src/core/file-system.js"
 import { displayWidth, wrapLine } from "../src/core/terminal.js"
 import { DataScreen, referenceFacts } from "../src/screens/data/data.js"
+import { LicenseScreen } from "../src/screens/menus/license-screen.js"
 import {
     BufferLanding,
     LogsRuns,
@@ -173,6 +174,8 @@ test("every screen fits 80 x 24 and a wider terminal, and shows no cut message",
     const project = scratchProject()
     const screens: Record<string, ReactElement> = {
         "main menu": createElement(MainMenu),
+        warranty: createElement(LicenseScreen, { topic: "warranty" }),
+        conditions: createElement(LicenseScreen, { topic: "conditions" }),
         "project menu": createElement(ProjectMenu, { project }),
         model: createElement(ModelScreen, { project }),
         models: createElement(ModelsScreen, { project }),

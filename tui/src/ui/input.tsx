@@ -842,8 +842,8 @@ const entries: readonly Theme[] = themes
  * @param theme - the theme.
  * @returns the colours, in that order.
  */
-function swatchesOf(theme: Theme): string[] {
-    return [theme.bg, theme.fg, theme.mt, theme.er]
+function swatchesOf(theme: Theme): [role: string, colour: string][] {
+    return [["bg", theme.bg], ["fg", theme.fg], ["mt", theme.mt], ["er", theme.er]]
 }
 
 /**
@@ -916,8 +916,8 @@ function ThemePopup(
                         <Logo theme={e} />
                         <ListText on={on}>{padWidth(e.nm, nameCells)}</ListText>
                         <Box width={pickerSwatchCells} flexShrink={0}>
-                            {swatchesOf(e).map((c) => (
-                                <Swatch key={c} colour={c} />
+                            {swatchesOf(e).map(([role, colour]) => (
+                                <Swatch key={role} colour={colour} />
                             ))}
                         </Box>
                         <Text color={theme.mt}>{padWidth(e.md, modeCells)}</Text>

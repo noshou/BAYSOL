@@ -18,11 +18,12 @@ import { pagerLines } from "../../store/view/view.js"
 import { cornerLabels, Frame, footerExtraLines } from "../../ui/frame.js"
 import {
     type Design,
-    type LegendItem,legendFor, } from "../../ui/grid.js"
+    type LegendItem, legendFor, legendOf, moveLegend } from "../../ui/grid.js"
 import {
     useNote,
 } from "../../ui/input.js"
 import {
+    type KeyInput,
     keys,
     useBodyColumns,
     useBodyRows,
@@ -30,7 +31,9 @@ import {
     useNav,
     useScreenActive,
 } from "../../ui/interaction.js"
-import { PagerLine, PagerPrompt, pagerFullLegend, usePager } from "../../ui/pager.js"
+import {
+    PagerLine, PagerPrompt, pageKey, pageLegend, pagerFullLegend, usePager,
+} from "../../ui/pager.js"
 import { Panel, useTheme } from "../../ui/theme.js"
 
 
@@ -46,6 +49,19 @@ const PAGER_FULL: LegendItem[] = [
     ...pagerFullLegend(),
     legendFor("close", keys.escape, keys.back),
 ]
+
+/** The keys of a brief pager: it scrolls and closes, nothing else. */
+const BRIEF_FULL: LegendItem[] = [
+    pageLegend.next,
+    pageLegend.prev,
+    legendFor("move", [keys.up, keys.down]),
+    legendFor("close", keys.escape, keys.back),
+]
+
+/** Whether a press scrolls a text: an arrow up or down, a page, Home or End. */
+const scrolls = (press: KeyInput): boolean =>
+    pageKey(press) !== undefined ||
+    [keys.up, keys.down, keys.home, keys.end].some((key) => press.is(key))
 
 /** The rows of the pager's panel that are not text: its borders and the status line. */
 const PAGER_CHROME_ROWS = 3
@@ -106,6 +122,7 @@ export function useRunWatch(runDir: string, close?: () => void): boolean {
  * @param props.runDir - the run folder, watched for its deletion.
  * @param props.design - `"blocky"` on the logs pages, `"smooth"` when left out.
  * @param props.load - reads the text (it may throw: the message is the note).
+ * @param props.brief - only scroll and close: no find, go to, mark or copy.
  * @param props.counter - the frame's counter (`statistics [2 / 2]`), none when left out.
  * @param props.onClose - what Esc does instead of popping the page (the page of a
  *     screen that has several).
@@ -121,11 +138,13 @@ export function TextPager(props: {
     load: () => string
     design?: Design
     counter?: string
+    brief?: boolean
     onClose?: () => void
     onLeft?: { label: string; run: () => void }
 }): ReactNode {
     const { title, subtitle, corner, runDir, load, design = "smooth" } = props
-    const { counter, onClose, onLeft } = props
+    const { counter, onClose, onLeft, brief = false } = props
+    const full = brief ? BRIEF_FULL : PAGER_FULL
     const nav = useNav()
     const close = onClose ?? nav.pop
     const theme = useTheme()
@@ -149,7 +168,7 @@ export function TextPager(props: {
     const lines = "lines" in loaded ? loaded.lines : []
     const pageRows = Math.max(
         1,
-        useBodyRows(footerExtraLines(PAGER_FULL, columns, BASE_LEGEND_LINES, design)) -
+        useBodyRows(footerExtraLines(full, columns, BASE_LEGEND_LINES, design)) -
             PAGER_CHROME_ROWS,
     )
     const pager = usePager({
@@ -168,12 +187,17 @@ export function TextPager(props: {
             onLeft.run()
             return
         }
-        if (pager.handle(press)) return
+        if ((!brief || scrolls(press)) && pager.handle(press)) return
         if (press.is(keys.escape) || press.is(keys.back)) close()
     }, pager.asking === undefined)
 
     const error = gone ? RUN_GONE : "error" in loaded ? loaded.error : undefined
     const shown = error !== undefined ? { text: error, error: true } : note
+    const scrollLegend = legendOf([
+        pager.can.pageDown && pageLegend.next,
+        pager.can.pageUp && pageLegend.prev,
+        moveLegend({ up: pager.can.up, down: pager.can.down }),
+    ])
     return (
         <Frame
             design={design}
@@ -185,12 +209,12 @@ export function TextPager(props: {
                 pager.asking
                     ? askKeys
                     : [
-                        ...pager.legend,
+                        ...(brief ? scrollLegend : pager.legend),
                         ...(onLeft ? [legendFor(onLeft.label, keys.left)] : []),
                         legendFor("close", keys.escape, keys.back),
                     ]
             }
-            legendFull={onLeft ? [...PAGER_FULL, legendFor("runs", keys.left)] : PAGER_FULL}
+            legendFull={onLeft ? [...full, legendFor("runs", keys.left)] : full}
             note={shown?.text}
             noteIsError={shown?.error}
         >

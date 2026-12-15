@@ -118,6 +118,7 @@ import {
     usePickList,
 } from "../../ui/input.js"
 import {
+    advanceSequence,
     CursorList,
     keys,
     ListText,
@@ -156,6 +157,7 @@ import {
 } from "../settings/settings.js"
 import { CustomSolutesTable, SolutesTable } from "../solutes/solutes.js"
 import { HelpScreen } from "./help-screen.js"
+import { LicenseScreen } from "./license-screen.js"
 import { LogsRuns } from "./logs-menu.js"
 
 // ========================================================================================
@@ -782,6 +784,8 @@ export function MainMenu(): ReactNode {
     // every notice is a problem but the confirmation of a deletion
     const [noticeIsError, setNoticeIsError] = useState(true)
     const [newLegend, setNewLegend] = useState<LegendItem[]>([])
+    // the letters of `shift+s+h+o+w+w` or `…+c` typed so far
+    const typed = useRef("")
     // bumped when a project is deleted, so the list is read again
     const [listed, setListed] = useState(0)
 
@@ -906,6 +910,22 @@ export function MainMenu(): ReactNode {
         <GridMenu
             spec={mainMenuSpec}
             header={<MenuHeader caption={mainCaption} />}
+            corners={[
+                `warranty: ${keys.showWarranty.label}`,
+                `conditions: ${keys.showConditions.label}`,
+            ]}
+            intercept={(press) => {
+                const step = advanceSequence(
+                    [keys.showWarranty, keys.showConditions], typed.current, press,
+                )
+                typed.current = step.typed
+                if (step.hit) {
+                    const topic = step.hit === keys.showWarranty
+                        ? "warranty" : "conditions"
+                    nav.push(<LicenseScreen topic={topic} />)
+                }
+                return step.taken
+            }}
             onChoose={choose}
             notice={pickList.note ?? notice}
             noticeIsError={pickList.note === undefined && noticeIsError}

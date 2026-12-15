@@ -36,6 +36,39 @@ function _versionLine(root::AbstractString = dirname(dirname(dirname(@__DIR__)))
     return "v" * field("version") * " " * field("release_name")
 end
 
+"The copyright line of `Project.toml` at `root`: `Copyright (C) <year> <holder>`."
+function _noticeLine(root::AbstractString = dirname(dirname(dirname(@__DIR__))))::String
+    file = joinpath(root, "Project.toml")
+    isfile(file) || return ""
+    toml = read(file, String)
+    function field(k)
+        m = match(Regex("^$k\\s*=\\s*\"([^\"]*)\"", "m"), toml)
+        return m === nothing ? "?" : m[1]
+    end
+    return "Copyright (C) " * field("release_year") * " " * field("copyright")
+end
+
+"""
+    licenseText(file, topic) -> String
+
+The sections of the license in `file` that `topic` names, after a title line: `w` is the
+warranty (15 to 17), `c` the terms of copying, change and distribution (0 to 14).
+"""
+function licenseText(file::AbstractString, topic::AbstractString)::String
+    text = replace(read(file, String), "\r\n" => "\n")
+    function at(section)
+        pattern = section isa Int ? "^  $section\\. " : "^ +$section "
+        found = findfirst(Regex(pattern, "m"), text)
+        found === nothing && error("no section $section in $file")
+        return first(found)
+    end
+    title, from, to =
+        topic == "w" ? ("Warranty (GPL sections 15 to 17)", 15, "END OF") :
+        ("Copying, modification and distribution (GPL sections 0 to 14)", 0, 15)
+    body = rstrip(SubString(text, at(from), prevind(text, at(to))))
+    return title * "\n\n" * body * "\n"
+end
+
 "The git revision this executable was built from: `bysl pkg` gives it at build time."
 const BUILD_REVISION = strip(get(ENV, "BAYSOL_BUILD_REVISION", ""))
 

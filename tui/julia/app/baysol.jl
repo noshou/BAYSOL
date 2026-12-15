@@ -20,8 +20,16 @@ include("bundle.jl")
 "The version line: `v<version> <release name>`, read from `Project.toml` at build time."
 const VERSION_LINE = _versionLine()
 
+"The copyright line, read from `Project.toml` at build time."
+const NOTICE_LINE = _noticeLine()
+
 const USAGE = """
 baysol $VERSION_LINE
+$NOTICE_LINE
+
+This program comes with ABSOLUTELY NO WARRANTY; for details type `baysol show w`.
+This is free software, and you are welcome to redistribute it under certain
+conditions; type `baysol show c` for details.
 
 usage: baysol                  the terminal interface (the setup on the first start)
        baysol tui              the terminal interface
@@ -35,6 +43,8 @@ usage: baysol                  the terminal interface (the setup on the first st
                                never starts the interface; exit status 0 setup saved,
                                23 cancelled (nothing saved), 22 uninstalled,
                                130 ^c, 1 error or no terminal
+       baysol show w           the warranty
+       baysol show c           the conditions to copy, change and redistribute
        baysol version
 """
 
@@ -53,6 +63,9 @@ function baysolMain(args::Vector{String})::Int
         return 0
     elseif cmd in ("help", "--help", "-h")
         print(USAGE)
+        return 0
+    elseif cmd == "show" && length(rest) == 1 && rest[1] in ("w", "c")
+        print(licenseText(joinpath(bundle, "LICENSE"), rest[1]))
         return 0
     elseif cmd == "run"
         return withThreads(bundle, args) do
