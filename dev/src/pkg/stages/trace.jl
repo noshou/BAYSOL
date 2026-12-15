@@ -87,7 +87,7 @@ function trace_env(work)
     return Dict(
         "BAYSOL_PYTOOLS" => joinpath(work, "pytools", "baysol-pytools.dist",
             exe("baysol-pytools")), "JULIA_NUM_THREADS" => "4",
-        "BAYSOL_THREADS" => "4")
+        "BAYSOL_THREADS" => "4", fit_env()...)
 end
 
 "Runs `cmd` with the environment `env`; true on status 0."
@@ -96,7 +96,8 @@ function run_env(cmd::Cmd, env)
     # a step past its time, or silent with no CPU, is ended by PID and fails (see `watched`)
     return watched(; name = current_step(), limit_min = step_timeout_min(),
         hang_minutes = hang_min()) do
-        success(spawn_active(c))
+        # without `io`, a process that is not waited for writes to devnull
+        success(spawn_active(c; io = stdout))
     end
 end
 
@@ -188,7 +189,8 @@ Runs every project of [`WORKLOAD`](@ref) twice for real, each on its own copy un
 `baysol run` calls) and through the code of the interface (`test/support/trace-run.ts`,
 which starts the run as the run screen does, with `BAYSOL_TRACE_COMPILE` set so the Julia
 child writes its trace). The traces go to `<dir>/runs`. `<name>.done` marks a run that
-ended, so an interrupted build resumes at the run it was in.
+passed, so an interrupted build resumes at the run it was in and runs a failed one again.
+Returns the names of the runs that failed.
 """
 function trace_project_runs(work, dir, julia, env)
     root = Common.root()
@@ -199,6 +201,7 @@ function trace_project_runs(work, dir, julia, env)
     need(node !== nothing, "node is needed to run the interface's run code")
     app = joinpath(root, "tui", "julia")
     cli = "using BAYSOLRun; exit(BAYSOLRun.runProjectCli(ARGS; io = stderr))"
+    failed = String[]
     for id in WORKLOAD, how in ("cli", "tui")
         name = "$id-$how"
         isfile(joinpath(runs, name * ".done")) && continue
@@ -206,21 +209,25 @@ function trace_project_runs(work, dir, julia, env)
         rm(copy; recursive = true, force = true)
         cp(joinpath(workload, id), copy)
         how == "cli" && unpack_references(copy)  # the interface reads the archive itself
-        step("$how run $id",
+        ok = step("$how run $id",
             () -> if how == "cli"
                 run_env(
-                    `$julia --startup-file=no --threads=4
+                    `$julia --startup-file=no $(fit_flags()) --threads=4
                     --trace-compile=$(joinpath(runs, name * ".jl")) --project=$app -e $cli
                     $copy --temperature 20`, env)
             else
                 driver = joinpath(root, "tui", "test", "support", "trace-run.ts")
                 run_env(`$node --import tsx $driver $copy 20`,
-                    merge(env, Dict("BAYSOL_TRACE_COMPILE" => runs)))
+                    merge(
+                        env,
+                        Dict("BAYSOL_TRACE_COMPILE" => runs,
+                            "BAYSOL_JULIA_TARGET" => join(fit_flags()[2:end])),
+                    ))
             end)
         check_no_skipped_reference("$how run $id")
-        write(joinpath(runs, name * ".done"), "")
+        ok ? write(joinpath(runs, name * ".done"), "") : push!(failed, "$how run $id")
     end
-    return nothing
+    return failed
 end
 
 """
@@ -252,9 +259,9 @@ once through the command line and once through the interface's run code
 (`trace_project_runs`), and the output variants (`trace_output_variants`). A fit that
 fails is reported and does not stop the stage, but the stage ends in an error after
 everything ran unless every failed fit ended with a saturated c1 ([`trace_failures`](@ref),
-a warning); one that finished before an interruption
-(its `<ID>.done` marker) is not run again. The merged statements are
-`<work>/statements.jl` (`merge_statements`, restricted to `app_modules`).
+a warning). A TUI test or a project run that fails also ends the stage in an error. A fit
+that finished before an interruption (its `<ID>.done` marker) is not run again. The merged
+statements are `<work>/statements.jl` (`merge_statements`, restricted to `app_modules`).
 """
 function stage_trace(work)
     root = Common.root()
@@ -298,16 +305,19 @@ function stage_trace(work)
     time_for("trace-step", "trace-tests") || return true
     tests = joinpath(dir, "tests")
     mkpath(tests)
+    broken = String[]
     for f in sort(filter(endswith(".test.jl"), readdir(joinpath(root, "tui", "test"))))
         out = joinpath(tests, "tui-" * f)
         isfile(out) && continue
-        step("tui test $f",
+        ok = step("tui test $f",
             () -> run_env(`$julia --startup-file=no --trace-compile=$out
                 --project=$(joinpath(root, "test")) $(joinpath(root, "tui", "test", f))`,
                 env))
+        # the trace is the marker of a done test: a failed one has none
+        ok || (rm(out; force = true); push!(broken, "tui test $f"))
     end
     time_for("trace-step", "trace-projects") || return true
-    trace_project_runs(work, dir, julia, env)
+    append!(broken, trace_project_runs(work, dir, julia, env))
     time_for("trace-step", "trace-variants") || return true
     trace_output_variants(work, dir, julia, env)
     lines = String[]
@@ -332,5 +342,10 @@ function stage_trace(work)
                 join([step_log("fit $id") for id in fatal], ", ") * ")", 1),
         )
     end
+    isempty(broken) || throw(
+        ToolError(
+            "$WHO: trace runs failed: " * join(broken, ", ") * " (logs: " *
+            join(step_log.(broken), ", ") * ")", 1),
+    )
     finish(work, "trace")
 end

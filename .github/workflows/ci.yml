@@ -11,12 +11,11 @@ name: CI
 # to the same release. Linux runs its clean room in `build`. The file checks of
 # `bysl precommit` run on the developer's machine, not here. The controller that starts
 # these runs is `bysl gh-ci`. See guides/ci.md. There is no pull_request trigger: only
-# people with write access can push `ci` or `gh-ci/**`. Public repository: standard runners
+# people with write access can push `gh-ci/**`. Public repository: standard runners
 # cost nothing.
 on:
   push:
     branches:
-      - ci
       - gh-ci/**
   workflow_dispatch:
 
@@ -181,7 +180,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-build
       - uses: ./.github/actions/memory-log
-      - name: CI run (tools, tests, build; the clean room of Linux)
+      - name: CI run (tools, tests, build)
         env:
           BAYSOL_CI_HANDOVER_AT: ${{ needs.plan.outputs.handover_at }}
           DEFER: ${{ matrix.defer && '--defer-cleanroom' || '' }}

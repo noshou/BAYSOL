@@ -95,6 +95,9 @@ function main(task::AbstractString, args::AbstractVector{<:AbstractString})::Int
         for (name, (_, doc)) in TASKS
             println(rpad(name, 20), " ", doc)
         end
+        # the launcher handles it (dev/bysl.jl): it is not a task of this table
+        println(rpad("daemon", 20),
+            " status (with the five CI runners), start, stop, restart, cancel")
         return 0
     end
     try

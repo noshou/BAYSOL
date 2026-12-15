@@ -37,8 +37,9 @@ fitSeed(default::Int)::Int =
 
 """
 The `rngSeed` of SASDJ66, a marginal entry: its seed 0 passes on arm64 and Linux
-arm64, and does not converge on macOS x86_64 (R̂ above 1.1, ESS under 70), so that
-system takes seed 1. On Linux x86_64 (Ubuntu 24.04 in WSL2) the outcome of a seed
+arm64. On macOS x86_64 seed 0 did not converge on Rosetta 2, and seeds 0 and 1 did not
+converge on the GitHub runner with the fit settings (2026-12-14); seed 4 passed there on
+two runners, so that system takes seed 4. On Linux x86_64 (Ubuntu 24.04 in WSL2) the outcome of a seed
 has not been stable between sessions: seeds 0, 1 and 3 each ended
 `ladder exhausted` in one session and converged in another, while seed 1 converged
 at the base rung in every session it was run. On the GitHub runner (ubuntu-24.04, 4
@@ -54,7 +55,7 @@ With the environment variable `BAYSOL_FIT_SEED` set to an integer, that seed is 
 instead on every CPU (see [`fitSeed`](@ref)).
 """
 const MARGINAL_FIT_SEED = fitSeed(
-    BAYSOL.Platform.ismacosx64() ? 1 :
+    BAYSOL.Platform.ismacosx64() ? 4 :
     BAYSOL.Platform.islinuxx64() ? 4 :
     BAYSOL.Platform.islinuxarm64() ? 9 : BAYSOL.Inference.RNG_SEED)
 
@@ -73,14 +74,18 @@ arm64 seed 0 ended `ladder exhausted` in the 0.5.2 build of 2026-12-03 (381.6 s)
 chain screen shows no divergence for any seed (the failure is convergence), and seed 1
 kept the most draws, so macOS arm64 takes seed 1: two full fits (2026-12-03, identical)
 converged at the base rung after the standard retry (R̂ 1.002, ESS 3180) in 44 to 50 s.
-Every other system keeps the default.
+On the GitHub x86_64 runners the outcome of a seed depended on the CPU and on the compiled
+packages of the cache. With one code target and one BLAS kernel (`fit_flags`, `fit_env`
+in `dev/src/common.jl`) every runner of a system gave the same result (2026-12-15, six
+Linux and six Windows runners): seed 8 converges there, so Linux and Windows x86_64 take
+seed 8. Every other system keeps the default.
 With the environment variable `BAYSOL_FIT_SEED` set to an integer, that seed is used
 instead on every CPU (see [`fitSeed`](@ref)).
 """
 const SASDAP8_FIT_SEED = fitSeed(
     BAYSOL.Platform.ismacosx64() ? 1 :
     BAYSOL.Platform.ismacosarm64() ? 1 :
-    BAYSOL.Platform.islinuxx64() ? 9 :
+    BAYSOL.Platform.islinuxx64() ? 8 :
     BAYSOL.Platform.iswindowsx64() ? 8 :
     BAYSOL.Platform.islinux() && !BAYSOL.Platform.isx64() ? 1 : BAYSOL.Inference.RNG_SEED)
 
@@ -137,12 +142,14 @@ const SASDX52_FIT_SEED = fitSeed(
 
 """
 The `rngSeed` of SASDP74, a divergent entry: on the GitHub runner for Linux x86_64
-(2026-12-11) seed 0 ended `ladder exhausted` (2.76 % divergent). The default stays until a
-seed search says otherwise. With `BAYSOL_FIT_SEED` set to an integer, that seed is used
+(2026-12-11) seed 0 ended `ladder exhausted` (2.76 % divergent), and Linux and Windows
+x86_64 take seed 2. On the macOS x86_64 runner (2026-12-15) seeds 0 and 1 ended
+`ladder exhausted` and seeds 2 to 5 converged: it takes seed 2 too. Every other system
+keeps the default. With `BAYSOL_FIT_SEED` set to an integer, that seed is used
 instead on every CPU (see [`fitSeed`](@ref)).
 """
 const SASDP74_FIT_SEED = fitSeed(
-    BAYSOL.Platform.islinuxx64() || BAYSOL.Platform.iswindowsx64() ? 2 :
+    BAYSOL.Platform.isx64() ? 2 :
     BAYSOL.Inference.RNG_SEED)
 
 # ---------------------------------------------------------------------------

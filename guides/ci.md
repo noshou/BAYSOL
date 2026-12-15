@@ -6,8 +6,8 @@ This guide describes the CI workflow, the controller `bysl gh-ci`, the runner co
 
 ## Who can run the CI
 
-The workflow has no `pull_request` trigger. Only a push to the branch `ci` or to a branch
-`gh-ci/**` starts it. Only people with write access to the repository can push these branches.
+The workflow has no `pull_request` trigger. Only a push to a branch `gh-ci/**` starts it.
+Only people with write access to the repository can push these branches.
 A person without write access who wants the CI must fork the repository. The fork runs the
 workflow on that person's own account and uses that person's minutes. The owner can also give
 that person write access. The workflow uses no secret. The release is a draft. Only people
@@ -40,6 +40,19 @@ a commit, and the developer runs it on the developer's own machine.
 
 The runners do not stop each other: `fail-fast` is off. A failed runner does not cancel the
 others. A new push to the same branch cancels the older run of that branch.
+
+## One code target on x86-64
+
+The result of a marginal fit depends on the code that Julia compiles and on the BLAS kernel.
+The CI thus gives every x86-64 job the same two settings:
+
+- `JULIA_CPU_TARGET=haswell`, so a compiled package of the cache does not depend on the CPU
+  of the runner that made it. The name of the cache holds the target.
+- `OPENBLAS_CORETYPE=Haswell`, so OpenBLAS uses one kernel.
+
+`bysl fits run` and `bysl fits diagnose` set them too and start Julia with `-C haswell`.
+ARM systems keep the defaults. The shipped program does not change: `bysl pkg` builds it for
+the target `generic`.
 
 ## Start the CI from your machine: bysl gh-ci
 
@@ -99,13 +112,22 @@ The other locks of the run stay held until their jobs end. To rerun one system w
 others still run, start `bysl gh-ci <system>` again. Linux has no clean job; its build job alone
 frees its lock. If the controller ends before a system is released, the daemon frees the rest.
 
+## See the state of the runners
+
+`bysl daemon status` shows each of the five runners: `idle`, `running`, `completed` or `failed`.
+It takes the newest run of the CI workflow that covers the system. It asks GitHub, so it shows a
+run of `bysl gh-ci`, of a plain `git push` and of another machine. A running or failed system also
+shows its job (`build`, `continue`, `finish`, `clean` or `queued`) and the run number. `idle` means no run, or a cancelled run. When `gh` cannot answer, the output
+says that the state is unknown.
+
 ## Rerun only what failed
 
 A full run takes hours. Rerun only the step or the fit that failed.
 
 - `--only STEP,...` runs only the named steps of `bysl ci-run`. The steps `deps` and `packages`
   always run first. The names are the step names of "The runner command" below. Use `--fit`
-  for the `fits` step.
+  for the `fits` step. `build` also runs `report`, which packs a build that stopped for the
+  second job.
 - `--fit ID,...` runs `bysl fits run ID...` in a step named `fits`. This step needs no build.
   With `--fit` and no `--only`, a run has only `deps`, `packages` and `fits`.
 - `--seeds S,...` runs each fit of `--fit` once for each seed, in the given order. Each run

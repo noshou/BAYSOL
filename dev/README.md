@@ -82,6 +82,25 @@ The tools run in a **daemon**, a Julia process that stays alive with the tools c
 The daemon listens on a socket or named pipe that only the user can reach. A command gets its own exit status, its stdout and stderr on separate streams, the working directory it was typed in, and from the environment its `PATH` (sent under the name `PATH` on Windows too) and the variables `BAYSOL_ROOT`, `JULIA`, `BIOME`, `NO_COLOR`, `BYSL_LOCK_TOKEN`, plus every variable whose name starts with `BAYSOL_`, `BYSL_`, `JULIA_` or `UV_`. A value with a newline is not sent.
 
 - The daemon restarts by itself when a source file of the tools has changed, and stops after 8 hours without a command (`BYSL_IDLE=seconds` changes that, `0` means never). `bysl daemon start|stop|status|restart` manages it.
+
+```sh
+bysl daemon status      # running and waiting commands, then the five CI runners
+bysl daemon cancel      # end the running command
+bysl daemon restart     # load the tools again
+bysl daemon --help
+```
+
+The runner lines of `status` look like this:
+
+```text
+ci runners:
+  linux-x64    running    build      run 123
+  linux-arm64  completed             run 123
+  windows-x64  failed     continue   run 123
+  macos-x64    idle       cancelled  run 122
+```
+
+`bysl daemon-status` and `bysl status` are not commands. A checkout without `dev/src/ci-status.jl` prints no runner lines.
 - **One daemon per user**, shared by every checkout and `git worktree`. It always starts from the main checkout, never from a linked worktree (a deleted worktree would take its code away). On Windows the client starts it through WMI, so it is not a child of the terminal or of an ssh session (a child loses its console when the session ends). On Linux and macOS it is started with `detach`. The client waits up to 5 minutes for a cold start.
 - **Where a command runs.** A light command of the daemon's own checkout runs inside the daemon; one of another checkout runs as a sub process with that checkout's tools. `BYSL_DIRECT=1` runs a light command in a fresh Julia process (never a heavy one).
 - **The environment of a command.** A sub process gets the PATH and the variables that the client sent, not those of the daemon. So a tool that a setup action adds to the caller's PATH (`setup-node`, `setup-uv`) is found.
@@ -374,7 +393,7 @@ of the user's system (`Platform.MIN_VERSIONS.system.glibc`, 2.34) would do, and 
   - `trace_project_runs`: every `WORKLOAD` project exported by `bysl fits export`, run once by the real `runProjectCli` and once by the real TUI (`tui/test/support/trace-run.ts`, started with `BAYSOL_TRACE_COMPILE`);
   - `trace_output_variants`: `runProject` five times on a copy of the first workload project with a second model (so `compareResults` draws), the settings of `OUTPUT_DRIVER`: `:tui` with the plot sizes, `.tex` figures, rendered pdf/png/svg, another LaTeX font, and two runs that force the `structural` rung (sample c1) and the `generic` rung (the next seed) of the retry ladder for every class through the `ladder` keyword (the rendered variants need `lualatex` and `pdftocairo`, else `.tex` only).
 
-A fit that fails is reported and does not stop the stage.
+A fit that fails is reported and does not stop the stage. A failed fit, TUI test or project run makes the stage fail after everything ran. A fit with a saturated c1 is only a warning.
 - **Runtime layout and natives (2026-11-23):** libjulia sits in `julia/` and the private libraries in `julia/julia/`, as libjulia expects (the executable's RUNPATH is patched to both); no symlinks, no `sys.so` (traced: never loaded). The non-stdlib JLL libraries (EarCut, Rmath, OpenSpecFun, Dierckx, SQLite) are found through generated preferences instead of the build machine's artifact path. CondaPkg is not a dependency of the app: `hydrogenator.jl` loads it by `PkgId` only for the development environments, the app uses `BAYSOL_PYTOOLS`. The interface's native files (resvg, pdf-raster + PDFium, 7-Zip) are SEA assets written to the cache on first use (`native_assets`; `notes/tui.md`); `sharp` is gone. The pytools stage drops docstrings and unittest/setuptools/pytest/pydoc (`requests` stays: `pdb2pqr/io.py` imports it).
 - **Report (2026-11-23):** the terminal and `baysol-pkg-report.txt` (beside the archive) carry only the status, never the output of the programs. Every stage and every step (each fit, each TUI test, each project run, the output variants, juliac, the archive) runs through `step`: its whole output goes to `<work>/logs/<name>.log`, and the report gets one line with `ok` or `FAIL`, the wall time and the peak RAM and swap of the processes of that step (see *Memory of a stage* below). A failed step adds the lines of its log that matter (`problems`: failed tests, errors) and the log's path; the juliac step adds the `statements: N compiled, M not` line and the workload's `model ... failed` lines (any one of them, or `run cannot start`, fails the `julia` stage). A failed stage ends the build (exit 1) and keeps the scratch folder. The swap guard (`guarded`, kills a job when free swap drops under 500 MiB) is separate.
 - **Strip flags (fixed):** stock `juliac.jl` passes `--strip-ir`/`--strip-metadata` to the compile command only under `--trim`. Every build uses `--strip-metadata` (docstrings and source metadata of methods only: safe, nothing a run needs; the IR that run-time inference needs stays, `--strip-ir` would remove it) and `--debug-info=0`; `patched_juliac` (`patch_juliac_text`) rewrites `strip_args` in its copy, and a `juliac.jl` without `strip_args = String[]` exactly once is an error. No environment variable changes it: the mode is the `juliacStrip` row of the build LOG.

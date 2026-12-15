@@ -139,6 +139,8 @@ let traceCount = 0
 /**
  * The `--trace-compile` flag of a Julia child when `BAYSOL_TRACE_COMPILE` names a folder
  * (the packaging build records what the TUI tests make Julia compile): one file per child.
+ * With it, `BAYSOL_JULIA_TARGET` names the code target of the child, so that a traced run
+ * gives the same numbers on every processor.
  */
 export function traceFlag(
     env: Record<string, string | undefined>,
@@ -147,7 +149,11 @@ export function traceFlag(
     const dir = env.BAYSOL_TRACE_COMPILE
     if (!dir) return []
     traceCount += 1
-    return [`--trace-compile=${join(dir, `tui-${pid}-${traceCount}.jl`)}`]
+    const target = env.BAYSOL_JULIA_TARGET
+    return [
+        ...(target ? [`--cpu-target=${target}`] : []),
+        `--trace-compile=${join(dir, `tui-${pid}-${traceCount}.jl`)}`,
+    ]
 }
 
 /**

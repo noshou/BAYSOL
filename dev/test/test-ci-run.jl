@@ -264,12 +264,12 @@ end
     all = CiRun.steps(:linux; out = "o", fits = ["A1"])
     pick(only, fit) = names_of(CiRun.selected(all; only, fit))
     @test pick(nothing, false) == names_of(all)
-    @test pick(["build"], false) == ["deps", "packages", "build"]
+    @test pick(["build"], false) == ["deps", "packages", "build", "report"]
     @test pick(nothing, true) == ["deps", "packages", "fits"]
     @test pick(["unit-tests"], true) == ["deps", "packages", "unit-tests", "fits"]
     @test pick(["report"], false) == ["deps", "packages", "report"]
     @test pick(["build", "unit-tests"], false) ==
-          ["deps", "packages", "unit-tests", "build"]
+          ["deps", "packages", "unit-tests", "build", "report"]
 end
 
 @testset "a run makes installers unless it has --fit and no build" begin
@@ -283,8 +283,9 @@ end
 @testset "--only and --fit in the dry run; their exclusive options" begin
     status, out = run_tool("ci-run", "--dry-run", "--only", "build")
     @test status == 0
-    @test says(out, "=== deps", "=== packages", "=== build", "\$ bysl pkg --out")
-    @test !occursin("=== unit-tests", out) && !occursin("=== report", out)
+    @test says(out, "=== deps", "=== packages", "=== build", "\$ bysl pkg --out",
+        "=== report")
+    @test !occursin("=== unit-tests", out)
     status, out = run_tool("ci-run", "--dry-run", "--fit", "SASDJ66,SASDX52",
         "--threads", "4")
     @test status == 0

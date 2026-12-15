@@ -240,6 +240,15 @@ function run_in_daemon(args)
     return status
 end
 
+const DAEMON_USAGE = """
+usage: bysl daemon start|stop|status|restart|cancel [place]
+
+  status    the running and waiting commands, then each of the five CI runners:
+            idle, running, completed or failed. It asks GitHub (gh), so it also shows
+            a run that a git push or another machine started.
+  cancel N  end the running command (N = 0, the default) or take place N out
+  start, stop, restart    the daemon process itself"""
+
 function manage_daemon(sub)
     if sub == "start"
         alive() ? println("bysl: daemon already running") :
@@ -259,8 +268,10 @@ function manage_daemon(sub)
         reply = alive() ? ask("CANCEL $place") : "none"
         println(reply == "none" ? "bysl: no command at place $place" : "bysl: $reply")
         exit(reply == "none" ? 1 : 0)
+    elseif sub in ("help", "--help", "-h")
+        println(DAEMON_USAGE)
     else
-        println(stderr, "usage: bysl daemon start|stop|status|restart|cancel [place]")
+        println(stderr, DAEMON_USAGE)
         exit(2)
     end
     exit(0)

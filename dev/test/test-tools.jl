@@ -342,3 +342,13 @@ end
 end
 
 end
+
+import Dev
+
+@testset "a fit runs with one code target and one BLAS kernel on x86-64" begin
+    @test Dev.Common.fit_flags(:x86_64) == ["-C", "haswell"]
+    @test Dev.Common.fit_env(:x86_64) ==
+          ["OPENBLAS_CORETYPE" => "Haswell", "JULIA_CPU_TARGET" => "haswell"]
+    @test isempty(Dev.Common.fit_flags(:aarch64))
+    @test isempty(Dev.Common.fit_env(:aarch64))
+end

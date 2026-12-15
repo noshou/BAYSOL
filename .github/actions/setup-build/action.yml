@@ -5,10 +5,23 @@ description: The tools and packages of a build runner.
 runs:
   using: composite
   steps:
+    # one code target and one BLAS kernel for every Julia process of an x86-64 job: a
+    # compiled package of the depot cache then does not depend on the CPU of its runner
+    - name: One code target (x86-64)
+      if: runner.arch == 'X64'
+      shell: bash
+      run: |
+        echo "JULIA_CPU_TARGET=haswell" >> "$GITHUB_ENV"
+        echo "OPENBLAS_CORETYPE=Haswell" >> "$GITHUB_ENV"
     - uses: julia-actions/setup-julia@v2
       with:
         version: '1.12'
     - uses: julia-actions/cache@v2
+      with:
+        # a new name for each code target: no depot of another target is restored
+        cache-name: >-
+          julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};target=${{
+          runner.arch == 'X64' && 'haswell' || 'native' }}
     - uses: actions/setup-node@v4
       with:
         node-version: '24'

@@ -109,7 +109,7 @@ function steps(flag, selected, requested, julia, trace, scratch = nothing)
                     "fit $id",
                     # the script runs through `BAYSOL.Pipeline._runLogged`, so a failure
                     # still writes its section of the run log
-                    vcat([julia, "--startup-file=no"],
+                    vcat([julia, "--startup-file=no"], fit_flags(),
                         trace === nothing ? String[] :
                         ["--trace-compile=" * joinpath(trace, id * ".jl")],
                         ["--project=" * in_root(FIT_DIR), "-e",
@@ -218,7 +218,7 @@ function run(argv::Vector{String})::Int
             run_step(dry, cmd) || push!(failed, failure)
         else
             ok = fit_with_fixtures(id, dry, keep) do
-                run_step(dry, cmd)
+                withenv(() -> run_step(dry, cmd), fit_env()...)
             end
             ok || push!(failed, failure)
         end
@@ -275,8 +275,8 @@ end
 # The command that runs `part` on `specs` with the options `opts` (pairs): diagnose.jl in
 # the fitting-test project.
 command(julia, part, opts, specs) = vcat(
-    [julia, "--startup-file=no",
-        "--project=" * in_root(FIT_DIR), in_root("dev", "scripts", "diagnose.jl"),
+    [julia, "--startup-file=no"], fit_flags(),
+    ["--project=" * in_root(FIT_DIR), in_root("dev", "scripts", "diagnose.jl"),
         "--" * part],
     reduce(vcat, [[k, v] for (k, v) in opts]; init = String[]), specs)
 
@@ -294,7 +294,8 @@ function run_part(julia, part, opts, outdir, specs, dry)
     cmd = command(julia, part, part_options(part, opts, outdir), specs)
     println("\n=== diagnose: ", part)
     dry && (println(join(cmd, " ")); return true)
-    return run_cmd(cmd)
+    # a seed found here must hold in the fit: the same code target and BLAS kernel
+    return withenv(() -> run_cmd(cmd), fit_env()...)
 end
 
 "The tool's main program for the argument list `argv`; returns the exit status."

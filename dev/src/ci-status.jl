@@ -35,36 +35,40 @@ end
 
 field(x, key) = GhCi.text(get(x, key, nothing))
 
+# The part of the run that a job of a system does: build, continue, finish or clean.
+function phase(job)::String
+    words = split(field(job, :name))
+    return length(words) > 1 ? String(words[1]) : "build"
+end
+
 """
-    state_of(system, branch, run, jobs) -> (state, detail)
+    state_of(system, branch, run, jobs) -> (state, part)
 
 The state of `system` in one run: `running`, `completed`, `failed`, or `idle` (the run was
-cancelled). `run` has `status` and `conclusion`; `jobs` are the job objects of the run.
+cancelled). `part` is the job that runs or failed (see `phase`), else a short reason or "".
+`run` has `status` and `conclusion`; `jobs` are the job objects of the run.
 """
 function state_of(system, branch, run, jobs)::Tuple{String,String}
     mine = system_jobs(jobs, system)
     for j in mine
-        field(j, :conclusion) in ("failure", "timed_out") &&
-            return ("failed", field(j, :name))
+        field(j, :conclusion) in ("failure", "timed_out") && return ("failed", phase(j))
     end
     for j in mine
         field(j, :status) == "completed" && continue
-        step = GhCi.current_step(j)
-        at = step === nothing ? field(j, :status) : field(step, :name)
-        return ("running", field(j, :name) * ": " * at)
+        return ("running", field(j, :status) == "in_progress" ? phase(j) : "queued")
     end
     cancelled = field(run, :conclusion) == "cancelled"
     if field(run, :status) != "completed"
         builds = CiBuilds.can_build(branch)
-        GhCi.system_done(system, jobs; builds) || return ("running", "waits for a job")
+        GhCi.system_done(system, jobs; builds) || return ("running", "queued")
     end
     for j in mine
         field(j, :conclusion) == "cancelled" || continue
         # a job that reached its time limit also ends as cancelled
-        return cancelled ? ("idle", "cancelled") : ("failed", field(j, :name))
+        return cancelled ? ("idle", "cancelled") : ("failed", phase(j))
     end
     isempty(mine) || return ("completed", "")
-    return cancelled ? ("idle", "cancelled") : ("failed", "no job of this system ran")
+    return cancelled ? ("idle", "cancelled") : ("failed", "no job")
 end
 
 """
@@ -84,14 +88,13 @@ function states(runs, view)
         v === nothing && return nothing
         jobs = something(get(v, :jobs, nothing), [])
         for s in open
-            state, detail = state_of(s, branch, r, jobs)
-            note = "run $(r.databaseId) ($branch)"
-            found[s] = (state, isempty(detail) ? note : "$note, $detail")
+            state, part = state_of(s, branch, r, jobs)
+            found[s] = (state, rpad(part, 11) * "run $(r.databaseId)")
         end
         length(found) == length(GhCi.SYSTEMS) && break
     end
     for s in GhCi.SYSTEMS
-        get!(found, s, ("idle", "no run in the last $LIMIT"))
+        get!(found, s, ("idle", "no run"))
     end
     return found
 end
@@ -109,7 +112,7 @@ function lines(; list = () -> CiBuilds.gh_text(list_command()), view = gh_view)
     rows = [
         "  " * rpad(s, 13) * rpad(found[s][1], 11) * found[s][2] for s in GhCi.SYSTEMS
     ]
-    return vcat("ci runners (GitHub):", rows)
+    return vcat("ci runners:", rows)
 end
 
 "Prints the runner table, indented as the other lines of `bysl daemon status`."

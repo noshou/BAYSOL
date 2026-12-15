@@ -875,6 +875,8 @@ test("the trace flag exists only when the packaging build asks for it", () => {
         /^--trace-compile=\/t\/tui-7-\d+\.jl$/,
     )
     assert.notEqual(one[0], two[0])
+    const env = { BAYSOL_TRACE_COMPILE: "/t", BAYSOL_JULIA_TARGET: "haswell" }
+    assert.equal(traceFlag(env, 7)[0], "--cpu-target=haswell")
 })
 
 test("the packaged app runs a fit through the baysol executable beside the TUI", () => {

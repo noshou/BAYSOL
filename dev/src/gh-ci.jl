@@ -55,6 +55,8 @@ The options go to the run through the branch name (`__only=...`, `__fit=...`,
 `__seeds=...`). A fit ID may not contain `__`. Read "Rerun only what failed" in the CI
 guide.
 
+`bysl daemon status` shows the state of each system while the run goes on.
+
 Steps, in order:
     1. take the lock of each chosen system in the daemon (exit status 3 when one is busy)
     2. commit a snapshot of the working tree, with the HEAD commit as its parent

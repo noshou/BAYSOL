@@ -163,7 +163,8 @@ Step(name, commands, dir, kind::Symbol, file::AbstractString = "") =
 
 The steps of a run with the options `only` (the names, or nothing) and `fit`, in the order
 of `all_steps`. With no option every step runs. Otherwise `deps` and `packages` run, then
-the named steps and `fits` when `fit` is true.
+the named steps and `fits` when `fit` is true. `build` brings `report` with it: that step
+packs a build that stopped for the second job.
 """
 function selected(all_steps::Vector{Step}; only::Union{Nothing,Vector{String}} = nothing,
     fit::Bool = false)::Vector{Step}
@@ -171,6 +172,7 @@ function selected(all_steps::Vector{Step}; only::Union{Nothing,Vector{String}} =
     wanted = Set{String}(ALWAYS_STEPS)
     only === nothing || union!(wanted, only)
     fit && push!(wanted, "fits")
+    "build" in wanted && push!(wanted, "report")
     return [s for s in all_steps if s.name in wanted]
 end
 

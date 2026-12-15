@@ -8,7 +8,8 @@ using Printf: Printf
 using ..Platform: Platform
 using Base.ScopedValues: ScopedValue, with
 
-export rm_tree, split_lines, run_step, git_output, dispatch, cache_root, clear_cache!,
+export rm_tree, split_lines, run_step, fit_flags, fit_env, git_output, dispatch, cache_root,
+    clear_cache!,
     manifest_entries, track_cache, register_cache,
     ToolError, fail, root, in_root, node_bin,
     char_count, code_files, usage, slurp8,
@@ -427,6 +428,25 @@ function find_julia()::String
         return joinpath(Sys.BINDIR, Platform.exe("julia"))
     throw(ToolError("julia not found (set JULIA to its path)", 1))
 end
+
+# --- the processor of a fit
+
+# A marginal fit follows the processor: one seed converges on one runner of GitHub and not
+# on the next. So the tools run every x86-64 fit with one code target and one BLAS kernel.
+# All x86-64 runners have them.
+
+"The `julia` flags of a process that fits: one code target on x86-64."
+fit_flags(arch::Symbol = Platform.arch()) =
+    arch === :x86_64 ? ["-C", "haswell"] : String[]
+
+"""
+The environment of a process that fits. On x86-64: one BLAS kernel, and package images
+built for the same code target (an image built for another target changes the last digits).
+"""
+fit_env(arch::Symbol = Platform.arch()) =
+    arch === :x86_64 ?
+    ["OPENBLAS_CORETYPE" => "Haswell", "JULIA_CPU_TARGET" => "haswell"] :
+    Pair{String,String}[]
 
 # --- git
 

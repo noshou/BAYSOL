@@ -6,8 +6,8 @@
 # fake here, so nothing touches the network. The component files come from
 # test/fixtures/components/ (real RCSB files for PSU, 5MC and ATP) with the residue id
 # rewritten to an id that is not in the table, so every case is a miss of the table.
-# The cache directory is the real one (`_storeDir()/components`) and only files of
-# the fake ids are created in it, and removed again.
+# The cache directory is a private one (`BAYSOL_CACHE`): the other unit test worker writes
+# component files into the shared one while this file compares the whole listing.
 include(joinpath(@__DIR__, "..", "testsetup.jl"))
 
 # Everything below lives in a module of its own, so that the helpers and constants of this
@@ -67,6 +67,8 @@ ncalls(h) = @lock h.lock length(h.calls)
 _serve(fixture) = (url, dest, id) -> write(dest, _componentText(fixture, id))
 
 @testset "component cache and download hook" begin
+    savedCache = get(ENV, "BAYSOL_CACHE", nothing)
+    ENV["BAYSOL_CACHE"] = mktempdir()
     cacheDir = joinpath(_storeDir(), COMPONENT_CACHE_DIR)
     ids = _freeIds(12)
     savedHook = _COMPONENT_DOWNLOAD[]
@@ -418,6 +420,8 @@ _serve(fixture) = (url, dest, id) -> write(dest, _componentText(fixture, id))
         _COMPONENT_DOWNLOAD[] = savedHook
         empty!(_COMPONENT_MEMO)
         cleanup!()
+        savedCache === nothing ? delete!(ENV, "BAYSOL_CACHE") :
+        (ENV["BAYSOL_CACHE"] = savedCache)
     end
     # the cache directory is as it was
     @test listing() == before
