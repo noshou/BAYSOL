@@ -562,7 +562,13 @@ end
     @test state(running, [built]) == "running"          # its later jobs do not exist yet
     @test state(running, vcat(built, later)) == "completed"
     @test state(ended, [job("linux-x64", "completed", "failure")]) == "failed"
-    @test state(running, [job("linux-x64", "completed", "cancelled")]) == "failed"
+    timed_out = (; name = "linux-x64", status = "completed", conclusion = "cancelled",
+        steps = [(; name = "Run", status = "completed", conclusion = "cancelled")])
+    @test state(running, [timed_out]) == "failed"
+    # no machine took the job: the system waits for the next one, it did not fail
+    @test state(running, [job("linux-x64", "completed", "cancelled")]) == "polling"
+    @test state(running, [job("linux-x64", "queued")]) == "polling"
+    @test state(running, vcat(built, [job("continue linux-x64", "queued")])) == "polling"
     @test state(stopped, [job("linux-x64", "completed", "cancelled")]) == "idle"
     # the newest run of a system decides; a system with no run is idle
     runs = [

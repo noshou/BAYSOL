@@ -1,12 +1,14 @@
 name: CI
 
-# Five jobs. `plan` reads the branch name and picks the systems
+# `plan` reads the branch name and picks the systems
 # (`gh-ci/<stamp>-<systems>`; any other branch means all five). A part after `__`
 # (`only=<steps>`, `fit=<IDs>`, `seeds=<numbers>`) becomes the arguments of `bysl ci-run`.
-# `build` runs `bysl ci-run` on each chosen runner and, when it passes, uploads the
+# Then one job for each chosen system calls `system.yml`, so a system goes on to its next
+# job as soon as its own job ends and never waits for another system. There `build` runs
+# `bysl ci-run` on the runner and, when it passes, uploads the
 # installer to one draft release. A build near the time limit of its job stops after a
 # stage or a fit; `continue` goes on with it on a second runner, `finish` on a third.
-# `clean` runs on a fresh runner per chosen system (Windows, macOS), downloads the
+# `clean` runs on a fresh runner (Windows, macOS), downloads the
 # installer of that system, runs its clean room and uploads a marker file (FILE.clean-ok)
 # to the same release. Linux runs its clean room in `build`. The file checks of
 # `bysl precommit` run on the developer's machine, not here. The controller that starts
@@ -152,223 +154,127 @@ jobs:
           echo "has_build=$([ -n "$build" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "has_clean=$([ -n "$clean" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
-  build:
-    name: ${{ matrix.name }}
+  linux-x64:
     needs: plan
-    if: ${{ needs.plan.outputs.has_build == 'true' }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 360
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.build) }}
-    defaults:
-      run:
-        shell: bash
-    env:
-      BYSL: julia --startup-file=no -O0 --compile=min dev/bysl.jl
-      GH_TOKEN: ${{ github.token }}
-      TAG: build-${{ github.run_number }}
-      RUN_NO: ${{ github.run_number }}
-    steps:
-      # the build hands over to the job `continue` when it cannot end before this time
-      # (GitHub ends a job after 360 min; the pack and its upload need the rest)
-      - name: End time of this job
-        run: echo "BAYSOL_CI_DEADLINE=$(($(date +%s) + 335 * 60))" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-build
-      - uses: ./.github/actions/memory-log
-      - name: CI run (tools, tests, build)
-        env:
-          BAYSOL_CI_HANDOVER_AT: ${{ needs.plan.outputs.handover_at }}
-          DEFER: ${{ matrix.defer && '--defer-cleanroom' || '' }}
-          CI_ARGS: ${{ needs.plan.outputs.ci_args }}
-        run: $BYSL ci-run --threads 4 --out gh-ci-out $DEFER $CI_ARGS
-      - name: Logs of a failed build
-        # cancelled() also covers a job that reached its time limit
-        if: failure() || cancelled()
-        uses: ./.github/actions/build-logs
-        with:
-          name: ${{ matrix.name }}
-      - name: Did the build hand over?
-        id: state
-        run: |
-          if [ -f gh-ci-out/handover.txt ]; then
-            echo "handed=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Save the packed build for the job continue
-        if: steps.state.outputs.handed == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: handover-${{ matrix.name }}
-          path: |
-            gh-ci-out/handover.tar.zst
-            gh-ci-out/handover.txt
-          compression-level: 0
-          retention-days: 1
-          overwrite: true
-          if-no-files-found: error
-      - name: Upload the installer to the draft release
-        if: needs.plan.outputs.builds == 'true' && steps.state.outputs.handed != 'true'
-        uses: ./.github/actions/release-upload
-
-  # The second part of a build that stopped near the time limit of its job. A system whose
-  # build did not stop ends here at once.
-  continue:
-    name: continue ${{ matrix.name }}
-    needs: [plan, build]
     if: >-
-      ${{ !cancelled() && needs.plan.outputs.has_build == 'true'
-      && needs.plan.outputs.builds == 'true' }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 360
+      ${{ contains(fromJSON(needs.plan.outputs.build).*.name, 'linux-x64')
+      || contains(fromJSON(needs.plan.outputs.clean).*.name, 'linux-x64') }}
     permissions:
       contents: write
       actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.build) }}
-    defaults:
-      run:
-        shell: bash
-    env:
-      BYSL: julia --startup-file=no -O0 --compile=min dev/bysl.jl
-      GH_TOKEN: ${{ github.token }}
-      TAG: build-${{ github.run_number }}
-      RUN_NO: ${{ github.run_number }}
-    steps:
-      - name: Is there a packed build?
-        id: found
-        run: |
-          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
-            --jq '[.artifacts[]|select(.name=="handover-${{ matrix.name }}")]|length')"
-          echo "packed build: $n"
-          if [ "$n" != 0 ]; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/checkout@v4
-        if: steps.found.outputs.yes == 'true'
-      - uses: ./.github/actions/continue-build
-        if: steps.found.outputs.yes == 'true'
-        with:
-          name: ${{ matrix.name }}
-          from: handover-${{ matrix.name }}
-          to: handover2-${{ matrix.name }}
-          defer: ${{ matrix.defer && '--defer-cleanroom' || '' }}
+    uses: ./.github/workflows/system.yml
+    with:
+      name: linux-x64
+      os: ubuntu-24.04
+      defer: false
+      ext: run
+      has_build: >-
+        ${{ contains(fromJSON(needs.plan.outputs.build).*.name, 'linux-x64')
+        && 'true' || 'false' }}
+      has_clean: >-
+        ${{ contains(fromJSON(needs.plan.outputs.clean).*.name, 'linux-x64')
+        && 'true' || 'false' }}
+      builds: ${{ needs.plan.outputs.builds }}
+      handover_at: ${{ needs.plan.outputs.handover_at }}
+      ci_args: ${{ needs.plan.outputs.ci_args }}
+      clean_tag: ${{ needs.plan.outputs.clean_tag }}
 
-  # The third part, for a slow runner: the second job stopped too. This job never stops.
-  finish:
-    name: finish ${{ matrix.name }}
-    needs: [plan, build, continue]
+  linux-arm64:
+    needs: plan
     if: >-
-      ${{ !cancelled() && needs.plan.outputs.has_build == 'true'
-      && needs.plan.outputs.builds == 'true' }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 360
+      ${{ contains(fromJSON(needs.plan.outputs.build).*.name, 'linux-arm64')
+      || contains(fromJSON(needs.plan.outputs.clean).*.name, 'linux-arm64') }}
     permissions:
       contents: write
       actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.build) }}
-    defaults:
-      run:
-        shell: bash
-    env:
-      BYSL: julia --startup-file=no -O0 --compile=min dev/bysl.jl
-      GH_TOKEN: ${{ github.token }}
-      TAG: build-${{ github.run_number }}
-      RUN_NO: ${{ github.run_number }}
-    steps:
-      - name: Is there a packed build?
-        id: found
-        run: |
-          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
-            --jq '[.artifacts[]|select(.name=="handover2-${{ matrix.name }}")]|length')"
-          echo "packed build: $n"
-          if [ "$n" != 0 ]; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/checkout@v4
-        if: steps.found.outputs.yes == 'true'
-      - uses: ./.github/actions/continue-build
-        if: steps.found.outputs.yes == 'true'
-        with:
-          name: ${{ matrix.name }}
-          from: handover2-${{ matrix.name }}
-          defer: ${{ matrix.defer && '--defer-cleanroom' || '' }}
+    uses: ./.github/workflows/system.yml
+    with:
+      name: linux-arm64
+      os: ubuntu-24.04-arm
+      defer: false
+      ext: run
+      has_build: >-
+        ${{ contains(fromJSON(needs.plan.outputs.build).*.name, 'linux-arm64')
+        && 'true' || 'false' }}
+      has_clean: >-
+        ${{ contains(fromJSON(needs.plan.outputs.clean).*.name, 'linux-arm64')
+        && 'true' || 'false' }}
+      builds: ${{ needs.plan.outputs.builds }}
+      handover_at: ${{ needs.plan.outputs.handover_at }}
+      ci_args: ${{ needs.plan.outputs.ci_args }}
+      clean_tag: ${{ needs.plan.outputs.clean_tag }}
 
-  clean:
-    name: clean ${{ matrix.name }}
-    needs: [plan, build, continue, finish]
+  windows-x64:
+    needs: plan
     if: >-
-      ${{ !cancelled() && needs.plan.outputs.has_clean == 'true'
-      && (needs.plan.outputs.builds == 'true' || needs.plan.outputs.clean_tag != '') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+      ${{ contains(fromJSON(needs.plan.outputs.build).*.name, 'windows-x64')
+      || contains(fromJSON(needs.plan.outputs.clean).*.name, 'windows-x64') }}
     permissions:
       contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.clean) }}
-    defaults:
-      run:
-        shell: bash
-    env:
-      BYSL: julia --startup-file=no -O0 --compile=min dev/bysl.jl
-      GH_TOKEN: ${{ github.token }}
-      TAG: ${{ needs.plan.outputs.clean_tag || format('build-{0}', github.run_number) }}
-      CI_ARGS: ${{ needs.plan.outputs.ci_args }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
-        with:
-          version: '1.12'
-      - uses: julia-actions/cache@v2
-      - uses: astral-sh/setup-uv@v5   # the workload fit uses pdb2pqr
-      - name: Install and precompile the developer tool
-        run: |
-          julia --startup-file=no --project=dev -e '
-            using Pkg
-            Pkg.instantiate()
-            Pkg.precompile()
-            using Dev'
-      - name: Download the installer of this system (not the markers)
-        run: |
-          mkdir -p clean-in
-          gh release download "$TAG" --pattern "*-${{ matrix.name }}.${{ matrix.ext }}" \
-            --dir clean-in
-      - name: applesauce for the macOS clean room (the installer's default compressor)
-        if: runner.os == 'macOS'
-        run: brew install Dr-Emann/homebrew-tap/applesauce
-      - name: Clean room of the downloaded installer (writes the marker)
-        run: $BYSL ci-run --clean clean-in --threads 4 $CI_ARGS
-      - name: Daemon diagnostics
-        if: failure()
-        run: |
-          case "$RUNNER_OS" in
-            Windows) state="$(cygpath -u "$LOCALAPPDATA" || true)/bysl" ;;
-            macOS) state="${TMPDIR:-/tmp}/bysl-$(id -u)" ;;
-            *) state="${XDG_RUNTIME_DIR:-/tmp}/bysl-$(id -u)" ;;
-          esac
-          echo "== daemon status"
-          $BYSL daemon status || true
-          echo "== daemon log: $state/log"
-          cat "$state/log" || true
-          # the log of every build step that wrote one (the step that failed is last)
-          roots=("$HOME/.cache" "$HOME/Library/Caches" "${LOCALAPPDATA:-/nonexistent}")
-          for f in $(find "${roots[@]}" -path '*baysol-pkg-work/logs/*.log' -size +0 \
-              2>/dev/null); do
-            echo "== $f"
-            tail -n 40 "$f" || true
-          done
-      - name: Upload the marker to the draft release
-        run: |
-          shopt -s nullglob
-          markers=(clean-in/*.clean-ok)
-          if [ "${#markers[@]}" -ne 1 ]; then
-            echo "expected one marker in clean-in, found ${#markers[@]}"
-            exit 1
-          fi
-          gh release upload "$TAG" "${markers[@]}" --clobber
+      actions: read
+    uses: ./.github/workflows/system.yml
+    with:
+      name: windows-x64
+      os: windows-2025
+      defer: true
+      ext: exe
+      has_build: >-
+        ${{ contains(fromJSON(needs.plan.outputs.build).*.name, 'windows-x64')
+        && 'true' || 'false' }}
+      has_clean: >-
+        ${{ contains(fromJSON(needs.plan.outputs.clean).*.name, 'windows-x64')
+        && 'true' || 'false' }}
+      builds: ${{ needs.plan.outputs.builds }}
+      handover_at: ${{ needs.plan.outputs.handover_at }}
+      ci_args: ${{ needs.plan.outputs.ci_args }}
+      clean_tag: ${{ needs.plan.outputs.clean_tag }}
+
+  macos-arm64:
+    needs: plan
+    if: >-
+      ${{ contains(fromJSON(needs.plan.outputs.build).*.name, 'macos-arm64')
+      || contains(fromJSON(needs.plan.outputs.clean).*.name, 'macos-arm64') }}
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/system.yml
+    with:
+      name: macos-arm64
+      os: macos-15
+      defer: true
+      ext: dmg
+      has_build: >-
+        ${{ contains(fromJSON(needs.plan.outputs.build).*.name, 'macos-arm64')
+        && 'true' || 'false' }}
+      has_clean: >-
+        ${{ contains(fromJSON(needs.plan.outputs.clean).*.name, 'macos-arm64')
+        && 'true' || 'false' }}
+      builds: ${{ needs.plan.outputs.builds }}
+      handover_at: ${{ needs.plan.outputs.handover_at }}
+      ci_args: ${{ needs.plan.outputs.ci_args }}
+      clean_tag: ${{ needs.plan.outputs.clean_tag }}
+
+  macos-x64:
+    needs: plan
+    if: >-
+      ${{ contains(fromJSON(needs.plan.outputs.build).*.name, 'macos-x64')
+      || contains(fromJSON(needs.plan.outputs.clean).*.name, 'macos-x64') }}
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/system.yml
+    with:
+      name: macos-x64
+      os: macos-15-intel
+      defer: true
+      ext: dmg
+      has_build: >-
+        ${{ contains(fromJSON(needs.plan.outputs.build).*.name, 'macos-x64')
+        && 'true' || 'false' }}
+      has_clean: >-
+        ${{ contains(fromJSON(needs.plan.outputs.clean).*.name, 'macos-x64')
+        && 'true' || 'false' }}
+      builds: ${{ needs.plan.outputs.builds }}
+      handover_at: ${{ needs.plan.outputs.handover_at }}
+      ci_args: ${{ needs.plan.outputs.ci_args }}
+      clean_tag: ${{ needs.plan.outputs.clean_tag }}

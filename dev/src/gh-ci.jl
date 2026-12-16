@@ -55,7 +55,10 @@ The options go to the run through the branch name (`__only=...`, `__fit=...`,
 `__seeds=...`). A fit ID may not contain `__`. Read "Rerun only what failed" in the CI
 guide.
 
-`bysl daemon status` shows the state of each system while the run goes on.
+`bysl daemon status` shows the state of each system while the run goes on. A system that
+waits for a machine is `polling`. When GitHub gives it none (a job cancelled after 15
+minutes, "not acquired by Runner"), that is no failure: the system runs again in a run of
+its own, up to 24 tries, while the other systems go on. The summary shows its last try.
 
 Steps, in order:
     1. take the lock of each chosen system in the daemon (exit status 3 when one is busy)
@@ -231,6 +234,84 @@ function named_job(jobs, name::AbstractString)
 end
 
 """
+    plain_jobs(jobs) -> Vector
+
+The jobs with plain names. A job of a called workflow (`.github/workflows/system.yml`) is
+named `<system> / <job>` on GitHub; the part up to the last ` / ` goes, so `linux-x64 /
+continue linux-x64` is `continue linux-x64`. A plain name stays as it is.
+"""
+function plain_jobs(jobs)
+    plain(j) = begin
+        name = text(get(j, :name, nothing))
+        i = findlast(" / ", name)
+        i === nothing && return j
+        d = Dict{Symbol,Any}(Symbol(k) => v for (k, v) in pairs(j))
+        d[:name] = name[(last(i)+1):end]
+        return d
+    end
+    return Any[plain(j) for j in jobs]
+end
+
+"The names of the jobs of one system in a run, in the order they run."
+system_job_names(system::AbstractString) =
+    vcat(system, ["$j $system" for j in LATER_JOBS], "clean $system")
+
+"""
+    no_steps_cancelled(job) -> Bool
+
+True for a job that ended `cancelled` and ran no step. No machine took
+such a job (a job that reached its time limit has steps). It is the
+cheap test of a lost runner; `capacity_lost` asks GitHub for the proof.
+"""
+function no_steps_cancelled(job)::Bool
+    job === nothing && return false
+    text(get(job, :conclusion, nothing)) == "cancelled" || return false
+    return isempty(something(get(job, :steps, nothing), []))
+end
+
+"The text that GitHub puts on a job that no runner took, after its wait of 15 minutes."
+const CAPACITY_NOTE = "not acquired by Runner"
+
+"The most tries (the first run and its retries) for a system that gets no runner."
+const MAX_TRIES = 24
+
+"The gh command that gives the notes of the job `id`."
+annotations_command(id) = ["gh", "api", "repos/:owner/:repo/check-runs/$id/annotations",
+    "--jq", ".[].message"]
+
+"""
+    capacity_lost(job, runner, root) -> Bool
+
+True when GitHub gave no machine to `job`: it is `no_steps_cancelled` and its notes name the
+missing runner. The run is not a failure then; the controller runs the system again.
+"""
+function capacity_lost(job, runner, root)::Bool
+    no_steps_cancelled(job) || return false
+    id = get(job, :databaseId, nothing)
+    id === nothing && return false
+    s, out, _ = runner(annotations_command(id); dir = root, env = Dict{String,String}())
+    return s == 0 && occursin(CAPACITY_NOTE, out)
+end
+
+"""
+    lost_job(jobs, system, runner, root, checked) -> Union{Nothing,Int}
+
+The id of the first job of `system` in `jobs` that lost its runner, else `nothing`.
+`checked` holds the ids that were asked already, so GitHub is asked once for each job.
+"""
+function lost_job(jobs, system, runner, root, checked::Set{Int})
+    for n in system_job_names(system)
+        j = named_job(jobs, n)
+        no_steps_cancelled(j) || continue
+        id = Int(get(j, :databaseId, 0))
+        id in checked && continue
+        push!(checked, id)
+        capacity_lost(j, runner, root) && return id
+    end
+    return nothing
+end
+
+"""
     summary_rows(systems, jobs) -> Vector{NamedTuple}
 
 One row per chosen system: the result of its build job and of its clean job. The clean
@@ -258,14 +339,26 @@ all_passed(rows) = all(r -> r.result == "ok" && r.clean in ("ok", "-"), rows)
 The summary table of the run `number`, and the draft release tag when a build passed. The
 tag is left out when `builds` is false.
 """
-function summary_text(rows, number; builds::Bool = true)::String
+function summary_text(rows, number; builds::Bool = true,
+    retried::AbstractDict = Dict{String,Int}())::String
     lines = ["", "=== summary (run $number)",
         "  " * rpad("system", 14) * rpad("build", 36) * "clean"]
     for r in rows
         push!(lines, "  " * rpad(r.system, 14) * rpad(r.result, 36) * r.clean)
     end
-    if builds && any(r -> r.result == "ok", rows)
+    if builds && any(r -> r.result == "ok" && !haskey(retried, r.system), rows)
         push!(lines, "  draft release tag: build-$number")
+    end
+    for r in rows
+        haskey(retried, r.system) || continue
+        push!(
+            lines,
+            "  $(r.system): last try in run $(retried[r.system])" *
+            (
+                builds && r.result == "ok" ?
+                ", draft release tag: build-$(retried[r.system])" : ""
+            ),
+        )
     end
     return join(lines, "\n") * "\n"
 end
@@ -300,6 +393,9 @@ job alone ends the work. A system whose build job is not in `jobs` is not done.
 function system_done(system::AbstractString, jobs; builds::Bool = true)::Bool
     build = named_job(jobs, system)
     build === nothing && return false
+    # a job that got no machine is not the end of the work: the system runs again
+    any(n -> no_steps_cancelled(named_job(jobs, n)), system_job_names(system)) &&
+        return false
     text(get(build, :status, nothing)) == "completed" || return false
     text(get(build, :conclusion, nothing)) == "success" || return true
     builds || return true
@@ -334,17 +430,18 @@ end
 Calls `view()` until the run is completed. Each time a followed job or its current step
 changes, prints one line with the seconds since the start. Waits `interval` seconds
 between two calls with `sleeper`. When the work on a system ends (see `system_done`), prints
-`released: <system>` once, so the daemon gives back that lock.
+`released: <system>` once, so the daemon gives back that lock. `tick(jobs)` is called after
+each look, with the jobs (the controller starts the run again of a system with no runner).
 """
 function watch(view, systems; interval::Real = 30, sleeper = sleep, clock = time,
-    out::IO = stdout, builds::Bool = true)
+    out::IO = stdout, builds::Bool = true, tick = jobs -> nothing)
     start = clock()
     names = wanted_jobs(systems; builds)
     seen = Dict{String,String}()
     released = String[]
     while true
         v = view()
-        jobs = something(get(v, :jobs, nothing), [])
+        jobs = plain_jobs(something(get(v, :jobs, nothing), []))
         for job in jobs
             name = text(get(job, :name, nothing))
             name in names || continue
@@ -370,6 +467,7 @@ function watch(view, systems; interval::Real = 30, sleeper = sleep, clock = time
             println(out, RELEASED, s, " (its jobs ended; the lock is free)")
             flush(out)
         end
+        tick(jobs)
         text(get(v, :status, nothing)) == "completed" && return v
         sleeper(interval)
     end
@@ -405,11 +503,16 @@ mutable struct Ctx
     statefile::String
 end
 
-# Writes the state file (when the daemon gave one): the branch, the root and the run.
-function save_state(ctx::Ctx)
+# Writes the state file (when the daemon gave one): the branch, the root and the run, and
+# the branch and run of each later run of a system that got no runner.
+function save_state(ctx::Ctx, others::AbstractVector{Ctx} = Ctx[])
     isempty(ctx.statefile) && return nothing
     open(ctx.statefile, "w") do io
-        JSON3.write(io, (branch = ctx.branch, root = ctx.root, run = ctx.run))
+        JSON3.write(
+            io,
+            (branch = ctx.branch, root = ctx.root, run = ctx.run,
+                others = [(branch = o.branch, run = o.run) for o in others]),
+        )
     end
     return nothing
 end
@@ -455,6 +558,13 @@ function finish_file(file::AbstractString; runner = real_runner, out::IO = stdou
     run = get(st, :run, nothing)
     ctx = Ctx(text(get(st, :branch, nothing)), text(get(st, :root, nothing)),
         run === nothing ? nothing : Int(run), false, true, String(file))
+    for o in something(get(st, :others, nothing), [])
+        orun = get(o, :run, nothing)
+        finish!(
+            Ctx(text(get(o, :branch, nothing)), ctx.root,
+                orun === nothing ? nothing : Int(orun), false, true, ""), runner;
+            keep = false, out)
+    end
     finish!(ctx, runner; keep = false, out)
     return 0
 end
@@ -523,6 +633,51 @@ function find_run(runner, root, branch, commit; attempts::Int = 24, pause::Real 
         i < attempts && sleeper(pause)
     end
     return nothing
+end
+
+"A later run of one system that got no runner: its state, run number, URL and tries."
+mutable struct Retry
+    ctx::Ctx
+    number::Int
+    url::String
+    tries::Int
+end
+
+"""
+    start_retry!(system, commit, root, runner, sleeper; options...) -> Retry
+
+Runs `system` again after GitHub gave it no machine: pushes the same snapshot `commit` to a
+new branch of that system and finds its run. The other systems go on in their own run.
+"""
+function start_retry!(system, commit, root, runner, sleeper, out::IO, tries::Int;
+    registry = nothing, builds::Bool = true, only = nothing, fit = String[],
+    seeds = Int[], attempts::Int = 24, pause::Real = 5)
+    branch = branch_name([system], now(UTC); only, fit, seeds)
+    ctx = Ctx(branch, root, nothing, false, false, "")
+    s, _, err = runner(push_command(commit, branch); dir = root,
+        env = Dict{String,String}())
+    s == 0 || throw(Common.ToolError(
+        "$WHO: git push of $branch failed: " * strip(err), 1))
+    ctx.pushed = true
+    found = find_run(runner, root, branch, commit; attempts, pause, sleeper)
+    found === nothing && throw(Common.ToolError(
+        "$WHO: no run of $commit on $branch after the wait", 1))
+    ctx.run = found.id
+    builds && registry !== nothing && CiBuilds.register(registry, found.id, branch)
+    println(out, "capacity: no runner for $system; it runs again (try $tries of ",
+        MAX_TRIES, "): ", found.url)
+    return Retry(ctx, found.number, found.url, tries)
+end
+
+# The look at one run: its `gh run view` object, a failed call throws.
+function run_viewer(runner, root, id)
+    return () -> begin
+        s, o, err = runner(run_view_command(id); dir = root, env = Dict{String,String}())
+        s == 0 || throw(Common.ToolError("$WHO: gh run view failed: " * strip(err), 1))
+        v = JSON3.read(o)
+        (; (k => get(v, k, nothing) for k in (:status, :conclusion, :number, :url))...,
+            jobs = plain_jobs(something(get(v, :jobs, nothing), [])))
+    end
 end
 
 "The gh login check: gh is missing or not logged in when it fails."
@@ -614,6 +769,7 @@ function control(argv::Vector{String}; runner = real_runner, sleeper = sleep,
     root = Common.root()
     check_gh(runner, root)
     ctx = Ctx(branch, root, nothing, false, false, get(ENV, "BYSL_GHCI_STATE", ""))
+    others = Ctx[]
     try
         println(out, "systems: ", join(systems, ", "))
         println(out, "branch:  ", branch)
@@ -628,23 +784,65 @@ function control(argv::Vector{String}; runner = real_runner, sleeper = sleep,
         # the daemon lists it, and the precommit fails while it runs
         builds && registry !== nothing && CiBuilds.register(registry, found.id, branch)
         nowait && return 0
-        final = watch(
-            () -> begin
-                s, o, err = runner(run_view_command(found.id); dir = root,
-                    env = Dict{String,String}())
-                s == 0 || throw(
-                    Common.ToolError(
-                        "$WHO: gh run view failed: " * strip(err), 1),
-                )
-                JSON3.read(o)
-            end,
-            systems; interval, sleeper, out, builds,
-        )
+        # A system that got no machine is not a failure: it runs again in a run of its own
+        # while the others go on, and its result is that of its last try.
+        retries = Dict{String,Retry}()
+        checked = Set{Int}()
+        ropts = (; registry, builds, only, fit, seeds, attempts, pause)
+        begin_retry(s, tries) = begin
+            r = start_retry!(s, commit, root, runner, sleeper, out, tries; ropts...)
+            retries[s] = r
+            push!(others, r.ctx)
+            save_state(ctx, others)
+            return r
+        end
+        final = watch(run_viewer(runner, root, found.id), systems;
+            interval, sleeper, out, builds,
+            tick = jobs -> begin
+                for s in systems
+                    haskey(retries, s) && continue
+                    lost_job(jobs, s, runner, root, checked) === nothing && continue
+                    begin_retry(s, 2)
+                end
+            end)
         ctx.done = true
-        rows = summary_rows(systems, something(get(final, :jobs, nothing), []); builds)
-        print(out, summary_text(rows, found.number; builds))
+        jobs = Any[j for j in something(get(final, :jobs, nothing), [])]
+        retried = Dict{String,Retry}()
+        for s in systems
+            haskey(retries, s) || continue
+            r = retries[s]
+            rjobs = Any[]
+            while true
+                ended = watch(run_viewer(runner, root, r.ctx.run), [s];
+                    interval, sleeper, out, builds)
+                r.ctx.done = true
+                rjobs = Any[j for j in something(get(ended, :jobs, nothing), [])]
+                lost = lost_job(rjobs, s, runner, root, Set{Int}()) !== nothing
+                lost || break
+                if r.tries >= MAX_TRIES
+                    println(out, "capacity: no runner for $s after $(r.tries) tries")
+                    println(out, RELEASED, s, " (no runner; the lock is free)")
+                    break
+                end
+                finish!(r.ctx, runner; keep = false, out)
+                sleeper(interval)
+                r = begin_retry(s, r.tries + 1)
+            end
+            retried[s] = r
+            filter!(j -> !(text(get(j, :name, nothing)) in system_job_names(s)), jobs)
+            append!(jobs, rjobs)
+        end
+        rows = summary_rows(systems, jobs; builds)
+        print(
+            out,
+            summary_text(rows, found.number; builds,
+                retried = Dict(s => r.number for (s, r) in retried)),
+        )
         return all_passed(rows) ? 0 : 1
     finally
+        for o in others
+            finish!(o, runner; keep = false, out)
+        end
         finish!(ctx, runner; keep = nowait && ctx.run !== nothing, out)
     end
 end

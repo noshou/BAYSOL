@@ -16,23 +16,28 @@ request could run code on it.
 
 ## The jobs
 
-The workflow has five jobs: `plan`, `build`, `continue`, `finish` and `clean`. It starts on a push to
+The workflow `ci.yml` has the job `plan` and one job for each system. Each system job calls the
+workflow `system.yml`, which has the jobs `build`, `continue`, `finish` and `clean` of that one
+system. A system goes on to its next job as soon as its own job ends. It never waits for another
+system, so a fast system ends early and a slow one does not hold the others back. GitHub names the
+jobs `<system> / <job>`; `bysl gh-ci` removes the part before ` / `. It starts on a push to
 `ci` or to a
 branch `gh-ci/**`, and on a manual start. It does not run `bysl precommit`. That is a check before
 a commit, and the developer runs it on the developer's own machine.
 
 - **plan** runs on `ubuntu-24.04`. It reads the branch name. A branch `gh-ci/<stamp>-<systems>`
   names the systems: `all`, or the names joined with `+`. Any other branch means all five. It
-  makes the matrix of the other two jobs. An unknown name fails the job. A part after `__`
+  makes the lists of the chosen systems that the system jobs read. An unknown name fails the job. A part after `__`
   gives the options `only=<steps>`, `fit=<IDs>` and `seeds=<numbers>`; see "Rerun only what
   failed". The plan
   passes them to `bysl ci-run` in the build and clean jobs.
-- **build** runs on a matrix of the chosen systems: `linux-x64`, `linux-arm64`, `windows-x64`,
+- **build** runs for each chosen system: `linux-x64`, `linux-arm64`, `windows-x64`,
   `macos-arm64` and `macos-x64`. Each runner runs `bysl ci-run --threads 4 --out gh-ci-out`.
   The Windows and macOS runners add `--defer-cleanroom`: their clean room does not run here.
   When the command passes, the job uploads the installer to a draft release.
-- **clean** runs on a matrix of the chosen systems among `windows-x64`, `macos-arm64` and
-  `macos-x64`. It starts after the build jobs, and it runs even when one of them failed. Each
+- **clean** runs for each chosen system among `windows-x64`, `macos-arm64` and
+  `macos-x64`. It starts after the `build`, `continue` and `finish` jobs of its own system, and it
+  runs even when one of them failed. Each
   clean job downloads the installer of its own system from the draft release, runs
   `bysl ci-run --clean clean-in`, and uploads the marker file `FILE.clean-ok` to the same
   release. An empty matrix skips the job. A run with `--fit` and no `build` makes no installer,
@@ -114,11 +119,23 @@ frees its lock. If the controller ends before a system is released, the daemon f
 
 ## See the state of the runners
 
-`bysl daemon status` shows each of the five runners: `idle`, `running`, `completed` or `failed`.
+`bysl daemon status` shows each of the five runners: `idle`, `polling`, `running`, `completed`
+or `failed`. `polling` means that the system waits for a machine that GitHub has not given yet.
 It takes the newest run of the CI workflow that covers the system. It asks GitHub, so it shows a
 run of `bysl gh-ci`, of a plain `git push` and of another machine. A running or failed system also
 shows its job (`build`, `continue`, `finish`, `clean` or `queued`) and the run number. `idle` means no run, or a cancelled run. When `gh` cannot answer, the output
 says that the state is unknown.
+
+## A system that gets no runner
+
+GitHub has a limited number of macOS arm64 machines. A job that finds none in 15 minutes ends as
+`cancelled` with no step and the note "not acquired by Runner of type hosted". That is not a
+failure of the code, so `bysl gh-ci` does not count it. The controller checks the note of each
+cancelled job that ran no step. Then it pushes the same snapshot to a new branch of that one
+system and watches the new run, up to 24 tries. The other systems go on in the first run. The
+daemon status shows `polling` for the system until a machine runs its job. The summary shows the
+last try of each system and the run number of that try (and its draft release tag). After 24
+tries without a machine the system counts as failed, and the output says so.
 
 ## Rerun only what failed
 

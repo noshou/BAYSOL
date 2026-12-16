@@ -44,18 +44,27 @@ end
 """
     state_of(system, branch, run, jobs) -> (state, part)
 
-The state of `system` in one run: `running`, `completed`, `failed`, or `idle` (the run was
-cancelled). `part` is the job that runs or failed (see `phase`), else a short reason or "".
-`run` has `status` and `conclusion`; `jobs` are the job objects of the run.
+The state of `system` in one run: `polling` (it waits for a machine that GitHub has not
+given yet; `bysl gh-ci` runs it again when GitHub gives none), `running`, `completed`,
+`failed`, or `idle` (the run was cancelled). `part` is the job that runs or failed (see
+`phase`), else a short reason or "". `run` has `status` and `conclusion`; `jobs` are the job
+objects of the run.
 """
 function state_of(system, branch, run, jobs)::Tuple{String,String}
     mine = system_jobs(jobs, system)
     for j in mine
         field(j, :conclusion) in ("failure", "timed_out") && return ("failed", phase(j))
     end
+    # a job that no machine took: the controller runs the system again in a new run
+    if field(run, :status) != "completed"
+        for j in mine
+            GhCi.no_steps_cancelled(j) && return ("polling", phase(j))
+        end
+    end
     for j in mine
         field(j, :status) == "completed" && continue
-        return ("running", field(j, :status) == "in_progress" ? phase(j) : "queued")
+        field(j, :status) == "in_progress" && return ("running", phase(j))
+        return ("polling", phase(j))
     end
     cancelled = field(run, :conclusion) == "cancelled"
     if field(run, :status) != "completed"
@@ -86,7 +95,7 @@ function states(runs, view)
         isempty(open) && continue
         v = view(Int(r.databaseId))
         v === nothing && return nothing
-        jobs = something(get(v, :jobs, nothing), [])
+        jobs = GhCi.plain_jobs(something(get(v, :jobs, nothing), []))
         for s in open
             state, part = state_of(s, branch, r, jobs)
             found[s] = (state, rpad(part, 11) * "run $(r.databaseId)")
