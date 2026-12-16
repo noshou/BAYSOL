@@ -7,7 +7,7 @@ import { displayWidth } from "./terminal.js"
 /**
  * The width in cells of the longest clock text over every IANA zone of
  * `Intl.supportedValuesOf("timeZone")`, every month of a year and every weekday
- * (measured 2026-11-27, `Wed, 22 Oct 2026, 22:30:30-<name> (UTC+10:00)` style strings;
+ * (`Wed, 22 Oct 2026, 22:30:30-<name> (UTC+10:00)` style strings;
  * `test/clock.test.ts` recomputes it and fails when this number is too small).
  */
 export const CLOCK_MAX_CELLS = 53
@@ -74,9 +74,8 @@ function zoneName(date: Date, first: string, timeZone?: string): string {
 }
 
 /**
- * The clock text `<Wkd>, dd Mon yyyy, hh:mm:ss-<name> (UTC+/-hh:mm)`, 24-hour, e.g.
- * `Fri, 27 Nov 2026, 14:03:22-CET (UTC+01:00)` or
- * `Fri, 27 Nov 2026, 17:03:22-Dubai (UTC+04:00)`.
+ * The clock text `<Wkd>, dd Mon yyyy, hh:mm:ss-<name> (UTC+/-hh:mm)`, 24-hour, such as
+ * `Fri, 27 Nov 2026, 14:03:22-CET (UTC+01:00)`.
  *
  * @param date - the instant.
  * @param timeZone - an IANA zone name; the machine's zone when absent.

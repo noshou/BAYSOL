@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * The colours a figure setting may name, and how one looks as a terminal colour.
+ * The colours a figure setting may name, and how each looks as a terminal colour.
  *
- * A colour is written as a name of the list the colour sets of `assets/data/colour-sets/`
- * make (the CSS names, the X11 and xkcd colours and the government, international and
- * university colours, merged when the list is first needed, see `mergeColourSets`; case,
- * blanks, `-` and `_` do not count), or as a code: `#rgb`,
- * `#rrggbb`, `rgb(r, g, b)` (0 to 255), `hsl(h, s%, l%)` or `cmyk(c%, m%, y%, k%)`. The
- * list is the terminal interface's own: Julia reads the codes and the names of Colors.jl
- * (the 148 CSS names and the X11 names: sets `css`, `x11`), so a setting keeps such a
- * name or a code as it was typed and any other name as the `#rrggbb` of its colour. The
- * swatch of a colour is its `#rrggbb`.
+ * A colour is a name from the colour sets (`assets/data/colour-sets/`; case, blanks, `-`
+ * and `_` do not count) or a code: `#rgb`, `#rrggbb`, `rgb(r, g, b)` (0 to 255),
+ * `hsl(h, s%, l%)` or `cmyk(c%, m%, y%, k%)`. Julia reads the codes and the CSS and X11
+ * names as typed. Any other name is stored as its `#rrggbb`. The swatch is the `#rrggbb`.
  */
 
 import {

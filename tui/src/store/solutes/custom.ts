@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The custom solutes being edited, with what has not been saved: pure functions of a
-// state, so none of it needs a terminal. A table of custom solutes is a
-// `Drafts<CustomEntry>` (`./lists.ts`); the functions here add what is particular to
-// custom solutes: the blank entry of each kind, editing one field, the checks (each told
-// with the field it is about), the text the forms show and the snapshot a buffer row
-// stores.
+// The custom solutes being edited, and what is not saved. Pure functions, so no terminal is
+// needed. A table of custom solutes is a `Drafts<CustomEntry>` (`./lists.ts`). The
+// functions add the blank entry, the one-field edit, the checks, and the form text.
 //
 // An entry is one of two kinds (the schema is frozen in
 // `test/fixtures/buffer/custom-solutes.json`; the keys keep their file spelling):

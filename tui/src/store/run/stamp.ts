@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Run stamps: the names of run folders (`HH-MM-SS-mmm_TZ_±HHMM_YYYY-MM-DD`), their
-// zone labels, display forms, parsing and order. Run folders themselves are in
-// `projects/projects.ts`.
+// Run stamps: the names of run folders (`HH-MM-SS-mmm_TZ_±HHMM_YYYY-MM-DD`), their zone
+// labels, display forms, parsing and order.
 
 import { getTimeZones, type TimeZone } from "@vvo/tzdb"
 import moment from "moment-timezone"
@@ -26,11 +25,9 @@ export interface ZoneLabelResult {
 type Abbreviation = readonly [string, number]
 
 /**
- * Corrections and gaps of the two libraries: zone -> its standard and, for a zone with
- * daylight time, daylight abbreviation, each with the offset it stands for. An entry
- * comes first in the chain; an empty list says the libraries' abbreviation for this zone
- * is wrong (a neighbour's name, or a standard time at the wrong offset), so the zone's
- * city name is used. `test/run.test.ts` checks every entry against the zone's offsets.
+ * Corrections and gaps of the two libraries, by zone. An entry comes first in the chain. An
+ * empty list means the library's abbreviation is wrong, so the zone's city name is used.
+ * `test/run.test.ts` checks every entry against the zone's offsets.
  */
 export const ZONE_OVERRIDES: Readonly<Record<string, readonly Abbreviation[]>> = {
     // tzdb groups them with a neighbour of the same clock: Mawson, Kosrae

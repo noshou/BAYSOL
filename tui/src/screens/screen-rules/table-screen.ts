@@ -128,7 +128,7 @@ export function formLegend(facts: FormFacts): LegendItem[] {
 /** The rows a `DataTable` takes besides its rows: header, rule and `n / total` counter. */
 const TABLE_CHROME_ROWS = 3
 
-/** The lines of keys `useBodyRows` already allows for (`frameRows` in ui/layout.ts). */
+/** The key lines that `useBodyRows` already allows for (see `Frame` in `ui/frame.tsx`). */
 const FRAME_LEGEND_LINES = 3
 
 /**

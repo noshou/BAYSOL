@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Scratch space: every temporary folder this program makes (the `.xlsx` copies the viewers
-// open, the models of a running fit, the staging folders of an archive rewrite, ...) lives
-// in ONE folder per process, `<tmp>/baysol/<pid>/<purpose>/`, where `<tmp>` is the system's
-// temporary folder ([[tmpFolder]] in `environment.ts`, `Platform.tmp_dir` in Julia). This
-// is the only module that asks for it: nothing else in `src` calls `tmpdir()` (a test
-// checks), so nothing is scattered. The persistent cache holds no temporary file.
-// [[startScratch]] runs at program start: it sweeps the folders of processes that are dead
-// (a crash, a killed terminal, a power loss) and registers, once, the exit hook that
-// removes this process's folder on every way out that runs JavaScript (^c and `q` end the
-// program normally; SIGHUP and SIGTERM call `process.exit`; an uncaught exception still
-// emits `exit`). The system also wipes its temporary folder now and then.
+// Scratch space: every temporary folder this program makes lives in ONE folder per process,
+// `<tmp>/baysol/<pid>/<purpose>/`. `<tmp>` is the system temporary folder ([[tmpFolder]] in
+// `environment.ts`, `Platform.tmp_dir` in Julia). Only this module calls `tmpdir()` (a test
+// checks). The persistent cache holds no temporary file.
+// [[startScratch]] sweeps the folders of dead processes and registers the exit hook. Every
+// exit that runs JavaScript removes this process's folder, so no scratch file stays behind.
 //
 // Contents:
 //   1. Where the scratch space is
@@ -86,10 +81,9 @@ export async function withScratch<T>(
 // ========================================================================================
 
 /**
- * Whether a process exists (signal 0 only checks; it kills nothing and works the same on
- * every system): `ESRCH` is dead, anything else (`EPERM`, a process of another user) is
- * alive, so its folder is never touched. A pid that was reused by another program counts
- * as alive until that program ends: its stale folder then waits for a later start.
+ * Whether a process exists. Signal 0 only checks and kills nothing. `ESRCH` means dead;
+ * any other error (`EPERM`, another user's process) means alive, so its folder stays.
+ * A reused pid counts as alive until that program ends.
  *
  * @param pid - the process id.
  */

@@ -40,6 +40,12 @@ using Base.CoreLogging: with_logger, NullLogger   # (the Logging stdlib is not a
         return path
     end
 
+    # The same atoms as an mmCIF file, the format of the
+    # pipeline: the .pdb text is converted (`pdbToCif`) in the
+    # temporary folder, so nothing reaches the structure store.
+    writeCifFile(path, atoms, place) = MolecularStructure.pdbToCif(
+        writePdb(path, atoms, place), splitext(path)[1] * ".cif")
+
     # `n` alanines (N, CA, C, O) as one chain
     function alanines(n, chain = "A")
         names = ("N", "CA", "C", "O")
@@ -80,19 +86,19 @@ using Base.CoreLogging: with_logger, NullLogger   # (the Logging stdlib is not a
     strand(i) = (9.0 * cos(0.31 * i), 9.0 * sin(0.31 * i), 30.0 + 0.28 * i)
     mixed(i) = i < 16 ? helix(i) : strand(i - 16)
 
-    path = writePdb(joinpath(pdb, "precompile.pdb"), alanines(4), helix)
-    dna = writePdb(
+    path = writeCifFile(joinpath(pdb, "precompile.pdb"), alanines(4), helix)
+    dna = writeCifFile(
         joinpath(pdb, "precompile_dna.pdb"), nucleotides(("DA", "DT"), "B"), strand)
-    rna = writePdb(
+    rna = writeCifFile(
         joinpath(pdb, "precompile_rna.pdb"), nucleotides(("A", "U"), "B"), strand)
-    both = writePdb(
+    both = writeCifFile(
         joinpath(pdb, "precompile_mixed.pdb"),
         vcat(alanines(4), nucleotides(("DA", "DT"), "B")), mixed)
 
     # 4,400 atoms on a lattice (1,100 "residues"), above the count
     # where the static build goes multi-threaded (`ATOM_PARALLEL_MIN`,
     # `B_LM_PARALLEL_MIN`), so those paths compile too
-    big = writePdb(
+    big = writeCifFile(
         joinpath(pdb, "precompile_big.pdb"), alanines(1100),
         function (i)
             k = i % 4

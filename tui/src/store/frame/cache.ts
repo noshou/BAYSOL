@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The pure parts of the plot viewer's frame pipeline: the key of a frame, a byte-limited
-// LRU of finished frames, and the queue that makes them one at a time. No React, no
-// terminal, no worker: `screens/viewer/graphics.ts` plugs the renderer in.
+// The pure parts of the plot viewer's frame pipeline: the frame key, a byte-limited LRU of
+// finished frames, and a queue that renders them one at a time. No React, no terminal.
 //
-// A frame is the encoded sixel picture of (figure, pixel box, zoom, pan). Paging and zoom
-// are instant when the frame is already in the LRU; otherwise the queue renders it in the
-// background, the frame wanted NOW first, then the neighbours (next and previous plot, next
-// and previous zoom) so the following key press finds them done. The queue holds ONE
-// waiting list: every new request replaces what was waiting (a held key asks for many
-// frames and only the last one is rendered); the job that is running finishes, its result
-// still goes into the LRU.
+// A frame is the encoded sixel picture of (figure, pixel box, zoom, pan). A frame not in
+// the LRU is rendered in the background, the wanted one first, then its neighbours. The
+// queue holds ONE waiting list: a new request replaces the waiting ones, so a held key
+// renders only the last frame. A running job still finishes and fills the LRU.
 //
 // Contents:
 //   1. The key and the LRU

@@ -8,7 +8,9 @@ import assert from "node:assert/strict"
 import { EventEmitter } from "node:events"
 import { afterEach, beforeEach, mock, test } from "node:test"
 import { forgetOnCellChange } from "../src/screens/viewer/graphics.js"
+import { frameKey } from "../src/store/frame/frame.js"
 import {
+    type CellSize,
     CellWatcher,
     cacheMatches,
     getSixelSupport,
@@ -124,7 +126,7 @@ class FakeTerminal extends EventEmitter {
     }
 }
 
-test("a resize makes the painter forget its picture, with no erase", () => {
+test("a resize: the painter forgets its picture, the next frame wipes the screen", () => {
     const term = new FakeTerminal()
     const painter = new SixelPainter(term, 5, false)
     painter.show(place({ rows: 3 }))
@@ -132,10 +134,43 @@ test("a resize makes the painter forget its picture, with no erase", () => {
     const n = term.out.length
     term.emit("resize")
     assert.equal(painter.shown, undefined)
-    assert.equal(term.out.length, n)
-    // Ink's next frame is not followed by the old picture
+    assert.equal(term.out.length, n) // nothing is written at the resize itself
+    // Ink's next frame: the screen is cleared in the same write, no old picture follows
     term.write("frame")
-    assert.equal(term.out.at(-1), "frame")
+    assert.equal(term.out.at(-1), `${ESC}7${ESC}[2J${ESC}8frame`)
+    assert.ok(!term.out.at(-1)?.includes("SIX"))
+    // only that one frame
+    term.write("frame2")
+    assert.equal(term.out.at(-1), "frame2")
+    painter.detach()
+})
+
+test("the wipe goes inside Ink's synchronized update, and not before a cursor move", () => {
+    const term = new FakeTerminal()
+    const painter = new SixelPainter(term, 5, false)
+    painter.show(place({ rows: 3 }))
+    term.emit("resize")
+    term.write(`${ESC}[?25l`) // a cursor sequence is not the frame
+    assert.equal(term.out.at(-1), `${ESC}[?25l`)
+    term.write(`${ESC}[?2026h`)
+    term.write("frame")
+    term.write(`${ESC}[?2026l`)
+    assert.deepEqual(term.out.slice(-3), [
+        `${ESC}[?2026h`,
+        `${ESC}7${ESC}[2J${ESC}8frame`,
+        `${ESC}[?2026l`,
+    ])
+    painter.detach()
+})
+
+test("a picture shown after a resize without a frame needs no wipe", () => {
+    const term = new FakeTerminal()
+    const painter = new SixelPainter(term, 5, false)
+    painter.show(place({ rows: 3 }))
+    term.emit("resize")
+    painter.show(place({ rows: 3, key: "k2" }))
+    term.write("frame")
+    assert.ok(!term.out.at(-1)?.includes("[2J"))
     painter.detach()
 })
 
@@ -237,4 +272,96 @@ test("a sixel cache for another cell size is a miss; frames are forgotten once",
     assert.equal(forgetOnCellChange("9x18"), false)
     assert.equal(forgetOnCellChange("12x24"), true)
     assert.equal(forgetOnCellChange("12x24"), false)
+})
+
+// ----------------------------------------------------------------------------------------
+// A resize and a font zoom, end to end on fake terminals
+// ----------------------------------------------------------------------------------------
+
+const CELL_QUERY_TEXT = `${ESC}[16t${ESC}[14t`
+
+/** The key of a picture of the plot at 40 x 12 cells for a cell size. */
+function keyFor(cell: CellSize): string {
+    const box = pixelBox(40, 12, cell)
+    return frameKey({
+        figure: "run\0plot",
+        stamp: 1,
+        widthPx: box.widthPx,
+        heightPx: box.heightPx,
+        cell: `${cell.width}x${cell.height}`,
+        zoom: 1,
+        left: 0,
+        top: 0,
+    })
+}
+
+test("a resize: one question, then one picture key for the final cell size", () => {
+    const { term, input, watcher } = watched()
+    setSixelSupport({ supported: true, cell: START, reason: "" })
+    const before = keyFor(START)
+    for (let i = 0; i < 4; i++) {
+        term.emit("resize")
+        mock.timers.tick(RESIZE_SETTLE_MS - 10)
+    }
+    mock.timers.tick(RESIZE_SETTLE_MS)
+    assert.equal(term.out.filter((s) => s === CELL_QUERY_TEXT).length, 1)
+    input.queue.push(`${ESC}[6;24;12t`)
+    input.read()
+    assert.equal(watcher.snapshot.settled, true)
+    assert.equal(watcher.snapshot.generation, 1)
+    const final = watcher.snapshot.cell
+    assert.deepEqual(final, { width: 12, height: 24 })
+    assert.notEqual(keyFor(final as CellSize), before)
+    assert.equal(term.out.filter((s) => s === CELL_QUERY_TEXT).length, 1)
+    watcher.uninstall()
+})
+
+test("after a resize the painter draws the next picture again", () => {
+    const term = new FakeTerminal()
+    const painter = new SixelPainter(term, 5, false)
+    painter.show(place({ rows: 3 }))
+    term.emit("resize")
+    term.out.length = 0
+    painter.show(place({ rows: 3 }))
+    assert.ok(term.out.join("").includes("SIX"))
+    painter.detach()
+})
+
+test("the painter writes no cursor move outside the terminal's size", () => {
+    const term = new FakeTerminal()
+    const painter = new SixelPainter(term, 5, false)
+    const moves = (): [number, number][] =>
+        [...term.out.join("").matchAll(new RegExp(`${ESC}\\[(\\d+);(\\d+)H`, "g"))].map(
+            (m) => [Number(m[1]), Number(m[2])],
+        )
+    painter.show(place({ row: 10, rows: 4 })) // rows 10 to 13 pass row 12
+    assert.ok(!term.out.join("").includes("SIX"))
+    painter.show(place({ row: 2, rows: 4, column: 35, columns: 6 })) // ends at column 40
+    assert.ok(term.out.join("").includes("SIX"))
+    term.rows = 8
+    term.emit("resize")
+    term.out.length = 0
+    painter.show(place({ row: 5, rows: 4 })) // rows 5 to 8 fit
+    assert.ok(term.out.join("").includes("SIX"))
+    term.out.length = 0
+    painter.show(place({ row: 5, rows: 5 })) // rows 5 to 9 do not
+    assert.ok(!term.out.join("").includes("SIX"))
+    for (const [row, column] of moves()) {
+        assert.ok(row <= term.rows && column <= term.columns, `${row};${column}`)
+    }
+    painter.detach()
+})
+
+test("a font zoom with the same cell count makes a new picture at the same place", () => {
+    const term = new FakeTerminal()
+    const painter = new SixelPainter(term, 5, false)
+    painter.show(place({ key: "9x18" }))
+    term.out.length = 0
+    painter.show({ ...place({ key: "12x24" }), sequence: "NEW" })
+    assert.ok(term.out.join("").includes("NEW"))
+    assert.equal(painter.shown?.key, "12x24")
+    const small = pixelBox(40, 12, START)
+    const large = pixelBox(40, 12, { width: 12, height: 24 })
+    assert.ok(large.widthPx > small.widthPx && large.heightPx > small.heightPx)
+    painter.detach()
 })

@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Workbooks in a run's archive. A `.xlsx` is a zip of XML files, so it is already
-// compressed and 7-Zip can do little with it; the archive holds each workbook as the
-// tree of its unzipped files (`m.xlsx` is `m/[Content_Types].xml`, `m/_rels/.rels`,
-// `m/xl/...`), which 7-Zip compresses as one solid block, far smaller. When a reader needs
-// the workbook, it is zipped again from the tree into a proper `.xlsx`: the same entries
-// in a fixed order (`[Content_Types].xml` first), the same time on every file, so the
-// same bytes every time. This module is the one place that knows both directions.
+// Workbooks in a run's archive. A `.xlsx` is already compressed, so the archive holds each
+// workbook as the tree of its unzipped files (`m.xlsx` is `m/[Content_Types].xml`, ...),
+// which 7-Zip compresses well. A reader zips the tree back into a `.xlsx`: the same entries
+// in a fixed order and the same file times, so the bytes repeat. This is the one module
+// that knows both directions.
 //
-// Contents:
-//   1. Names: which file is a workbook, where its tree is
-//   2. Packing: a workbook opened into its tree
-//   3. Reading: a workbook zipped again from the tree
 
 import {
     copyFileSync,

@@ -194,12 +194,12 @@ type LandingMode = "menu" | "load" | "save"
  * - `new recipe`: the table, empty; nothing is replaced before `^w`.
  * - `save current recipe globally`, when the buffer has solutes: asks a name (`replace
  *   "NAME"?` if a recipe has it; `save "NAME" as a template?` when the rows of one
- *   template are linked: Enter saves the template, `w` a plain recipe, Esc nothing) and
- *   saves the buffer as on disk, with its pH and σ, as a recipe.
+ *   template are linked: Enter saves the template, `shift+x` a plain recipe, Esc
+ *   nothing) and saves the buffer as on disk, with its pH and σ, as a recipe.
  *
- * A line says what each file holds. An unusable file is told and never written over; `x`
- * on its option offers to move it to `<name>.corrupt` and start empty (the table of an
- * unusable file says so and edits nothing).
+ * A line says what each file holds. An unusable file is told and never written over.
+ * `shift+z` on its option moves it to `<name>.corrupt` and starts empty. The table of an
+ * unusable file says so and edits nothing.
  *
  * Keys: up and down move, Enter opens, `^x` goes back.
  */
@@ -338,7 +338,7 @@ export function BufferLanding({ project }: { project: ProjectRef }): ReactNode {
             return doSave(name)
         }
         if (!offer) return doSave(name)
-        // Enter: the template; n: the plain recipe; Esc: nothing is saved
+        // Enter: the template; shift+x: the plain recipe; Esc: nothing is saved
         confirm.ask(
             saveAsTemplateQuestion(name, room),
             () => doSave(name, true),

@@ -5,7 +5,8 @@ A molecule.
 """
 
 using ..Runtime: Lazy, force
-using BioStructures: BioStructures, PDBFormat,
+using BioStructures:
+    BioStructures,
     collectatoms, collectmodels, atomname, element, coords, ishetero, resname
 using NearestNeighbors: KDTree
 using FastClosures: @closure
@@ -233,7 +234,7 @@ Log (`@info`, once per structure) the modified amino acids that the loader kept 
 HETATM records of `atoms`, with the residue count per name. `MSE`, `SEP`, ... are part of
 the polymer and stay in the molecule ([`polymerSelector`](@ref)).
 """
-function _logModifiedAminoAcids(pdbPath::AbstractString, atoms)::Nothing
+function _logModifiedAminoAcids(path::AbstractString, atoms)::Nothing
     kept = Dict{String,Set{Tuple{String,String}}}()
     for at in atoms
         ishetero(at) || continue
@@ -243,8 +244,8 @@ function _logModifiedAminoAcids(pdbPath::AbstractString, atoms)::Nothing
         push!(get!(kept, name, Set{Tuple{String,String}}()), _residueKey(at))
     end
     isempty(kept) && return nothing
-    stem = replace(splitext(basename(pdbPath))[1], r"_pH[0-9.]+_.*$" => "")
-    _warnOnce("aminos", joinpath(dirname(pdbPath), stem); level = :info) do
+    stem = replace(splitext(basename(path))[1], r"_pH[0-9.]+_.*$" => "")
+    _warnOnce("aminos", joinpath(dirname(path), stem); level = :info) do
         counts = join(
             ("$k: $(length(v)) residue(s)" for (k, v) in sort!(collect(kept); by = first)),
             ", ",
@@ -274,7 +275,7 @@ scatter with the elements of the file and whatever hydrogens it has; and a `@war
 atoms dropped because their element is unknown (never silently). `kept` are the atoms
 selected, `all` every atom of the model.
 """
-function _logLigands(pdbPath::AbstractString, kept, all)::Nothing
+function _logLigands(path::AbstractString, kept, all)::Nothing
     byName(ats) = begin
         d = Dict{String,Set{Tuple{String,String}}}()
         for at in ats
@@ -289,8 +290,8 @@ function _logLigands(pdbPath::AbstractString, kept, all)::Nothing
         ("$k: $(length(v)) residue(s)" for (k, v) in sort!(collect(d); by = first)),
         ", ",
     )
-    stem = replace(splitext(basename(pdbPath))[1], r"_pH[0-9.]+_.*$" => "")
-    base = joinpath(dirname(pdbPath), stem)
+    stem = replace(splitext(basename(path))[1], r"_pH[0-9.]+_.*$" => "")
+    base = joinpath(dirname(path), stem)
     keptD = byName(kept)
     if !isempty(keptD)
         _warnOnce("ligands", base; level = :info) do
@@ -312,50 +313,57 @@ function _logLigands(pdbPath::AbstractString, kept, all)::Nothing
 end
 
 """
-Parse whatever .pdb is at `pdbPath` into a Molecule. It works the same whether `pdbPath`
-is heavy-atom-only or hydrogenated. Atoms are collected by [`_modelSelector`](@ref) (no
-heavyatomselector), so a heavy-only file yields just its heavy atoms, and a hydrogenated
-file keeps its hydrogens too. Ligands ([`isLigand`](@ref)) are kept. Waters never are.
+Parse whatever structure is at `path` into a Molecule: a `.cif` (the canonical format), or a
+`.pdb`, which is converted to mmCIF first ([`pdbToCif`](@ref)). It works the same whether
+the file is heavy-atom-only or hydrogenated. Atoms are collected by
+[`_modelSelector`](@ref) (no heavyatomselector), so a heavy-only file yields just its heavy
+atoms, and a hydrogenated file keeps its hydrogens too. Ligands ([`isLigand`](@ref)) are
+kept. Waters never are. The first model is read. Chains are told apart by their unique id
+(`label_asym_id`), so two chains that share an author id and residue numbers both stay in
+the model. True duplicate atoms ([`dropDuplicateRows`](@ref)) are counted once. Chain ids
+never reach the model.
 
 # Arguments
-- `pdbPath`: path to any parseable .pdb, e.g. from [`resolveStruct`](@ref) or
+- `path`: path to any parseable `.cif` or `.pdb`, e.g. from [`resolveStruct`](@ref) or
     [`resolveHydrogens`](@ref BAYSOL.Hydrogenator.resolveHydrogens).
 - `ligands`: keep the ligands too (waters stay out; default [`KEEP_LIGANDS`](@ref));
     `false` is the polymer alone ([`polymerSelector`](@ref)).
+- `hydrogens`: keep the hydrogens of the file (default `true`); `false` drops them, as the
+    source of a model does that is not a local `.pdb` ([`_keepsFileHydrogens`](@ref)).
 
 # Returns
 - `Molecule` built from each atom's element and coordinates.
-"""
-function loadMolecule(pdbPath::AbstractString; ligands::Bool = KEEP_LIGANDS)::Molecule
-    isfile(pdbPath) || throw(MoleculeError("no such file: $pdbPath"))
 
-    key = splitext(basename(pdbPath))[1]
+# Exceptions
+- [`MoleculeError`](@ref): no such file, a file that cannot be parsed, or no atom record.
+"""
+function loadMolecule(
+    path::AbstractString; ligands::Bool = KEEP_LIGANDS, hydrogens::Bool = true,
+)::Molecule
+    isfile(path) || throw(MoleculeError("no such file: $path"))
+    key = splitext(basename(path))[1]
     local struc
-    # Chains that reuse an id are relabelled, and true duplicate atoms are dropped, in a
-    # temporary copy. BioStructures refuses both. Chain ids never reach the model.
-    tmpdir = mktempdir()
     try
-        copy = joinpath(tmpdir, basename(pdbPath))
-        readPath = sanitizedCopy(pdbPath, copy) === nothing ? pdbPath : copy
-        try
-            struc = BioStructures.read(readPath, PDBFormat)
-        catch e
-            throw(
-                MoleculeError("failed parsing .pdb \"$pdbPath\": $(sprint(showerror, e))"),
-            )
-        end
-    finally
-        rm(tmpdir; recursive = true, force = true)
+        cifPath = isCifPath(path) ? String(path) : _storePdbAsCif(path)
+        d = readCif(cifPath)
+        rows = dropDuplicateRows(d, modelRows(d, 1))
+        isempty(rows) && throw(MoleculeError("no atom records in \"$path\""))
+        struc = BioStructures.MolecularStructure(loaderView(d, rows); structure_name = key)
+    catch e
+        e isa MoleculeError && rethrow()
+        throw(MoleculeError("failed parsing \"$path\": $(sprint(showerror, e))"))
     end
     # first model whatever its number (an ensemble member
     # extracted to its own file keeps e.g. MODEL 63)
     models = collectmodels(struc)
-    isempty(models) && throw(MoleculeError("no atom records in \"$pdbPath\""))
+    isempty(models) && throw(MoleculeError("no atom records in \"$path\""))
     model = first(models)
-    atoms = collectatoms(model, _modelSelector(model; ligands))
+    selector = _modelSelector(model; ligands)
+    keep = hydrogens ? selector : at -> selector(at) && !hydrogenselector(at)
+    atoms = collectatoms(model, keep)
 
-    _logModifiedAminoAcids(pdbPath, atoms)
-    ligands && _logLigands(pdbPath, atoms, collectatoms(model))
+    _logModifiedAminoAcids(path, atoms)
+    ligands && _logLigands(path, atoms, collectatoms(model))
 
     n       = length(atoms)
     elmsV   = Vector{String}(undef, n)

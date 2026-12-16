@@ -327,9 +327,9 @@ function seedModel(
         _need(nTarget === nothing || nTarget ≥ 1, "nTarget must be ≥ 1 or nothing")
         _need(κ_δρ₁₂ > 0 && κ_δρ₃ > 0, "κ_δρ₁₂ and κ_δρ₃ must be positive")
 
-        # Load the PDB into the cache, then add hydrogens if requested. The residues
-        # (components) decide how: PARSE with PROPKA, except AMBER without PROPKA for a
-        # nucleic acid alone.
+        # Resolve the structure to a .cif (the canonical format), then add hydrogens if
+        # requested. The residues (components) decide how: PARSE with PROPKA, except AMBER
+        # without PROPKA for a nucleic acid alone.
         path = timed!(log, :static, 1, "resolveStruct") do
             p = MolecularStructure.resolveStruct(molSrc; model = ck.model)
             MolecularStructure.keepChains(p, ck.chains)
@@ -386,7 +386,8 @@ function seedModel(
             if choice.titration === :propka
                 pKas = timed!(
                     log, :static, 1, "propka";
-                    note = hit(Hydrogenator._pkaPath(path)),
+                    note = Hydrogenator._propkaCached(path) ? "[cache hit]" :
+                           "[cache miss]",
                 ) do
                     Hydrogenator.propkaPkas(path)
                 end
@@ -444,7 +445,13 @@ function seedModel(
             )
         end
         mol = timed!(log, :static, 1, "loadMolecule") do
-            MolecularStructure.loadMolecule(hpath)
+            # Without added hydrogens, the hydrogens of the file stay only for a local
+            # .pdb: this is how every fit was made before the .cif became canonical.
+            MolecularStructure.loadMolecule(
+                hpath;
+                hydrogens = addHydrogens ||
+                            MolecularStructure._keepsFileHydrogens(molSrc, ck.model),
+            )
         end
 
         # The accessible surface comes first: the diameter of the whole

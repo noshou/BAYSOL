@@ -27,16 +27,12 @@ import { assertNoLiveRun, startLockName } from "./run-folders.js"
 // ========================================================================================
 
 /**
- * The projects: one folder each in the `projects` folder of the BAYSOL folder, named by
- * its id. A folder is a project when its `project.json` says so (`{"id": "name",
- * "created": "<time>"}`, the id being the folder's name); anything else there is left
- * alone, but its name is taken.
+ * The projects: one folder each in the `projects` folder, named by its id. A folder is a
+ * project when its `project.json` says so. Anything else there is left alone, but its name
+ * stays taken. A new project gets a copy of the global `settings.json`.
  *
- * A new project gets an exact copy of the global `settings.json` ([[createProject]] hook).
- *
- * A name must be new without regard to case, and one every system accepts: letters,
- * digits, `.`, `_` and `-`, starting with a letter or digit, not ending in `.`, at most
- * 40 characters, and not a Windows device name (`con`, `nul`, `com1`, ...).
+ * A name is new without regard to case. It uses letters, digits, `.`, `_` and `-`, starts
+ * with a letter or digit, is at most 40 characters, and is not a Windows device name.
  */
 
 /**

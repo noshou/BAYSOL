@@ -599,19 +599,30 @@ function ligandSelector(at)
 end
 
 """
-The distinct residue names of the ATOM and HETATM records of the .pdb at `path`, in order
-of first appearance, waters ([`WATER_NAMES`](@ref)) left out. A light text scan of columns
-18-20: it needs no valid structure, as BioStructures' strict parser does.
+The distinct residue names of the atom records of the structure at `path` (a `.cif`, or a
+`.pdb`), in order of first appearance, waters ([`WATER_NAMES`](@ref)) left out. A light
+scan: a `.pdb` is read by text (columns 18-20), so it needs no valid structure, as
+BioStructures' strict parser does.
 
 # Returns
 `Vector{String}`, names stripped and upper case.
 
 # Exceptions
-- `SystemError`: `path` cannot be read.
+- [`StructureSourceError`](@ref): `path` is a `.cif` that cannot be read.
+- `SystemError`: `path` is a `.pdb` that cannot be read.
 """
 function residueNames(path::AbstractString)::Vector{String}
     seen = Set{String}()
     names = String[]
+    if isCifPath(path)
+        for a in _scanAtomsCif(path).atoms
+            n = a.resname
+            (isempty(n) || n in WATER_NAMES || n in seen) && continue
+            push!(seen, n)
+            push!(names, n)
+        end
+        return names
+    end
     for line in eachline(path)
         (startswith(line, "ATOM") || startswith(line, "HETATM")) || continue
         length(line) >= 20 || continue
@@ -661,16 +672,24 @@ function _legacyNucleotides(records)
 end
 
 """
-[`_legacyNucleotides`](@ref) of the .pdb at `path`, by text scan of the ATOM/HETATM
-records (no strict parse).
+[`_legacyNucleotides`](@ref) of the structure at `path`: the atom rows of a `.cif`, or the
+ATOM/HETATM records of a `.pdb` by text scan (no strict parse).
 
 # Returns
 `Dict` `(chain, number) => (; name, class, base)`, empty when there is none.
 
 # Exceptions
-- `SystemError`: `path` cannot be read.
+- [`StructureSourceError`](@ref): `path` is a `.cif` that cannot be read.
+- `SystemError`: `path` is a `.pdb` that cannot be read.
 """
 function legacyNucleotidesInFile(path::AbstractString)
+    if isCifPath(path)
+        records = (
+            (a.chain, a.num, a.resname, a.name) for a in _scanAtomsCif(path).atoms
+            if haskey(LEGACY_NUCLEOTIDE_NAMES, a.resname)
+        )
+        return _legacyNucleotides(records)
+    end
     records = Iterators.filter(!isnothing, (
         _legacyRecord(l) for l in eachline(path)
     ))

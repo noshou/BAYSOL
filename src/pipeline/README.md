@@ -516,8 +516,8 @@ What the structure reader does, and what a keyword changes:
 
 | | Today |
 | --- | --- |
-| Model of a multi-model file | the first whatever its number; `model` picks the k-th (a .pdb: its k-th `MODEL` block, written to its own file of the store; an mmCIF or download: the k-th BioStructures lists) |
-| Chains | all; `chains` keeps some (a text filter on the .pdb before the hydrogens are added; a chain the file lacks is an error that lists the chains it has) |
+| Model of a multi-model file | the first whatever its number; `model` picks the k-th (a `.pdb`: its k-th `MODEL` block; a `.cif` or download: its k-th `pdbx_PDB_model_num`; the model is written to its own `.cif` in the store) |
+| Chains | all; `chains` keeps some by author chain id (the rows of the `.cif` are filtered before the hydrogens are added; a chain the file lacks is an error that lists the chains it has) |
 | Ligands (heme, nucleotide triphosphates, sugars, glycerol), ions | part of the model as heavy atoms without hydrogens when the component table gives them a known element composition (`MolecularStructure.KEEP_LIGANDS`, owner 2026-11-11; the `ligands` keyword of `loadMolecule`); not a setting |
 | Waters, `UNK` and other placeholders, residues of unknown composition | never part of the model; not a keyword: waters would count the hydration shell twice |
 | Modified residues (`MSE`, `SEP`, `PSU`) | kept, hydrogenated through their standard parent or base |

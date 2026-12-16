@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Keeping the cell size true. The cell size in pixels is asked for once at start-up
-// (`detectSixel`), but it changes while the program runs: zooming the terminal (`ctrl` and
-// `+`, or the font size) makes every cell larger or smaller, and a box of cells turned into
-// pixels with the old size is wrong (the picture sticks out of its area, or is scaled by
-// the terminal and blurs). The watcher asks again, ONCE after a resize has settled:
+// Keeping the cell size true. The cell size is asked for at start-up (`detectSixel`), but
+// it changes when the terminal is zoomed or its font changes. A picture sized with the old
+// cell size is wrong. The watcher asks again, ONCE, after a resize has settled:
 //
 //   1. A `resize` makes the state "unsettled" (screens show the text view, make no picture)
 //      and restarts a quiet period; a drag of the window is a stream of resizes, and only

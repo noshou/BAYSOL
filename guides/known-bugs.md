@@ -102,8 +102,9 @@ now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
 - *The program holds the paths of the machine it was built on.* The home, work and repository
   paths are overwritten in the Julia image and the frozen tools before the bundle is made, on
   every system, and the build reports what is left: none on Windows or Linux (x64 and arm64) in
-  the 0.6.0 builds; on macOS one string in `lib/pytools/libpython3.12.dylib`, which the frozen
-  tools' scrub now covers (not yet seen on a real Mac build). They are not needed to run it.
+  the 0.6.0 builds; on macOS one string in `lib/pytools/libpython3.12.dylib`. The frozen tools'
+  scrub now covers `.dylib` files, and a test checks it on a fake dylib (not yet seen on a real
+  Mac build). They are not needed to run it.
 - *The app icon is clipped on macOS.* The icon works, but its artwork has to be redone; other
   icons are also drawn wrongly there (owner, 27 November 2026) and the set is to be redesigned.
   Not a blocker.
@@ -116,13 +117,16 @@ now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
   meanwhile, and one picture is made for the final size (nothing is scaled). A picture that is
   larger than its area is never drawn, nothing is written outside the terminal, the area is
   filled with the theme's colour before the picture, the box around rendered figures is gone,
-  and the painter forgets its picture on a resize. Only unit tests with fake terminals ran.
+  and the painter forgets its picture on a resize. Only unit tests with fake terminals ran
+  (`test/sixel-watch.test.ts` covers a resize, a font zoom and the bounds; not checked on a real terminal).
   Still to check on a real terminal (iTerm2, WezTerm, Windows Terminal): resize by dragging,
   zoom with `ctrl` and `+`, no blur, no pixel row in the terminal's background colour, and
   that the terminal answers the cell size query after a resize (else the old size is kept).
 - *Stray pixels sometimes appear after the terminal is resized* (6 December 2026). The painter
   now forgets its picture on a resize and the picture is made again only when the size has
-  settled; not checked on a real terminal.
+  settled. Since 16 December 2026 the first frame after a resize also clears the whole
+  alternate screen in the same write, because a terminal may keep pixels in cells that Ink
+  does not write again (fake-terminal tests only; not checked on a real terminal).
 - *The default Terminal font (SF Mono 11) makes the interface look bad.* The wizard suggests
   Menlo 14; the character and line spacing have to be set to 1.0 by hand.
 - *Terminal shows no sixel figures*; use iTerm2 or WezTerm. Installing Homebrew and iTerm2 from
