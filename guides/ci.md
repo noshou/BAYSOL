@@ -149,6 +149,12 @@ daemon status shows `polling` for the system until a machine runs its job. The s
 last try of each system and the run number of that try (and its draft release tag). After 24
 tries without a machine the system counts as failed, and the output says so.
 
+A job after the build (`continue`, `finish` or `clean`) that finds no machine does not start the
+system again: the finished build would be lost. When the whole run has ended (GitHub allows a
+rerun only then), the controller runs `gh run rerun <run> --job <job>` for that one job, in the
+same run, and watches the run again. The other jobs of the run do not run again, so a real
+failure of another system stays as it is. The same limit of 24 tries applies.
+
 ## Rerun only what failed
 
 A full run takes hours. Rerun only the step or the fit that failed.
@@ -263,10 +269,14 @@ with the expected time of the part (`dev/src/pkg/handover.jl`). When the part do
 
 The job `continue` checks that the packed build is of its own commit, and that the branch did
 not move. A commit during a build is not allowed, and `bysl precommit` fails in that time
-(step `ci-builds`). A system whose build did not stop has nothing to continue.
+(step `ci-builds`). The job `continue` runs only when the build stopped (the output `handed` of
+the job `build`). A system whose build did not stop skips `continue` and `finish`: a job that
+needs a machine only to find that it has nothing to do could lose its machine to the capacity
+of GitHub, and then a finished build would be lost.
 
 A slow runner can make the second job stop too. Then the job `finish <system>` goes on
-in the same way on a third runner. The third job never stops.
+in the same way on a third runner (it runs only when `continue` stopped). The third job never
+stops.
 
 To test the route, push a branch `gh-ci/<stamp>-<system>__handover=<part>` by hand. The part
 is a stage (`pytools`, `tui`, `trace`, `julia`) or one trace fit (`fit.SASDAH5`).
