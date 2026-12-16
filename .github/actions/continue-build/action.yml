@@ -73,3 +73,8 @@ runs:
     - name: Upload the installer to the draft release
       if: steps.state.outputs.handed != 'true'
       uses: ./.github/actions/release-upload
+    - name: Save the build log (only the job that ends the build)
+      if: steps.state.outputs.handed != 'true'
+      uses: ./.github/actions/upload-build-log
+      with:
+        name: ${{ inputs.name }}

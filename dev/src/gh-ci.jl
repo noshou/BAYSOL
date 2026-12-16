@@ -330,6 +330,24 @@ function summary_rows(systems, jobs; builds::Bool = true)
     ]
 end
 
+"""
+    unpushed_logs(systems, jobs) -> Vector{String}
+
+The systems whose job `logs <system>` (it pushes the build log to master) ran and did not
+pass, as `<system>: <result>`. A job that is not in `jobs` or was skipped (the chain of the
+system did not pass, or the run makes no build) is no problem of its own.
+"""
+function unpushed_logs(systems, jobs)::Vector{String}
+    bad = String[]
+    for s in systems
+        j = named_job(jobs, "logs $s")
+        j === nothing && continue
+        text(get(j, :conclusion, nothing)) in ("success", "skipped") && continue
+        push!(bad, "$s: " * job_result(j))
+    end
+    return bad
+end
+
 "Did every row pass: the build and the clean job of each system?"
 all_passed(rows) = all(r -> r.result == "ok" && r.clean in ("ok", "-"), rows)
 
@@ -838,7 +856,9 @@ function control(argv::Vector{String}; runner = real_runner, sleeper = sleep,
             summary_text(rows, found.number; builds,
                 retried = Dict(s => r.number for (s, r) in retried)),
         )
-        return all_passed(rows) ? 0 : 1
+        unpushed = unpushed_logs(systems, jobs)
+        foreach(l -> println(out, "  build log not pushed: ", l), unpushed)
+        return all_passed(rows) && isempty(unpushed) ? 0 : 1
     finally
         for o in others
             finish!(o, runner; keep = false, out)

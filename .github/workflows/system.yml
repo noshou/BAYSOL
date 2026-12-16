@@ -76,6 +76,11 @@ jobs:
       - name: Upload the installer to the draft release
         if: inputs.builds == 'true' && steps.state.outputs.handed != 'true'
         uses: ./.github/actions/release-upload
+      - name: Save the build log (only the job that ends the build)
+        if: inputs.builds == 'true' && steps.state.outputs.handed != 'true'
+        uses: ./.github/actions/upload-build-log
+        with:
+          name: ${{ inputs.name }}
 
   # The second part of a build that stopped near the time limit of its job. A system whose
   # build did not stop ends here at once.
@@ -223,3 +228,60 @@ jobs:
             exit 1
           fi
           gh release upload "$TAG" "${markers[@]}" --clobber
+
+  # The build log of this system goes to dev/build-logs/ on master when the whole chain of
+  # the system passed: build, continue, finish and clean. A job that hands the build over
+  # saves no log, so a handover pushes nothing; the file comes from the job that ended the
+  # build. It replaces the file of the same name. Other systems push their own files.
+  logs:
+    name: logs ${{ inputs.name }}
+    needs: [build, continue, finish, clean]
+    if: >-
+      ${{ !cancelled() && inputs.has_build == 'true' && inputs.builds == 'true'
+      && needs.build.result == 'success' && needs.continue.result == 'success'
+      && needs.finish.result == 'success'
+      && (needs.clean.result == 'success' || needs.clean.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      NAME: ${{ inputs.name }}
+      RUN_NO: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - name: Download the build log
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: build-log-${{ inputs.name }}
+          path: build-log-in
+      - name: Push the build log to master
+        run: |
+          if [ ! -d build-log-in ]; then
+            echo "no build log artifact: the log of this build did not change"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p dev/build-logs
+          cp -R build-log-in/. dev/build-logs/
+          git add dev/build-logs
+          if git diff --cached --quiet; then
+            echo "the build log is the same as on master"
+            exit 0
+          fi
+          git commit -m "Build LOG of $NAME (CI run $RUN_NO, smoke test)"
+          for i in 1 2 3 4 5; do
+            if git pull --rebase origin master && git push origin HEAD:master; then
+              exit 0
+            fi
+            sleep $((i * 5))
+          done
+          echo "the push of the build log failed"
+          exit 1

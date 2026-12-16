@@ -413,6 +413,22 @@ end
     @test count(c -> starts(c, ["git", "push", "origin", "--delete"]), calls2) == 1
 end
 
+@testset "a failed job that pushes the build log fails the run" begin
+    chain(logs) = [
+        job("linux-x64", "completed", "success"),
+        job("continue linux-x64", "completed", "success"),
+        job("finish linux-x64", "completed", "success"),
+        job("logs linux-x64", "completed", logs),
+    ]
+    for (logs, code) in (("success", 0), ("skipped", 0), ("failure", 1))
+        runner, _ = fake_runner([view_json("completed", "success", chain(logs))])
+        io = IOBuffer()
+        status = GhCi.control(["linux-x64"]; runner, sleeper = noop, out = io, interval = 0)
+        @test status == code
+        @test occursin("build log not pushed: linux-x64", String(take!(io))) == (code == 1)
+    end
+end
+
 @testset "a job that ran steps and was cancelled is no lost runner" begin
     j = job("macos-arm64", "completed", "cancelled"; id = 9,
         steps = [step("Run", "completed", "cancelled")])

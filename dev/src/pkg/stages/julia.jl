@@ -725,7 +725,7 @@ end
     build_log_folder() -> String
 
 The folder of `dev/build-logs/` that holds the logs of this release: `v<version>-<release
-name>` of the root `Project.toml` (`v0.6.0-yãoonda`), one per release, whatever the system
+name>` of the root `Project.toml` (`v0.6.1-manegre`), one per release, whatever the system
 and architecture of the build.
 """
 function build_log_folder()

@@ -126,6 +126,18 @@ run of `bysl gh-ci`, of a plain `git push` and of another machine. A running or 
 shows its job (`build`, `continue`, `finish`, `clean` or `queued`) and the run number. `idle` means no run, or a cancelled run. When `gh` cannot answer, the output
 says that the state is unknown.
 
+## The build logs
+
+`bysl pkg` writes a record of each finished build to
+`dev/build-logs/v<version>-<release name>/baysol-<version>-<system>.LOG`. The job that ends a
+build (`build`, `continue` or `finish`) saves that file as the artifact `build-log-<system>`. A
+job that hands the build over to the next job saves nothing, so a handover pushes no log. When
+the whole chain of the system has passed (`build`, `continue`, `finish`, and `clean` where the
+system has one), the job `logs <system>` commits the file to `master` and replaces the file of
+the same name. Each system pushes its own file as soon as it ends, so a system does not wait for
+the others. A failed `logs` job fails `bysl gh-ci`. The commits come from the CI run itself:
+pull before your next push.
+
 ## A system that gets no runner
 
 GitHub has a limited number of macOS arm64 machines. A job that finds none in 15 minutes ends as
