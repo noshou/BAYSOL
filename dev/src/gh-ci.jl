@@ -706,6 +706,53 @@ function run_viewer(runner, root, id; sleeper = sleep, tries::Int = 20, pause::R
     end
 end
 
+"The gh command that runs the job `id` of the run `run` again, with the jobs that need it."
+rerun_job_command(run, id) = ["gh", "run", "rerun", string(run), "--job", string(id)]
+
+"True when the job `id` is the job `system` itself (the build), the first of its chain."
+function is_build_job(jobs, system, id::Int)::Bool
+    j = named_job(jobs, system)
+    return j !== nothing && Int(get(j, :databaseId, 0)) == id
+end
+
+"""
+    rerun_lost(system, run, jobs, runner, root, sleeper, out; interval, builds, tries)
+
+A later job of `system` (not its build) that got no machine runs again alone, in the same
+run: the finished build stays, and the other jobs do not run again. GitHub allows this only
+when the whole run has ended. Repeats while a job loses its machine again, up to
+[`MAX_TRIES`](@ref) tries. Returns the jobs of the run at the end.
+"""
+function rerun_lost(system, run, jobs, runner, root, sleeper, out; interval::Real,
+    builds::Bool = true, tries::Int = 1, pause::Real = 5)
+    while true
+        id = lost_job(jobs, system, runner, root, Set{Int}())
+        id === nothing && return jobs
+        if tries >= MAX_TRIES
+            println(out, "capacity: no runner for a job of $system after $tries tries")
+            return jobs
+        end
+        tries += 1
+        println(out, "capacity: no runner for a job of $system; only that job runs ",
+            "again (try $tries of ", MAX_TRIES, ")")
+        s, _, err = runner(rerun_job_command(run, id); dir = root,
+            env = Dict{String,String}())
+        s == 0 || throw(Common.ToolError("$WHO: gh run rerun failed: " * strip(err), 1))
+        view = run_viewer(runner, root, run; sleeper)
+        # for a moment the view can still show the old job
+        for _ in 1:12
+            now = Any[j for j in something(get(view(), :jobs, nothing), [])]
+            any(
+                j ->
+                    Int(get(j, :databaseId, 0)) == id &&
+                    text(get(j, :status, nothing)) == "completed", now) || break
+            sleeper(pause)
+        end
+        ended = watch(view, [system]; interval, sleeper, out, builds)
+        jobs = Any[j for j in something(get(ended, :jobs, nothing), [])]
+    end
+end
+
 "The gh login check: gh is missing or not logged in when it fails."
 function check_gh(runner, root)
     s, _, _ = runner(["gh", "auth", "status"]; dir = root, env = Dict{String,String}())
@@ -827,12 +874,20 @@ function control(argv::Vector{String}; runner = real_runner, sleeper = sleep,
             tick = jobs -> begin
                 for s in systems
                     haskey(retries, s) && continue
-                    lost_job(jobs, s, runner, root, checked) === nothing && continue
+                    id = lost_job(jobs, s, runner, root, checked)
+                    id === nothing && continue
+                    # a later job runs again alone, when the run has ended (`rerun_lost`)
+                    is_build_job(jobs, s, id) || continue
                     begin_retry(s, 2)
                 end
             end)
-        ctx.done = true
         jobs = Any[j for j in something(get(final, :jobs, nothing), [])]
+        for s in systems
+            haskey(retries, s) && continue
+            jobs = rerun_lost(s, found.id, jobs, runner, root, sleeper, out;
+                interval, builds)
+        end
+        ctx.done = true
         retried = Dict{String,Retry}()
         for s in systems
             haskey(retries, s) || continue
@@ -843,8 +898,13 @@ function control(argv::Vector{String}; runner = real_runner, sleeper = sleep,
                     interval, sleeper, out, builds)
                 r.ctx.done = true
                 rjobs = Any[j for j in something(get(ended, :jobs, nothing), [])]
-                lost = lost_job(rjobs, s, runner, root, Set{Int}()) !== nothing
-                lost || break
+                id = lost_job(rjobs, s, runner, root, Set{Int}())
+                id === nothing && break
+                if !is_build_job(rjobs, s, id)
+                    rjobs = rerun_lost(s, r.ctx.run, rjobs, runner, root, sleeper, out;
+                        interval, builds, tries = r.tries)
+                    break
+                end
                 if r.tries >= MAX_TRIES
                     println(out, "capacity: no runner for $s after $(r.tries) tries")
                     println(out, RELEASED, s, " (no runner; the lock is free)")

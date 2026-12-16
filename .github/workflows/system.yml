@@ -23,6 +23,8 @@ jobs:
   build:
     name: ${{ inputs.name }}
     if: ${{ inputs.has_build == 'true' }}
+    outputs:
+      handed: ${{ steps.state.outputs.handed }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 360
     permissions:
@@ -82,14 +84,17 @@ jobs:
         with:
           name: ${{ inputs.name }}
 
-  # The second part of a build that stopped near the time limit of its job. A system whose
-  # build did not stop ends here at once.
+  # The second part of a build that stopped near the time limit of its job. It runs only
+  # when the build handed over: a job that needs a machine to find out that it has nothing
+  # to do can lose its machine to the capacity of GitHub, and then a finished build is lost.
   continue:
     name: continue ${{ inputs.name }}
     needs: build
     if: >-
       ${{ !cancelled() && inputs.has_build == 'true'
-      && inputs.builds == 'true' }}
+      && inputs.builds == 'true' && needs.build.outputs.handed == 'true' }}
+    outputs:
+      handed: ${{ steps.next.outputs.handed }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 360
     permissions:
@@ -104,30 +109,28 @@ jobs:
       TAG: build-${{ github.run_number }}
       RUN_NO: ${{ github.run_number }}
     steps:
-      - name: Is there a packed build?
-        id: found
-        run: |
-          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
-            --jq '[.artifacts[]|select(.name=="handover-${{ inputs.name }}")]|length')"
-          echo "packed build: $n"
-          if [ "$n" != 0 ]; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
-        if: steps.found.outputs.yes == 'true'
       - uses: ./.github/actions/continue-build
-        if: steps.found.outputs.yes == 'true'
         with:
           name: ${{ inputs.name }}
           from: handover-${{ inputs.name }}
           to: handover2-${{ inputs.name }}
           defer: ${{ inputs.defer && '--defer-cleanroom' || '' }}
+      - name: Did the build hand over again?
+        id: next
+        run: |
+          if [ -f gh-ci-out/handover.txt ]; then
+            echo "handed=true" >> "$GITHUB_OUTPUT"
+          fi
 
-  # The third part, for a slow runner: the second job stopped too. This job never stops.
+  # The third part, for a slow runner: the second job stopped too. It runs only then, and
+  # it never stops.
   finish:
     name: finish ${{ inputs.name }}
     needs: [build, continue]
     if: >-
       ${{ !cancelled() && inputs.has_build == 'true'
-      && inputs.builds == 'true' }}
+      && inputs.builds == 'true' && needs.continue.outputs.handed == 'true' }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 360
     permissions:
@@ -142,17 +145,8 @@ jobs:
       TAG: build-${{ github.run_number }}
       RUN_NO: ${{ github.run_number }}
     steps:
-      - name: Is there a packed build?
-        id: found
-        run: |
-          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
-            --jq '[.artifacts[]|select(.name=="handover2-${{ inputs.name }}")]|length')"
-          echo "packed build: $n"
-          if [ "$n" != 0 ]; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
-        if: steps.found.outputs.yes == 'true'
       - uses: ./.github/actions/continue-build
-        if: steps.found.outputs.yes == 'true'
         with:
           name: ${{ inputs.name }}
           from: handover2-${{ inputs.name }}
@@ -238,8 +232,9 @@ jobs:
     needs: [build, continue, finish, clean]
     if: >-
       ${{ !cancelled() && inputs.has_build == 'true' && inputs.builds == 'true'
-      && needs.build.result == 'success' && needs.continue.result == 'success'
-      && needs.finish.result == 'success'
+      && needs.build.result == 'success'
+      && (needs.continue.result == 'success' || needs.continue.result == 'skipped')
+      && (needs.finish.result == 'success' || needs.finish.result == 'skipped')
       && (needs.clean.result == 'success' || needs.clean.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
