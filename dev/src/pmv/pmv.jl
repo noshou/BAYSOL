@@ -6,7 +6,7 @@
 self-test), with one command line on top (`bysl extract pmv SUBCOMMAND`). RDKit comes from
 RDKitMinimalLib.jl (group counts and ETKDG embedding). AmberTools (antechamber, parmchk2,
 tleap, rism3d.snglpnt) is an external install, used by `run` and `batch` only. Details in
-dev/README.md ("pmv").
+dev/src/pmv/README.md.
 """
 module Pmv
 

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Saves the build log (dev/build-logs/<release>/baysol-<v>-<system>.LOG) of a build that
+# ended in this job, as the artifact build-log-<system>. Only the job that ends the build
+# runs it, never a job that hands the build over; the job `logs` pushes the file.
+name: upload-build-log
+description: Saves the build log of a finished build as an artifact.
+inputs:
+  name:
+    description: the system
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Collect the build log (the files that the build made or changed)
+      shell: bash
+      run: |
+        mkdir -p build-log-out/dev/build-logs
+        while IFS= read -r -d '' f; do
+          mkdir -p "build-log-out/$(dirname "$f")"
+          cp "$f" "build-log-out/$f"
+          echo "build log: $f"
+        done < <(git ls-files -m -o --exclude-standard -z -- dev/build-logs)
+    - name: Save the build log
+      uses: actions/upload-artifact@v4
+      with:
+        name: build-log-${{ inputs.name }}
+        path: build-log-out/dev/build-logs
+        overwrite: true
+        if-no-files-found: ignore
+        retention-days: 7

@@ -22,8 +22,12 @@ const COMMIT = "c0mm1t"
 const RUNS = """[{"databaseId":7,"headSha":"c0mm1t","status":"in_progress",
     "conclusion":null,"number":42,"url":"https://example.invalid/runs/7"}]"""
 
-job(name, status, conclusion; steps = []) = Dict("name" => name, "status" => status,
-    "conclusion" => conclusion, "steps" => steps)
+function job(name, status, conclusion; steps = [], id = nothing)
+    j = Dict("name" => name, "status" => status, "conclusion" => conclusion,
+        "steps" => steps)
+    id === nothing || (j["databaseId"] = id)
+    return j
+end
 
 step(name, status, conclusion = nothing) =
     Dict("name" => name, "status" => status, "conclusion" => conclusion)
@@ -38,7 +42,7 @@ starts(c, p) = length(c) >= length(p) && c[1:length(p)] == p
 
 # A runner that answers git and gh. `views` are the answers of `gh run view` in turn;
 # `nothing` gives a failed call. Returns the runner and the list of the calls it got.
-function fake_runner(views; runs = RUNS, auth = 0)
+function fake_runner(views; runs = RUNS, auth = 0, notes = "")
     calls = Vector{String}[]
     n = Ref(0)
     function runner(cmd::Vector{String}; dir = "", env = Dict{String,String}())
@@ -50,6 +54,7 @@ function fake_runner(views; runs = RUNS, auth = 0)
         starts(cmd, ["git", "commit-tree"]) && return (0, COMMIT * "\n", "")
         starts(cmd, ["git", "write-tree"]) && return (0, "TREE\n", "")
         starts(cmd, ["gh", "run", "list"]) && return (0, runs, "")
+        starts(cmd, ["gh", "api"]) && return (0, notes, "")
         if starts(cmd, ["gh", "run", "view"])
             n[] += 1
             v = views[min(n[], length(views))]
@@ -366,6 +371,115 @@ end
     @test says(text, "run: https://example.invalid/runs/7", "=== summary (run 42)",
         "draft release tag: build-42")
     @test deleted(calls) && !cancelled(calls)
+end
+
+@testset "a system that gets no runner runs again; that is no failure" begin
+    lost = view_json(
+        "completed",
+        "cancelled",
+        [
+            job("macos-arm64", "completed", "cancelled"; id = 5),
+            job("continue macos-arm64", "completed", "success"),
+            job("finish macos-arm64", "completed", "skipped"),
+            job("clean macos-arm64", "completed", "skipped"),
+        ],
+    )
+    passed = view_json(
+        "completed",
+        "success",
+        [
+            job("macos-arm64", "completed", "success"),
+            job("continue macos-arm64", "completed", "success"),
+            job("finish macos-arm64", "completed", "success"),
+            job("clean macos-arm64", "completed", "success"),
+        ],
+    )
+    note = "The job was not acquired by Runner of type hosted even after multiple attempts"
+    runner, calls = fake_runner([lost, passed]; notes = note)
+    io = IOBuffer()
+    status = GhCi.control(["macos-arm64"]; runner, sleeper = noop, out = io, interval = 0)
+    text = String(take!(io))
+    @test status == 0
+    @test says(text, "capacity: no runner for macos-arm64", "released: macos-arm64",
+        "last try in run 42")
+    @test count(c -> starts(c, ["git", "push", "origin", "--delete"]), calls) == 2
+    @test count(c -> starts(c, ["gh", "api"]), calls) == 1
+    @test count(c -> startswith(get(c, 4, ""), "$COMMIT:refs/heads/gh-ci/"), calls) == 2
+    # a job cancelled with no note of a missing runner is a real cancellation
+    runner2, calls2 = fake_runner([lost]; notes = "")
+    status2 = GhCi.control(["macos-arm64"]; runner = runner2, sleeper = noop,
+        out = devnull, interval = 0)
+    @test status2 == 1
+    @test count(c -> starts(c, ["git", "push", "origin", "--delete"]), calls2) == 1
+end
+
+@testset "one failed look at the run (a GitHub server error) is made again" begin
+    ok = view_json("completed", "success", [job("linux-x64", "completed", "success")])
+    seen = Float64[]
+    runner, calls = fake_runner([nothing, nothing, ok])
+    look = GhCi.run_viewer(runner, "root", 7; sleeper = p -> push!(seen, p), pause = 3)
+    @test look().status == "completed"
+    @test seen == [3.0, 3.0]
+    runner, _ = fake_runner([nothing])
+    look = GhCi.run_viewer(runner, "root", 7; sleeper = noop, tries = 4)
+    @test_throws Common.ToolError look()
+end
+
+@testset "a failed job that pushes the build log fails the run" begin
+    chain(logs) = [
+        job("linux-x64", "completed", "success"),
+        job("continue linux-x64", "completed", "success"),
+        job("finish linux-x64", "completed", "success"),
+        job("logs linux-x64", "completed", logs),
+    ]
+    for (logs, code) in (("success", 0), ("skipped", 0), ("failure", 1))
+        runner, _ = fake_runner([view_json("completed", "success", chain(logs))])
+        io = IOBuffer()
+        status = GhCi.control(["linux-x64"]; runner, sleeper = noop, out = io, interval = 0)
+        @test status == code
+        @test occursin("build log not pushed: linux-x64", String(take!(io))) == (code == 1)
+    end
+end
+
+@testset "a job that ran steps and was cancelled is no lost runner" begin
+    j = job("macos-arm64", "completed", "cancelled"; id = 9,
+        steps = [step("Run", "completed", "cancelled")])
+    @test !GhCi.no_steps_cancelled(JSON3.read(JSON3.write(j)))
+    @test GhCi.no_steps_cancelled(
+        JSON3.read(JSON3.write(job("macos-arm64", "completed", "cancelled"; id = 9))))
+    @test !GhCi.system_done("macos-arm64",
+        [JSON3.read(JSON3.write(job("macos-arm64", "completed", "cancelled"; id = 9)))])
+end
+
+@testset "the jobs of a called workflow have plain names" begin
+    raw = [Dict(:name => "linux-x64 / linux-x64", :status => "completed"),
+        Dict(:name => "linux-x64 / continue linux-x64", :status => "queued"),
+        Dict(:name => "plan", :status => "completed")]
+    plain = GhCi.plain_jobs(raw)
+    @test [j[:name] for j in plain[1:2]] == ["linux-x64", "continue linux-x64"]
+    @test plain[3][:name] == "plan" && plain[2][:status] == "queued"
+    @test GhCi.named_job(plain, "continue linux-x64") !== nothing
+end
+
+@testset "ci.yml calls system.yml once for each system, with the table of the runners" begin
+    ci = read(joinpath(repo_dir, ".github", "workflows", "ci.yml"), String)
+    sys = read(joinpath(repo_dir, ".github", "workflows", "system.yml"), String)
+    for r in GhCi.RUNNERS
+        i = findfirst("\n  $(r.name):\n", ci)
+        @test i !== nothing
+        i === nothing && continue
+        block = first(split(ci[first(i):end], "\n\n"; limit = 2))
+        @test occursin("      os: $(r.os)\n", block)
+        @test occursin("      defer: $(r.defer)\n", block)
+        @test occursin("      ext: $(r.ext)\n", block)
+        @test occursin("uses: ./.github/workflows/system.yml", block)
+    end
+    # a system goes on at once: its jobs depend on its own jobs only, not on a matrix
+    @test !occursin("matrix", sys) && !occursin("needs.plan", sys)
+    @test occursin("    needs: build\n", sys) &&
+          occursin("    needs: [build, continue]\n", sys) &&
+          occursin("    needs: [build, continue, finish]\n", sys)
+    @test !occursin(r"\n    needs: plan\n(?s:.*)\n  build:", ci)
 end
 
 @testset "--no-wait keeps the run and the branch" begin

@@ -221,8 +221,10 @@ test("a blocky footer reserves the two rows of its box, and the keys' own lines"
 })
 
 test("only the table-style screens ask for the blocky design", () => {
-    // the files that draw tables, forms, settings sheets and the logs pages
+    // the files that draw tables, forms, settings sheets and the logs pages (the license
+    // is a logs page too)
     const allowed = [
+        join("menus", "license-screen.tsx"),
         join("menus", "logs-menu.tsx"),
         join("notes", "editor.tsx"),
         join("notes", "list.tsx"),

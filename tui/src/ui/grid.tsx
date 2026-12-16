@@ -11,10 +11,12 @@
 
 import { Box, Text } from "ink"
 import {
+    createContext,
     createElement,
     Fragment,
     type ReactNode,
     useCallback,
+    useContext,
     useEffect,
     useState,
 } from "react"
@@ -558,6 +560,9 @@ export function smallLogo(design: Design): Art {
 /** The logo, loaded once: it is read from disk. */
 const logo = menuLogo()
 
+/** Whether the menu lacks rows: its header gives up the blank last row of the logo. */
+const TightHeader = createContext(false)
+
 /** The rows a [[MenuHeader]] takes: the logo and the line under it. */
 const menuHeaderRows = logo.height + 1
 
@@ -592,9 +597,11 @@ function logoRuns(color: string): ReactNode {
  */
 export function MenuHeader({ caption }: { caption: string }): ReactNode {
     const theme = useTheme()
+    // a tight menu drops the blank last row of the logo art
+    const height = useContext(TightHeader) ? logo.height - 1 : logo.height
     return (
         <Box flexDirection="column" alignItems="center">
-            <Box width={logo.width} height={logo.height} flexShrink={0}>
+            <Box width={logo.width} height={height} overflow="hidden" flexShrink={0}>
                 <Text color={theme.fg}>{solidLogo() ? logoRuns(theme.fg) : logo.text}</Text>
             </Box>
             <Text color={theme.mt}> {caption} </Text>
@@ -769,6 +776,7 @@ export type TaskbarItem = { label: string; key: Hotkey; onPress: () => void }
  *
  * @property spec - the menu: its options and art.
  * @property header - what goes above the grid (the logo, a title).
+ * @property corners - the last line of the menu: one text at the left, one at the right.
  * @property onChoose - called when an option is chosen, by Enter or by its hotkey.
  * @property taskbar - extra actions that apply right now, shown beside the move hint,
  *     each a hotkey of the menu. The room is always reserved, so the grid never moves.
@@ -793,6 +801,7 @@ export type TaskbarItem = { label: string; key: Hotkey; onPress: () => void }
 type GridMenuProps<N extends MenuOptions> = {
     spec:      MenuSpec<N>
     header?:   ReactNode
+    corners?:  [string, string]
     onChoose:  (name: N) => void
     taskbar?:  TaskbarItem[]
     taskbarNote?: string
@@ -817,6 +826,7 @@ export function GridMenu<N extends MenuOptions>(props: GridMenuProps<N>): ReactN
     const {
         spec,
         header,
+        corners,
         onChoose,
         taskbar,
         taskbarNote,
@@ -874,15 +884,23 @@ export function GridMenu<N extends MenuOptions>(props: GridMenuProps<N>): ReactN
     const { rows: terminalRows, columns: terminalColumns } = useTerminalSize()
     const bodyColumns = useBodyColumns()
     const overlayWidth = Math.min(Math.floor(bodyColumns / 2), overlayMaxWidth)
-    const fixedRows = menuHeaderRows + noticeRows + hintRows + themeLineRows
+    const fixedRows = menuHeaderRows + (corners ? 1 : 0) + noticeRows
+        + hintRows + themeLineRows
     const needed = fixedRows + spec.gridHeight + marginRows
     const margin = terminalRows >= needed ? 1 : 0
+    // the corner row has no room left at the least height: the logo gives up its blank row
+    const tight = corners !== undefined && margin === 0
+    // the rows left after the two margins go, up to two, between the corner texts and
+    // the footer line: never a row more than the terminal has
+    const gapRows = corners ? Math.min(2, Math.max(0, terminalRows - needed)) : 0
 
     const hint = spec.hint(selected)
     return (
         <Box flexDirection="column" alignItems="center" flexGrow={1}>
 
-            <Box marginTop={margin}>{header}</Box>
+            <Box marginTop={margin}>
+                <TightHeader.Provider value={tight}>{header}</TightHeader.Provider>
+            </Box>
 
             {/* options grid: it takes all the room between the header and the hint, the
                 rows spread down it and the cells across the whole width */}
@@ -988,6 +1006,17 @@ export function GridMenu<N extends MenuOptions>(props: GridMenuProps<N>): ReactN
                     </Box>
                 )}
             </Box>
+
+            {/* above the footer line, one row apart: its hint at the left, the theme at
+                the right */}
+            {corners && (
+                <Box width="100%" justifyContent="space-between" flexShrink={0}>
+                    {corners.map((text) => (
+                        <Text key={text} color={theme.mt}> {text} </Text>
+                    ))}
+                </Box>
+            )}
+            {corners && <Box height={gapRows} flexShrink={0} />}
         </Box>
     )
 }

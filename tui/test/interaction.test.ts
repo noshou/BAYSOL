@@ -184,7 +184,7 @@ test("a label never shows a bare capital", () => {
 
 /** What a press looks like to the user, for comparing inputs: Ctrl, Shift and the name. */
 const inputId = (key: Hotkey): string =>
-    `${key.ctrl ? "ctrl+" : ""}${key.shift ? "shift+" : ""}${key.key_}`
+    `${key.ctrl ? "ctrl+" : ""}${key.shift ? "shift+" : ""}${key.key_}${key.then}`
 
 test("every input in `keys` and in the menus is one action's, and no other's", () => {
     const owners = new Map<string, string>()

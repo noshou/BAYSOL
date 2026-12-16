@@ -202,7 +202,8 @@ export class KeyInput {
      * @returns `true` when this press is that key.
      */
     is (key: Hotkey) {
-        return key.key_  === this.key_  && key.ctrl  === this.ctrl
+        // a sequence is never one press: `advanceSequence` matches it
+        return key.then === "" && key.key_ === this.key_ && key.ctrl === this.ctrl
             && (!key.shift || this.shift)
     }
 
@@ -226,7 +227,9 @@ export class KeyInput {
 }
 
 /** Set by the static block of [[Hotkey]]: the only way to make one (private here). */
-let makeHotkey!: (key_: string, ctrl: boolean, shift: boolean) => Hotkey
+let makeHotkey!: (
+    key_: string, ctrl: boolean, shift: boolean, then?: string,
+) => Hotkey
 
 /**
  * A key the program WANTS (a [[KeyInput]] is a key that was pressed). Only this file can
@@ -236,6 +239,7 @@ let makeHotkey!: (key_: string, ctrl: boolean, shift: boolean) => Hotkey
  * @property key_ - the name of the key (see [[KeyInput]]).
  * @property ctrl - whether Ctrl is demanded.
  * @property shift - whether Shift is demanded ("the capital only", see `KeyInput.is`).
+ * @property then - the letters typed after it, for a key sequence; `""` for one press.
  */
 export class Hotkey {
     /** The nominal brand: no other type has it. */
@@ -243,22 +247,25 @@ export class Hotkey {
     private readonly hotkeyBrand = true
 
     static {
-        makeHotkey = (key_, ctrl, shift) => new Hotkey(key_, ctrl, shift)
+        makeHotkey = (key_, ctrl, shift, then) => new Hotkey(key_, ctrl, shift, then)
     }
 
     private constructor(
         readonly key_:  string,
         readonly ctrl:  boolean,
-        readonly shift: boolean
+        readonly shift: boolean,
+        readonly then:  string = ""
     ) {}
 
     /**
      * What a legend shows for this key: `⏎`, `esc`, `tab`, `↑`, a letter, `^` and the
      * letter for a Ctrl key, `shift+` and the key for a Shift key (`shift+p`, `shift+-`,
-     * `shift+↓`; a capital is never written as such).
+     * `shift+↓`; a capital is never written as such). A sequence joins its letters
+     * with `+` (`shift+s+h+o`).
      */
     get label(): string {
-        return labelOf(this.key_, this.ctrl, this.shift)
+        const rest = [...this.then].map((letter) => `+${letter}`).join("")
+        return labelOf(this.key_, this.ctrl, this.shift) + rest
     }
 
     /**
@@ -302,6 +309,39 @@ const plainKey = (letter: string): Hotkey => makeHotkey(letter, false, false)
  * @returns the key, which a legend shows as `shift+` and the key (`shift+p`).
  */
 const shiftKey = (name: string): Hotkey => makeHotkey(name, false, true)
+
+/**
+ * A key sequence: Shift and a letter, then plain letters one after the other.
+ *
+ * @param letter - the letter typed with Shift, lower case.
+ * @param then - the letters that follow, lower case.
+ * @returns the key, which a legend shows as `shift+letter+…`.
+ */
+const sequenceKey = (letter: string, then: string): Hotkey =>
+    makeHotkey(letter, false, true, then)
+
+/**
+ * One press of a key sequence. A press that fits no sequence starts over.
+ *
+ * @param sequences - the sequences that can be typed here.
+ * @param typed - the letters accepted before this press, `""` at the start.
+ * @param press - the press.
+ * @returns `typed` for the next press, `taken` when this press belongs to a sequence, and
+ *     `hit`, the sequence it completes.
+ */
+export function advanceSequence(
+    sequences: Hotkey[], typed: string, press: KeyInput,
+): { typed: string, taken: boolean, hit?: Hotkey } {
+    const fits = (before: string) => {
+        const next = before + press.key_
+        if (press.ctrl || (before === "" && !press.shift)) return undefined
+        const found = sequences.filter((k) => (k.key_ + k.then).startsWith(next))
+        if (found.length === 0) return undefined
+        const hit = found.find((k) => k.key_ + k.then === next)
+        return hit ? { typed: "", taken: true, hit } : { typed: next, taken: true }
+    }
+    return fits(typed) ?? fits("") ?? { typed: "", taken: false }
+}
 
 /**
  * The press that matches a wanted key, for code that must feed a key to a handler
@@ -357,6 +397,12 @@ export const keys = {
 
     /** The taskbar of the project menu: start a run (shift+r). */
     runKey:     shiftKey("r"),
+
+    /** The warranty of the license (main menu). */
+    showWarranty:   sequenceKey("s", "howw"),
+
+    /** The conditions to redistribute the program (main menu). */
+    showConditions: sequenceKey("s", "howc"),
 
     /** Back one screen, from any mode; never quits. */
     back:   ctrlKey("x"),
