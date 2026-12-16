@@ -687,10 +687,18 @@ function start_retry!(system, commit, root, runner, sleeper, out::IO, tries::Int
     return Retry(ctx, found.number, found.url, tries)
 end
 
-# The look at one run: its `gh run view` object, a failed call throws.
-function run_viewer(runner, root, id)
+# The look at one run: its `gh run view` object. A call that fails (a server error of
+# GitHub lasts seconds) is made again after `pause` seconds, up to `tries` times in a row;
+# then it throws.
+function run_viewer(runner, root, id; sleeper = sleep, tries::Int = 20, pause::Real = 30)
     return () -> begin
-        s, o, err = runner(run_view_command(id); dir = root, env = Dict{String,String}())
+        s, o, err = 1, "", ""
+        for n in 1:tries
+            s, o, err = runner(run_view_command(id); dir = root,
+                env = Dict{String,String}())
+            (s == 0 || n == tries) && break
+            sleeper(pause)
+        end
         s == 0 || throw(Common.ToolError("$WHO: gh run view failed: " * strip(err), 1))
         v = JSON3.read(o)
         (; (k => get(v, k, nothing) for k in (:status, :conclusion, :number, :url))...,
@@ -814,7 +822,7 @@ function control(argv::Vector{String}; runner = real_runner, sleeper = sleep,
             save_state(ctx, others)
             return r
         end
-        final = watch(run_viewer(runner, root, found.id), systems;
+        final = watch(run_viewer(runner, root, found.id; sleeper), systems;
             interval, sleeper, out, builds,
             tick = jobs -> begin
                 for s in systems
@@ -831,7 +839,7 @@ function control(argv::Vector{String}; runner = real_runner, sleeper = sleep,
             r = retries[s]
             rjobs = Any[]
             while true
-                ended = watch(run_viewer(runner, root, r.ctx.run), [s];
+                ended = watch(run_viewer(runner, root, r.ctx.run; sleeper), [s];
                     interval, sleeper, out, builds)
                 r.ctx.done = true
                 rjobs = Any[j for j in something(get(ended, :jobs, nothing), [])]

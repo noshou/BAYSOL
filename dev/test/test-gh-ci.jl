@@ -413,6 +413,18 @@ end
     @test count(c -> starts(c, ["git", "push", "origin", "--delete"]), calls2) == 1
 end
 
+@testset "one failed look at the run (a GitHub server error) is made again" begin
+    ok = view_json("completed", "success", [job("linux-x64", "completed", "success")])
+    seen = Float64[]
+    runner, calls = fake_runner([nothing, nothing, ok])
+    look = GhCi.run_viewer(runner, "root", 7; sleeper = p -> push!(seen, p), pause = 3)
+    @test look().status == "completed"
+    @test seen == [3.0, 3.0]
+    runner, _ = fake_runner([nothing])
+    look = GhCi.run_viewer(runner, "root", 7; sleeper = noop, tries = 4)
+    @test_throws Common.ToolError look()
+end
+
 @testset "a failed job that pushes the build log fails the run" begin
     chain(logs) = [
         job("linux-x64", "completed", "success"),
