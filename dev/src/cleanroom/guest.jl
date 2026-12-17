@@ -33,13 +33,6 @@ function expected_install(manager::Symbol, tools)::String
     return join(Platform.install_words(manager, names), " ")
 end
 
-"The install command of `fuse3` for the manager `manager` (no administrator prefix)."
-function fuse_install(manager::Symbol)::String
-    words = Platform.install_command("fuse3", manager)
-    words === nothing && fail(WHO, "no fuse3 package for $manager")
-    return join(words, " ")
-end
-
 """
 The `sh` function `walk DIR`: prints every entry below `DIR`, hidden ones too, without
 following links. Plain shell, because a bare system may have no `find`.

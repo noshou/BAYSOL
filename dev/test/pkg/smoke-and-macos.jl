@@ -126,7 +126,6 @@ end
 end
 
 @testset "the macOS package route is taken only for :macos" begin
-    @test P.macos_package_tools() == ["hdiutil", "ditto"]
     # make_archive and unpack_shipped never run hdiutil or ditto for another system
     for os in (:linux, :windows)
         asked = String[]
@@ -144,7 +143,7 @@ end
             catch
             end
         end
-        @test !any(occursin(t, c) for c in asked for t in P.macos_package_tools())
+        @test !any(occursin(t, c) for c in asked for t in ("hdiutil", "ditto"))
     end
     asked = String[]
     mktempdir() do d

@@ -268,11 +268,10 @@ FunctionEnd
     installer_checks(os = Platform.os(); find = find_makensis, ensure = ensure_makensis)
         -> Vector
 
-The preflight rows `(ok, name, detail)` of the Windows installer's tools
-([`windows_installer_tools`](@ref)): `program makensis` on `:windows`, no row on any other
-system. `ensure` finds the compiler or downloads the pinned NSIS
-([`ensure_makensis`](@ref)), so a missing download or a wrong sum fails the preflight
-before the build starts.
+The preflight rows `(ok, name, detail)` of the Windows installer's tools:
+`program makensis` on `:windows`, no row on any other system. `ensure` finds
+the compiler or downloads the pinned NSIS ([`ensure_makensis`](@ref)), so a
+missing download or a wrong sum fails the preflight before the build starts.
 """
 function installer_checks(os::Symbol = Platform.os(); find = find_makensis,
     ensure = ensure_makensis)
@@ -453,14 +452,6 @@ const UNINSTALL_ROOT = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall"
 
 "The command that compiles the NSIS `script` (quiet: errors and warnings only)."
 nsis_create_command(makensis, script) = `$makensis -V2 $script`
-
-"""
-    windows_installer_tools() -> Vector{String}
-
-The programs the Windows installer is built with, by name (the list is the same on every
-system; only a Windows build needs them).
-"""
-windows_installer_tools() = ["makensis"]
 
 """
     nsis_run_command(exe, dest; keep = true, nosetup = true, cwd = pwd()) -> Cmd

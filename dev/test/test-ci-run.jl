@@ -99,23 +99,21 @@ end
     @test status == 0 && says(out, "\$ bysl pkg --out", "--defer-cleanroom")
 end
 
-@testset "the --clean steps: packages, workload, audit not done, cleanroom, marker" begin
+@testset "the --clean steps: packages, workload, cleanroom, marker" begin
     steps = CiRun.clean_steps(; installer = "in/baysol-1-windows-x64.exe")
-    @test [s.name for s in steps] ==
-          ["packages", "workload", "audit", "cleanroom", "marker"]
+    @test [s.name for s in steps] == ["packages", "workload", "cleanroom", "marker"]
     @test steps[1].commands == [CiRun.instantiate_command("julia", "dev"),
         CiRun.instantiate_command("julia", "test", "fitting_tests")]
     @test steps[1].commands[1][3] == "--project=" * in_root("dev")
     workload = joinpath("in", "workload")
     @test steps[2].commands == [["bysl", "fits", "run", "SASDMJ9"],
         ["bysl", "fits", "export", "SASDMJ9", "--out", workload]]
-    @test steps[3].kind === :notdone
-    @test steps[4].commands == [["bysl", "cleanroom", "--installer",
+    @test steps[3].commands == [["bysl", "cleanroom", "--installer",
         "in/baysol-1-windows-x64.exe", "--workload", workload]]
-    @test steps[5].kind === :marker && steps[5].file == "in/baysol-1-windows-x64.exe"
+    @test steps[4].kind === :marker && steps[4].file == "in/baysol-1-windows-x64.exe"
     threaded = CiRun.clean_steps(; installer = "x.exe", threads = "4")
     @test threaded[2].commands[1] == ["bysl", "fits", "run", "SASDMJ9", "--threads", "4"]
-    @test threaded[4].commands == [["bysl", "cleanroom", "--installer", "x.exe",
+    @test threaded[3].commands == [["bysl", "cleanroom", "--installer", "x.exe",
         "--workload", joinpath("", "workload"), "--threads", "4"]]
 end
 
@@ -179,17 +177,13 @@ end
     )
     @test status[] == 0 && isfile(file * ".clean-ok")
     @test occursin("run=9", read(file * ".clean-ok", String))
-    # a step that is not done does not fail the run and is named in the table
-    audit = CiRun.Step("audit", Vector{String}[], nothing, :notdone, "")
-    text = capture_stdout(() -> CiRun.execute([audit], dir, :linux))
-    @test occursin("not done", text) && occursin("bysl audit reads a bundle folder", text)
 end
 
 @testset "--clean: dry run, exclusive options, one installer" begin
     dir = scratch_dir()
     status, out = run_tool("ci-run", "--clean", dir, "--dry-run")
     @test status == 0
-    @test says(out, "=== packages", "=== audit", "=== cleanroom", "=== marker",
+    @test says(out, "=== packages", "=== cleanroom", "=== marker",
         "\$ bysl cleanroom --installer", "<installer>.clean-ok")
     @test !occursin("=== summary", out)
     for flag in (["--skip-build"], ["--defer-cleanroom"], ["--out", "o"])

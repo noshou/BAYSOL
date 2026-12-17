@@ -245,21 +245,17 @@ function run_in_daemon(args)
 end
 
 const DAEMON_USAGE = """
-usage: bysl daemon start|stop|status|restart|cancel [place]
+usage: bysl daemon status|restart|cancel [place]
 
   status    the running and waiting commands, then each of the five CI runners:
-            idle, running, completed or failed. It asks GitHub (gh), so it also shows
-            a run that a git push or another machine started.
+            idle, polling, running, completed or failed. It asks GitHub (gh), so it
+            also shows a run that a git push or another machine started.
   cancel N  end the running command (N = 0, the default) or take place N out
-  start, stop, restart    the daemon process itself"""
+  restart   stop the daemon process and start it again (it starts by itself at the
+            first command, and stops by itself after 8 hours without one)"""
 
 function manage_daemon(sub)
-    if sub == "start"
-        alive() ? println("bysl: daemon already running") :
-        start_daemon() && println("bysl: daemon running")
-    elseif sub == "stop"
-        stop_daemon() && println("bysl: daemon stopped")
-    elseif sub == "restart"
+    if sub == "restart"
         stop_daemon()
         start_daemon() && println("bysl: daemon running")
     elseif sub == "status"
@@ -296,7 +292,8 @@ function main(args)
     # from sharing the memory
     function fallback(why)
         heavy || run_direct(args)
-        println(stderr, "bysl: $why; a heavy command needs the daemon (bysl daemon start)")
+        println(stderr, "bysl: $why; a heavy command needs the daemon ",
+            "(bysl daemon restart)")
         exit(1)
     end
     if alive()

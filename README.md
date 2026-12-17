@@ -87,7 +87,6 @@ bysl <tool> --help           # the usage of one tool
 | `bysl fits bench` | the cold/steady benchmark (prints its plan unless `--approved`) |
 | `bysl deps` | what a developer needs (git, Node, 7-Zip, TeX, ...), what this machine has, how to install the rest |
 | `bysl pkg` | build the packaged app for this system (a long job; not yet run on Windows or macOS) |
-| `bysl audit DIR` | the libraries the binaries of a built bundle need: bundle, system, relies, MISSING |
 
 ### Where things are
 
@@ -175,7 +174,7 @@ A plan, not a feature: nothing here is built or tested yet. The image is a fourt
 **1. Trial by hand (do this first)**
 
 - [ ] Unpack the Linux bundle into a `distroless/cc` base with a glibc of 2.34 or newer, and pin the base by digest.
-- [ ] List what the base lacks with `bysl audit` on the bundle (`libatomic` is the likely one). Copy in only what is missing.
+- [ ] List what the base lacks (run `ldd` on each binary of the bundle; `libatomic` is the likely one). Copy in only what is missing.
 - [ ] Run `baysol version`, then one `baysol run` of a small project with no network.
 - [ ] Go on only if both work and the fit gives the same results as the `.run` on the same machine with the same seed.
 

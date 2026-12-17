@@ -98,7 +98,6 @@ end
             ) === nothing
         end
         verbatim(c) = c.flags & Base.UV_PROCESS_WINDOWS_VERBATIM_ARGUMENTS != 0
-        @test P.windows_installer_tools() == ["makensis"]
         # the script: filled in, the settings and the rules of the installer
         s = P.nsis_script("C:\\w\\bundle\\baysol\\", "C:\\o\\baysol-1.2.3-windows-x64.exe";
             version = "1.2.3")
