@@ -209,10 +209,8 @@ export function readMap(file: string, spec: MapSpec): Record<string, unknown> {
 }
 
 /**
- * Writes text to a file through a temporary file next to it (`<name>.<pid>.<random>.tmp`,
- * so two copies saving at once never share one) that replaces it in one step: a reader
- * never sees half a file, the last rename wins, and no temporary file is left behind.
- * The folders are made if there are none.
+ * Writes text to a file through a temporary file beside it, then renames it over the file.
+ * A reader never sees half a file. The folders are made if missing.
  *
  * @param options - `createParents: false` makes no folder: the file's folder must
  *     exist (a project's files, which must not bring back a deleted project).
@@ -312,10 +310,9 @@ export class FileInUseError extends Error {
 }
 
 /**
- * Runs `fn` while this process alone may change `file` (a read-modify-write that two
- * copies must not interleave). The lock is a folder `<file>.lock` (the file need not
- * exist), taken over when its owner died (no refresh for 10 s). Not re-entrant. Waits by
- * polling every 25 ms, for 3 s.
+ * Runs `fn` while this process alone may change `file`. The lock is a folder
+ * `<file>.lock`. A lock with no refresh for 10 s belongs to a dead process and is taken
+ * over. Not re-entrant. Polls every 25 ms, for 3 s.
  *
  * @param options - as for [[writeAtomic]]: `createParents: false` for a project's files.
  * @throws [[ParentMissingError]] as for [[writeAtomic]]; [[FileInUseError]] if the lock
@@ -465,11 +462,10 @@ export function saveErrorNote(error: unknown): string {
 // 2. File picker
 // ========================================================================================
 
-// The desktop's own file picker: `zenity` or `kdialog` on Linux, AppleScript on macOS,
-// PowerShell's open dialog on Windows; it prints the paths, one to a line. Only the
-// Linux commands have been run; macOS and Windows follow the documentation. A picker
-// needs a desktop (`DISPLAY` or `WAYLAND_DISPLAY` on Linux): without one, or without any
-// of the programs, a short reason is shown. Programs get argument arrays, never a shell.
+// The desktop file picker: `zenity` or `kdialog` on Linux, AppleScript on macOS, PowerShell
+// on Windows. It prints one path per line. Only the Linux commands have been run. A picker
+// needs a desktop (`DISPLAY` or `WAYLAND_DISPLAY` on Linux). Programs get argument arrays,
+// never a shell.
 
 /**
  * What a picker asks for.
@@ -691,8 +687,7 @@ export async function pick(
 // "Open" for a folder: the desktop's file manager is tried, and a shell is started in the
 // folder with this program's terminal.
 
-/** How long to wait for the file manager to fail before assuming it worked (ms): it keeps
- * running, so only a quick failure is a failure. */
+/** How long to wait for the file manager to fail, in ms. It keeps running on success. */
 const fileManagerWaitMs = 2000
 
 /** The commands to try, in order, to open a folder in the desktop's file manager. */

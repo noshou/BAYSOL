@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Checks of a curve the import is about to take: a file that is most likely the wrong
-// one (or the wrong columns). They only WARN, one short line each; nothing is refused.
+// Checks of a curve the import is about to take: a file that is likely the wrong one. They
+// only WARN, one short line each. Nothing is refused.
 //
 //  - A measured curve whose sigma column is really a fitted curve: a SASBDB `.fit` file
 //    has q, the measured I, the model I and the error, so a read of columns 1-3 gives a

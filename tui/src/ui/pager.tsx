@@ -1,15 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The pager: ONE way to read a text of several pages (a run's `run.LOG`, every view of the
-// logs menu, the Unicode plots of the viewer). The same keys everywhere (shift+↓ and PgDn
-// a page down, shift+↑ and PgUp a page up, the arrows a line, Home and End), find (`/`),
-// the next and previous match, go to a line, mark (Space) and copy, and one status line,
-// `lines 1-15 of 63 · 24%`.
-//
-// Contents:
-//   1. Pure helpers: the page keys, the search, go to a line, the status line
-//   2. `usePager`: the cursor, window, mark and search of a text, and its keys
-//   3. `PagerLine` and `PagerPrompt`: one line drawn, the find and go-to prompt
+// The pager: one way to read a multi-page text (`run.LOG`, logs views, Unicode plots).
+// The same keys work everywhere. The status line shows, for example, `lines 1-15 of 63`.
 
 import { Text } from "ink"
 import { type ReactNode, useState } from "react"
@@ -402,9 +394,8 @@ export function usePager(props: {
 // ========================================================================================
 
 /**
- * One line of a pager: bold and inverted on the cursor (a text that fits one screen
- * shows its cursor moving), inverted when marked, underlined when it
- * matches the search.
+ * One line of a pager. The cursor is bold and inverted, so a text that fits one screen
+ * still shows the cursor. A marked line is inverted. A match is underlined.
  *
  * @param props.text - the cells of the line in view.
  * @param props.look - how it is drawn.

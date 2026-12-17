@@ -58,7 +58,6 @@ export type LegendItem = { label: string; keys: string }
  * @param parts - the keys, as for `keyLabels`: a key, or an array written together
  *     (`[keys.up, keys.down]` is `↑↓`).
  * @returns the item.
- * @throws never.
  */
 export function legendFor(label: string, ...parts: (Hotkey | Hotkey[])[]): LegendItem {
     return { label, keys: keyLabels(...parts) }
@@ -234,12 +233,10 @@ const gridWidth = (widths: number[]): number =>
     widths.reduce((sum, w) => sum + w, 0) + (widths.length - 1) * (barCells + 1)
 
 /**
- * Lays a legend out for some room as a grid: columns of at least three lines (the small
- * logo's height) and at least three columns, in as few lines as fit the width. A legend
- * widens as the room grows (more, shorter columns). One that does not fit in one band is
- * cut into equal bands whose columns line up. The result depends only on items and room, so
- * a screen can reserve the height of its fullest legend ([[legendHeight]]) and its footer
- * never moves.
+ * Lays a legend out as a grid for some room. Columns have at least three lines (the small
+ * logo's height). A wider room gives more, shorter columns. A legend that does not fit one
+ * band is cut into equal bands with aligned columns. The result depends only on the items
+ * and the room. A screen reserves the height of its fullest legend ([[legendHeight]]).
  *
  * @param items - the legend.
  * @param room - the cells the grid may take (a column wider than that has a band to
@@ -751,7 +748,7 @@ function Cell<N extends MenuOptions>(
     const theme = useTheme()
     return (
         <Box width={spec.cellWidth} height={spec.opts[name].height} flexShrink={0}>
-            {/* stateful cursor */}
+            {/* the cursor slot stays, so the text does not move */}
             <Box width={spec.cursor.width} flexShrink={0} marginRight={cursorGap}>
                 {active ? <Text color={theme.fg}>{spec.cursor.text}</Text> : null}
             </Box>

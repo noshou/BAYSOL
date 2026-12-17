@@ -87,7 +87,7 @@ export function stepTabs(
 /** The longest text typed into a setting (a tuple is one line). */
 export const maxSettingText = 60
 
-/** The most digits of a whole number taken: what a 64 bit number says exactly. */
+/** The most digits of a whole number taken: 15, the decimal digits a double keeps exact. */
 const maxIntDigits = 15
 
 /** What a number setting accepts as text, for `parseNumber` (not its limits). */
@@ -441,7 +441,7 @@ export const conditionLabel = (cls: string): string => LADDER_CONDITIONS[cls] ??
 /** The most characters of a rung's name. */
 export const MAX_RUNG_NAME = 60
 
-/** The most rungs of one failure class the sampler would reach: it reruns 3 times. */
+/** The most times the retry ladder reruns a fit. */
 export const LADDER_RERUNS = 3
 
 /**
@@ -662,10 +662,8 @@ export function moveOverride(
 }
 
 /**
- * What typed text means for a typed setting (number, optional number, `set` of
- * blank-separated choices, font, tuple as comma-separated parts, `lo-hi` ranges, chain
- * letters, colour and marker words, sizes like `76x5, 100x9`): the value `validateValue`
- * accepts, or the error. An empty font is the default font.
+ * The value that typed text means for a setting, or the error. The value must pass
+ * `validateValue`. An empty font is the default font.
  */
 export function parseSetting(
     def: SettingDef,

@@ -17,12 +17,17 @@ import {
 let watcher: CellWatcher | undefined
 
 /** The state with no watcher (tests, no sixel): the verdict, always settled. */
-let still: CellState = { cell: undefined, settled: true, generation: 0 }
+let still: CellState = {
+    cell: undefined,
+    settled: true,
+    generation: 0,
+    magnify: 1,
+}
 
 /** The state to give while no watcher runs; the same object while the verdict is. */
 function stillState(): CellState {
     const cell = getSixelSupport().cell
-    if (cell !== still.cell) still = { cell, settled: true, generation: 0 }
+    if (cell !== still.cell) still = { cell, settled: true, generation: 0, magnify: 1 }
     return still
 }
 
@@ -49,8 +54,9 @@ export function installCellWatch(): () => void {
 /**
  * The cell size now and whether it is final. Renders again when either changes.
  *
- * @returns the cell size in pixels (`undefined`: not known) and `settled`: false while the
- *     terminal is being resized, when no picture should be made or drawn.
+ * @returns the cell size in pixels (`undefined`: not known), `settled`: false while the
+ *     terminal is being resized, when no picture should be made or drawn, and `magnify`:
+ *     the font zoom since start-up.
  */
 export function useCellSize(): CellState {
     return useSyncExternalStore(

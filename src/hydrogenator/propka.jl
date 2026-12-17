@@ -49,6 +49,13 @@ _pkaPath(pdbPath::AbstractString) =
     joinpath(_storeDir(), splitext(basename(abspath(pdbPath)))[1] * ".pka")
 
 """
+Whether [`propkaPkas`](@ref) finds the propka3 output of `path` cached (a `.cif`: of every
+chunk), so no propka3 run is needed.
+"""
+_propkaCached(path::AbstractString)::Bool =
+    isCifPath(path) ? _propkaCachedCif(abspath(path)) : isfile(_pkaPath(path))
+
+"""
 Run propka3 on `abspdb` in a private temporary directory inside `storedir` (no
 change of the process's working directory) and move its `.pka` to `pkaPath`. The
 move is a rename within one directory, so a reader sees the whole file or none.
@@ -97,14 +104,20 @@ Run propka3 on a PDB structure and return one record per standard
 titratable group: (resname::String, resnum::Int, chain::String, pKa::Float64).
 
 # Arguments
-- `pdbPath`: path to a PDB file.
+- `pdbPath`: path to a `.pdb`, or to a `.cif`. A `.cif` is cut into chunks that fit a `.pdb`
+    (see `cif-bridge.jl`), propka3 runs on each, and `chain` of a record is then the chain
+    key of the `.cif` (`label_asym_id`).
 
 # Returns
 Records for ASP, GLU, CYS, TYR, HIS, LYS, ARG, N+, C-
 groups only; ligand/hetero rows are skipped.
+
+# Exceptions
+- `PropkaError`: no such file, or propka3 cannot be run or its output cannot be read.
 """
 function propkaPkas(pdbPath::AbstractString)
     isfile(pdbPath) || throw(PropkaError("no such file: $pdbPath"))
+    isCifPath(pdbPath) && return _propkaPkasCif(abspath(pdbPath))
 
     abspdb = abspath(pdbPath)
     storedir = _storeDir()

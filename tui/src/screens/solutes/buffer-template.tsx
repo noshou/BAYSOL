@@ -77,7 +77,7 @@ const TABLE_CHROME = 3
  * @property note - what the bottom line says, `undefined` for nothing.
  * @property noteIsError - the note is a problem.
  * @property start - opens the flow of a shipped buffer (`shift+b`).
- * @property startNew - opens the wizard of a template of any kind (`shift+t`): its rows are
+ * @property startNew - opens the wizard of a template of any kind (`shift+w`): its rows are
  *     added with a link and follow the pH and temperature.
  * @property convert - turns the rows of the table into a table template (`shift+v`): the
  *     rows are the first point, at the table's pH, the wizard asks the other points, and
@@ -273,7 +273,7 @@ export function useBufferTemplate(
         stepper.begin(new TemplateFlow({ drafts: tRef.current.drafts, conditions }))
     }, [conditions, stepper.begin])
 
-    // `shift+t`: the wizard makes a definition, its rows come in with their link;
+    // `shift+w`: the wizard makes a definition, its rows come in with their link;
     // `shift+v`: the same for the rows that are there (replaced by the linked ones)
     const conditionsRef = useRef(conditions)
     conditionsRef.current = conditions

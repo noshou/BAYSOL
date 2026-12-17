@@ -510,34 +510,37 @@ end
     @test !b("gh-ci/1-macos-x64__clean=build-4")
 end
 
-@testset "ci-builds: the check fails while a build runs, and keeps the registry" begin
+@testset "ci-builds: the check fails while a build of the session runs" begin
     B = Dev.CiBuilds
     path = tempname()
-    B.register(path, 7, "ci")
-    B.register(path, 8, "gh-ci/1-all")
-    B.register(path, 7, "ci")
-    @test sort(B.registered(path)) == [(7, "ci"), (8, "gh-ci/1-all")]
+    B.register(path, 7, "ci", "me")
+    B.register(path, 8, "gh-ci/1-all", "me")
+    B.register(path, 7, "ci", "me")
+    @test sort(B.registered(path)) == [(7, "ci", "me"), (8, "gh-ci/1-all", "me")]
     io = IOBuffer()
-    run_of(
-        id,
-        status,
-        branch,
-    ) = "{\"databaseId\":$id,\"status\":\"$status\",\"headBranch\":\"$branch\"}"
-    text =
-        "[" * run_of(7, "in_progress", "ci") * "," *
-        run_of(8, "completed", "gh-ci/1-all") * "]"
-    @test !B.check(; list = () -> text, path, io)
+    run_of(id, status) = "{\"databaseId\":$id,\"status\":\"$status\"}"
+    text = "[" * run_of(7, "in_progress") * "," * run_of(8, "completed") * "]"
+    # a build of another session does not block
+    @test B.check(; list = () -> text, path, who = "other", io)
+    @test !B.check(; list = () -> text, path, who = "me", io)
     @test occursin("run 7  ci", String(take!(io)))
-    @test B.registered(path) == [(7, "ci")]
-    done = "[" * run_of(7, "completed", "ci") * "]"
-    @test B.check(; list = () -> done, path, io) && isempty(B.registered(path))
-    # a run of fits only does not block
-    fits = "[" * run_of(9, "queued", "gh-ci/1-linux-x64__fit=A1") * "]"
-    @test B.check(; list = () -> fits, path, io)
-    # gh cannot answer: a recorded build blocks, none does not
-    @test B.check(; list = () -> nothing, path, io)
-    B.register(path, 9, "ci")
-    @test !B.check(; list = () -> nothing, path, io)
+    @test B.registered(path) == [(7, "ci", "me")]
+    # gh cannot answer: a recorded build of the session blocks, another does not
+    @test !B.check(; list = () -> nothing, path, who = "me", io)
+    @test B.check(; list = () -> nothing, path, who = "other", io)
+    done = "[" * run_of(7, "completed") * "]"
+    @test B.check(; list = () -> done, path, who = "me", io)
+    @test isempty(B.registered(path))
+    # plain terminals are one session
+    B.register(path, 9, "ci", "")
+    @test !B.check(; list = () -> nothing, path, who = "", io)
+end
+
+@testset "ci-builds: the session of the caller" begin
+    B = Dev.CiBuilds
+    @test B.session(Dict("BYSL_SESSION" => "a", "CLAUDE_CODE_SESSION_ID" => "b")) == "a"
+    @test B.session(Dict("CLAUDE_CODE_SESSION_ID" => "b")) == "b"
+    @test B.session(Dict{String,String}()) == ""
 end
 
 @testset "daemon status: the state of each CI runner" begin

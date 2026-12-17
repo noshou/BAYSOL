@@ -13,17 +13,14 @@ import { fold, numberText, truncate } from "../../core/terminal.js"
 // ========================================================================================
 
 /**
- * Turns any table a user has (delimited text with comments, free-text header lines,
- * an optional header row; or the first sheet of an `.xlsx`) into rows of cells, names
- * the columns and picks three of them as the curve q, I, sigma. Everything here is
- * pure apart from [[loadSource]] (reads a file): the `data` import screen shows the
- * result of [[parseTable]] as a live preview and calls [[extractCurve]] to write.
+ * Turns a user's table (delimited text, or the first sheet of an `.xlsx`) into rows of
+ * cells, names the columns, and picks three as the curve q, I, sigma. Everything here is
+ * pure, except [[loadSource]] (reads a file). The `data` import screen previews
+ * [[parseTable]] and calls [[extractCurve]] to write.
  *
- * Nothing is skipped quietly except the structure the user can see and switch (the
- * comment lines, the first rows to skip, blank rows, the header): a row that does not
- * give a number in a chosen column STOPS the import with a message that names the line
- * and the column, because it means the wrong column was picked or the file is messed
- * up. Every message is short enough for the line above the keys.
+ * Only the visible structure is skipped (comment lines, skipped rows, blank rows, the
+ * header). A row without a number in a chosen column STOPS the import. The message names
+ * the line and the column, because the wrong column was likely picked.
  */
 
 /**

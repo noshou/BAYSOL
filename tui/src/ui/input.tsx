@@ -368,7 +368,7 @@ export function Prompt(props: Omit<EntryProps<Suggestion>, "pick" | "noMatch">):
 
 /**
  * A path prompt: a [[Prompt]] in a [[Panel]] as wide as the body. The panel takes four
- * cells (border and padding), and the entry is told so.
+ * cells (border and padding). The entry gets four cells less.
  *
  * @param props - the props of a [[Prompt]]; `label` is `path:` when left out.
  * @returns the boxed prompt.
@@ -403,8 +403,8 @@ export type Choice<T> = Suggestion & { value: T }
  * What a dropdown is told.
  *
  * @property label - what is asked.
- * @property search - the choices for the typed text, best first (a searched index
- *     returns nothing for a blank text).
+ * @property search - the choices for the typed text, best first. The search decides what
+ *     a blank text lists.
  * @property noMatch - the status line when nothing matches the typed text.
  * @property initial - the starting text.
  * @property onPick - called with the value of the picked choice.
@@ -595,7 +595,8 @@ export function answerOf(
     return hasOther && press.is(keys.otherAnswer) ? "other" : undefined
 }
 
-/** Keeps one pending question: every "are you sure" and [[useDiscardGuard]] use it.
+/**
+ * Keeps one pending question. Every "are you sure" and [[useDiscardGuard]] use it.
  *
  * @returns the [[Confirm]].
  */

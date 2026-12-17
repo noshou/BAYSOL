@@ -38,18 +38,11 @@ import {
 // ========================================================================================
 
 /**
- * The measured curve of a project: the `data` screen turns any delimited text file or
- * `.xlsx` workbook into a CLEAN `data.tsv` in the project (exactly three tab-separated
- * columns q, I, sigma, one measurement per row, no header, no comments, no unit text;
- * the original file is never touched) and writes what the numbers mean into
- * `data.json` (units of q, X-ray energy and its unit, the source's file name, the point
- * count). The units are not in the TSV so changing them later edits `data.json` only.
- *
- * `data.json` also REMEMBERS where the curve came from (the source path, the parse
- * options and the three chosen columns, see [[DataMapping]]), so the `data` screen can
- * show it and re-open the import with the same choices. Julia reads only `data.tsv`,
- * `units` and `energy`. Reading a file into rows, the columns and the checks of the
- * curve live in the first part of this file; the rest of it stores the result.
+ * The measured curve of a project. The `data` screen writes a CLEAN `data.tsv` (three
+ * tab-separated columns q, I, sigma, no header) and `data.json` (units, X-ray energy, the
+ * source file name, the point count). The original file is never touched. `data.json` also
+ * keeps the source path and the chosen columns ([[DataMapping]]), so the import can reopen
+ * with the same choices. Julia reads only `data.tsv`, `units` and `energy`.
  */
 
 /** The kind of file of the errors, for [[UnusableFileError]]. */

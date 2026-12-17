@@ -12,9 +12,11 @@ _residueKey(line::AbstractString) =
     (String(strip(SubString(line, 22, 22))), String(strip(SubString(line, 23, 27))))
 
 """
-The residues of the ATOM/HETATM records of the .pdb at `path`, by text scan (columns 18-20
-name, 22 chain, 23-27 number and insertion code, 13-16 atom name), in order of first
-appearance. Waters are left out. The old `*` in atom names is normalized to `'`.
+The residues of the structure at `path`, in order of first appearance. Waters are left
+out. The old `*` in atom names is normalized to `'`. A `.cif` is read by its rows, with the
+chain key and the residue number of the file ([`_scanAtoms`](@ref
+BAYSOL.MolecularStructure._scanAtoms)). A `.pdb` is read by text scan (columns 18-20 name,
+22 chain, 23-27 number and insertion code, 13-16 atom name).
 
 # Returns
 A vector of `(; key, name, atoms)`: `key` is `(chain, number)`, `atoms` the set of names.
@@ -23,6 +25,18 @@ function _scanResidues(path::AbstractString)
     order = Tuple{String,String}[]
     res = NamedTuple{(:name, :atoms),Tuple{String,Set{String}}}
     found = Dict{Tuple{String,String},res}()
+    if isCifPath(path)
+        for a in _scanAtoms(path).atoms
+            a.resname in WATER_NAMES && continue
+            key = (a.chain, a.num)
+            r = get!(found, key) do
+                push!(order, key)
+                (; name = a.resname, atoms = Set{String}())
+            end
+            push!(r.atoms, replace(a.name, '*' => '\''))
+        end
+        return [(; key = k, found[k]...) for k in order]
+    end
     for line in eachline(path)
         (startswith(line, "ATOM") || startswith(line, "HETATM")) || continue
         length(line) >= 27 || continue
@@ -196,10 +210,31 @@ function _checkNucleotidesKept(
 end
 
 """
+The hydrogens of each residue of the structure at
+`path` (a `.cif` or a `.pdb`) whose name is in `names`.
+
+# Returns
+`Dict` `(name, chain, number) => hydrogens`, one entry for every such residue, also one
+without hydrogens.
+"""
+function _hydrogensPerResidue(path::AbstractString, names)
+    residues = Dict{Tuple{String,String,String},Int}()
+    for a in _scanAtoms(path).atoms
+        a.resname in names || continue
+        key = (a.resname, a.chain, a.num)
+        isH =
+            a.element in ("H", "D") ||
+            (isempty(a.element) && startswith(a.name, r"[HD]"))
+        residues[key] = get(residues, key, 0) + isH
+    end
+    return residues
+end
+
+"""
     modifiedHydrogenDeficit(path, infos) -> NamedTuple
 
-What the hydrogenation did for the **modified** nucleotides of the hydrogenated .pdb at
-`path`. It is a diagnostic for the timing log; the structure is not changed.
+What the hydrogenation did for the **modified** nucleotides of the hydrogenated structure
+at `path` (a `.cif`). It is a diagnostic for the timing log; the structure is not changed.
 
 The modified nucleotides (`PSU`, `5MC`, `2MG`, ..., HETATM records) are hydrogenated
 through their base ([`relabelModified`](@ref)). pdb2pqr places the hydrogens of the
@@ -222,18 +257,7 @@ hydrogens their formulas carry and the hydrogens the file has on them.
 """
 function modifiedHydrogenDeficit(path::AbstractString, infos)
     modified = Dict(i.id => i for i in infos if _isModified(i))
-    residues = Dict{Tuple{String,String,String},Int}()   # (name, chain, number) => H
-    for line in eachline(path)
-        (startswith(line, "ATOM") || startswith(line, "HETATM")) || continue
-        length(line) >= 54 || continue
-        name = uppercase(strip(SubString(line, 18, 20)))
-        haskey(modified, name) || continue
-        key = (name, _residueKey(line)...)
-        element = length(line) >= 78 ? strip(SubString(line, 77, 78)) : ""
-        atomname = strip(SubString(line, 13, 16))
-        isH = element in ("H", "D") || (isempty(element) && startswith(atomname, r"[HD]"))
-        residues[key] = get(residues, key, 0) + isH
-    end
+    residues = _hydrogensPerResidue(path, Set(keys(modified)))
     expected = sum((modified[k[1]].n_hydrogens for k in keys(residues)); init = 0)
     withBase = count(k -> modified[k[1]].base !== nothing, keys(residues))
     return (;
@@ -248,13 +272,13 @@ hasModifiedAmino(infos) = any(_isModifiedAmino, infos)
 """
     modifiedAminoHydrogens(path, infos) -> NamedTuple
 
-What the hydrogenation did for the **modified amino acids** (`MSE`, `SEP`, ..., HETATM or
-ATOM records) of the hydrogenated .pdb at `path`, a diagnostic for the timing log. They are
-hydrogenated through their standard parent ([`relabelModified`](@ref)): pdb2pqr places the
-hydrogens of the parent (`MET` for `MSE`), when the residue has every heavy atom of it
-([`STANDARD_AMINO_ATOMS`](@ref)), so the hydrogens that exist only in the
-modification (a phosphate's, a methyl's) are not placed, and a residue with no known parent,
-or a D amino acid ([`_aminoRunAs`](@ref)), gets none.
+What the hydrogenation did for the **modified amino acids** (`MSE`, `SEP`, ..., HETATM
+or ATOM records) of the hydrogenated structure at `path`, a diagnostic for the timing
+log. They are hydrogenated through their standard parent ([`relabelModified`](@ref)):
+pdb2pqr places the hydrogens of the parent (`MET` for `MSE`), when the residue has
+every heavy atom of it ([`STANDARD_AMINO_ATOMS`](@ref)), so the hydrogens that exist
+only in the modification (a phosphate's, a methyl's) are not placed, and a residue
+with no known parent, or a D amino acid ([`_aminoRunAs`](@ref)), gets none.
 
 # Returns
 `(; residues, withParent, noParent, placed)`: the modified amino acid residues of the file
@@ -266,18 +290,7 @@ the file has on them.
 """
 function modifiedAminoHydrogens(path::AbstractString, infos)
     modified = Set(i.id for i in infos if _isModifiedAmino(i))
-    residues = Dict{Tuple{String,String,String},Int}()
-    for line in eachline(path)
-        (startswith(line, "ATOM") || startswith(line, "HETATM")) || continue
-        length(line) >= 54 || continue
-        name = uppercase(strip(SubString(line, 18, 20)))
-        name in modified || continue
-        key = (name, _residueKey(line)...)
-        element = length(line) >= 78 ? strip(SubString(line, 77, 78)) : ""
-        atomname = strip(SubString(line, 13, 16))
-        isH = element in ("H", "D") || (isempty(element) && startswith(atomname, r"[HD]"))
-        residues[key] = get(residues, key, 0) + isH
-    end
+    residues = _hydrogensPerResidue(path, modified)
     comp = Dict(i.id => i for i in infos if _isModifiedAmino(i))
     atomsOf = Dict(r.key => r.atoms for r in _scanResidues(path))
     withParent = count(keys(residues)) do k

@@ -35,11 +35,9 @@ import { closeAllWarmUps, type WarmSpawner, WarmUp } from "./warm-up.js"
 // ========================================================================================
 
 /**
- * One run of a project, from the claimed folder to its end: the snapshot, the Julia child
- * (own process group, stdin kept open because Julia ends the run at end of file), the
- * live output, the end (read from Julia's `run.json` or, failing that, written here) and
- * the abort. Julia knows nothing of this program; the screen only watches a
- * [[RunSession]].
+ * One run of a project, from the claimed folder to its end: the snapshot, the Julia child,
+ * the live output, the end, and the abort. Julia knows nothing of this program. The screen
+ * only watches a [[RunSession]].
  */
 
 /** What the run is doing: runs, is stopped, is packed (`run/archive.ts`), or is over. */
@@ -158,9 +156,8 @@ export function traceFlag(
 
 /**
  * The threads of a run: `BAYSOL_THREADS` (the setup wizard's choice), else the pattern of
- * `run_flow.json` (`auto,1`) with `auto` replaced by [[machineThreads]], the cores minus
- * one
- * within the free RAM, so the number follows the machine at the time of the run.
+ * `run_flow.json` (`auto,1`). `auto` becomes [[machineThreads]], so the number follows the
+ * machine at the time of the run.
  */
 function juliaThreads(): string {
     const auto = String(machineThreads())

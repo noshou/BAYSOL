@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The flow of a buffer template on the solutes table: which template, then the questions
-// it needs (concentration, uncertainty, titrant, pH, the rest of the recipe), then the
-// rows it comes to for confirming. Pure, like `add/flow.ts`: a screen draws the step and
-// forwards what the user does. Nothing is changed before the confirmation: the result
-// is the new drafts of the table (and the pH row), which the screen adopts.
+// The flow of a buffer template on the solutes table: the template, its questions
+// (concentration, uncertainty, titrant, pH, the rest of the recipe), then the rows to
+// confirm. Pure, like `add/flow.ts`. Nothing changes before the confirmation.
 //
 // The rows are ordinary rows of the table. There is no link left between them and the
 // template; picking the template again adds rows again, and where rows of the same

@@ -18,12 +18,10 @@ import { colourNames, colourOf } from "../colour/colour.js"
 // ========================================================================================
 
 /**
- * What the settings are: their names, kinds, defaults, limits and choices (harvested
- * from the params.jl files into `assets/data/default_settings.json`), the rules that
- * tie settings together (`setting_relations.json`) and how the settings sheets lay
- * them out (`setting_sheets.json`, only the settings a run applies). Nothing here reads
- * a user's file or checks a value: the validation section below judges values,
- * `store.ts` keeps them.
+ * The settings: their names, kinds, defaults, limits and choices (harvested from the
+ * `params.jl` files into `assets/data/default_settings.json`), the relations between them,
+ * and the sheet layout. Nothing here reads a user's file. The validation below judges
+ * values, and `store.ts` keeps them.
  */
 
 /** The kinds of setting; each is checked in its own way by the validation section. */

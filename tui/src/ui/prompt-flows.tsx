@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * The flows built on a text prompt that more than one screen has: the path prompt with
- * the desktop's file picker (`usePathField`, `usePathPick`) and the name prompt under a
- * table (`useNamePrompt`). They live apart from `input.tsx` to keep that file in size;
- * the screens keep what is theirs: how a file is loaded and what a name does.
+ * Flows built on a text prompt. Several screens use them: the path prompt with the
+ * file picker (`usePathField`, `usePathPick`) and the name prompt under a table
+ * (`useNamePrompt`). A screen keeps how it loads a file and what a name does.
  */
 
 import type { ReactNode } from "react"
@@ -53,7 +52,7 @@ export function usePathField(onEdit?: () => void): PathField {
     const [typed, setTyped] = useState("")
     const [problem, setProblem] = useState<string | undefined>()
     const [promptKeys, setPromptKeys] = useState<LegendItem[]>([])
-    // the prompt is remounted (a new key) to empty its field
+    // a new key remounts the prompt, which empties its field
     const [fieldKey, setFieldKey] = useState(0)
     const resetField = useCallback(() => {
         setTyped("")

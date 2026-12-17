@@ -57,10 +57,10 @@ const libraryFiles = {
 } as const
 
 /**
- * The settings menu, for the global settings, those of one project or of one model. The
- * global one also has `recipes` and `solutes`, which open the recipes table and the
- * custom solutes table; if their file cannot be used `x` offers to reset it to empty
- * (the old file is kept as `<name>.corrupt`).
+ * The settings menu for the global settings, one project or one model. The global menu
+ * also has `recipes` and `solutes`, which open the recipes table and the custom solutes
+ * table. If a file cannot be used, `shift+z` resets it to empty. The old file is kept as
+ * `<name>.corrupt`.
  *
  * @param scope - whose settings.
  * @returns the screen.

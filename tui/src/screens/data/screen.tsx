@@ -80,9 +80,10 @@ import { PICKING_NOTE, usePathField, usePathPick } from "../../ui/prompt-flows.j
 import { ErrorText, Panel, useTheme } from "../../ui/theme.js"
 import { DataImportScreen } from "./import.js"
 
-/** What the screen is doing: the options, a path prompt (for the data or for the
- * reference fit), the picker window, a number prompt for the energy or a text prompt for
- * the reference (the import itself is its own screen). */
+/**
+ * What the screen is doing: the menu, a path prompt, the file picker window, the energy
+ * prompt or a text prompt. The import is its own screen (`DataImportScreen`).
+ */
 type Mode = "menu" | "path" | "picking" | "energy" | "text"
 
 /** The options of the screen, in order. */
@@ -124,10 +125,10 @@ const UNSET = "-"
 /** What is said when `units`, `energy` or the columns come before a file. */
 const LOAD_FIRST = "load a file first"
 
-/** What is said when a file is to be loaded over data files that cannot be used. */
 /** What `^k` says on a row that has no unit. */
 const UNIT_ROWS = "^k changes the unit of q units or energy"
 
+/** What is said when a file is to be loaded over data files that cannot be used. */
 const RESET_FIRST = `data files are unusable: reset them first (${keys.reset.label})`
 
 /** The file extensions the path prompt hints (a typed path may have any name). */
@@ -221,7 +222,7 @@ function describe(status: DataStatus | undefined, width: number): [string, strin
  * and the X-ray energy in eV (a number above 0; there is no default and the project is
  * not ready for a run without it). Both are saved at once, to `data.json` only.
  *
- * Data files that cannot be used are told and never written over; `x` puts them aside
+ * Data files that cannot be used are told and never written over; `shift+z` puts them aside
  * as `.corrupt`. The screen reads the files again at every key and when it regains the
  * focus, so another copy's change shows, and every failure of a save (project gone,
  * file in use) is a line of text.

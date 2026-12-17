@@ -17,30 +17,18 @@ import { findExecutable, isMac, isWindows, type System } from "./environment.js"
 import { writeAtomic } from "./file-system.js"
 
 /**
- * The fonts installed on this machine, sorted into math fonts and text fonts by what
- * the font files themselves say: a font is a math font when it has an OpenType `MATH`
- * table, which is what `unicode-math` (and so LuaLaTeX) needs for a math font. Nothing
- * is guessed from a name.
+ * The fonts installed on this machine, sorted into math and text fonts. A math font has an
+ * OpenType `MATH` table, which `unicode-math` (LuaLaTeX) needs. Nothing is guessed from a
+ * name.
  *
- * The font files are the ones the user has installed and, if a TeX installation is
- * found, those of TeX too, joined without repeats:
- * - The system's font folders (`/usr/share/fonts`, `~/.local/share/fonts`,
- *   `/Library/Fonts`, `C:\Windows\Fonts` ...), walked: this needs no program, so it
- *   works on Linux, macOS and Windows alike. The files fontconfig reports (`fc-list`)
- *   are added when that is installed, and on Windows the files the registry lists
- *   (a PowerShell read of the registry).
- * - With TeX (`kpsewhich` or `luaotfload-tool` on the path): the files the LuaLaTeX font
- *   database lists, which include the fonts of TeX's own `texmf` trees. With no such
- *   database the OpenType and TrueType fonts of the `texmf` trees are walked instead.
+ * The font files come from the system font folders, walked, plus fontconfig (`fc-list`)
+ * and the Windows registry where present. With TeX (`kpsewhich` or `luaotfload-tool`),
+ * the files of the LuaLaTeX font database are added too. Each file's faces and family
+ * names are read from the file itself. Type 1 fonts are left out. The result is cached in
+ * `fonts.json` with a fingerprint of the files, so a changed font list rescans.
  *
- * Each file's header is read for its faces (a `.ttc` or `.otc` holds several), each
- * face's family name from its `name` table, and its table directory for `MATH`. Type 1
- * fonts and anything that is not an OpenType or TrueType file are left out. The result
- * is cached in `fonts.json` with a fingerprint of the files (paths, sizes, times), so a
- * font installed or removed later makes the scan run again.
- *
- * The macOS and Windows locations and the `reg query` parsing come from documentation
- * and have not been run on those systems.
+ * The macOS and Windows locations and the `reg query` parsing have not been run on those
+ * systems.
  */
 
 /** The file extensions (lower case) of the font files that are read. */

@@ -57,7 +57,7 @@ export type Nav = {
 const NavContext = createContext<Nav | null>(null)
 
 
-/** Whether the reading screen is the one on top; only the top screen takes keys. */
+/** Whether the calling screen is on top. Only the top screen takes keys. */
 const ActiveContext = createContext<boolean>(true)
 
 /**

@@ -10,7 +10,7 @@ import { type Row, rowValue } from "../../store/lists.js"
 import type { LegendItem } from "../../ui/grid.js"
 import { type Choice, Dropdown } from "../../ui/input.js"
 
-/** The rows the open finder takes under the table: its field, 4 names and the status. */
+/** The rows the open finder takes under the table: field, error row, 4 names, status. */
 export const FIND_ROWS = 7
 
 /** The names the finder lists at most. */

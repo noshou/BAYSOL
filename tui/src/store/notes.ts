@@ -47,10 +47,9 @@ function noteTitleProblem(title: string): string | undefined {
 }
 
 /**
- * What is wrong with the `"notes"` value of a file: not an array,
- * a note that is not a map of a title and a text that are strings, a title
- * [[noteTitleProblem]] refuses or a title that another note has (without regard to case).
- * There is no limit on the number of notes or on the length of a text.
+ * What is wrong with the `"notes"` value of a file: not an array, a note that is not a
+ * map of two strings, a title [[noteTitleProblem]] refuses, or a repeated title (case
+ * ignored). There is no limit on the number of notes or on the length of a text.
  *
  * @param value - the value of the key, `undefined` for a file without notes.
  * @returns the message, or `undefined`.
@@ -79,9 +78,8 @@ export function notesProblem(value: unknown): string | undefined {
 // ========================================================================================
 
 /**
- * What is wrong with a title for the note at a place in a list: the rules of
- * [[noteTitleProblem]], and a title that another note has. A note may keep its title, or
- * change only its case.
+ * What is wrong with a title for the note at a place in a list: [[noteTitleProblem]]'s
+ * rules, and a title another note has. A note may keep its title or change only its case.
  *
  * @param notes - the notes (or table rows holding a `title`).
  * @param title - the title typed.

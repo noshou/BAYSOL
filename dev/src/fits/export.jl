@@ -481,6 +481,8 @@ end
 # The keywords of `runModel` that the scripts set, by the setting each one is.
 const _SCRIPT_KEYWORDS = Dict(
     "δ" => "TARGET_ACCEPT",
+    "nAdapt" => "N_ADAPT",
+    "nDraws" => "N_DRAWS",
     "retryNAdapt" => "RETRY_N_ADAPT",
     "retryNDraws" => "RETRY_N_DRAWS",
     "chainStartRadii" => "CHAIN_START_RADII",
@@ -538,9 +540,13 @@ function reference_label(text)
 end
 
 """
-The sampler settings a fitting script gives to `runModel(...)`, as the `settings.json`
-of its project: `δ = 99` is `TARGET_ACCEPT`, `retryNAdapt`, `retryNDraws` and
-`chainStartRadii` are the settings of those names, and a `ladder = (<class> = ((name =
+The sampler settings a fitting script gives to `runModel(...)`, as the
+`settings.json` of its project: `δ = 99` is `TARGET_ACCEPT`, `retryNAdapt`,
+`retryNDraws` and `chainStartRadii` are the settings of those names, `nAdapt` and
+`nDraws` are `N_ADAPT` and `N_DRAWS`, and `nSamples` (the total, warm-up included)
+is `N_DRAWS = nSamples - nAdapt`. The two positional numbers of `runModel(s,
+nSamples, nAdapt)` count when they are literals (a name such as `nSamples` is the
+default of the run and sets nothing). A `ladder = (<class> = ((name =
 "...", overrides = (SETTING = value,)),),)` keyword replaces that class in `LADDER`
 (`defaultLadder`, the other classes stay). A keyword that is not understood is an error:
 an override must never be dropped silently.
@@ -579,13 +585,25 @@ function script_overrides(text::AbstractString, defaultLadder = nothing)
         out["LADDER"] = ladder
         call = call[1:(first(findfirst("ladder", call))-1)]
     end
+    # the positional `nSamples` and `nAdapt`, when they are literal numbers
+    positional = strip.(split(first(split(call, ';')), ','))
+    literal(s) = occursin(r"^\d+$", s) ? parse(Int, s) : nothing
+    nSamples = length(positional) >= 2 ? literal(positional[2]) : nothing
+    nAdapt = length(positional) >= 3 ? literal(positional[3]) : nothing
+    nAdapt === nothing || (out["N_ADAPT"] = nAdapt)
     for k in eachmatch(r"(δ|\w+)\s*=\s*(\([^)]*\)|[\d.]+)", call)
+        k[1] == "nSamples" && (nSamples = parse(Int, k[2]); continue)
         name = get(_SCRIPT_KEYWORDS, k[1], nothing)
         name === nothing && error("runModel keyword `$(k[1])` has no setting")
         nums = [parse(Float64, x.match) for x in eachmatch(r"[\d.]+", k[2])]
         out[name] =
             startswith(k[2], "(") ? nums :
             (isinteger(nums[1]) ? Int(nums[1]) : nums[1])
+    end
+    if nSamples !== nothing
+        warm = get(out, "N_ADAPT", default_setting("N_ADAPT"))
+        nSamples > warm || error("nSamples ($nSamples) must exceed nAdapt ($warm)")
+        out["N_DRAWS"] = nSamples - warm
     end
     return out
 end
@@ -742,6 +760,14 @@ function write_run(
     )
     rm(stage; recursive = true)
     return archive
+end
+
+"""
+The default value of the setting `name` in the terminal interface (`default_settings.json`).
+"""
+function default_setting(name::AbstractString)
+    file = joinpath(root(), "tui", "assets", "data", "default_settings.json")
+    return JSON3.read(read(file, String))[Symbol(name)][:default]
 end
 
 "The default `LADDER` setting of the terminal interface (its `default_settings.json`)."

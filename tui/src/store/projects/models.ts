@@ -32,10 +32,9 @@ import { lockedIn } from "./project-folders.js"
 
 /**
  * The models of a project: the structure files (`.cif` or `.pdb`) in its `models.7z`
- * archive (`store/packs.ts`; `notes/models-7z.md`), or, for a project that has no archive
- * yet, in its old `models/` folder. A model is always a COPY of the user's file; it leaves
- * the list only by [[deleteModel]]. No archive, an empty one and a missing folder all mean
- * no models. The old folder is never changed or removed here.
+ * archive, or in the old `models/` folder while there is no archive. A model is always a
+ * COPY of the user's file. It leaves the list only by [[deleteModel]]. The old folder is
+ * never changed here.
  */
 
 /** The file extensions a model may have, lower case, without the dot. */
@@ -144,10 +143,8 @@ export function modelPathProblem(
 }
 
 /**
- * Adds a copy of a file to the project's `models.7z` (made if need be, from the old
- * `models/` folder plus the file, which stays) under the same name, as one atomic
- * rewrite of the archive under its lock. The original is not touched and no model is
- * overwritten.
+ * Adds a copy of a file to the project's `models.7z` under the same name, as one atomic
+ * rewrite under the lock. The original stays. No model is overwritten.
  *
  * @param projectDir - the project's folder.
  * @param path - the file to copy.
@@ -233,8 +230,8 @@ export function deleteModel(projectDir: string, modelName: string): boolean {
 // ========================================================================================
 
 /**
- * The files Julia generates from the models (the canonical `.pdb` of a `.cif`, the
- * `.pka` of PROPKA, the hydrogenated `<stem>_pH<pH>_<ff>_<method>.pdb` with its
+ * The files Julia generates from the models (the `.cif` of a `.pdb` model, the `.pka` files
+ * of PROPKA, the hydrogenated `<stem>_<tag>_pH<pH>_<ff>_<method>.cif` with its
  * `.balance`) are kept in `models.7z` under this folder name, so [[listModels]] (which
  * accepts no entry with a `/`) never shows them. See `notes/models-7z.md`.
  */
@@ -254,9 +251,10 @@ const stemOfModel = (file: string): string => {
 
 /**
  * Whether a generated file (its plain name) comes from the model with this stem: the
- * stem's own `.pdb` and `.pka`, or anything that starts `<stem>_` (pH, model and chain
- * variants). A stem that is a prefix of another model's takes that one's files too: the
- * price is a repeated hydrogenation, never a stale file.
+ * stem's own `.pdb` (a cache of an older version) and `.pka`, or anything that starts
+ * `<stem>_` (the `.cif` of a `.pdb` model, pH, model and chain variants). A stem that is a
+ * prefix of another model's takes that one's files too: the price is a repeated
+ * hydrogenation, never a stale file.
  */
 function generatedFrom(stem: string, file: string): boolean {
     return file === `${stem}.pdb` || file === `${stem}.pka` || file.startsWith(`${stem}_`)

@@ -131,10 +131,7 @@ export function wrapLine(line: string, columns: number): string[] {
     return pieces.map((piece, i) => " ".repeat(lead + (i === 0 ? 0 : 2)) + piece)
 }
 
-/**
- * The note that tells a cap was reached while typing a `what` (`name`, `text`). The one
- * place the wording lives.
- */
+/** The note shown when a cap is reached while typing a `what` (`name`, `text`). */
 export function tooLong(what: string, max: number): string {
     return `${what} too long (${max} at most)`
 }
@@ -324,11 +321,9 @@ export function writeTerminal(sequence: string): boolean {
 // ========================================================================================
 
 /**
- * Opening a terminal emulator that runs a command, for a program started without a
- * terminal (from a desktop icon, say): which emulator to use on Linux (the user's
- * choice, the desktop's, then every known one), how each is told to run a command, and
- * the command lines for each system. The command lines are built from the
- * programs' documentation.
+ * Opens a terminal emulator that runs a command, for a program started without a terminal
+ * (a desktop icon, say). On Linux the emulator is the user's choice, then the desktop's,
+ * then any known one. The command lines come from each program's documentation.
  */
 
 /** The environment variable set in a terminal this program opened, so that the copy

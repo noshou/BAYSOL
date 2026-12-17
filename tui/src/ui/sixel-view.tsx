@@ -30,6 +30,9 @@
 // measured again after every commit, so a moved area is drawn where it is now. On a resize
 // the painter forgets its picture (the screen shows the text view until the size and the
 // cell size have settled, `ui/cell-size.ts`, and then makes a picture for the final size).
+// Some terminals keep sixel pixels in cells that Ink does not write again (Ink erases only
+// the lines it knows), so the next frame after a resize is preceded, in the same write, by
+// a clear of the whole alternate screen ([[WIPE]]); Ink writes its whole frame after it.
 // Nothing is written outside the terminal's size, a picture larger than its area is never
 // drawn, and the whole area is filled with the theme's colour before the picture, so no
 // strip of the terminal's own background shows beside or under it.
@@ -50,6 +53,12 @@ const ESU = `${ESC}[?2026l`
 
 /** A write made only of escape sequences (a cursor move or show/hide): not a frame. */
 const ONLY_ESCAPES = new RegExp(`^(?:${ESC}\\[[?0-9;]*[A-Za-z])+$`)
+
+/**
+ * Clears the whole screen and puts the cursor back where it was (Ink's line count stays
+ * true). Used in the alternate screen only, which Ink owns completely.
+ */
+const WIPE = `${ESC}7${ESC}[2J${ESC}8`
 
 /** The milliseconds after Ink's last write before the image is drawn again. */
 const REPAINT_DELAY_MS = 30
@@ -178,6 +187,8 @@ export class SixelPainter {
     /** Inside one of Ink's synchronized updates, and a frame was written in it. */
     private inUpdate = false
     private frameInUpdate = false
+    /** A resize came while a picture was shown: the next frame follows a wipe. */
+    private wipeNext = false
 
     /**
      * @param stream - the terminal.
@@ -203,12 +214,15 @@ export class SixelPainter {
     }
 
     /**
-     * A resize: Ink writes its frame again at the new size, which wipes the picture, and
-     * the area it was drawn for no longer is where or what it was. It is forgotten (not
-     * erased: that would blank cells that now hold text); the screen draws a new one.
+     * A resize: Ink writes its frame again at the new size, and the area the picture was
+     * drawn for no longer is where or what it was. The picture is forgotten (not erased
+     * now: that would blank cells that now hold text); the screen draws a new one. A
+     * terminal may keep pixels in cells that Ink does not write again, so the next frame is
+     * written after a wipe of the screen ([[WIPE]]), in the same write.
      */
     private readonly onResize = (): void => {
         this.cancel()
+        if (this.current !== undefined) this.wipeNext = true
         this.current = undefined
     }
 
@@ -240,6 +254,12 @@ export class SixelPainter {
             this.frameInUpdate = false
             return args
         }
+        if (this.wipeNext && chunk !== BSU && chunk !== ESU && !ONLY_ESCAPES.test(chunk)) {
+            // the first frame after a resize: the whole screen is cleared before it
+            this.wipeNext = false
+            if (this.inUpdate) this.frameInUpdate = true
+            return [WIPE + chunk, ...args.slice(1)]
+        }
         const now = this.current
         if (chunk === ESU) {
             const wrote = this.frameInUpdate
@@ -260,6 +280,7 @@ export class SixelPainter {
     detach(): void {
         this.cancel()
         this.stream.off?.("resize", this.onResize)
+        this.wipeNext = false
         if (this.original !== undefined) this.stream.write = this.original
         this.original = undefined
         this.current = undefined
@@ -297,6 +318,7 @@ export class SixelPainter {
      */
     show(p: Placement): void {
         this.attach()
+        this.wipeNext = false // no frame came after the resize: nothing was rewritten
         const now = this.current
         if (
             now !== undefined &&

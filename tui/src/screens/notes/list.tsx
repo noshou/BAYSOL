@@ -43,13 +43,13 @@ const CHARS_WIDTH = 7
  * `onSave` (a project writes its file, a buffer or a recipe takes it as an unsaved change
  * of its own table).
  *
- * Keys: up and down move; Enter opens the note in the [[NotesEditor]] (`^w` there, or
- * leaving it, saves the list through `onSave` at once); `^n` asks a title (`note 1`,
- * `note 2`, ... to start from) and opens a new, empty note; `shift+m` renames the note;
- * `^r` marks the row to go (`-`, undone by `^u`, gone at `^w`); `/` finds a row and
- * `z` puts them in alphabetical order; `^w` saves; `^x` goes back, asking first when
- * something is unsaved. A title is not blank, at most 40 characters, without control
- * characters and unique among the notes (case does not matter).
+ * Keys: up and down move. Enter opens the note in the [[NotesEditor]]. `^w` there, or
+ * leaving the editor, saves the list through `onSave` at once. `^n` asks for a title
+ * (`note 1`, `note 2`, ... as a start) and opens a new, empty note. `shift+m` renames the
+ * note. `^r` marks the row to go (`-`, undone by `^u`, gone at `^w`). `/` finds a row.
+ * `shift+s` sorts the rows. `^w` saves. `^x` goes back, asking first when something is
+ * unsaved. A title is not blank, has at most [[NOTE_TITLE_MAX]] characters, has no
+ * control characters and is unique among the notes (case does not matter).
  *
  * @param props.owner - whose notes they are, shown as the subtitle and in the editor's
  *     title.

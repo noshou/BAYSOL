@@ -201,6 +201,10 @@ test("pixelBox cuts the height to whole bands; zoomLevels limits the raster", ()
     assert.deepEqual(zoomLevels(box), [1, 1.5, 2, 3, 4])
     const big = pixelBox(400, 100, { width: 20, height: 40 })
     assert.deepEqual(zoomLevels(big), [1])
+    // a font zoom is the first level; the largest raster limits it
+    assert.deepEqual(zoomLevels(box, 1.5), [1.5, 2.25, 3, 4.5])
+    assert.deepEqual(zoomLevels(box, 10), [4])
+    assert.deepEqual(zoomLevels(big, 2), [1])
 })
 
 test("maxPanCells and centreCells", () => {

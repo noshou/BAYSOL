@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The one-line text input: the text and cursor of an input as a value, the hook that keeps
-// it as state (paste and keys), and the field that draws it.
+// The one-line text input: the text and cursor as an immutable value, the hook that keeps
+// it as state, and the field that draws it.
 //
-// Contents:
-//   1. `TextBuffer`: the text and cursor of an input as an immutable value
-//   2. `useTextBuffer`: the buffer as state, with paste and key handling
-//   3. `TextField`: draws a buffer with its cursor
 
 import { Text, usePaste } from "ink"
 import { type ReactNode, useCallback, useState } from "react"

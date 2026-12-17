@@ -80,6 +80,14 @@ end
     @test o["LADDER"]["divergent"][1]["overrides"]["SAMPLE_C1"] === true
     @test haskey(o["LADDER"], "stepCollapse")
     @test_throws ErrorException X.script_overrides("runModel(s, n, m; bogus = 3)")
+    # the number of iterations: literal positional numbers, or keywords
+    @test X.script_overrides("runModel(s, 1500, 500)") ==
+          Dict("N_ADAPT" => 500, "N_DRAWS" => 1000)
+    @test X.script_overrides("runModel(s, nSamples, nAdapt; nSamples = 2000)") ==
+          Dict("N_DRAWS" => 1700)           # the default N_ADAPT of 300 is the warm-up
+    @test X.script_overrides("runModel(s, n, m; nAdapt = 100, nDraws = 900)") ==
+          Dict("N_ADAPT" => 100, "N_DRAWS" => 900)
+    @test_throws ErrorException X.script_overrides("runModel(s, 200, 300)")
     # settings.json holds them per sheet, each as {"value": ...}, never flat
     @test X.settings_table(Dict{String,Any}()) == Dict()
     t = X.settings_table(Dict("TARGET_ACCEPT" => 70, "LADDER" => Dict("generic" => Any[])))
