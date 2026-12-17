@@ -495,6 +495,12 @@ end
     @test [j[:name] for j in plain[1:2]] == ["linux-x64", "continue linux-x64"]
     @test plain[3][:name] == "plan" && plain[2][:status] == "queued"
     @test GhCi.named_job(plain, "continue linux-x64") !== nothing
+    # a skipped job keeps the template of its name: the system is the caller's name
+    skipped = GhCi.plain_jobs([
+        Dict(:name => "linux-x64 / continue \${{ inputs.name }}", :status => "completed"),
+        Dict(:name => "macos-x64 / logs \${{ inputs.name }}", :status => "completed"),
+    ])
+    @test [j[:name] for j in skipped] == ["continue linux-x64", "logs macos-x64"]
 end
 
 @testset "ci.yml calls system.yml once for each system, with the table of the runners" begin

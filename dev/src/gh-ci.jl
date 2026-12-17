@@ -238,7 +238,9 @@ end
 
 The jobs with plain names. A job of a called workflow (`.github/workflows/system.yml`) is
 named `<system> / <job>` on GitHub; the part up to the last ` / ` goes, so `linux-x64 /
-continue linux-x64` is `continue linux-x64`. A plain name stays as it is.
+continue linux-x64` is `continue linux-x64`. A plain name stays as it is. GitHub does
+not fill in the name of a job that it skips: `linux-x64 / continue \${{ inputs.name }}`
+becomes `continue linux-x64` (the system is the part before the ` / `).
 """
 function plain_jobs(jobs)
     plain(j) = begin
@@ -246,7 +248,10 @@ function plain_jobs(jobs)
         i = findlast(" / ", name)
         i === nothing && return j
         d = Dict{Symbol,Any}(Symbol(k) => v for (k, v) in pairs(j))
-        d[:name] = name[(last(i)+1):end]
+        d[:name] = replace(
+            name[(last(i)+1):end],
+            "\${{ inputs.name }}" => name[1:(first(i)-1)],
+        )
         return d
     end
     return Any[plain(j) for j in jobs]
