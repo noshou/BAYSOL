@@ -163,7 +163,38 @@ First test for Molly.jl: minimize a short DNA duplex, RNA duplex and hybrid dupl
 ### Further ahead
 
 - [ ] Ensemble modelling.
+- [ ] Polydispersity: fit a sample with particles of more than one size or oligomeric state (for example, monomer and dimer), with the fraction of each as a fitted parameter. Details below.
 - [ ] A distroless container image (below).
+
+#### Polydispersity
+
+A plan, not a feature: nothing here is designed in detail, built or tested.
+
+Today BAYSOL fits one structure to one curve, so it assumes that all particles in the sample are the same. A sample with a monomer and a dimer, or with a complex that is partly apart, does not agree with this assumption. The fit then gets a high χ², or the nuisance parameters move to hide the error.
+
+The first version is a mixture of a small number of known structures:
+
+- The user gives one `.pdb` or `.cif` model for each species.
+- The curve is the sum of the curves of the species: I(q) = scale × Σ nᵢ Iᵢ(q) + background, where nᵢ is the number fraction of species i and the fractions add to 1.
+- The sampler gets the fractions as new parameters, with a prior on the set of fractions (for example, Dirichlet). The user can give a prior from another measurement, such as SEC-MALS or analytical ultracentrifugation.
+- The buffer density is one value for all species.
+- The report gives the posterior of each fraction, as a number fraction and as a volume fraction.
+
+The second step is a spread, like the polydispersity function of [SasView](https://www.sasview.org). SasView gives a size parameter of a shape model (for example, a radius) a distribution, such as Gaussian, lognormal or Schulz, and fits its width. An atomic model has no radius to vary, so in BAYSOL:
+
+- The user gives a series of structures along one variable (for example, the number of subunits or the length of a DNA duplex).
+- The fraction of each structure comes from the distribution. The sampler fits the center and the width, not one fraction for each structure.
+- This has two parameters for any number of structures, but it assumes the form of the distribution.
+
+Questions to answer before the design:
+
+- One set of hydration-shell contrasts and one `c1` for all species, or one set for each species? One set has fewer parameters.
+- When can the data separate the fractions? Species with almost the same shape give almost the same curve. The report must say when a fraction is not constrained.
+- How to compare one, two or more species, so that an extra species is not added only to lower χ².
+- The calculation time and the memory increase with the number of species.
+- Validation: synthetic mixtures with known fractions, then measured mixtures. Compare with OLIGOMER (ATSAS), which fits volume fractions from the curves of known components.
+
+Not part of these two steps: a distribution over shapes with no atomic model, structures that change shape (see ensemble modelling), and interactions between particles (a structure factor).
 
 ## To do in a future release, after the bug fixes: a distroless container image
 
