@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Buffer templates: from a standard buffer (Tris, HEPES, phosphate, PBS ...), its
-// concentration and the pH, the rows of the solutes table, as the fitting scripts work
-// them out by hand (`test/fitting_tests/SASDRJ8`, `SASDAX2`, `SASDMJ9`). Pure: no screen,
-// no file but the constants asset (constants and sources: `notes/buffer-templates.md`).
+// Buffer templates: a standard buffer (Tris, HEPES, phosphate, PBS ...) at a concentration
+// and pH, as rows of the solutes table. The rows follow the hand method of the fitting
+// scripts (`test/fitting_tests/SASDRJ8`, `SASDAX2`, `SASDMJ9`). Pure: no screen, and no
+// file except the constants asset (`notes/buffer-templates.md`).
 //
-// The method: each group's pK moves from 25 °C to the temperature the pH was set at
-// (Clarke and Glew, from `dH` and `dCp`); the species come from the ladder of the steps,
-// `[B]/[A] = 10^(pH - pK) γ(zA) / γ(zB)`, with Davies activity coefficients
-// `log γ = -A z² (√I / (1 + √I) - 0.3 I)` at the ionic strength of the whole recipe,
-// solved self-consistently; the counter-ion balances the charge (chloride for a positive
-// net charge, sodium or potassium for a negative one). σ combines, in quadrature and by
-// central differences, σ(pH), ±3 °C, ±0.02 pK, ±30 % of the Davies shift and the
-// concentration's uncertainty.//
+// The method: each group's pK moves from 25 °C to the set temperature (Clarke and Glew).
+// The species follow the ladder of steps, `[B]/[A] = 10^(pH - pK) γ(zA) / γ(zB)`, with
+// Davies activity coefficients at the ionic strength of the whole recipe, solved by
+// iteration. A counter-ion balances the charge. σ adds in quadrature the σ(pH), ±3 °C,
+// ±0.02 pK, ±30 % of the Davies shift, and the concentration's uncertainty.
+//
 // Contents:
 //   1. The asset and the list of templates offered
 //   2. The numerics: pK(T), Davies, the species, the self-consistent ionic strength

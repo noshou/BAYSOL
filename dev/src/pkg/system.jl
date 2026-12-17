@@ -134,7 +134,6 @@ function png_pixels(bytes::AbstractVector{UInt8})::Int
     return w == h ? w : 0
 end
 
-_be32(n) = collect(reinterpret(UInt8, [hton(UInt32(n))]))
 _le16(n) = collect(reinterpret(UInt8, [htol(UInt16(n))]))
 _le32(n) = collect(reinterpret(UInt8, [htol(UInt32(n))]))
 

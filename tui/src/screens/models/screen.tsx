@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The model screen of a project, modelled on the data screen: the facts of the current
-// model, then the options (load a model, change a model, its settings). The reference fit
-// is the project's ONE (the data screen edits it), so the model has no reference rows. The
-// path prompt, the picker and the delete of the models list stay in `list.tsx`, which
-// "load a model" opens.
+// The model screen of a project, modelled on the data screen. It shows the facts of the
+// current model and its options: load, change, remove and settings. The reference fit is
+// the project's one, and the data screen edits it, so this screen has no reference rows.
+// `load a model` opens `list.tsx`, which has the path prompt, the picker and the list.
 
 import { Box, Text } from "ink"
 import { type ReactNode, useMemo, useState } from "react"
@@ -101,9 +100,9 @@ export function ModelScreen({ project }: { project: ProjectRef }): ReactNode {
     const { note, say, clear } = useNote()
     const [picking, setPicking] = useState(false)
     const [current, setCurrent] = useState<string | undefined>()
-    // asking whether the current model is removed;
-    // bumped when one was, to read the list again
+    // true while the screen asks whether the current model is removed
     const [confirming, setConfirming] = useState(false)
+    // bumped after a delete, to read the list again
     const [version, setVersion] = useState(0)
     // read again when this screen is shown again (a load, a delete, a settings sheet)
     // biome-ignore lint/correctness/useExhaustiveDependencies: these only re-read

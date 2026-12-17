@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * The store side of the runs of a project: the run list and the one deletion of a run, the
- * options of the logs menu and the restores that put a run's inputs back into the project,
- * and the runs and models of `open... > open runs`. A run's files are read from its
- * archive or from its plain folders alike (`run/archive.ts`), read here and never
- * written. Tolerant: a run or model folder
- * that vanishes is skipped or has no workbook, and nothing here throws for a run that is
- * odd.
+ * The store side of the runs of a project: the run list, the one deletion of a run, the
+ * logs menu options, the restores that put a run's inputs back, and the runs and models of
+ * `open runs`. Files are read from the archive or the plain folder (`run/archive.ts`) and
+ * never written. A run or model folder that vanishes is skipped, and nothing here throws
+ * for an odd run.
  *
- * Contents: 1. the state of a run, the run list and the deletion; 2. the files of a run
- * (its own, flat); 3. the options of the logs menu
- * (`runItems`, `conditionsText`); 4. the restores
- * (`restoreSettings`, `restoreBuffer`, `restoreUnits`); 5. the runs and
- * models (`listOpenRuns`, `openRows`, `firstErrorLine`).
+ * Contents: 1. the run state, list and deletion; 2. the files of a run; 3. the logs menu
+ * options; 4. the restores; 5. the runs and models of `open runs`.
  */
 
 import { lstatSync, readdirSync, rmSync } from "node:fs"

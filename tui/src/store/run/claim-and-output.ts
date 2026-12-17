@@ -52,10 +52,9 @@ import { runStamp } from "./stamp.js"
 // ========================================================================================
 
 /**
- * Starting a run, before any process exists: the NAME of the run folder, the CLAIM of it
- * (one locked step that scans for a live run and makes the folder, so two copies cannot
- * both win) and the SNAPSHOT of the inputs (Julia reads only that copy, so editing the
- * project during a run changes nothing). Rules: notes/run-design.md, "Concurrency".
+ * Starting a run, before any process exists: the run folder NAME, the CLAIM of it (one
+ * locked step, so two copies cannot both win), and the SNAPSHOT of the inputs (Julia reads
+ * only the copy). See notes/run-design.md, "Concurrency".
  */
 
 /**
@@ -129,14 +128,9 @@ function snapshotFiles(projectDir: string): [string, string][] {
 }
 
 /**
- * Copies the inputs of a run into its flat folder (reference fits as
- * `reference-fit-<file>`), each under the lock of its own file (`settings.json`,
- * `buffer.json`, then `data.tsv` outside `data.json`, the data writer's order), so a
- * save in another copy is waited for. A project without `settings.json` gets `{}` (the
- * defaults). `model-settings.json`, `model-references.json`, the reference curves
- * (`reference-fit.7z` or the old folder) and `project.json` are copied when present. The
- * models are not copied: Julia lists them in `models.json` when the run starts, except for
- * a project that keeps them in `models.7z` ([[stageModels]] writes that file).
+ * Copies the inputs of a run into its flat folder, each under the lock of its own file.
+ * A project without `settings.json` gets `{}`. The models are not copied here, except
+ * from a project that keeps them in `models.7z` ([[stageModels]]).
  *
  * @throws if a file the run needs (`buffer.json`, `data.tsv`, `data.json`) is missing,
  *     [[FileInUseError]], `ProjectGoneError`.

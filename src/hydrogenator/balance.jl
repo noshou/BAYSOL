@@ -244,17 +244,23 @@ function restoreDroppedAtoms!(inPath::AbstractString, outPath::AbstractString)
 end
 
 """
-The number of heavy atoms of the .pdb at `path` ([`_heavyAtomsByResidue`](@ref)), counted
-after [`sanitizedCopy`](@ref) with `waters = true`. So two chains that reuse an id count
-twice, and waters (which the hydrogenation step removes) not at all.
+The number of heavy atoms of the structure at `path` (a `.cif` or a `.pdb`), without waters
+(which the hydrogenation step removes) and without the later copies of an atom name in a
+residue (alternate locations count once). Chains of a `.pdb` that reuse an id in another TER
+block count apart.
 """
 function heavyAtomCount(path::AbstractString)
-    tmp = mktempdir()
-    try
-        copy = joinpath(tmp, "copy.pdb")
-        p = sanitizedCopy(path, copy; waters = true) === nothing ? path : copy
-        return sum(length, values(_heavyAtomsByResidue(p)); init = 0)
-    finally
-        rm(tmp; recursive = true, force = true)
+    seen = Set{Tuple{Int,String,String,String}}()
+    for a in _scanAtoms(path).atoms
+        a.resname in WATER_NAMES && continue
+        (
+            a.element in ("H", "D") ||
+            (
+                isempty(a.element) && !isempty(a.name) &&
+                first(lstrip(isdigit, a.name)) in "HD"
+            )
+        ) && continue
+        push!(seen, (a.block, a.chain, a.num, a.name))
     end
+    return length(seen)
 end

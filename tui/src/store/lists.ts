@@ -37,19 +37,16 @@ import { isStructureFile, structureFasta } from "./structure-sequences.js"
 
 /**
  * A strict reader of FASTA and FASTQ text for the DNA, RNA and protein rows of the
- * buffer. [[parseText]] and [[parseFile]] give every record as a [[Sequence]], or an
- * error of at most 22 characters (a 24-character border note). One record, one row.
+ * buffer. [[parseText]] and [[parseFile]] give each record as a [[Sequence]], or an error
+ * of at most 22 characters. One record, one row.
  *
- * Alphabets are the ones the Julia code accepts: DNA `A C G T` plus the IUPAC codes
- * `R Y S W K M B D H V N`; RNA with `U` for `T`; protein the twenty residues, `U`, `O`
- * and `B J Z`. `*` and `X` (protein) are placeholders: kept, but no residue. One lint
- * serves typed text, pasted text and files: the header is dropped, letters upper-cased,
- * white space and numbering digits dropped, nothing else repaired (an error names the
- * character and its place). A text with no header is one sequence; there is no length cap.
+ * The alphabets are those the Julia code accepts. `*` and `X` (protein) are placeholders:
+ * kept, but not residues. Typed text, pasted text and files share one lint: the header is
+ * dropped, letters are upper-cased, white space and numbering digits are dropped, and
+ * nothing else is repaired. A text with no header is one sequence.
  *
- * FASTA: a `>` header, then the sequence on one or more lines. FASTQ: strict four-line
- * records (`@id`, sequence, `+`, quality of the same length); only the sequence is
- * kept. The id is the header up to the first white space. CRLF is fine.
+ * FASTA: a `>` header, then the sequence. FASTQ: strict four-line records; only the
+ * sequence is kept. The id is the header up to the first white space.
  */
 
 /** A kind of sequence. */
@@ -343,8 +340,8 @@ export function summary(kind: SequenceKind, letters: string, width: number): str
 // 2. Typed paths: check and complete
 // ========================================================================================
 
-// The one place that checks a typed path and completes it; the model prompt and the add
-// flow's sequence prompt differ only in file filter and message budget.
+// The one place that checks and completes a typed path. The prompts differ only in their
+// file filter and message budget.
 
 /** The most hints [[hintsFor]] gives. */
 const maxHints = 50
@@ -509,16 +506,12 @@ export type ListSpec<T> = {
 
 /**
  * A JSON file holding a list of entries under one key of an object (a project's buffer,
- * the custom solutes):
+ * the custom solutes): `{"<key>": [entry, ...], ...other keys kept...}`.
  *
- *     {"<key>": [entry, entry, ...], ...other keys kept as they are...}
- *
- * - read, plain or `{track: true}` (the version read is the base the next write checks);
+ * - read, plain or `{track: true}` (the version read is the base of the next write);
  * - write under the file's lock through a temporary file, other keys kept;
- * - a file that cannot be used (not JSON, not a map, a refused entry, a repeated name,
- *   more than [[MAX_ROWS]]) is reported ([[UnusableFileError]]) and never written over;
- *   [[ListFile.reset]] moves it aside;
- * - removing one entry by name, and one read-change-write step ([[ListFile.update]]).
+ * - an unusable file is reported ([[UnusableFileError]]) and never written over;
+ * - remove one entry by name, or run one read-change-write step ([[ListFile.update]]).
  *
  * A missing or empty file is an empty list. One instance serves every folder.
  *
@@ -712,16 +705,14 @@ export class ListFile<T> {
 // 5. Drafts
 // ========================================================================================
 
-// The rows of a table being edited, with what has not been saved. A row is
+// The rows of a table being edited, and what has not been saved. A row is
 // `{ saved, draft, removed }`:
 //
-//   saved    what the file has (`undefined` for a row added since the last save)
-//   draft    what the row was edited to (`undefined` when it stands at what was saved)
-//   removed  the row is to go at the next save (shown with `-`); until then `undo`
-//            brings it back
+//   saved    the file's item (`undefined` for a row added since the last save)
+//   draft    the edited item (`undefined` when it stands at what was saved)
+//   removed  the row goes at the next save (shown with `-`); `undo` brings it back
 //
-// A row shows `*` while new or drafted, `-` while to be removed. `Drafts` is immutable
-// (every change returns a new one), which suits state in a React hook.
+// `Drafts` is immutable: every change returns a new one, which suits a React hook.
 
 /** The mark of a row: `-` to be removed, `*` new or edited. */
 export type Mark = "-" | "*"

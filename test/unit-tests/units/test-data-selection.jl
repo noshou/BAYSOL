@@ -11,7 +11,7 @@ include(joinpath(@__DIR__, "..", "testsetup.jl"))
 
 using BAYSOL.MolecularStructure:
     LocalPathSource, StructureSourceError, resolveStruct,
-    keepChains, loadMolecule, nAtoms
+    keepChains, loadMolecule, nAtoms, readCif, writeCif
 using BAYSOL.BulkElectronDensity: Solute, NonBiological
 using BAYSOL.Pipeline:
     _checkedValue, settingKind, _selectCurve, _applyKeywords!,
@@ -200,8 +200,12 @@ end
                 ],
                 ["END"],
             )
-            file = joinpath(cache, "chains.pdb")
-            write(file, join(two, "\n") * "\n")
+            pdb = joinpath(cache, "chains.pdb")
+            write(pdb, join(two, "\n") * "\n")
+            file = resolveStruct(LocalPathSource(pdb))          # the .cif of the file
+            nRows(path) = length(readCif(path)["_atom_site.id"])
+            groups(path) = readCif(path)["_atom_site.group_PDB"]
+            authIds(path) = readCif(path)["_atom_site.auth_asym_id"]
 
             @testset "no chains: the path itself, nothing written" begin
                 before = readdir(cache)
@@ -211,27 +215,26 @@ end
             end
             @testset "a subset of the chains" begin
                 a = keepChains(file, ("A",))
-                @test dirname(a) == cache && endswith(a, ".pdb")
-                @test occursin("chains.pdb"[1:(end-4)] * "_chainsA_", basename(a))
-                @test count(l -> startswith(l, "ATOM"), readlines(a)) == length(atoms)
-                @test !any(l -> startswith(l, "HETATM"), readlines(a))
+                @test dirname(a) == cache && endswith(a, ".cif")
+                @test occursin(splitext(basename(file))[1] * "_chainsA_", basename(a))
+                @test nRows(a) == length(atoms)
+                @test !("HETATM" in groups(a))
                 @test nAtoms(loadMolecule(a)) == nAtoms(loadMolecule(_DS_CRAMBIN))
                 b = keepChains(file, ["B"])
-                @test count(l -> startswith(l, "ATOM"), readlines(b)) == 100
-                @test all(
-                    l -> l[22] == 'B',
-                    filter(l -> startswith(l, "ATOM"), readlines(b)),
-                )
+                @test nRows(b) == 100
+                @test all(==("B"), authIds(b))
                 ab = keepChains(file, ("B", "A"))
-                @test count(l -> startswith(l, "ATOM"), readlines(ab)) ==
-                      length(atoms) + 100
+                @test nRows(ab) == length(atoms) + 100
                 @test ab == keepChains(file, ("A", "B"))        # the order is no matter
                 # the same call is the same file (reused, not rewritten)
                 @test keepChains(file, ("A",)) == a
+                # the water carries chain C: it comes with that id
+                @test nRows(keepChains(file, ("C",))) == 1
             end
             @testset "the name follows the content" begin
-                other = joinpath(mktempdir(), "chains.pdb")        # same stem, other file
-                write(other, join(two[1:50], "\n") * "\nEND\n")
+                otherPdb = joinpath(mktempdir(), "chains.pdb")     # same stem, other file
+                write(otherPdb, join(two[1:50], "\n") * "\nEND\n")
+                other = resolveStruct(LocalPathSource(otherPdb))
                 @test keepChains(other, ("A",)) != keepChains(file, ("A",))
             end
             @testset "case counts, and a missing chain is an error that lists them" begin
@@ -240,6 +243,23 @@ end
                 @test occursin("A, B", e.msg) || occursin("A, B, C", e.msg)
                 e = errorOf(() -> keepChains(file, ("A", "Z")))
                 @test e isa StructureSourceError && occursin("Z", e.msg)
+            end
+            @testset "a chain id of two characters" begin
+                d = readCif(file)
+                long = joinpath(cache, "long-id.cif")
+                writeCif(
+                    long,
+                    BAYSOL.MolecularStructure.MMCIFDict(
+                        Dict(
+                            k => (
+                                k == "_atom_site.auth_asym_id" ?
+                                replace.(v, "B" => "BB") : v
+                            ) for (k, v) in d
+                        ),
+                    ),
+                )
+                @test nRows(keepChains(long, ("BB",))) == 100
+                @test_throws StructureSourceError keepChains(long, ("B",))
             end
 
             @testset "the model of a multi-model .pdb" begin
@@ -253,14 +273,19 @@ end
                         ), "\n") * "\n"
                 multi = joinpath(cache, "multi.pdb")
                 write(multi, text)
-                @test resolveStruct(LocalPathSource(multi)) == abspath(multi)   # model 1
-                @test resolveStruct(LocalPathSource(multi); model = 1) == abspath(multi)
+                # model 1: the converted file
+                m1 = resolveStruct(LocalPathSource(multi))
+                @test endswith(m1, ".cif") && nRows(m1) == length(atoms) + 40
+                @test resolveStruct(LocalPathSource(multi); model = 1) == m1
                 p2 = resolveStruct(LocalPathSource(multi); model = 2)
-                @test p2 != abspath(multi) && occursin("multi_model2_", basename(p2))
-                kept = readlines(p2)
-                @test count(l -> startswith(l, "ATOM"), kept) == 40
-                @test !any(l -> startswith(l, "MODEL") || startswith(l, "ENDMDL"), kept)
-                @test kept[1] == "REMARK a header" && kept[end] == "END"
+                @test p2 != m1 && occursin("multi_", basename(p2)) &&
+                      occursin("_model2_", basename(p2))
+                @test nRows(p2) == 40
+                # the header record of the .pdb is kept in the file of the model
+                @test any(
+                    occursin("REMARK a header", l) for
+                    l in readCif(p2)["_baysol_pdb_record.line"]
+                )
                 @test resolveStruct(LocalPathSource(multi); model = 2) == p2
                 e = errorOf(() -> resolveStruct(LocalPathSource(multi); model = 3))
                 @test e isa StructureSourceError && occursin("2 model", e.msg)
@@ -273,7 +298,7 @@ end
 
             @testset "the model of an mmCIF" begin
                 p1 = resolveStruct(LocalPathSource(_DS_ZNI))
-                @test basename(p1) == "1ZNI-TEST.pdb"
+                @test p1 == abspath(_DS_ZNI)                    # used in place
                 @test resolveStruct(LocalPathSource(_DS_ZNI); model = 1) == p1
                 e = errorOf(() -> resolveStruct(LocalPathSource(_DS_ZNI); model = 2))
                 @test e isa StructureSourceError && occursin("model 2", e.msg)

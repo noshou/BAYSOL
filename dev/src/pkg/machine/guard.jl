@@ -146,32 +146,3 @@ function current_guard_reason(os::Symbol = Platform.os())::Union{String,Nothing}
     end
     return nothing
 end
-
-"""
-    parse_swapusage(text) -> Union{NTuple{3,Int},Nothing}
-
-`(total, used, free)` in MiB from the text `sysctl vm.swapusage` prints on macOS
-(`vm.swapusage: total = 2048.00M  used = 1024.25M  free = 1023.75M  (encrypted)`);
-`nothing` for a text that does not have them.
-"""
-function parse_swapusage(text::AbstractString)::Union{NTuple{3,Int},Nothing}
-    m = match(
-        r"total\s*=\s*([\d.]+)([MGK])\s+used\s*=\s*([\d.]+)([MGK])" *
-        r"\s+free\s*=\s*([\d.]+)([MGK])",
-        text,
-    )
-    m === nothing && return nothing
-    mib(v, u) = round(Int, parse(Float64, v) * (u == "G" ? 1024 : u == "K" ? 1 / 1024 : 1))
-    return (mib(m[1], m[2]), mib(m[3], m[4]), mib(m[5], m[6]))
-end
-
-"""
-    parse_memory_pressure(text) -> Union{Int,Nothing}
-
-The `System-wide memory free percentage` of the text `memory_pressure` prints on macOS;
-`nothing` when it is not there.
-"""
-function parse_memory_pressure(text::AbstractString)::Union{Int,Nothing}
-    m = match(r"System-wide memory free percentage:\s*(\d+)\s*%", text)
-    return m === nothing ? nothing : parse(Int, m[1])
-end

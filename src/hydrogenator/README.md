@@ -1,6 +1,6 @@
 # Hydrogenator
 
-Turns a heavy-atom `.pdb` into one with explicit hydrogens, through two external tools run as subprocesses in a CondaPkg-managed Python environment: pdb2pqr (hydrogen placement) and propka3 (per-residue pKa prediction). It works on files, by path, in the `_cache/` store of `MolecularStructure` (or the folder named by `BAYSOL_CACHE`). Generated files are named `<stem>_pH<pH>_<ff>_<method>.pdb`, with a `.balance` side file, and `<stem>.pka` for PROPKA. A caller that keeps them elsewhere, as the terminal interface does for a project, only has to give Julia that folder. `seedModel` calls it between `resolveStruct` and `loadMolecule`.
+Turns a heavy-atom structure (a `.cif`, the canonical format) into one with explicit hydrogens, through two external tools run as subprocesses in a CondaPkg-managed Python environment: pdb2pqr (hydrogen placement) and propka3 (per-residue pKa prediction). Both read only legacy `.pdb`, so a `.pdb` exists only inside this module, in a temporary folder, and is deleted after the run (see "From mmCIF to pdb2pqr and back"). It works on files, by path, in the `_structures` store of `MolecularStructure` (or the folder named by `BAYSOL_CACHE`). Generated files are named `<stem>_<tag>_pH<pH>_<ff>_<method>.cif`, with a `.balance` side file, and `<stem>_<tag>_c<k>_<hash>.pka` for PROPKA (one per chunk). A caller that keeps them elsewhere, as the terminal interface does for a project, only has to give Julia that folder. `seedModel` calls it between `resolveStruct` and `loadMolecule`.
 
 A hydrogen is one electron and a volume, and about 13 % of a protein's electrons (C5H8N1.4O1.5 per residue: 60 electrons, 8 hydrogen; about 7 % for nucleic acids). The contrast is the difference of two nearly equal numbers. With `Z` electrons in volume `V` in solvent of density `ρₑ`, the net count is `Z_net = Z − ρₑ V`. A relative error `ε` in `Z` alone changes it by
 
@@ -36,19 +36,31 @@ flowchart TD
     cached"]
 ```
 
-Files: `hydrogenator.jl` (module, the fixed `DEFAULT_FORCE_FIELD` and `NUCLEIC_FORCE_FIELD`, `TitrationMethod`, `Propka`, `NoTitration`, `FORCE_FIELDS`, CondaPkg tool paths), `propka.jl` (propka3, its `.pka` parser, the terminus rule), `pdb2pqr.jl` (`resolveHydrogens`, the run, `dropBlankLines`, per-chain partition, cache), `content.jl` (`hydrogenationChoice`, the dropped-nucleotide guard, `modifiedHydrogenDeficit`), `modified.jl` (`relabelModified`/`restoreModified!`), `incomplete.jl` (`holdBackIncomplete`/`restoreHeldBack!`), `chain-ends.jl` (`isolateChainEnds`/`restoreChainEnds!`), `balance.jl` (heavy-atom balance).
+Files: `hydrogenator.jl` (module, the fixed `DEFAULT_FORCE_FIELD` and `NUCLEIC_FORCE_FIELD`, `TitrationMethod`, `Propka`, `NoTitration`, `FORCE_FIELDS`, CondaPkg tool paths), `propka.jl` (propka3, its `.pka` parser, the terminus rule), `pdb2pqr.jl` (`resolveHydrogens`, the run, `dropBlankLines`, per-chain partition, cache), `content.jl` (`hydrogenationChoice`, the dropped-nucleotide guard, `modifiedHydrogenDeficit`), `cif-bridge.jl` (the chunks: `.cif` to `.pdb` and back), `modified.jl` (`relabelModified`/`restoreModified!`), `incomplete.jl` (`holdBackIncomplete`/`restoreHeldBack!`), `chain-ends.jl` (`isolateChainEnds`/`restoreChainEnds!`), `balance.jl` (heavy-atom balance).
 
 ## Usage
 
 ```julia
 using BAYSOL.Hydrogenator: resolveHydrogens, propkaPkas, Propka, NoTitration
 
-hpath = resolveHydrogens(pdbPath, pH; titration = Propka())                    # proteins: PARSE + PROPKA
-hpath = resolveHydrogens(pdbPath, pH; titration = Propka(propkaPkas(pdbPath)))  # pKas predicted on this same structure
-hpath = resolveHydrogens(pdbPath, pH; titration = NoTitration())               # nucleic acid alone
+hpath = resolveHydrogens(cifPath, pH; titration = Propka())                    # proteins: PARSE + PROPKA
+hpath = resolveHydrogens(cifPath, pH; titration = Propka(propkaPkas(cifPath)))  # pKas predicted on this same structure
+hpath = resolveHydrogens(cifPath, pH; titration = NoTitration())               # nucleic acid alone
 ```
 
-`resolveHydrogens(pdbPath, pH; ff, titration)` runs `pdb2pqr --ff <FF> [--titration-state-method propka --with-ph <pH>] [flags] --pdb-output <out> <in> <tmp.pqr>` and returns the path of a hydrogen-included `.pdb` in `_storeDir()` named `<stem>_pH<pH>_<ff>_<method>.pdb` (a repeat call for the same four is a cache hit). `ff` is one of `:amber :charmm :parse :peoepb :swanson :tyl06` (default `DEFAULT_FORCE_FIELD = :parse`; unknown raises `Pdb2pqrError`). `titration` defaults to `NoTitration()`: nothing implies PROPKA. `Propka(pKas)` assumes (does not re-verify) the records were predicted on this structure.
+`resolveHydrogens(path, pH; ff, titration)` runs `pdb2pqr --ff <FF> [--titration-state-method propka --with-ph <pH>] [flags] --pdb-output <out> <in> <tmp.pqr>` on each chunk of the `.cif` at `path` and returns the path of a hydrogen-included `.cif` in `_storeDir()` named `<stem>_<tag>_pH<pH>_<ff>_<method>.cif` (a repeat call for the same four is a cache hit; `<tag>` is that of the file's content, so an edited file never reuses an old result). A `.pdb` at `path` runs as one piece, as before, and gives a `.pdb` (the low-level form the tests of the pdb2pqr steps use). `ff` is one of `:amber :charmm :parse :peoepb :swanson :tyl06` (default `DEFAULT_FORCE_FIELD = :parse`; unknown raises `Pdb2pqrError`). `titration` defaults to `NoTitration()`: nothing implies PROPKA. `Propka(pKas)` assumes (does not re-verify) the records were predicted on this structure.
+
+## From mmCIF to pdb2pqr and back
+
+pdb2pqr and propka3 read `.pdb` only: at most 99,999 atoms, one-character chain ids, residue numbers of four digits. `cif-bridge.jl` cuts a `.cif` into **chunks** that fit, runs the code of this module on each as a `.pdb`, and puts the result back into the `.cif`.
+
+1. **Rows.** The first model, without the later copies of duplicate atoms, and only the atoms the hydrogenation takes (`_canonicalSelector`: the heavy atoms of the polymer and of the ligands the model keeps; no waters, no hydrogens, no atom of an unknown element).
+2. **Chunks.** A model with at most `CHUNK_MAX_HEAVY_ATOMS` (45,000) heavy atoms is one chunk. pdb2pqr writes about one hydrogen for each heavy atom of a protein, and its output must stay below 99,999 atoms. A larger model is cut **between chains, never inside one**. Chains with atoms within `CHUNK_CONTACT_DISTANCE` (5 Å) form a contact group, because salt bridges, hydrogen bonds and the termini of an interface change the protonation of both chains. The groups are packed, largest first, into chunks. A group that alone exceeds the limit stops with a `Pdb2pqrError` (a halo of neighbouring chains is not built yet).
+3. **The `.pdb` of a chunk.** Each chain key (`label_asym_id`) gets a one-character chain id: its author id when free, or shared with another key of the same author id when their residue numbers do not overlap (a ligand under the protein's id, as in a `.pdb`), else the next free character of `CHAIN_LETTERS`. Residue numbers stay as they are when all lie in -999..9999, otherwise the chain is numbered 1, 2, 3, ... Atoms are numbered from 1.
+4. **Run.** The chunk goes through the steps below as before (sanitize, hold back, relabel, isolate the chain ends, pdb2pqr, restore), with its own PROPKA run. The pKa records of `propkaPkas(cifPath)` carry the chain **key** of the `.cif`.
+5. **Merge.** A heavy atom of the `.cif` keeps its name, id and metadata (so `_atom_site_anisotrop` and the other categories still match) and takes the **coordinates** pdb2pqr wrote (its debump shifts and the atoms the retry steps restored), so the scattering model is as before. From each output the hydrogens and the heavy atoms pdb2pqr added (`OXT`, rebuilt side-chain atoms) are also taken. A new atom copies the identity of its residue from the first atom of the residue (`label_comp_id`, `label_asym_id`, `auth_*`, model number), keeps the atom name of pdb2pqr and takes the ids `max + 1, max + 2, ...`. The input hydrogens are replaced. The hydrogenated file holds the first model.
+
+**Differences from the `.pdb` route.** pdb2pqr renames some residues (`HIS` to `HID`/`HIE`/`HIP`, `CYS` to `CYX`): the hydrogenated `.cif` keeps the original residue name. A blank chain id no longer reaches pdb2pqr: every chain has a letter.
 
 ## Choosing the hydrogenation from the content
 
@@ -107,7 +119,7 @@ flowchart TD
     K["Merge retained atoms<br/>from all groups"]
 
     L["Write one hydrogenated PDB"]
-    M["Cache: stem_pH#_ff_method.pdb"]
+    M["Cache: stem_tag_pH#_ff_method.cif"]
 
     A --> B --> C
     C --> D
@@ -148,9 +160,9 @@ pdb2pqr's `5TERM` patch deletes `P`, `OP1`, `OP2` of the first nucleotide of eve
 
 ## Robustness
 
-- Chains and per-group outputs are read and merged **by text** (the chain-id column, lines verbatim). Files pdb2pqr accepts but BioStructures rejects still work.
-- Hybrid-36 atom serials (`B0205`, files over 99,999 atoms) are not read by pdb2pqr: the temporary copy renumbers its atoms (ANISOU and CONECT records are left out).
-- Reused chain ids and duplicate atoms are repaired in the copy (`MolecularStructure.sanitizedCopy`); the new ids never reach the scattering model.
+- Inside a chunk, chains and per-group outputs are read and merged **by text** (the chain-id column, lines verbatim). Files pdb2pqr accepts but BioStructures rejects still work.
+- A `.cif` has no 99,999-atom or hybrid-36 problem: the chunk is numbered from 1. For a `.pdb` given directly, hybrid-36 atom serials (`B0205`) are not read by pdb2pqr: the temporary copy renumbers its atoms (ANISOU and CONECT records are left out).
+- Reused chain ids and duplicate atoms of a `.pdb` text are repaired in the copy (`MolecularStructure.sanitizedCopy`); a `.cif` needs no such repair, its chain keys are unique.
 - **Waters are removed from the copy pdb2pqr gets** (`sanitizedCopy(...; waters = true)`: every `HOH`/`WAT`/`DOD`/`H2O` record, `ANISOU` included): they never scatter in BAYSOL, and pdb2pqr's water optimisation fails (`Unable to find oxygen atom in HOH`) on a water oxygen not named `O`/`OW`, as in old crystal files (`O1`, SASDAX2). The hydrogenated file has no waters.
 - The standard error of pdb2pqr and propka3 goes to a file in the temporary directory, and the last relevant lines (`ValueError`, `RuntimeError`, `CRITICAL`, `non-integer charge`, `Giving up`) go into `Pdb2pqrError`/`PropkaError`.
 - **Atomic, one computation per structure.** Each output is written in a private temporary directory inside the cache, then renamed into place within one directory (atomic on POSIX). A concurrent reader sees the whole file or none. A per-path lock (`KeyedCache{String,ReentrantLock}`) lets one thread run propka3 per structure. The other threads wait and find the cached `.pka`.

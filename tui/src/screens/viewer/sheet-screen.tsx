@@ -438,9 +438,9 @@ export function SheetViewerScreen(props: {
     const ahead = [plotTab + 1, plotTab - 1, plotTab + 2]
         .map(targetOfTab)
         .filter((t): t is GraphicTarget => t?.source !== undefined)
-    const { cell, settled } = useCellSize()
+    const { cell, settled, magnify } = useCellSize()
     const sixelOn = support.supported && settled && cell !== undefined && mode === "plots"
-    const [entry, setEntry] = useCacheEntry(target, sixelOn)
+    const [entry, setEntry] = useCacheEntry(target, support.supported && mode === "plots")
     const graphicFacts = {
         supported: sixelOn,
         hasSource: fileHere !== undefined,
@@ -451,7 +451,11 @@ export function SheetViewerScreen(props: {
     const view = target === undefined ? "unicode" : chosenView(graphicFacts, pick)
     const wantGraphics = sixelOn && view === "graphics"
     const cellPx = cell ?? { width: 1, height: 1 }
-    const levels = zoomLevels(pixelBox(plotRoom, pageRows, cellPx))
+    // a font zoom enlarges the figure; only a figure file can be rendered enlarged
+    const levels = zoomLevels(
+        pixelBox(plotRoom, pageRows, cellPx),
+        target?.source === undefined ? 1 : magnify,
+    )
     const [graphicZooms, setGraphicZooms] = useState<Record<number, number>>({})
     const [graphicPans, setGraphicPans] = useState<Record<number, PlotPos>>({})
     const zoomAt = Math.min(graphicZooms[plotTab] ?? 0, levels.length - 1)
@@ -470,6 +474,17 @@ export function SheetViewerScreen(props: {
         stored: setEntry,
     })
     const showing = wantGraphics && gfx.frame !== undefined
+    // a picture is on its way (the first one, another plot, a resize): the area stays
+    // blank. The Unicode plot shows only when picked, or when no picture can be made
+    const held =
+        !showing &&
+        gfx.error === undefined &&
+        mode === "plots" &&
+        support.supported &&
+        cell !== undefined &&
+        pick !== "unicode" &&
+        (fileHere !== undefined || entry !== undefined)
+    const pictured = showing || held
     const graphicMaxLeft =
         gfx.full === undefined ? 0 : maxPanCells(gfx.full.width, plotRoom, cellPx.width)
     const graphicMaxTop =
@@ -506,7 +521,7 @@ export function SheetViewerScreen(props: {
     const plotMove =
         mode !== "plots"
             ? undefined
-            : showing
+            : pictured
                 ? {
                     up: graphicTop > 0,
                     down: graphicTop < graphicMaxTop,
@@ -517,7 +532,7 @@ export function SheetViewerScreen(props: {
     const plotPages =
         mode !== "plots"
             ? undefined
-            : showing
+            : pictured
                 ? { up: graphicTop > 0, down: graphicTop < graphicMaxTop }
                 : { up: false, down: false }
     const legend = viewerLegend({
@@ -535,17 +550,17 @@ export function SheetViewerScreen(props: {
             up: sheet !== undefined && cursor.row > 0,
             down: sheet !== undefined && cursor.row < sheet.rows - 1,
         },
-        zoom: showing
+        zoom: pictured
             ? { in: zoomAt < levels.length - 1, out: zoomAt > 0 }
             : { in: sizeAt >= 0 && sizeAt < bySize.length - 1, out: sizeAt > 0 },
         cells:
             mode === "plots"
-                ? plotLines.length > 0
+                ? !pictured && plotLines.length > 0
                 : sheet !== undefined && sheet.rows > 0,
         marked: mode === "plots" ? pager.can.marked : range !== undefined,
         hasFormulas,
         matches: mode === "plots" ? pager.can.matches : found.length > 0,
-        graphics: graphicsPossible ? view === "graphics" : undefined,
+        graphics: pictured ? true : graphicsPossible ? view === "graphics" : undefined,
     })
     const copyLegend = legendOf([
         legendFor("cell", keys.copyCell),
@@ -663,7 +678,7 @@ export function SheetViewerScreen(props: {
         }
         // the page keys are read before the arrows: a plain arrow also matches shift+arrow
         const turn = pageKey(press)
-        if (mode === "plots" && showing) {
+        if (mode === "plots" && pictured) {
             // the same keys as the Unicode plot, acting on the picture
             if (turn !== undefined) panGraphic(turn === "down" ? graphicMaxTop : 0, 0, true)
             else if (press.is(keys.zoomIn)) zoomGraphic(1)
@@ -773,8 +788,10 @@ export function SheetViewerScreen(props: {
         if (mode === "plots" && showing)
             return (
                 `plot ${plotTab + 1} / ${plots.length} · graphics · ` +
-                `zoom ${levels[zoomAt] ?? 1}x`
+                `zoom ${Number((levels[zoomAt] ?? 1).toFixed(2))}x`
             )
+        if (mode === "plots" && held)
+            return `plot ${plotTab + 1} / ${plots.length} · graphics: rendering...`
         if (mode === "plots")
             return plot
                 ? `plot ${plotTab + 1} / ${plots.length} · ` +
@@ -851,13 +868,13 @@ export function SheetViewerScreen(props: {
                 padding of the theme's colour (the picture area is the same size) */}
             <Panel
                 style={panel}
-                {...(mode === "plots" && showing
+                {...(pictured
                     ? { borderStyle: undefined, paddingX: 1, paddingY: 1 }
                     : { paddingX: mode === "plots" ? 0 : 1 })}
                 flexDirection="column"
                 flexGrow={1}
             >
-                {mode === "plots" && showing ? (
+                {pictured ? (
                     <SixelArea
                         columns={plotRoom}
                         rows={pageRows}

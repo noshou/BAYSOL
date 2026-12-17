@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Definitions of a template: what a recipe that depends on the pH and the temperature
-// carries inside it (`notes/templates-spec.md`, section B). Three kinds, all plain JSON:
-//   builtin  a shipped buffer (`assets/data/buffer_templates.json`) at a concentration;
-//   custom   the user's own buffer: 1 to 3 pKa steps, a titrant, run by the same engine;
+// Definitions of a template: what a pH- and temperature-dependent recipe holds
+// (`notes/templates-spec.md`, section B). Three kinds, all plain JSON:
+//   builtin  a shipped buffer at a concentration;
+//   custom   the user's own buffer: 1 to 3 pKa steps, a titrant;
 //   table    amounts of each row at a few pHs, interpolated linearly in the pH.
-// Pure: no screen, no file but the constants asset (through `buffers.ts`).
-// Nothing here throws: a validator returns a list of problems (empty when the definition
-// is good), `rowsFor` returns `{ error }`, `normalizeDefinition` returns `undefined`.
+// Pure. Nothing here throws. A validator returns a list of problems (empty when good).
 //
 // Contents:
 //   1. Types and the limits

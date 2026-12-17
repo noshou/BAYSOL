@@ -2,13 +2,10 @@
 
 // Structure sequences: the chains of a PDB or mmCIF file as sequence text.
 //
-// The buffer's protein (`^f`) and nucleotide (`^e`) rows take a sequence; a structure
-// file is one more place to read it from. A PDB file gives its `SEQRES` records (one
-// sequence per chain), an mmCIF file its `_entity_poly` loop (one sequence per entity,
-// the canonical one-letter code). Chains with the same sequence are one record whose id
-// lists them (`1abc_A+B`); a chain of another kind than the one asked for is not taken,
-// and a file with none of the asked kind is refused with the kind it has. The result is
-// FASTA text, so the rest of the add flow ([[parseText]]) is unchanged.
+// The buffer's protein (`^f`) and nucleotide (`^e`) rows can read a structure file. A PDB
+// file gives its `SEQRES` records (one per chain). An mmCIF file gives its `_entity_poly`
+// loop (one per entity, the canonical one-letter code). Chains with the same sequence form
+// one record (`1abc_A+B`). The result is FASTA text, so [[parseText]] reads it unchanged.
 //
 // Contents:
 //   1. Residue names: the one-letter code of a three-letter name, the kind of a chain
@@ -112,12 +109,10 @@ export function pdbChains(text: string): Chain[] {
 }
 
 /**
- * The chains of the ATOM and HETATM records of PDB text, for a file with no SEQRES: the
- * residues of the first MODEL in file order, each residue (chain, number and insertion
- * code) once whatever its alternate locations, and only residues the residue table knows
- * as amino acid or nucleotide (waters, ions and ligands such as heme are no sequence).
- * A residue missing from the structure (a gap, a disordered loop) is missing here too:
- * the sequence is what the model holds, not the deposited one.
+ * The chains of the ATOM and HETATM records of PDB text, for a file with no SEQRES. Each
+ * residue counts once, in the first MODEL. Only amino acids and nucleotides count, so
+ * waters and ligands are skipped. A gap in the model stays a gap: the sequence is the
+ * model's, not the deposited one.
  *
  * @param text - the file.
  * @returns the chains in file order.

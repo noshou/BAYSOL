@@ -235,17 +235,14 @@ Options:
 
 ## The clean mode: bysl ci-run --clean DIR
 
-The clean job runs `bysl ci-run --clean DIR`. The mode runs five steps:
+The clean job runs `bysl ci-run --clean DIR`. The mode runs four steps:
 
 1. **packages**: instantiates the Julia packages of `dev` and `test/fitting_tests`.
 2. **workload**: runs the fit SASDMJ9 and exports its input files. The clean room runs this
    fit with the installed program.
-3. **audit**: not done. `bysl audit` reads a bundle folder. The installer is not a bundle folder,
-   and the clean room installs it in a temporary folder. The summary table lists the step as
-   `not done`. It does not fail the run.
-4. **cleanroom**: `bysl cleanroom --installer FILE --workload <folder>`. The folder DIR must hold
+3. **cleanroom**: `bysl cleanroom --installer FILE --workload <folder>`. The folder DIR must hold
    exactly one installer of this system.
-5. **marker**: writes `FILE.clean-ok` next to the installer. It runs only when every step
+4. **marker**: writes `FILE.clean-ok` next to the installer. It runs only when every step
    before it passed. The file holds four lines: `system=<os>-<arch>`, `sha256=<hex of the
    installer>`, `utc=<time>` and `run=<GITHUB_RUN_ID, or none>`.
 
@@ -268,8 +265,10 @@ with the expected time of the part (`dev/src/pkg/handover.jl`). When the part do
    `bysl ci-run --continue <folder>`, which runs `bysl pkg --resume`.
 
 The job `continue` checks that the packed build is of its own commit, and that the branch did
-not move. A commit during a build is not allowed, and `bysl precommit` fails in that time
-(step `ci-builds`). The job `continue` runs only when the build stopped (the output `handed` of
+not move. Do not commit while a build that your session started runs: `bysl precommit`
+fails in that time (step `ci-builds`). Builds of other sessions do not count. A session is
+`BYSL_SESSION`, else the Claude Code session; all plain terminals are one session. The job
+`continue` runs only when the build stopped (the output `handed` of
 the job `build`). A system whose build did not stop skips `continue` and `finish`: a job that
 needs a machine only to find that it has nothing to do could lose its machine to the capacity
 of GitHub, and then a finished build would be lost.

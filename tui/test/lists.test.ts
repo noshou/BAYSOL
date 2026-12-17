@@ -304,15 +304,6 @@ test("a tracked read makes a later write after another save refuse", () => {
     list.write(d, [item("b")])
 })
 
-test("a plain read does not move the base", () => {
-    const d = tempDir()
-    list.write(d, [item("a")])
-    list.read(d, { track: true })
-    writeFileSync(list.file(d), writeJson({ items: [item("z")] }))
-    list.read(d)
-    assert.throws(() => list.write(d, []), ChangedOnDiskError)
-})
-
 test("an unusable file is told and never written over; reset keeps it", () => {
     const d = tempDir()
     for (const text of ["nope", "[]", '{"items": 3}', '{"items": [{"name":"a","n":-1}]}']) {

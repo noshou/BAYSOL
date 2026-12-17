@@ -74,6 +74,7 @@ export function NotesEditor(props: {
     const guard = useDiscardGuard(changed ? 1 : 0)
     const columns = useBodyColumns()
     // the legend never changes height: it is the fullest one that is shown
+    // the text rows: the body rows less the panel borders, the counter and the footer box
     const rows = Math.max(3, useBodyRows(CHROME_ROWS + FOOTER_BOX_ROWS))
     const width = columns - PANEL_CELLS
 

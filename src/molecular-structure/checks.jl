@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Text repairs a .pdb needs before its readers can take it: chain ids reused by
-# TER-separated blocks, and true duplicate atoms. Also the detection (a log only) of
-# dummy-atom and fragment models, whose behaviour in BAYSOL is undefined.
+# Checks of a structure before it is hydrogenated and loaded: chain ids reused by
+# TER-separated blocks and true duplicate atoms (a `.pdb`; in a `.cif` the chain keys
+# already tell the chains apart), and the detection (a log only) of dummy-atom and
+# fragment models, whose behaviour in BAYSOL is undefined. The scans read a `.cif` (the
+# canonical format) or a `.pdb` (the text the hydrogenator hands to pdb2pqr).
 
 """
-The atom records of the .pdb at `path` up to the first `ENDMDL`, by text scan (no strict
-parse), with the TER block each belongs to.
+The atom records of the structure at `path` (a `.cif`, or a `.pdb` by text scan with no
+strict parse) in the first model, with the TER block each belongs to. A `.cif` is read by
+[`_scanAtomsCif`](@ref): its chain keys replace the TER blocks.
 
 # Returns
 `(; lines, atoms, ters)`: the lines of the file; `atoms`, a vector of `(; i, block, record,
@@ -18,6 +21,7 @@ stripped, `occ` and `bfac` `NaN` when not a number, `element` stripped); `ters`,
 - `SystemError`: `path` cannot be read.
 """
 function _scanAtoms(path::AbstractString)
+    isCifPath(path) && return _scanAtomsCif(path)
     lines = readlines(path)
     Atom = @NamedTuple{
         i::Int, block::Int, record::String, name::String, alt::Char, resname::String,

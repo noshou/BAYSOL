@@ -48,7 +48,6 @@ end
 
 _vs(v) = "[" * join((@sprintf("%.4g", x) for x in v), ", ") * "]"
 _skew(x) = (m = mean(x); s = std(x); mean(((x .- m) ./ s) .^ 3))
-_exkurt(x) = (m = mean(x); s = std(x); mean(((x .- m) ./ s) .^ 4) - 3)
 
 """
     ess(x; maxlag = 300) -> Float64

@@ -46,7 +46,7 @@ import { writeStoredZipAsync, writeStoredZipSync } from "./zip-writer.js"
 // ========================================================================================
 
 /**
- * Why an archive could not be made or read: said to the user as it is, in a sentence
+ * Why an archive could not be made or read. Shown to the user as is
  * (`7-Zip failed: ...`, `run.7z holds no run.LOG`).
  */
 export class ArchiveError extends Error {}
@@ -363,9 +363,9 @@ function startIn(stream: ZipStream, cwd: string): ZipStream {
 }
 
 /**
- * The compression of a run's archive, all from `run_flow.json`: the level (`x`), the
- * word size (`fb`, the most 7-Zip's LZMA2 takes) and solid mode (`s`), so the files of a
- * run are compressed as one block, which is what makes many alike XML files small.
+ * The compression of a run's archive, from `run_flow.json`: the level (`x`), the word
+ * size (`fb`) and solid mode (`s`). Solid mode packs the run as one block, so alike XML
+ * files stay small.
  */
 const methodOptions = (): string[] => {
     const { level, wordSize, solid } = RUN_FLOW.archive
@@ -382,12 +382,10 @@ const common = (): SevenZipOptions => ({
 })
 
 /**
- * Packs files of a folder into a 7z archive, atomically: the archive is made as
- * `<archive>.tmp.<pid>`, tested with `7z t` and compared with the list of what was asked
- * for, and only then renamed to `archive`. A lock on the folder (`.pack`) keeps two
- * packs from running at once. The staged file is removed whatever happens, and nothing
- * else is touched: the files packed stay where they are (the caller removes them once
- * this returns).
+ * Packs files of a folder into a 7z archive, atomically. The archive is written as
+ * `<archive>.tmp.<pid>`, tested with `7z t`, checked against the requested list, then
+ * renamed to `archive`. A lock (`.pack`) stops two packs at once. The staged file is
+ * always removed. The packed files stay; the caller removes them.
  *
  * @param folder - the folder the paths are relative to (and the archive is written in,
  *     unless `archiveName` is a path).
@@ -444,11 +442,10 @@ export async function packFiles(
 }
 
 /**
- * Adds files to an archive that exists, or replaces the entries of the same names (the
- * rest of the archive is untouched). Unlike [[packFiles]] the archive is not made new:
- * 7-Zip rewrites it through its own temporary file and renames it over, and the archive
- * is tested afterwards. A lock (`<archive>.lock`) keeps two updates apart. Used for the
- * derived files a viewer caches into a finished run (sixel images).
+ * Adds files to an existing archive, or replaces entries of the same names. The other
+ * entries stay. 7-Zip rewrites the archive through a temporary file, then the archive is
+ * tested. A lock (`<archive>.lock`) keeps two updates apart. Used for the derived files a
+ * viewer caches into a finished run (sixel images).
  *
  * @param archive - the archive's path (must exist).
  * @param folder - the folder the file names are relative to.
@@ -497,12 +494,10 @@ function emptyArchive(): Buffer {
 }
 
 /**
- * Makes `archive` hold exactly the entries `keep` (taken from the archive as it is) and
- * `add` (new files, or files that replace an entry of the same name), flat names, in one
- * solid LZMA2 block with the settings of the run archives. The new archive is built beside
- * the old one (`<archive>.tmp.<pid>`), tested, its entry list checked, and renamed over the
- * old one, so a failure leaves the archive as it was. Nothing in `keep` and `add` makes an
- * empty archive. The caller holds the lock (`lockedIn`); this waits for 7-Zip.
+ * Makes `archive` hold exactly the entries `keep` and `add`, with flat names, in one solid
+ * LZMA2 block with the run archive settings. The new archive is built beside the old one
+ * (`<archive>.tmp.<pid>`), tested, checked, then renamed over it. A failure leaves the old
+ * archive as it was. The caller holds the lock (`lockedIn`); this waits for 7-Zip.
  *
  * @param archive - the archive's path; it need not exist when `keep` is empty.
  * @param keep - the entries of the archive to carry over.
@@ -576,12 +571,10 @@ export type Locked = <T>(step: () => T) => T
 let stagingCount = 0
 
 /**
- * [[rewriteArchiveSync]] without blocking the screen: the extraction, the copies, the
- * compression and the test run in the background, and only the last step, the rename,
- * runs through `locked` (a short synchronous hold of the archive's lock). The archive is
- * not locked while it is built, so what this builds on is compared at the end: if the
- * archive changed meanwhile (another copy wrote it) nothing is renamed and the call
- * throws. Callers in this process queue their writes themselves (`store/packs.ts`).
+ * [[rewriteArchiveSync]] without blocking the screen. Only the final rename runs under
+ * `locked`. The archive is not locked while it is built, so the end compares it with the
+ * start: if another copy changed it, nothing is renamed and the call throws. Callers in
+ * this process queue their writes (`store/packs.ts`).
  *
  * @param archive - the archive's path; it need not exist when `keep` is empty.
  * @param keep - the entries of the archive to carry over.

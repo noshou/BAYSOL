@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Packs: the files of a project that are kept in ONE `.7z` archive, flat (the entry is the
-// file name): the models (`models.7z`, the `.cif` and `.pdb` files) and the reference fit
-// (`reference-fit.7z`). Both keep the folder they replaced readable: a project without the
-// archive is read from its plain folder, the first add or remove writes the archive (the
-// plain files plus the change) and from then on the archive is the list. The plain folder
-// is never touched here: only its owner deletes it.
+// Packs: project files kept in ONE `.7z` archive, flat (the entry is the file name): the
+// models (`models.7z`) and the reference fit (`reference-fit.7z`). A project without the
+// archive is read from its plain folder. The first add or remove writes the archive, and
+// from then on the archive is the list. The plain folder is never touched here.
 //
-// None of these functions locks: the callers wrap the writes in `lockedIn`
-// (`projects/projects.ts` imports this file, so it cannot import that one); the
-// asynchronous writes get that wrapper as an argument ([[Locked]]). The details are in
-// notes/models-7z.md.
+// No function here locks. The callers wrap writes in `lockedIn`
+// (`projects/projects.ts` imports this file, so it cannot import that one). The
+// asynchronous writes get that wrapper as an argument ([[Locked]]). See notes/models-7z.md.
 //
 // Contents:
 //   1. What a pack is and how it reads

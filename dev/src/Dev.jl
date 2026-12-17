@@ -23,7 +23,6 @@ include("extract.jl")
 include("plots.jl")
 include("vis.jl")
 include("assets.jl")
-include("audit.jl")
 include("deps/deps.jl")
 include("ci-builds.jl")
 include("checks.jl")
@@ -59,10 +58,6 @@ const TASKS = [
         Cleanroom,
         "Install the shipped installer on cold systems (WSL, Sandbox): fit, uninstall",
     ),
-    "audit" => (
-        Audit,
-        "Audit a built bundle: the libraries its binaries need, found or missing",
-    ),
     "deps" =>
         (Deps, "The developer toolchain: what is installed, how to install the rest"),
     "fixtures" =>
@@ -97,7 +92,7 @@ function main(task::AbstractString, args::AbstractVector{<:AbstractString})::Int
         end
         # the launcher handles it (dev/bysl.jl): it is not a task of this table
         println(rpad("daemon", 20),
-            " status (with the five CI runners), start, stop, restart, cancel")
+            " status (with the five CI runners), restart, cancel")
         return 0
     end
     try

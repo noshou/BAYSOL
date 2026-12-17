@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The files actions of `open runs`: "move tex" (the `.tex` figures of a model or of the
-// comparison, out of the run's archive or folder, into the plot folder), "move data" (the
-// workbooks and the comparison table, into the data folder) and "compile plots" (LaTeX on
-// the figures, the PDFs into the plot folder). They act on the whole run or on one row of
-// it; the files go into a folder of the run's name inside the destination folder
-// (`<plot folder>/<run>/`, `<data folder>/<run>/`), named for the model, and never take
-// the place of a file that is there.
+// The file actions of `open runs`: "move tex" (figures into the plot folder), "move data"
+// (workbooks and the comparison table into the data folder), and "compile plots" (LaTeX
+// on the figures). They act on a whole run or one row. Files go into a folder named for the
+// run, and never replace a file that is there.
 //
 // Contents:
 //   1. Where files go: the folders and the names
@@ -111,11 +108,11 @@ export function dataRoot(setting: unknown, dataFolder: () => string = appDir): s
 }
 
 /**
- * The folder a run's files go into: a folder of the run's name inside the destination.
+ * The folder a run's files go into: a folder named for the run, inside the destination.
  *
  * @param root - the plot or data folder ([[plotRoot]], [[dataRoot]]).
  * @param unit - a unit of the run.
- * @returns the path (it is made when the files are put).
+ * @returns the path (made when the files are put).
  */
 export const runFolder = (root: string, unit: PlotUnit): string => join(root, unit.run)
 

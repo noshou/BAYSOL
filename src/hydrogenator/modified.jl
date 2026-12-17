@@ -28,10 +28,10 @@ function _standardName(class::Symbol, base::AbstractString)::Union{Nothing,Strin
 end
 
 """
-The residues of the .pdb at `path` that are DNA written with RNA letters: a residue named
-`A`, `C`, `G` or `U` (RNA in the dictionary) with no `O2'` (or `O2*`) atom, and every
-residue named `T` (there is no RNA T). pdb2pqr takes the plain letters as RNA. It would add
-an `O2'` oxygen to each, and place no hydrogen on a `T`.
+The residues of the structure at `path` (a `.cif` or a `.pdb`) that are DNA written with
+RNA letters: a residue named `A`, `C`, `G` or `U` (RNA in the dictionary) with no `O2'`
+(or `O2*`) atom, and every residue named `T` (there is no RNA T). pdb2pqr takes the plain
+letters as RNA. It would add an `O2'` oxygen to each, and place no hydrogen on a `T`.
 
 The decision is per residue, on that residue's atoms alone. A chain that mixes both (a DNA
 residue in an RNA, as in 246D) is relabelled residue by residue, which is right for a true
@@ -40,8 +40,8 @@ while its chain-mates keep their RNA names. `A C G` become `DA DC DG`, and `U` a
 become `DT` (a uracil without `O2'` is the DNA-class U of [`_standardName`]).
 
 # Returns
-`Dict` residue key `(chain, number)` (columns 22 and 23-27, stripped) `=> standard DNA
-name`.
+`Dict` residue key `(chain, number)` (of a `.pdb`: columns 22 and 23-27, stripped) `=>
+standard DNA name`.
 """
 function plainLetterDna(path::AbstractString)
     dna = Dict("A" => "DA", "C" => "DC", "G" => "DG", "U" => "DT", "T" => "DT")

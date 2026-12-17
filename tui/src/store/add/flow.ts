@@ -1,27 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The add flow of the solutes table, as a state machine without a terminal. The four add
-// keys (`^n` non-biological solute, `^p` polymer, `^f` protein file, `^e` DNA or RNA file)
-// and the edit of a row each start a flow, which asks one thing at a time:
+// The add flow of the solutes table: a state machine without a terminal. The add keys
+// (`^n`, `^p`, `^f`, `^e`) and the row edit each start a flow. It asks one step at a time:
 //
-//   name   a dropdown of every solute BAYSOL knows (`search` of ./solutes.ts plus the
-//          custom solutes), narrowed by what is typed, for `^n` and `^p`;
-//   form   a polymer family with several forms (PEG by n or by Mn) asks which one;
+//   name   a dropdown of known solutes, narrowed by what is typed;
+//   form   a polymer family with several forms asks which one;
 //   nuc    `^e` asks DNA or RNA first;
-//   path   the path of a sequence file or the sequence text itself, typed or pasted;
-//          every record becomes a row;
-//   edit   one cell is typed into: the name, the params of a family, mM, then +-;
-//   done   nothing is asked any more: `table` holds the result.
+//   path   a sequence file, or sequence text typed or pasted; each record becomes a row;
+//   edit   one cell is typed into: the name, the family params, mM, then +-;
+//   done   nothing more is asked; `table` holds the result.
 //
-// After the pick: a non-biological solute or built-in polymer grade goes on to mM and +-;
-// a polymer family asks its numbers in the params cell; a custom non-biological solute
-// stores a snapshot of the entry; DNA, RNA and protein make one row per record with the
-// same mM and +-. The rows are those of `test/fixtures/buffer/buffer.json`. The flow never
-// saves: the rows are drafts until the screen's `^w`.
-//
-// A screen makes an `AddFlow` (`AddFlow.add` or `AddFlow.edit`), draws `flow.step` and
-// forwards what the user does as an `AddEvent` through `flow.send`. Every transition is
-// a pure function (`advance(state, event)`), which the class wraps.
+// The flow never saves: the rows are drafts until the screen's `^w`. A screen makes an
+// `AddFlow`, draws `flow.step`, and forwards each `AddEvent` through `flow.send`. Every
+// transition is a pure function, `advance(state, event)`.
 //
 // Row keys follow `Solute` of ./solutes.ts (`sigmaMM`); `bufferRow` renames it to the
 // file's `sigmaMm`, which `rowProblem` of ./buffer.ts checks. The vocabulary of the flow

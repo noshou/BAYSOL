@@ -55,14 +55,7 @@ P.REAL_OUT[] = devnull
     P.MIN_FREE_DISK_SEEN[] = nothing
 end
 
-@testset "parsers of macOS and Windows output" begin
-    t = "vm.swapusage: total = 2048.00M  used = 1024.25M  free = 1023.75M  (encrypted)"
-    @test P.parse_swapusage(t) == (2048, 1024, 1024)
-    @test P.parse_swapusage("total = 1.50G  used = 0.00M  free = 1.50G") == (1536, 0, 1536)
-    @test P.parse_swapusage("nothing here") === nothing
-    @test P.parse_memory_pressure("x\nSystem-wide memory free percentage: 42%\n") == 42
-    @test P.parse_memory_pressure("nope") === nothing
-
+@testset "parsers of Windows output" begin
     csv = """
     "ProcessId","ParentProcessId","WorkingSetSize"
     "4","0","147456"

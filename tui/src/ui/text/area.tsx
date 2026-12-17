@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The multi-line text editor: the hook that keeps a [[TextArea]] as state (keys and
-// paste), and the view that draws it with a visible cursor. The rules (cursor moves,
-// inserting, deleting, the cap) are in `core/text-area.ts`; the scroll rules are the
-// shared [[scrollWindow]].
-//
-// Contents:
-//   1. `useTextArea`: the area as state, with key and paste handling
-//   2. `TextAreaView`: draws the lines in view
+// The multi-line text editor: the hook that keeps a [[TextArea]] as state, and the view
+// that draws it with a visible cursor. The editing rules are in `core/text-area.ts`.
 
 import { Box, Text, usePaste } from "ink"
 import { type ReactNode, useCallback, useRef, useState } from "react"

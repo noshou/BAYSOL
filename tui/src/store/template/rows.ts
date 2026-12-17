@@ -1,27 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The rows that follow a template. The rows a buffer template made carry its link, the
-// optional `template` key of a buffer row (`buffer.json`, `recipes.json`), recorded in
-// every row of the group the template made:
+// The rows that follow a template. A buffer row made from a template carries a `template`
+// link (in `buffer.json` and `recipes.json`), for example:
 //
 //     {"id": "tris", "mM": 10, "sigmaMm": 0.2, "titrant": "chloride", "restMm": 100,
 //      "setAt": "buffer"}
 //
-// A row with a link follows the pH and the temperature of the table: when the pH changes
-// they are worked out again, and when one of them is edited by hand or removed the rest
-// of its group stops following. The link is optional and never an error: one that is not
-// valid (an id that is not a template, a number that is not positive) is dropped from the
-// row, which stays an ordinary row. Pure functions over the drafts of a table; the screen
-// (`screens/solutes/buffer-template.tsx`) calls them, and the readers of the files use the
-// link.
-//
-// A group is the rows with the same link. The ionic strength of the rest of the recipe
-// is in the link: if the other salt rows change after the template was made, the link is
-// not worked out again (pick the template again to refresh).
-//
-// Limit: two groups with an identical link (same template, amounts, titrant, rest, setAt)
-// would share one key. The flow never makes a second one: picking the template again
-// replaces the rows of the first (`TemplateFlow.find`), so there is one group per link.
+// A linked row follows the table's pH and temperature. Editing or removing one row of a
+// group stops that group from following. A link that is not valid is dropped, and the row
+// stays an ordinary row. A group is the rows with the same link. The ionic strength of the
+// other rows is fixed in the link, so pick the template again to refresh it.
 //
 // Contents:
 //   1. The link: `TemplateLink`, `linkOf`, `cleanRow`, `keyOf`

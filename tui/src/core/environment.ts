@@ -211,11 +211,10 @@ export const mainCaption = [version, copyrightNotice].filter(Boolean).join(" · 
 // ========================================================================================
 
 /**
- * Where BAYSOL keeps things. What must last (the BAYSOL-wide settings, the projects)
- * lies in the data folder each operating system has for a program; what can be rebuilt
- * (the font list, downloaded and generated structures) goes in the operating system's
- * cache folder instead, so it never piles up among the data of the user. A folder is
- * made the first time it is asked for ([[appDir]], [[projectsDir]], [[cacheDir]]).
+ * Where BAYSOL keeps things. Data that must last (settings, projects) goes in the data
+ * folder. Data that can be rebuilt (font list, downloaded and generated structures) goes
+ * in the cache folder. A folder is made on first use ([[appDir]], [[projectsDir]],
+ * [[cacheDir]]).
  */
 
 /** The environment variable that names the BAYSOL folder instead of the default one. */
@@ -277,11 +276,10 @@ function appRoot(system: System): string {
 }
 
 /**
- * THE folder that holds BAYSOL's caches (`_cache`, `_structures`): `baysol` in the cache
- * home of the system. Where the system has one folder for data and caches (Windows) that
- * would lie inside the projects folder (`<data home>/baysol`), so the caches go to the
- * sibling `<data home>/baysol-cache`. Mirrors `Platform.cache_dir` in `platform/`; both
- * tests pin the same paths, so the two cannot drift.
+ * The folder that holds BAYSOL's caches (`_cache`, `_structures`). It is `baysol` in the
+ * cache home. Where data and caches share one folder (Windows), it is the sibling
+ * `<data home>/baysol-cache`, outside the projects folder. Mirrors `Platform.cache_dir`
+ * in `platform/`; both tests pin the same paths.
  */
 export function cacheFolder(system: System): string {
     const caches = join(cacheHome(system), "baysol")
@@ -323,10 +321,9 @@ export function structureCache(system: System): string {
 }
 
 /**
- * THE folder of every temporary file BAYSOL makes: `baysol` in the temporary folder of the
- * system (`Platform.tmp_dir` in `platform/`; both tests pin the same names). One folder
- * per process lies below it ([[tmpProcessFolder]]); nothing in it matters after the program
- * ends, and the program sweeps the folders of dead processes at start.
+ * The folder of every temporary file BAYSOL makes: `baysol` in the system temporary
+ * folder (`Platform.tmp_dir` in `platform/`). One folder per process lies below it
+ * ([[tmpProcessFolder]]). The program sweeps the folders of dead processes at start.
  *
  * @param base - the system's temporary folder (`os.tmpdir()`).
  */

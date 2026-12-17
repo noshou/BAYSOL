@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The import screen that reads a table file into a curve: the project's measured curve,
-// or (the reference mode) a reference curve for the comparison. The options of a table
-// file on the left, a live preview on the right.
+// The import screen: reads a table file into the measured curve, or into a reference curve
+// (reference mode). The options are on the left, a live preview on the right.
 
 import { basename } from "node:path"
 import { Box, Text } from "ink"
@@ -189,16 +188,15 @@ function visibleColumns(count: number, chosen: number[], room: number): number[]
 }
 
 /**
- * The import of a data file, the second half of the `data` screen: the options of how
- * the file is read (separator, comment lines, rows to skip, header) and the three columns
- * (q, I(q), sigma) on the left, a live preview of the first rows of the parsed table on
- * the right. The columns start as a guess from the names and the order; Enter on a row
- * changes it (an option cycles, the rows to skip and the columns open a prompt; left and
- * right change an option too), `^w` imports. A row that gives no number in a chosen
- * column stops the import with a message that names the line and the column, and
- * nothing is written; the message stays until the next key.
- * The legend keeps to four keys in every mode, so at 80 columns the footer stays one row of
- * boxes high.
+ * The import of a data file. It is the second half of the `data` screen. The options on
+ * the left say how the file is read. The three columns (q, I(q), sigma) sit below them.
+ * A live preview of the parsed rows is on the right. The columns start as a guess from
+ * the names and the order. Enter on a row edits it: the separator, the rows to skip and
+ * the columns open a prompt, and other options cycle. Left and right change an option
+ * too. `^w` imports. A row with no number in a chosen column stops the import. The
+ * message names the line and the column, and nothing is written. The message stays until
+ * the next key. The legend keeps to four keys in every mode, so at 80 columns the footer
+ * stays one row of boxes high.
  *
  * @param props.project - the project.
  * @param props.path - the source file.

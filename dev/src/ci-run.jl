@@ -38,7 +38,7 @@ and the exit status is 1:
                         integers; duplicates allowed). A failed seed does not stop the
                         next one. The fits step prints a table and passes when one seed
                         passed.
-    --clean DIR         the clean-room mode: packages, workload, audit, cleanroom, marker
+    --clean DIR         the clean-room mode: packages, workload, cleanroom, marker
     --continue DIR      the second job of a build that stopped near the time limit of
                         its job: unpacks DIR/handover.tar.zst, then resumes the build
     --dry-run           print the steps, run nothing
@@ -142,8 +142,8 @@ end
 """
 One step of the run: `commands` run in order (a `bysl` command, or a program), `dir` is
 the folder they run in (nothing: the tool's own). `kind` is `:commands`, `:report` (the
-installers are listed), `:marker` (the marker of `file` is written), `:notdone` (the
-step is listed and not run) or `:seeds`. A `:seeds` step runs all its commands but the
+installers are listed), `:marker` (the marker of `file` is written) or `:seeds`. A
+`:seeds` step runs all its commands but the
 last one, then the last one once for each seed of `seeds`, each with `SEED_ENV` set.
 """
 struct Step
@@ -178,11 +178,6 @@ end
 
 "The Julia projects whose packages the steps need (folders under the repository)."
 const PROJECTS = ((), ("dev",), ("test",), ("docs",), ("setup-wizard",), ("tui", "julia"))
-
-"The reason the audit step is not done: `bysl audit` reads a bundle folder."
-const AUDIT_NOT_DONE =
-    "bysl audit reads a bundle folder, not an installer (the clean room installs it " *
-    "in a temporary folder)"
 
 "The command that instantiates the Julia project in the folder `parts` of the repository."
 function instantiate_command(julia::AbstractString, parts...)::Vector{String}
@@ -269,7 +264,6 @@ function clean_steps(; installer::AbstractString,
             [bysl("fits", "run", project),
                 ["bysl", "fits", "export", project, "--out", workload]],
             nothing, :commands),
-        Step("audit", Vector{String}[], nothing, :notdone),
         Step("cleanroom",
             [bysl("cleanroom", "--installer", file, "--workload", workload)],
             nothing, :commands),
@@ -357,7 +351,7 @@ end
 function print_summary(results)
     println("\n=== summary")
     for (name, state, secs) in results
-        quiet = state in ("skipped", "not done")
+        quiet = state == "skipped"
         println("  ", rpad(name, 14), " ", rpad(state, 8), " ",
             quiet ? "" : fmt("%.1f", secs) * " s")
     end
@@ -432,7 +426,6 @@ function execute(all_steps::Vector{Step}, out::AbstractString, system::Symbol;
             s.kind === :report &&
                 println("(list the installers of this system in ", out, ")")
             s.kind === :marker && println("(write ", marker_path(s.file), ")")
-            s.kind === :notdone && println("(not done: ", AUDIT_NOT_DONE, ")")
             for line in dry_lines(s)
                 println(line)
             end
@@ -449,11 +442,6 @@ function execute(all_steps::Vector{Step}, out::AbstractString, system::Symbol;
             continue
         end
         println("\n=== ", s.name)
-        if s.kind === :notdone
-            println("not done: ", AUDIT_NOT_DONE)
-            push!(results, (s.name, "not done", 0.0))
-            continue
-        end
         t0 = time()
         ok = if s.kind === :report
             # a build that stopped has no installer: pack it for the second job

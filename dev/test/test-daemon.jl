@@ -185,6 +185,13 @@ end
     # a PATH with a newline is skipped: the daemon keeps its own
     newline = Base.invokelatest(env_of, Dict("PATH" => "a\nb"))
     @test isempty(filter(startswith("PATH="), newline))
+    # the session of the caller is always sent, empty for a plain terminal
+    @test "BYSL_SESSION=" in sent
+    claude = Base.invokelatest(env_of, Dict("CLAUDE_CODE_SESSION_ID" => "s1"))
+    @test "BYSL_SESSION=s1" in claude
+    own = Base.invokelatest(env_of,
+        Dict("BYSL_SESSION" => "mine", "CLAUDE_CODE_SESSION_ID" => "s1"))
+    @test filter(startswith("BYSL_SESSION="), own) == ["BYSL_SESSION=mine"]
 end
 
 function process_alive(pid)

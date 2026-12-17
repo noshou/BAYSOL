@@ -196,23 +196,34 @@ function _runPdb2pqr(
 end
 
 """
-Where [`resolveHydrogens`](@ref) caches the hydrogenated .pdb for
-`(pdbPath, pH, ff, titration)` (present ⟺ a cache hit).
+Where [`resolveHydrogens`](@ref) caches the hydrogenated structure for
+`(pdbPath, pH, ff, titration)` (present ⟺ a cache hit): a `.cif` for a `.cif` input
+([`_hydrogensPathCif`](@ref)), else a `.pdb`.
 """
-_hydrogensPath(
+function _hydrogensPath(
     pdbPath::AbstractString, pH::Real, ff::Symbol, titration::TitrationMethod,
-) = joinpath(
-    _storeDir(),
-    "$(splitext(basename(abspath(pdbPath)))[1])_pH$(Float64(pH))" *
-    "_$(lowercase(String(ff)))_$(_methodTag(titration)).pdb",
-)
+)::String
+    isCifPath(pdbPath) && return _hydrogensPathCif(pdbPath, pH, ff, titration)
+    return joinpath(
+        _storeDir(),
+        "$(splitext(basename(abspath(pdbPath)))[1])_pH$(Float64(pH))" *
+        "_$(lowercase(String(ff)))_$(_methodTag(titration)).pdb",
+    )
+end
 
 """
-Add explicit hydrogens: runs pdb2pqr on the heavy-atom .pdb at `pdbPath` and
-returns the path to a hydrogen-included .pdb stored in the `MolecularStructure` store.
+Add explicit hydrogens: runs pdb2pqr on the structure at `pdbPath` and returns the path to
+a hydrogen-included structure stored in the `MolecularStructure` store.
+
+A `.cif` (the canonical format, from `resolveStruct`) is cut into chunks that fit a `.pdb`
+(see `cif-bridge.jl`: at most 99,999 atoms, one-character chain ids). Each chunk runs
+through pdb2pqr. The hydrogens, and the heavy atoms pdb2pqr adds, go into a copy of the
+`.cif`, named `<stem>_<tag>_pH<pH>_<ff>_<method>.cif`. The heavy atoms of the `.cif` keep
+their names and ids and take the coordinates of pdb2pqr. The copy holds the first model,
+without the input hydrogens. A `.pdb` runs as one piece, as before, and gives a `.pdb`.
 
 # Arguments
-- `pdbPath`: path to a heavy-atom .pdb (e.g. from `resolveStruct`).
+- `pdbPath`: path to a heavy-atom `.cif` (e.g. from `resolveStruct`), or `.pdb`.
 - `pH`: solution pH, passed to pdb2pqr and used to resolve the termini flags when
     `titration` is pH-driven.
 
@@ -222,12 +233,12 @@ returns the path to a hydrogen-included .pdb stored in the `MolecularStructure` 
     [`Propka`](@ref) or [`NoTitration`](@ref). PROPKA is never implied.
 
 # Returns
-Absolute path to the hydrogen-included .pdb, named after the structure, the pH, the force
+Absolute path to the hydrogen-included file, named after the structure, the pH, the force
 field and the titration method (a repeat call with the same four is a cache hit).
 
 # Exceptions
-- `Pdb2pqrError`: no such file, unknown force field, or pdb2pqr cannot be run or
-    produces no output.
+- `Pdb2pqrError`: no such file, unknown force field, a group of chains in contact
+    that is too large for one `.pdb`, or pdb2pqr cannot be run or produces no output.
 """
 function resolveHydrogens(
     pdbPath::AbstractString, pH::Real;
@@ -235,6 +246,13 @@ function resolveHydrogens(
 )::String
     isfile(pdbPath) || throw(Pdb2pqrError("no such file: $pdbPath"))
     _ffArgument(ff)  # reject an unknown force field before anything is looked up
+    if isCifPath(pdbPath)
+        outCif = _hydrogensPathCif(abspath(pdbPath), pH, ff, titration)
+        _cached(outCif) && return outCif
+        return @lock _pathLock(outCif) begin
+            _resolveHydrogensCif(abspath(pdbPath), pH, ff, titration)
+        end
+    end
     outPath = _hydrogensPath(abspath(pdbPath), pH, ff, titration)
     _cached(outPath) && return outPath
     # One pdb2pqr run per (structure, pH, ff, method). Concurrent callers wait, then

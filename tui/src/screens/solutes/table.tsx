@@ -454,11 +454,10 @@ function useSoluteFlow(t: TableScreen<Solute>, root: string = appDir()): SoluteF
  * @property replace - when set, the first `^w` asks `replace N solutes with recipe
  *     "NAME"?` (the buffer has N solutes that the recipe's rows replace; `and notes` is
  *     said when the recipe's notes replace the buffer's).
- * @property save - writes the rows, the pH and σ and the notes the buffer is to have
- *     (`^w`, after the check; the conditions are `undefined` while none is set, the notes
- *     an empty list); it throws if it
- *     cannot (the note is then `could not save!`) and the unit shown; it is called with
- *     complete rows only.
+ * @property save - writes the rows, the pH and σ, the unit shown and the notes (`^w`, after
+ *     the check). The conditions are `undefined` while none is set. The notes are an empty
+ *     list for none. It throws when it cannot save. The note then says why, or
+ *     `could not save!`. It is called with complete rows only.
  * @property onUnit - called when `^k` turns the unit (the buffer keeps it at once; it is
  *     no unsaved change).
  */

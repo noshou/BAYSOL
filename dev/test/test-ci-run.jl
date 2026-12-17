@@ -99,23 +99,21 @@ end
     @test status == 0 && says(out, "\$ bysl pkg --out", "--defer-cleanroom")
 end
 
-@testset "the --clean steps: packages, workload, audit not done, cleanroom, marker" begin
+@testset "the --clean steps: packages, workload, cleanroom, marker" begin
     steps = CiRun.clean_steps(; installer = "in/baysol-1-windows-x64.exe")
-    @test [s.name for s in steps] ==
-          ["packages", "workload", "audit", "cleanroom", "marker"]
+    @test [s.name for s in steps] == ["packages", "workload", "cleanroom", "marker"]
     @test steps[1].commands == [CiRun.instantiate_command("julia", "dev"),
         CiRun.instantiate_command("julia", "test", "fitting_tests")]
     @test steps[1].commands[1][3] == "--project=" * in_root("dev")
     workload = joinpath("in", "workload")
     @test steps[2].commands == [["bysl", "fits", "run", "SASDMJ9"],
         ["bysl", "fits", "export", "SASDMJ9", "--out", workload]]
-    @test steps[3].kind === :notdone
-    @test steps[4].commands == [["bysl", "cleanroom", "--installer",
+    @test steps[3].commands == [["bysl", "cleanroom", "--installer",
         "in/baysol-1-windows-x64.exe", "--workload", workload]]
-    @test steps[5].kind === :marker && steps[5].file == "in/baysol-1-windows-x64.exe"
+    @test steps[4].kind === :marker && steps[4].file == "in/baysol-1-windows-x64.exe"
     threaded = CiRun.clean_steps(; installer = "x.exe", threads = "4")
     @test threaded[2].commands[1] == ["bysl", "fits", "run", "SASDMJ9", "--threads", "4"]
-    @test threaded[4].commands == [["bysl", "cleanroom", "--installer", "x.exe",
+    @test threaded[3].commands == [["bysl", "cleanroom", "--installer", "x.exe",
         "--workload", joinpath("", "workload"), "--threads", "4"]]
 end
 
@@ -179,17 +177,13 @@ end
     )
     @test status[] == 0 && isfile(file * ".clean-ok")
     @test occursin("run=9", read(file * ".clean-ok", String))
-    # a step that is not done does not fail the run and is named in the table
-    audit = CiRun.Step("audit", Vector{String}[], nothing, :notdone, "")
-    text = capture_stdout(() -> CiRun.execute([audit], dir, :linux))
-    @test occursin("not done", text) && occursin("bysl audit reads a bundle folder", text)
 end
 
 @testset "--clean: dry run, exclusive options, one installer" begin
     dir = scratch_dir()
     status, out = run_tool("ci-run", "--clean", dir, "--dry-run")
     @test status == 0
-    @test says(out, "=== packages", "=== audit", "=== cleanroom", "=== marker",
+    @test says(out, "=== packages", "=== cleanroom", "=== marker",
         "\$ bysl cleanroom --installer", "<installer>.clean-ok")
     @test !occursin("=== summary", out)
     for flag in (["--skip-build"], ["--defer-cleanroom"], ["--out", "o"])
@@ -510,34 +504,37 @@ end
     @test !b("gh-ci/1-macos-x64__clean=build-4")
 end
 
-@testset "ci-builds: the check fails while a build runs, and keeps the registry" begin
+@testset "ci-builds: the check fails while a build of the session runs" begin
     B = Dev.CiBuilds
     path = tempname()
-    B.register(path, 7, "ci")
-    B.register(path, 8, "gh-ci/1-all")
-    B.register(path, 7, "ci")
-    @test sort(B.registered(path)) == [(7, "ci"), (8, "gh-ci/1-all")]
+    B.register(path, 7, "ci", "me")
+    B.register(path, 8, "gh-ci/1-all", "me")
+    B.register(path, 7, "ci", "me")
+    @test sort(B.registered(path)) == [(7, "ci", "me"), (8, "gh-ci/1-all", "me")]
     io = IOBuffer()
-    run_of(
-        id,
-        status,
-        branch,
-    ) = "{\"databaseId\":$id,\"status\":\"$status\",\"headBranch\":\"$branch\"}"
-    text =
-        "[" * run_of(7, "in_progress", "ci") * "," *
-        run_of(8, "completed", "gh-ci/1-all") * "]"
-    @test !B.check(; list = () -> text, path, io)
+    run_of(id, status) = "{\"databaseId\":$id,\"status\":\"$status\"}"
+    text = "[" * run_of(7, "in_progress") * "," * run_of(8, "completed") * "]"
+    # a build of another session does not block
+    @test B.check(; list = () -> text, path, who = "other", io)
+    @test !B.check(; list = () -> text, path, who = "me", io)
     @test occursin("run 7  ci", String(take!(io)))
-    @test B.registered(path) == [(7, "ci")]
-    done = "[" * run_of(7, "completed", "ci") * "]"
-    @test B.check(; list = () -> done, path, io) && isempty(B.registered(path))
-    # a run of fits only does not block
-    fits = "[" * run_of(9, "queued", "gh-ci/1-linux-x64__fit=A1") * "]"
-    @test B.check(; list = () -> fits, path, io)
-    # gh cannot answer: a recorded build blocks, none does not
-    @test B.check(; list = () -> nothing, path, io)
-    B.register(path, 9, "ci")
-    @test !B.check(; list = () -> nothing, path, io)
+    @test B.registered(path) == [(7, "ci", "me")]
+    # gh cannot answer: a recorded build of the session blocks, another does not
+    @test !B.check(; list = () -> nothing, path, who = "me", io)
+    @test B.check(; list = () -> nothing, path, who = "other", io)
+    done = "[" * run_of(7, "completed") * "]"
+    @test B.check(; list = () -> done, path, who = "me", io)
+    @test isempty(B.registered(path))
+    # plain terminals are one session
+    B.register(path, 9, "ci", "")
+    @test !B.check(; list = () -> nothing, path, who = "", io)
+end
+
+@testset "ci-builds: the session of the caller" begin
+    B = Dev.CiBuilds
+    @test B.session(Dict("BYSL_SESSION" => "a", "CLAUDE_CODE_SESSION_ID" => "b")) == "a"
+    @test B.session(Dict("CLAUDE_CODE_SESSION_ID" => "b")) == "b"
+    @test B.session(Dict{String,String}()) == ""
 end
 
 @testset "daemon status: the state of each CI runner" begin
@@ -561,6 +558,10 @@ end
     @test state(running, [job("linux-x64", "in_progress")]) == "running"
     @test state(running, [built]) == "running"          # its later jobs do not exist yet
     @test state(running, vcat(built, later)) == "completed"
+    # a build that did not stop skips its later jobs: the system is completed at once
+    skipped = [job("continue linux-x64", "completed", "skipped"),
+        job("finish linux-x64", "completed", "skipped")]
+    @test state(running, vcat(built, skipped)) == "completed"
     @test state(ended, [job("linux-x64", "completed", "failure")]) == "failed"
     timed_out = (; name = "linux-x64", status = "completed", conclusion = "cancelled",
         steps = [(; name = "Run", status = "completed", conclusion = "cancelled")])

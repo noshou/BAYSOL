@@ -413,9 +413,8 @@ export function readConcUnit(projectDir: string): ConcUnit {
 }
 
 /**
- * Writes the unit at once (^k) under the lock. Best effort: nothing happens for a buffer
- * without a file, a file another copy changed, or an unusable one; the next `^w` reports
- * it. The held version is renewed only when the check passed.
+ * Writes the unit at once (^k) under the lock. Best effort: a missing, changed or unusable
+ * file is left alone, and the next `^w` reports it.
  */
 export function writeConcUnit(projectDir: string, unit: ConcUnit): void {
     if (!existsSync(bufferFile(projectDir))) return
@@ -432,9 +431,8 @@ export function writeConcUnit(projectDir: string, unit: ConcUnit): void {
 }
 
 /**
- * Starts the buffer over after the file was found unusable: the file is renamed to
- * `buffer.json.corrupt` (replacing an older one), so nothing is lost and a new buffer
- * can be written.
+ * Starts the buffer over after the file was found unusable. The file is renamed to
+ * `buffer.json.corrupt`, so nothing is lost.
  *
  * @returns the path of the kept file, or `undefined` if there was no file.
  * @throws if it cannot be renamed.
@@ -448,10 +446,9 @@ export function resetBuffer(projectDir: string): string | undefined {
 // ========================================================================================
 
 /**
- * The saved recipes of the user: `recipes.json` in the BAYSOL data folder (not in a
- * project). A recipe is a named buffer: the rows of a `buffer.json` and, when it has
- * them, `"pH"`, `"sigmaPh"` and `"temperature"`. A JSON object whose `recipes` is an
- * array (see `test/fixtures/buffer/recipes.json`):
+ * The saved recipes of the user: `recipes.json` in the BAYSOL data folder. A recipe is a
+ * named buffer: its rows and, when set, `"pH"`, `"sigmaPh"` and `"temperature"`. The file
+ * is a JSON object whose `recipes` is an array (see `test/fixtures/buffer/recipes.json`):
  *
  *     {"recipes": [{"name": "SEC buffer",
  *                   "solutes": [{"kind": "nonbiological", "name": "NaCl",

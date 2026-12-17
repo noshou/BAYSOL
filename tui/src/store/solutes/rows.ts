@@ -26,12 +26,9 @@ import type { CustomEntry } from "./custom.js"
 // 1. Solute rows
 // ========================================================================================
 
-// The solutes being edited, with what has not been saved. A table of solutes is a
-// `Drafts<Solute>` (`./lists.ts`); the functions here add what is particular to solutes:
-// the blank row of an add, editing one field, and the check at save. A solute is an
-// object of one of the kinds of the buffer (`kind`, `name`, `arg`, `mM`, `sigmaMM` and
-// the keys its kind needs); the screen builds them (the add flow) and this module only
-// keeps them.
+// The solutes being edited, and what is not saved. A solutes table is a `Drafts<Solute>`
+// (`./lists.ts`). This module adds the blank row, the one-field edit, and the save check.
+// The screen builds the solutes (the add flow). This module only keeps them.
 
 
 /**

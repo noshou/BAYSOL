@@ -20,10 +20,9 @@ import { scrollTo } from "../../ui/interaction.js"
 // ========================================================================================
 
 /**
- * The model of the read-only file viewer: a workbook or a delimited file read into
- * sheets of display text (SheetJS is the one reader), and everything the viewer asks of
- * a sheet without drawing it: cell references (`B7`), column widths and the columns that
- * fit. No React here, so all of it is tested. The file is only ever read.
+ * The model of the read-only file viewer: a workbook or delimited file read into sheets of
+ * display text (SheetJS). It also gives cell references (`B7`) and column widths, without
+ * drawing. The file is only ever read.
  */
 
 /**

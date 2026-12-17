@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The custom polymers: a generic additive chain of 1 to 4 kinds of repeat unit,
-// `{kind, name, units: [{label, formula, z, slope, sigma}, ...], zEnds, pmvEnds,
-// sigmaEnds}` (the schema is frozen in `test/fixtures/buffer/custom-solutes.json`; the
-// keys keep their file spelling, so `"zEnds"` is a quoted key, as in `./buffer.ts`):
-// PMV(n) = pmvEnds + sum(slope_i n_i), Z(n) = zEnds + sum(zI n_i). The end groups have
-// no default: the user types them.
+// The custom polymers: a chain of 1 to 4 kinds of repeat unit, with end groups. The schema
+// is frozen in `test/fixtures/buffer/custom-solutes.json`, so the keys keep their spelling.
+// PMV(n) = pmvEnds + sum(slope_i n_i), Z(n) = zEnds + sum(zI n_i). The end groups have no
+// default: the user types them.
 //
-// Pure functions of an entry, so none of it needs a terminal: the types and checks of a
-// polymer and its units, the units of a form page, the chain's values (the TS copy of
-// Julia's polymer math) and the preview of the polymer form. What the entries of both
-// kinds share (the table, the file, the snapshot, the typed fields) is in `./custom.ts`,
-// which builds on this file.
+// Pure functions of an entry: the types, the checks, the chain values (the TS copy of
+// Julia's polymer math), and the preview. The shared table code is in `./custom.ts`.
 //
-// A number the user has not given is `null` (a `sigma` of `null` is a blank: the
-// defaults apply, where the Julia side resolves them).
+// A number the user has not given is `null`. The Julia side then applies the default.
 
 import { fold, formatNumber } from "../../core/terminal.js"
 import { type CustomPolymerRow, isNumber, type RowBase } from "../buffer.js"

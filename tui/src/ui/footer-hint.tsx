@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// A hint on the bottom row, left of the theme line, that a screen puts there while it is
-// the one on top (the main menu: the key of the setup wizard).
+// A hint for the bottom row, left of the theme line. The screen on top sets it (the main
+// menu sets the setup wizard key).
 
 import { createContext, useContext, useEffect } from "react"
 

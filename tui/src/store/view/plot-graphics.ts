@@ -1,16 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The pure parts of the graphics view of the plots (sixel): which rendered file belongs to
-// a plot tab, whether a run's figures are rendered ("render" is offered once), whether the
-// graphics view is possible and the default, the cache-or-render decision, and the pixel
-// arithmetic of the box, zoom, pan and centring. No React, no terminal; the one file read
-// is [[listRendered]]. The pieces that do I/O are in `screens/viewer/graphics.ts`.
+// The pure parts of the plot graphics view (sixel): which rendered file belongs to a plot
+// tab, the render gate, the cache-or-render decision, and the pixel arithmetic of box,
+// zoom, pan and centring. No React or terminal. I/O is in `screens/viewer/graphics.ts`.
 //
-// Contents:
-//   1. The rendered files of a run and the render gate
-//   2. Which figure is a plot tab
-//   3. The view state and the cache decision
-//   4. Pixels: box, zoom, pan, crop
 
 import { readdirSync } from "node:fs"
 import { basename, extname } from "node:path"
@@ -53,10 +46,8 @@ export function listRendered(dir: string): string[] {
 }
 
 /**
- * The rendered file of a plot, by name. A file put in the folder beside an older one has
- * `-2`, `-3`, ... before its extension (`freeNames` of `run/plot-files.ts`): the exact
- * name wins,
- * else the lowest number.
+ * The rendered file of a plot, by name. A file with a `-2`, `-3`, ... suffix (see
+ * `freeNames` of `run/plot-files.ts`) comes after the exact name, then the lowest number.
  *
  * @param listing - the names of the rendered files ([[listRendered]]).
  * @param stem - the plot's name in the folder (no extension).
@@ -292,12 +283,16 @@ export function pixelBox(
 }
 
 /** The zoom factors usable with a box: the raster at that factor must not be huge. */
-export const zoomLevels = (box: SixelBox): number[] =>
-    GRAPHIC_ZOOMS.filter(
+export function zoomLevels(box: SixelBox, magnify = 1): number[] {
+    // the first level is the font zoom, held to what the largest raster allows
+    const largest = ZOOM_MAX_SIDE / Math.max(box.widthPx, box.heightPx)
+    const first = Math.max(1, Math.min(magnify, largest, Math.max(...GRAPHIC_ZOOMS)))
+    return GRAPHIC_ZOOMS.map((z) => z * first).filter(
         (z) =>
-            z === 1 ||
+            z === first ||
             (box.widthPx * z <= ZOOM_MAX_SIDE && box.heightPx * z <= ZOOM_MAX_SIDE),
     )
+}
 
 /**
  * The most a view can be panned, in cells: what the image sticks out past the area.

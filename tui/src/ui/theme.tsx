@@ -35,8 +35,8 @@ type ThemeMode = "light" | "dark"
  * @property md - The mode of the theme, `"light"` or `"dark"`; nothing else is allowed.
  * @property bg - The background colour.
  * @property fg - The foreground colour.
- * @property mt - The muted colour, used for secondary text .
- * @property er - The error colour, used for messages indicating an error.
+ * @property mt - The muted colour, used for secondary text.
+ * @property er - The error colour, used for error messages.
  * @property lg - The logo associated with the theme.
  */
 export type Theme = {
@@ -280,9 +280,8 @@ const themeList = [
 export const themes: readonly Theme[] = themeList
 
 /**
- * The name of a theme that exists: a union of the literal names written in the
- * array above (`"cloudy days" | "rose" | ...`), so a name that is not there is a
- * compile error wherever one is spelled out.
+ * The name of a theme that exists: a union of the literal names in the array above
+ * (`"abyssal" | "arboreal" | ...`). A name that is not there is a compile error.
  */
 export type ThemeName = (typeof themeList)[number]["nm"]
 
@@ -321,9 +320,8 @@ export const logoCells = 2
 export const ThemeContext = createContext<Theme>(defaultTheme)
 
 /**
- * returns current theme; only callable within a component.
- * The theme is chosen in `app.tsx` (the picker opened with `^t`), by the value of the
- * `ThemeContext.Provider` there.
+ * Returns the current theme. Call it only in a component.
+ * `app.tsx` chooses the theme (the picker opened with `^t`) and provides it.
  */
 export function useTheme(): Theme {
     return useContext(ThemeContext)
@@ -415,12 +413,10 @@ export function Bright({ children }: PropsWithChildren): ReactNode {
 // ========================================================================================
 
 /**
- * A bordered box in the colours of the theme. A bare Ink box leaves its border (and
- * the cells behind its text) in the terminal's own background, which shows as a
- * differently coloured frame; a `Panel` paints the border, the fill and the text of
- * the box with the theme's background and the foreground border colour (pass
- * `borderColor` for another), so every box on
- * every screen looks alike. Every bordered box of the program is a `Panel`.
+ * A bordered box in the colours of the theme. A bare Ink box shows its border and the
+ * cells behind its text in the terminal's own background, which looks like a foreign
+ * frame. A `Panel` paints them with the theme's background and the foreground border
+ * colour (pass `borderColor` to change it). Every bordered box of the program is a `Panel`.
  *
  * @param style - the line style, `"round"` when left out (`"double"` on blocky screens).
  * @param props - any other Ink box props (padding, direction, gaps, ...).

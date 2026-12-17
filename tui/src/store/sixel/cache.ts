@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The sixel cache: the escape sequence of a plot kept in the run, so a figure is not
-// rasterised and encoded again each time it is shown.
+// encoded again on each view.
 //
-// File: `<plot name>.SIXEL_ESCAPE_SEQ` ([[sixelCacheName]]), a flat file of the run like
-// `<plot name>.tex`, so it is packed into the run's `.7z` like the other files. Text:
+// File: `<plot name>.SIXEL_ESCAPE_SEQ` ([[sixelCacheName]]), a flat file of the run. Text:
 //
 //   line 1   `# box WxH px, cell CWxCH, image IWxIH px`   (the header, see [[SixelHeader]])
 //   line 2   `ESC P q ... ESC \\`                         (the sequence, to write as it is)
@@ -14,10 +13,9 @@
 // wanted box when box and cell are both equal ([[cacheMatches]]): a resized terminal, a
 // font change or another cell size asks for a new rendering, which replaces the file.
 //
-// Where it lives: a run is a plain folder while it goes (and when its pack failed) and one
-// `.7z` once it is packed (`store/run/archive.ts`). Reading takes either ([[readRunText]]:
-// the folder first). Writing goes to the folder if it is there, else INTO the archive,
-// which is updated in place (`addToArchive`, `core/archive.ts`; other entries untouched).
+// Location: the run folder while the run goes, or its `.7z` once packed. Reading takes
+// either ([[readRunText]]). Writing goes to the folder if it exists, else into the archive
+// (`addToArchive`, `core/archive.ts`).
 
 import {
     mkdirSync,

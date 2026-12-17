@@ -134,13 +134,10 @@ end
         # nine Mg and Mn ions, ligands since 2026-11-11 (1652 before)
         @test nAtoms(loadMolecule(_fix("1EHZ"))) == standard + 323 + 9 == 1661
         @test nAtoms(loadMolecule(_fix("1EHZ"); ligands = false)) == 1652
-        # also through the canonical .pdb written for the mmCIF fixture
+        # also through the mmCIF fixture, which resolveStruct uses in place
         resolved = resolveStruct(LocalPathSource(_fix("1EHZ", "cif")))
-        try
-            @test nAtoms(loadMolecule(resolved)) == standard + 323 + 9
-        finally
-            rm(resolved; force = true)
-        end
+        @test resolved == abspath(_fix("1EHZ", "cif"))
+        @test nAtoms(loadMolecule(resolved)) == standard + 323 + 9
     end
 
     @testset "3HDD: protein-DNA complex" begin

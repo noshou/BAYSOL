@@ -87,7 +87,6 @@ bysl <tool> --help           # the usage of one tool
 | `bysl fits bench` | the cold/steady benchmark (prints its plan unless `--approved`) |
 | `bysl deps` | what a developer needs (git, Node, 7-Zip, TeX, ...), what this machine has, how to install the rest |
 | `bysl pkg` | build the packaged app for this system (a long job; not yet run on Windows or macOS) |
-| `bysl audit DIR` | the libraries the binaries of a built bundle need: bundle, system, relies, MISSING |
 
 ### Where things are
 
@@ -139,7 +138,6 @@ No dates or promises. The details of every open problem are in [Known bugs](guid
 ### Additions
 
 - [ ] Rendered figures shown by default where the terminal can display them.
-- [ ] A DPI setting for the figures, in the package and in the interface.
 - [ ] An updater: first a check for a newer version, then an update that swaps the install folder and keeps the old one (macOS and Linux, then Windows). Needs published, signed releases; the network check can be turned off.
 - [ ] A `.pkg` installer for macOS.
 - [ ] Clean-machine install tests for macOS.
@@ -150,10 +148,8 @@ No dates or promises. The details of every open problem are in [Known bugs](guid
 
 Not part of the next bug-fix release. These need a release of their own.
 
-- [ ] A `.cif` model loses its hydrogens at conversion, so with `addHydrogens = false` the fit has none. Load such a `.cif` directly.
-- [ ] A large `.cif` model (more than 99,999 atoms, or chain ids of 2 or more characters) stops with an error, because BAYSOL converts it to `.pdb`. Use `.cif` for the stored model and the loader.
-- [ ] Hydrogenation of large structures: `pdb2pqr` writes only `.pdb` and cuts long ids and numbers without a warning. Run it on groups of chains in contact, within the `.pdb` limits, and compare the result with one full run.
-- [ ] oxDNA (DNA), oxRNA (RNA) and oxNA (DNA-RNA hybrid) input, all three in the first version (topology and configuration, one or more frames): build an all-atom model, minimize its energy with restraints, and save a hydrogenated `.cif` that the user can get. The minimizer is not chosen: see the table below. Needs the three `.cif` items above for large structures. Raw caDNAno files are not an input.
+- [ ] A `.cif` model (a file, a PDB ID or a URL) loses its hydrogens when `addHydrogens = false`, and a `.pdb` keeps them. This is kept so that no fit changes. The `.cif` file now has its hydrogens, so a later release can make both formats keep them.
+- [ ] oxDNA (DNA), oxRNA (RNA) and oxNA (DNA-RNA hybrid) input, all three in the first version (topology and configuration, one or more frames): build an all-atom model, minimize its energy with restraints, and save a hydrogenated `.cif` that the user can get. The minimizer is not chosen: see the table below. Large structures are stored as mmCIF and hydrogenated in chunks. A group of chains in contact with more than 45,000 heavy atoms still stops with an error. Raw caDNAno files are not an input.
 
 Minimizer candidates. None is tested in BAYSOL. Check each point before a decision.
 
@@ -178,7 +174,7 @@ A plan, not a feature: nothing here is built or tested yet. The image is a fourt
 **1. Trial by hand (do this first)**
 
 - [ ] Unpack the Linux bundle into a `distroless/cc` base with a glibc of 2.34 or newer, and pin the base by digest.
-- [ ] List what the base lacks with `bysl audit` on the bundle (`libatomic` is the likely one). Copy in only what is missing.
+- [ ] List what the base lacks (run `ldd` on each binary of the bundle; `libatomic` is the likely one). Copy in only what is missing.
 - [ ] Run `baysol version`, then one `baysol run` of a small project with no network.
 - [ ] Go on only if both work and the fit gives the same results as the `.run` on the same machine with the same seed.
 

@@ -3,8 +3,8 @@
 // The logs menu (`logs` of the project menu): the runs of a project, the options of one
 // run (views of the run's own files, from its archive or folder, and the restores that put
 // its inputs back into the project), and the ONE pager of a run's texts. `open... > open
-// runs` (results, plots) is `runs/open-runs.tsx`; its `^l` opens this file's
-// `RunLogScreen`, the same screen as `view run.LOG` here.
+// runs` (results, plots) is `runs/open-runs.tsx`. Its `^l` opens `RunLogScreen`
+// (`runs/pager.tsx`), the same screen as `view run.LOG` here.
 //
 // Contents:
 //   1. Layout: the rows the pages give their tables
@@ -147,11 +147,10 @@ function conditionsDetail(facts: ReturnType<typeof bufferFacts>): string {
  * The page of one run: a list of what can be done with it, each a view (`run.LOG`,
  * settings, buffer, data, units and energy, conditions, solutes, models, plots) or a
  * restore (settings, buffer, data, units: put the run's own copy back into the project).
- * Views open the shared pager or, for the data table, the sheet viewer. A restore reads
- * the run's copy, asks the short replace question and writes through the store of the
- * file; it is refused while a run of the project is live. `^r` deletes the whole run after
- * the usual question. Nothing is ever written into the run. A run deleted by another copy
- * closes the page.
+ * Views open the shared pager (`TextPager`). A restore reads the run's copy, asks the
+ * short replace question and writes through the store of the file. It is refused while a
+ * run of the project is live. Nothing is written into the run. A run deleted by another
+ * copy closes the page.
  *
  * @param props.project - the project.
  * @param props.run - the run (its row of the list).
@@ -338,9 +337,8 @@ function runMark(run: RunRow): string {
  * ended (`live` for one that is running now, `interrupted` for one nobody runs any more,
  * `unknown` for a `run.json` that cannot be read), its models and its size. The list is
  * read again every few seconds and whenever the page comes back to the top, so a run that
- * ends, starts or is deleted by another copy shows. Enter opens a run's options, `^r`
- * deletes the whole run after the usual question (refused while a run of the project is
- * live). `project: <name>` is in the corner.
+ * ends, starts or is deleted by another copy shows. Enter opens a run's options. The
+ * statistics page opens with the right arrow. `project: <name>` is in the corner.
  *
  * @param props.project - the project.
  * @returns the screen.

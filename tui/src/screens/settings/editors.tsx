@@ -418,7 +418,7 @@ function Picker({
         />
     )
     if (kind === "font") return entry
-    // the box takes four cells (border and padding); the notations follow the widest name
+    // the panel takes four cells (border and padding); the entry gets four cells less
     return (
         <Bright>
             <Panel paddingX={1} width={columns}>

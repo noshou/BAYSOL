@@ -395,15 +395,6 @@ dmg_attach_command(
 ) = `hdiutil attach -readonly -nobrowse -mountpoint $mountpoint $archive`
 
 """
-    macos_package_tools() -> Vector{String}
-
-The programs the macOS package route needs on the build machine: `hdiutil` writes, mounts
-and unmounts the disk image, `ditto` copies the folder out of a mounted image. The route
-([`make_archive`](@ref), [`unpack_shipped`](@ref)) is taken only for `os === :macos`.
-"""
-macos_package_tools() = ["hdiutil", "ditto"]
-
-"""
     dmg_detach_command(mountpoint; force = false) -> Cmd
 
 The command that unmounts the image at `mountpoint` (`-force` when something still holds

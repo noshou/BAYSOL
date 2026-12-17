@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Exercises src/molecular-structure/structure-source.jl: resolving a local path,
-# a bare RCSB PDB ID, or a URL into a canonical, cached .pdb, and loading that
-# into a Molecule. The PDB-ID and URL branches need real network
-# access (RCSB / files.rcsb.org), same assumption as the live propka3 test in
-# test-propka.jl.
+# Exercises src/molecular-structure/structure-source.jl: resolving a local
+# path, a bare RCSB PDB ID, or a URL into a canonical mmCIF (.cif) file, and
+# loading that into a Molecule. A .cif is used as it is, a .pdb is converted.
+# The PDB-ID and URL branches need real network access (RCSB /
+# files.rcsb.org), same assumption as the live propka3 test in test-propka.jl.
 include(joinpath(@__DIR__, "..", "testsetup.jl"))
 
 using BAYSOL.MolecularStructure: StructureSource, LocalPathSource, PDBIDSource, URLSource,
-    StructureSourceError, resolveStruct, loadMolecule,
+    StructureSourceError, resolveStruct, loadMolecule, fileTag,
     Molecule, nAtoms, elms, coordsCartesian, _storeDir, isLigand
 using BioStructures:
-    BioStructures, MMCIFFormat, writepdb, standardselector, heavyatomselector, ishetero,
+    BioStructures, MMCIFFormat, PDBFormat, standardselector, heavyatomselector, ishetero,
     resname
 
 include(joinpath(@__DIR__, "..", "floatcompare.jl"))   # close_
@@ -19,9 +19,8 @@ include(joinpath(@__DIR__, "..", "floatcompare.jl"))   # close_
 # Real, curated PDB structures checked into test/fixtures/molecules/, spanning
 # a genuine size range and mixing .pdb/.cif so both LocalPathSource branches
 # get exercised on real data (see test/fixtures/README.md for the full table).
-# Filenames carry a "-TEST" suffix (not the bare RCSB ID) so LocalPathSource's
-# filename-stem cache key can never plausibly collide with a real user's own
-# local file under the fail-loud collision policy.
+# Filenames carry a "-TEST" suffix (not the bare RCSB ID), so a stored file never
+# collides with one a real user's own local file would make.
 # Every (chain, resname, resnum, atomname) spot-check value below was read off
 # the actual downloaded file with BioStructures directly (not from memory),
 # then cross-checked against the well-known sequence of each protein.
@@ -86,10 +85,9 @@ ATOM 5 H H GLY A 1 13.000 14.000 15.000 1.00 10.00 1 A 1
 HETATM 6 O O HOH B 1 20.000 20.000 20.000 1.00 10.00 100 B 1
 """
 
-# A variant of the above with different coordinates on the CA atom, used to
-# exercise the fail-loud collision path: same cache key ("fixture"), genuinely
-# different content.
-const _TEST_CIF_COLLIDING = """
+# A variant of the above with different coordinates on the CA atom: other content, so
+# another file tag.
+const _TEST_CIF_OTHER = """
 data_TESTSM2
 loop_
 _atom_site.group_PDB
@@ -113,8 +111,8 @@ ATOM 3 C C GLY A 1 7.000 8.000 9.000 1.00 10.00 1 A 1
 ATOM 4 O O GLY A 1 10.000 11.000 12.000 1.00 10.00 1 A 1
 """
 
-# A synthetic mmCIF with a 2-character chain ID, only for exercising
-# writepdb's documented "cannot write non-single-character chain ID" limit.
+# A synthetic mmCIF with a 2-character chain ID, which a .pdb cannot hold. The pipeline
+# keeps it as it is.
 const _TEST_MULTICHAIN_CIF = """
 data_TESTMC
 loop_
@@ -141,99 +139,101 @@ const _TEST_PDB_ID = "1CRN"   # small, real, single-chain, well-known
 
 @testset "StructureSource" begin
 
-    @testset "local .pdb passthrough: same path, no cache write" begin
+    @testset "local .cif is used in place: same path, nothing written" begin
         dir = mktempdir()
-        pdbPath = joinpath(dir, "passthrough-TEST.pdb")
+        cifPath = joinpath(dir, "inplace-TEST.cif")
+        write(cifPath, _TEST_CIF)
+        before = readdir(_storeDir())
+        resolved = resolveStruct(LocalPathSource(cifPath))
+        @test resolved == abspath(cifPath)
+        @test readdir(_storeDir()) == before
+        @test read(resolved, String) == _TEST_CIF   # not one byte changed
+        rm(dir; recursive = true, force = true)
+    end
+
+    @testset "local .pdb is converted to a .cif in the store, named by its content" begin
+        dir = mktempdir()
+        pdbPath = joinpath(dir, "converted-TEST.pdb")
         write(
             pdbPath,
             """
 ATOM      1  N   GLY A   1       1.000   2.000   3.000  1.00 10.00           N
+ATOM      2  CA  GLY A   1       4.000   5.000   6.000  1.00 10.00           C
 END
 """,
         )
-        before = isfile(joinpath(_storeDir(), "passthrough-TEST.pdb"))
         resolved = resolveStruct(LocalPathSource(pdbPath))
-        @test resolved == abspath(pdbPath)
-        @test !isfile(joinpath(_storeDir(), "passthrough-TEST.pdb"))  # nothing cached
-        @test before == false
+        @test dirname(resolved) == _storeDir()
+        @test endswith(resolved, ".cif")
+        @test startswith(basename(resolved), "converted-TEST_")
+        @test basename(resolved) == "converted-TEST_" * fileTag(resolved) * ".cif"
+        mtime1 = mtime(resolved)
+        sleep(1.1)   # coarse mtime resolution on some filesystems
+        @test resolveStruct(LocalPathSource(pdbPath)) == resolved
+        @test mtime(resolved) == mtime1   # identical content: the file is reused
+        # an edited file is another file
+        write(pdbPath, replace(read(pdbPath, String), "4.000" => "4.500"))
+        other = resolveStruct(LocalPathSource(pdbPath))
+        @test other != resolved
+        mol = loadMolecule(other)
+        @test nAtoms(mol) == 2
         rm(dir; recursive = true, force = true)
+        rm(resolved; force = true)
+        rm(other; force = true)
     end
 
-    @testset "local .cif conversion produces a correct canonical .pdb" begin
+    @testset "a loaded .cif keeps its hydrogens and drops its waters" begin
         dir = mktempdir()
         cifPath = joinpath(dir, "fixture-TEST.cif")
         write(cifPath, _TEST_CIF)
-        cachePath = joinpath(_storeDir(), "fixture-TEST.pdb")
-        rm(cachePath; force = true)
-
-        resolved = resolveStruct(LocalPathSource(cifPath))
-        @test isfile(resolved)
-        @test dirname(resolved) == _storeDir()
-        # Keyed by the file's own basename stem, not a content hash.
-        @test basename(resolved) == "fixture-TEST.pdb"
-
-        struc = BioStructures.read(resolved, BioStructures.PDBFormat)
-        atoms = BioStructures.collectatoms(struc[1], standardselector, heavyatomselector)
-        # H and the HOH/chain-B HETATM must be filtered out
-        @test length(atoms) == 4
-        names = [BioStructures.atomname(a) for a in atoms]
-        @test Set(names) == Set(["N", "CA", "C", "O"])
-
-        ca = only(filter(a -> BioStructures.atomname(a) == "CA", atoms))
-        c = BioStructures.coords(ca)
-        @test c[1] ≈ 4.0 && c[2] ≈ 5.0 && c[3] ≈ 6.0
-        @test BioStructures.resname(ca) == "GLY"
-        @test BioStructures.resnumber(ca) == 1
-        @test BioStructures.chainid(ca) == "A"
-
+        mol = loadMolecule(resolveStruct(LocalPathSource(cifPath)))
+        @test nAtoms(mol) == 5                      # N CA C O and the H; the water is out
+        @test count(==("h"), lowercase.(elms(mol))) == 1
+        ca = BioStructures.read(cifPath, MMCIFFormat)
+        @test BioStructures.countatoms(ca) == 6
         rm(dir; recursive = true, force = true)
-        rm(resolved; force = true)
     end
 
-    # …no rewrite
-    @testset "local .cif conversion: identical repeat call returns the same file" begin
+    @testset "the hydrogens of the file stay only for a local .pdb (as before)" begin
+        keeps = BAYSOL.MolecularStructure._keepsFileHydrogens
+        @test keeps(LocalPathSource("a/x.pdb"), 1)
+        @test keeps(LocalPathSource("a/x.ENT"), 1)
+        @test !keeps(LocalPathSource("a/x.pdb"), 2)
+        @test !keeps(LocalPathSource("a/x.cif"), 1)
+        @test !keeps(PDBIDSource("1CRN"), 1)
+        @test !keeps(URLSource("https://example.org/x.pdb", "x"), 1)
         dir = mktempdir()
-        cifPath = joinpath(dir, "repeat-TEST.cif")
+        cifPath = joinpath(dir, "fixture-TEST.cif")
         write(cifPath, _TEST_CIF)
-        cachePath = joinpath(_storeDir(), "repeat-TEST.pdb")
-        rm(cachePath; force = true)
-
-        resolved1 = resolveStruct(LocalPathSource(cifPath))
-        @test resolved1 == cachePath
-        mtime1 = mtime(cachePath)
-
-        sleep(1.1)   # coarse mtime resolution on some filesystems
-        resolved2 = resolveStruct(LocalPathSource(cifPath))
-        @test resolved2 == cachePath
-        @test mtime(cachePath) == mtime1   # untouched: identical content, no rewrite
-
+        @test nAtoms(loadMolecule(cifPath)) == 5
+        @test nAtoms(loadMolecule(cifPath; hydrogens = false)) == 4
         rm(dir; recursive = true, force = true)
-        rm(cachePath; force = true)
     end
 
-    # …StructureSourceError
-    @testset "local .cif conversion: colliding content under the same name raises" begin
+    @testset "a later model is written to a file of its own" begin
         dir = mktempdir()
-        cifPath = joinpath(dir, "collide-TEST.cif")
-        cachePath = joinpath(_storeDir(), "collide-TEST.pdb")
-        rm(cachePath; force = true)
-
-        write(cifPath, _TEST_CIF)
-        resolveStruct(LocalPathSource(cifPath))   # seed the cache
-        @test isfile(cachePath)
-
-        write(cifPath, _TEST_CIF_COLLIDING)
-        err = try
-            resolveStruct(LocalPathSource(cifPath))
-            nothing
-        catch e
-            e
-        end
-        @test err isa StructureSourceError
-        @test occursin("collide-TEST", sprint(showerror, err))
-
+        cifPath = joinpath(dir, "twomodels-TEST.cif")
+        header = join(split(_TEST_CIF, "\n")[1:17], "\n")
+        model(k, x) = join(
+            [
+                "ATOM $(k * 10 + i) C CA GLY A $i $(x + i).000 0.000 0.000 1.00 10.00 " *
+                "$i A $k" for i in 1:3
+            ],
+            "\n",
+        )
+        write(cifPath, header * "\n" * model(1, 0) * "\n" * model(2, 100) * "\n")
+        first = resolveStruct(LocalPathSource(cifPath))
+        @test first == abspath(cifPath)
+        later = resolveStruct(LocalPathSource(cifPath); model = 2)
+        @test later != first
+        @test startswith(basename(later), "twomodels-TEST_model2_")
+        @test nAtoms(loadMolecule(later)) == 3
+        # the centre moves with the model: x runs 101..103, so the first atom is at -1
+        @test coordsCartesian(loadMolecule(later))[1, 1] ≈ -1.0
+        @test_throws StructureSourceError resolveStruct(LocalPathSource(cifPath); model = 3)
+        @test_throws StructureSourceError resolveStruct(LocalPathSource(cifPath); model = 0)
         rm(dir; recursive = true, force = true)
-        rm(cachePath; force = true)
+        rm(later; force = true)
     end
 
     @testset "bad local inputs raise StructureSourceError" begin
@@ -244,26 +244,20 @@ END
         badExt = joinpath(dir, "structure.xyz")
         write(badExt, "not a real structure file")
         @test_throws StructureSourceError resolveStruct(LocalPathSource(badExt))
+        noAtoms = joinpath(dir, "empty-TEST.cif")
+        write(noAtoms, "data_EMPTY\n_entry.id EMPTY\n")
+        @test_throws StructureSourceError resolveStruct(LocalPathSource(noAtoms))
         rm(dir; recursive = true, force = true)
     end
 
-    @testset "multi-character chain ID surfaces as a wrapped StructureSourceError" begin
+    @testset "a multi-character chain id is kept and loads" begin
         dir = mktempdir()
         cifPath = joinpath(dir, "multichain_fixture-TEST.cif")
         write(cifPath, _TEST_MULTICHAIN_CIF)
-
-        err = try
-            resolveStruct(LocalPathSource(cifPath))
-            nothing
-        catch e
-            e
-        end
-        @test err isa StructureSourceError
-        @test occursin("multichain_fixture-TEST", sprint(showerror, err)) ||
-              occursin("chain", lowercase(sprint(showerror, err)))
-
+        resolved = resolveStruct(LocalPathSource(cifPath))
+        @test resolved == abspath(cifPath)
+        @test nAtoms(loadMolecule(resolved)) == 2
         rm(dir; recursive = true, force = true)
-        rm(joinpath(_storeDir(), "multichain_fixture-TEST.pdb"); force = true)
     end
 
     @testset "bad PDB ID raises StructureSourceError" begin
@@ -283,7 +277,7 @@ END
     end
 
     @testset "live PDB-ID fetch: caches, second call does not re-fetch" begin
-        cachePath = joinpath(_storeDir(), _TEST_PDB_ID * ".pdb")
+        cachePath = joinpath(_storeDir(), _TEST_PDB_ID * ".cif")
         rm(cachePath; force = true)   # start clean regardless of prior runs
 
         resolved1 = resolveStruct(PDBIDSource(_TEST_PDB_ID))
@@ -296,7 +290,7 @@ END
         @test resolved2 == cachePath
         @test mtime(cachePath) == mtime1   # untouched: no re-fetch/re-write
 
-        struc = BioStructures.read(cachePath, BioStructures.PDBFormat)
+        struc = BioStructures.read(cachePath, MMCIFFormat)
         atoms = BioStructures.collectatoms(struc[1], standardselector, heavyatomselector)
         @test length(atoms) > 0
         @test all(a -> BioStructures.element(a) != "H", atoms)   # no hydrogens
@@ -317,20 +311,16 @@ END
     @testset "live URL fetch: identical content on repeat call returns the same file" begin
         url = "https://files.rcsb.org/download/1CRN.pdb"
         id = "1CRN-url-TEST"
-        cachePath = joinpath(_storeDir(), id * ".pdb")
+        cachePath = joinpath(_storeDir(), id * ".cif")
         rm(cachePath; force = true)
 
         resolved1 = resolveStruct(URLSource(url, id))
         @test resolved1 == cachePath
         @test isfile(cachePath)
+        @test nAtoms(loadMolecule(cachePath)) > 0
 
-        struc = BioStructures.read(cachePath, BioStructures.PDBFormat)
-        atoms = BioStructures.collectatoms(struc[1], standardselector, heavyatomselector)
-        @test length(atoms) > 0
-
-        # A second call always re-fetches (no fetch-avoidance fast path
-        # anymore), but identical downloaded content must resolve to the
-        # same file rather than erroring or duplicating it.
+        # A second call always re-fetches, but identical downloaded content must
+        # resolve to the same file rather than erroring or duplicating it.
         resolved2 = resolveStruct(URLSource(url, id))
         @test resolved2 == cachePath
         @test read(resolved2) == read(resolved1)
@@ -343,7 +333,7 @@ END
         realUrl = "https://files.rcsb.org/download/1CRN.pdb"
         otherUrl = "https://files.rcsb.org/download/1UBQ.pdb"
         id = "collide-url-TEST"
-        cachePath = joinpath(_storeDir(), id * ".pdb")
+        cachePath = joinpath(_storeDir(), id * ".cif")
         rm(cachePath; force = true)
 
         resolveStruct(URLSource(realUrl, id))   # seed the cache
@@ -371,21 +361,19 @@ END
         isCif = lowercase(splitext(fname)[2]) in (".cif", ".mmcif")
         resolved = resolveStruct(LocalPathSource(path))
         try
+            @test endswith(resolved, ".cif")
             if isCif
-                # .cif branch converts into the shared cache.
-                @test dirname(resolved) == _storeDir()
-                @test isfile(resolved)
+                @test resolved == abspath(path)   # used in place
             else
-                # .pdb branch is pure passthrough: no cache write.
-                @test resolved == abspath(path)
+                @test dirname(resolved) == _storeDir()   # converted into the store
             end
 
-            # Spot-check atom identity/geometry straight off the resolved
-            # canonical .pdb via BioStructures, independent of loadMolecule.
-            struc = BioStructures.read(resolved, BioStructures.PDBFormat)
+            # Spot-check atom identity/geometry straight off the resolved .cif via
+            # BioStructures, independent of loadMolecule.
+            struc = BioStructures.read(resolved, MMCIFFormat)
             atoms =
                 BioStructures.collectatoms(struc[1], standardselector, heavyatomselector)
-            @test length(atoms) == expectedN
+            isCif && @test length(atoms) == expectedN
             @test all(a -> BioStructures.element(a) != "H", atoms)   # no hydrogens
             for (chain, (frNum, frName, laNum, laName)) in expectedChains
                 chainAtoms = filter(a -> BioStructures.chainid(a) == chain, atoms)
@@ -399,22 +387,17 @@ END
                 @test BioStructures.resname(lastA) == laName
             end
 
-            # loadMolecule end-to-end: internally consistent, no garbage coords.
-            # loadMolecule no longer applies heavyatomselector (it's a generic
-            # loader, not a heavy-atom-only one -- see pdb2pqr.jl/Mols.jl), so
-            # its atom count is checked against an independent standardselector
-            # -only oracle rather than the heavy-atom expectedN directly: a
-            # .cif-sourced fixture is always heavy-only after canonicalization
-            # (so the two counts coincide), but a raw .pdb-passthrough fixture
-            # may already carry its own embedded hydrogens on disk (true of
-            # e.g. 7RSA-TEST.pdb, 1IGT-TEST.pdb), which resolveStruct's
-            # pure-passthrough branch never strips.
-            standardOnlyN = length(BioStructures.collectatoms(struc[1], standardselector))
+            # loadMolecule end-to-end: internally consistent, no garbage coords. Its
+            # atom count is checked against an independent standardselector-only
+            # oracle read off the ORIGINAL file (a raw .pdb may carry hydrogens, which
+            # the loader keeps).
+            orig = BioStructures.read(path, isCif ? MMCIFFormat : PDBFormat)
+            standardOnlyN = length(BioStructures.collectatoms(orig[1], standardselector))
             # the loader also keeps the ligands (heme, sugars, ions, ...; owner 2026-11-11),
             # counted here straight off the parsed model
             ligandN = count(
                 a -> ishetero(a) && isLigand(resname(a)),
-                BioStructures.collectatoms(struc[1]),
+                BioStructures.collectatoms(orig[1]),
             )
             mol = loadMolecule(resolved)
             n = nAtoms(mol)
@@ -425,10 +408,7 @@ END
             @test size(cc) == (3, n)
             @test all(isfinite, cc)
         finally
-            # Clean up any cache entry the .cif branch wrote, both to keep
-            # the shared _cache/ scratch dir tidy and -- more importantly --
-            # to avoid a same-named cache key lingering for a repeat run.
-            isCif && rm(resolved; force = true)
+            isCif || rm(resolved; force = true)
         end
     end
 
@@ -439,25 +419,19 @@ END
     ]
         fname, _, _, _ = _FIXTURES[id]
         fixturePath = joinpath(_FIXTURE_DIR, fname)
+        isCif = lowercase(splitext(fname)[2]) in (".cif", ".mmcif")
 
-        # Resolve the local fixture under its own "<ID>-TEST" filename (e.g.
-        # "1UBQ-TEST.cif") -- distinct from PDBIDSource's uppercase-ID cache
-        # key ("1UBQ.pdb"), so the two paths below resolve to genuinely
-        # different cache files even though both concern the same protein.
         localResolved = resolveStruct(LocalPathSource(fixturePath))
         molLocal = loadMolecule(localResolved)
 
         # Force a genuine fresh network fetch for the PDB-ID path.
-        netCache = joinpath(_storeDir(), uppercase(id) * ".pdb")
+        netCache = joinpath(_storeDir(), uppercase(id) * ".cif")
         rm(netCache; force = true)
         netResolved = resolveStruct(PDBIDSource(id))
         molNet = loadMolecule(netResolved)
 
-        isCif = lowercase(splitext(fname)[2]) in (".cif", ".mmcif")
-        if isCif
-            # distinct cache keys ("-TEST" suffix vs bare ID)
-            @test localResolved != netCache
-        end
+        # the fixture is a distinct file ("-TEST" suffix) from the fetched one
+        @test localResolved != netCache
 
         @test nAtoms(molLocal) == nAtoms(molNet)
         @test elms(molLocal) == elms(molNet)
@@ -469,24 +443,7 @@ END
             close_(ccLocal[i], ccNet[i]; atol = 1.0e-3) for i in eachindex(ccLocal)
         )
 
-        isCif && rm(localResolved; force = true)
+        isCif || rm(localResolved; force = true)
     end
-
-    # No real fixture with a genuine multi-character author chain ID (the
-    # field StructureSource/BioStructures actually keys `chainid` on --
-    # `_atom_site.auth_asym_id`, confirmed by reading BioStructures.jl's
-    # mmcif.jl) was found within the size range this task allows. RCSB only
-    # assigns multi-letter *author* chain IDs once an entry has run past the
-    # single-letter alphabet (tens of chains) -- checked directly against
-    # several real multi-chain mmCIF files while curating fixtures above,
-    # including an 18-chain, ~2700-residue viral spike trimer (6VXX, not
-    # added as a fixture), whose auth_asym_id chains were still all single
-    # characters (only its internal label_asym_id went multi-character, a
-    # field this codebase does not use for chain identity). Multi-character
-    # auth_asym_id realistically only shows up in assemblies (ribosomes,
-    # capsids) far past the "large-ish" ceiling this task sets, so per the
-    # task's own instruction we did not force one in; the multi-char-chain
-    # failure path remains covered by the existing synthetic
-    # `_TEST_MULTICHAIN_CIF` fixture above.
 
 end

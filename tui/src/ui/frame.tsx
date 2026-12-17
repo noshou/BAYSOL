@@ -273,8 +273,8 @@ export function Frame(props: FrameProps): ReactNode {
     const cornerShown =
         corner === undefined ? undefined : fitCorner(corner, columns, title, subtitle)
 
-    // the note has the row above the keys: free while the keys leave one inside the logo's
-    // height (a note appearing never moves the logo), else the footer is a row taller
+    // the note takes the row above the keys. It is free while the keys fit the logo's
+    // height. Otherwise the footer is one row taller.
     const noteLine = note ? (
         <Box height={1} flexShrink={0}>
             <Text {...(noteIsError ? errorStyle(theme) : { color: theme.fg })}>
@@ -298,10 +298,9 @@ export function Frame(props: FrameProps): ReactNode {
         </Panel>
     ) : null
 
-    // the keys' column is as tall as the logo, or as the legend (the fullest one, up to the
-    // logo's height, or the one shown, if taller) plus the note when there is one,
-    // bottom-aligned: a shrinking legend leaves blank rows inside the logo's height, never
-    // a moved logo, and a legend that fills the logo adds no blank row for a note not shown
+    // The keys' column is as tall as the logo, or taller when the legend needs it. The
+    // height uses the fullest legend, capped at the logo's height, or the shown one. The
+    // keys sit at the bottom, so a shorter legend never moves the logo.
     const room = legendRoom(design, columns, counter)
     // one style for every state: boxes only when even the fullest legend fits one row
     const style = footerLegendStyle(design, legendFull, room)

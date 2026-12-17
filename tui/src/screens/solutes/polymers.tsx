@@ -2,7 +2,7 @@
 
 // The form page of a custom polymer (the table of the custom solutes pushes it for `^p`):
 // name, a grid of up to four unit rows, the end groups and the preview of the chain. The
-// pure parts (units, checks, chain values, preview) are in `../store/solutes/polymers.ts`.
+// pure parts (units, checks, chain values, preview) are in `store/solutes/polymers.ts`.
 
 import { Box, Text } from "ink"
 import { type ReactNode, useMemo, useState } from "react"

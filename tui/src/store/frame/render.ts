@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Making one frame of the plot viewer: the figure's pixels, cropped to the pan, padded to
-// the box and encoded as sixel. It runs in a worker thread (`frame/worker.ts`, started by
-// [[renderOffThread]]) so that rasterising and encoding never block Ink's input; when no
-// worker can be started the same code runs inline.
+// the box, and encoded as sixel. It runs in a worker thread (`frame/worker.ts`) so that
+// encoding never blocks Ink's input. If no worker starts, the same code runs inline.
 //
-// The pixels come from ONE "master" raster per figure: the figure rasterised at the box
-// times the largest zoom. Every zoom is derived from it by resampling and the pan is a
-// crop, so no zoom step or page rasterises the figure again. The master is looked up in
-// memory ([[MASTERS]]), then in the run's raster cache (`raster/cache.ts`, verified, a bad
-// file is rasterised again and replaced), and only then rasterised and written back.
-// Whole frames at zoom 1 are also read from and written to the run's sixel cache.
+// The pixels come from ONE "master" raster per figure, at the box times the largest zoom.
+// Each zoom is a resample of it, and the pan is a crop. The master is looked up in memory
+// ([[MASTERS]]), then in the run's raster cache, and only then rasterised.
 //
 // Contents:
 //   1. The request

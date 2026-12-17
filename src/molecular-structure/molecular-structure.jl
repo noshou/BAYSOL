@@ -233,6 +233,8 @@ include("atomic-radii.jl")
 include("mols.jl")
 include("components.jl")
 include("checks.jl")
+include("cif.jl")
+include("pdb-to-cif.jl")
 include("structure-source.jl")
 
 # Constants whose initializers call code defined in the

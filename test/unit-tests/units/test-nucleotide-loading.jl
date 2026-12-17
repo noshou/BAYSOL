@@ -224,78 +224,41 @@ HETATM 11 P PG ATP D . 9.000 2.000 3.000 1.00 10.00 103 D 1
         @testset "resolveStruct: the .cif of 1EHZ gives the same atoms" begin
             cif = joinpath(dir, "nt-load-1ehz.cif")
             cp(_fixture("1EHZ", "cif"), cif)
-            canon = joinpath(_storeDir(), "nt-load-1ehz.pdb")
-            push!(stored, canon)
-            rm(canon; force = true)
             resolved = resolveStruct(LocalPathSource(cif))
-            @test resolved == canon && isfile(canon)
+            @test resolved == cif          # a .cif is used in place
+            @test read(cif) == read(_fixture("1EHZ", "cif"))
             @test nAtoms(loadMolecule(resolved)) == 1661
-            atoms, hets = composition(resolved)
-            # modified bases and the nine ions are written as HETATM, with their own names;
-            # waters are not
-            @test sum(values(atoms)) == 1329
-            @test sum(values(hets)) == 323 + 9
-            @test Set(keys(hets)) ==
-                  Set([
-                "1MA",
-                "2MG",
-                "5MC",
-                "5MU",
-                "7MG",
-                "H2U",
-                "M2G",
-                "OMC",
-                "OMG",
-                "PSU",
-                "YYG",
-                "MG",
-                "MN",
-            ])
-            @test !any(l -> startswith(l, "HETATM") && nameOf(l) == "HOH",
-                eachline(resolved))
-            # a second call finds the same content
-            @test resolveStruct(LocalPathSource(cif)) == canon
-            # the .pdb route used in place: the same count
-            @test nAtoms(
-                loadMolecule(resolveStruct(LocalPathSource(_fixture("1EHZ")))),
-            ) ==
-                  1661
-            @test resolveStruct(LocalPathSource(_fixture("1EHZ"))) ==
-                  abspath(_fixture("1EHZ"))
-            # the writer's selector gives the same atoms straight from the parsed model
-            struc = BioStructures.read(_fixture("1EHZ", "cif"), MMCIFFormat)
-            model = first(collectmodels(struc))
-            out = joinpath(dir, "writer.pdb")
-            writepdb(out, model, _canonicalSelector(model))
-            @test nAtoms(loadMolecule(out)) == 1661
-            @test read(out, String) == read(canon, String)
+            # 1,329 atoms of standard nucleotides, the modified bases (323) and the nine
+            # ions; the waters are not loaded
+            @test nAtoms(loadMolecule(resolved; ligands = false)) == 1652
+            # the .pdb route is converted: the same count
+            pdbResolved = resolveStruct(LocalPathSource(_fixture("1EHZ")))
+            @test endswith(pdbResolved, ".cif") && dirname(pdbResolved) == _storeDir()
+            push!(stored, pdbResolved)
+            @test nAtoms(loadMolecule(pdbResolved)) == 1661
+            @test nAtoms(loadMolecule(_fixture("1EHZ"))) == 1661
+            # the converted .pdb and the .cif fixture hold the same atoms
+            cc(m) = sort(collect(eachcol(round.(coordsCartesian(m); digits = 2))))
+            @test cc(loadMolecule(pdbResolved)) == cc(loadMolecule(resolved))
         end
 
-        @testset "resolveStruct: waters and hydrogens dropped, ions and ligands kept" begin
+        @testset "resolveStruct: hydrogens and ligands loaded, waters not" begin
             cif = joinpath(dir, "nt-load-mixed.cif")
             write(cif, _MIXED_CIF)
-            canon = joinpath(_storeDir(), "nt-load-mixed.pdb")
-            push!(stored, canon)
-            rm(canon; force = true)
             resolved = resolveStruct(LocalPathSource(cif))
-            recs = [
-                l for l in eachline(resolved) if
-                startswith(l, "ATOM") || startswith(l, "HETATM")
-            ]
-            @test [(l[1:6], nameOf(l), strip(l[13:16])) for l in recs] == [
-                ("ATOM  ", "A", "P"), ("ATOM  ", "A", "O5'"), ("ATOM  ", "A", "C5'"),
-                ("HETATM", "PSU", "P"), ("HETATM", "PSU", "C1'"), ("HETATM", "PSU", "N1"),
-                ("HETATM", "MG", "MG"), ("HETATM", "ATP", "PG"),
-            ]
-            @test nAtoms(loadMolecule(resolved)) == 8
-            @test nAtoms(loadMolecule(resolved; ligands = false)) == 6
+            @test resolved == cif
+            mol = loadMolecule(resolved)
+            # 3 + 3 atoms of the polymer, 2 hydrogens, the Mg and the ATP atom; no water
+            @test nAtoms(mol) == 10
+            @test count(==("h"), lowercase.(elms(mol))) == 2
+            @test nAtoms(loadMolecule(resolved; ligands = false)) == 8
         end
 
         @testset "the PDB-ID route, offline" begin
             # a file already in the store is trusted outright: no fetch
-            canon = joinpath(_storeDir(), "QQ9X.pdb")
+            canon = joinpath(_storeDir(), "QQ9X.cif")
             push!(stored, canon)
-            cp(_fixture("1EHZ"), canon; force = true)
+            cp(_fixture("1EHZ", "cif"), canon; force = true)
             @test resolveStruct(PDBIDSource("qq9x")) == canon
             @test resolveStruct(PDBIDSource("QQ9X")) == canon
             rm(canon; force = true)

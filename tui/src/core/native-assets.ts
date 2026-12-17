@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Native files inside the single executable. A program or a native Node addon cannot run
-// from the executable's own bytes, so the build stores each one as an asset
-// (`native/<name>`), and the first use writes it to disk, where it runs from.
+// Native files inside the single executable. A program or Node addon cannot run from the
+// executable's own bytes. The build stores each one as an asset (`native/<name>`), and the
+// first use writes it to disk.
 //
-// They go in ONE folder of the cache, `<cache>/native/` (not a temporary folder: many Linux
-// systems mount `/tmp` noexec), never in a folder per version, so old releases leave
-// nothing behind. A stamp file written last (`.version`: the version and the size of each
-// file) says which version's files are there. A different version, or a missing or
-// unreadable stamp, empties the folder and extracts again, so at most one version's files
-// exist. If the folder cannot be emptied or written (Windows refuses to delete a loaded
-// `.node`, `.dll` or `.exe`: another copy of the program is running; a read-only cache) the
-// cache is left as it is and the file goes to this process's temporary folder instead
-// (`<tmp>/baysol/<pid>/native`, removed with the rest at exit).
+// They go in ONE cache folder, `<cache>/native/`. It is not a temporary folder: many Linux
+// systems mount `/tmp` noexec. A stamp file (`.version`: the version and each file's size)
+// says which version is there. A different or missing stamp empties the folder and extracts
+// again. If the folder cannot be emptied (Windows keeps a loaded `.node` or `.dll` locked),
+// the file goes to this process's temporary folder instead.
 //
-// The assets are brotli-compressed by the build (`dev/compress-native.ts`): a
-// header with the size of the original comes first, so a reuse of the extracted file
-// (the size in the stamp) costs no decompression; only a missing or stale file is inflated.
+// The build brotli-compresses the assets (`dev/compress-native.ts`). The header holds the
+// original size, so a reused extracted file costs no decompression.
 
 import {
     chmodSync,

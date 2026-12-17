@@ -43,8 +43,6 @@ import { SettingsMenu } from "../settings/settings.js"
 /** What Esc does at the path prompt: nothing (the prompt is the screen; `^x` goes back). */
 const nothing = (): void => {}
 
-/** The most characters a path may be typed with. */
-
 /**
  * The note to tell about the result of adding picked files: how many were copied and,
  * if any were skipped, how many and why (the first reason).
@@ -86,11 +84,10 @@ type ModelsMode = "prompt" | "list" | "picking"
 
 /**
  * The models of a project: a prompt for the full absolute path of a `.cif` or `.pdb`
- * file, which is COPIED into the project's `models.7z` (the original is never
- * touched) and the prompt stays for the next one. With nothing typed `^v` opens the
- * desktop's file picker and `shift+h` the list of the models, where `^r` asks and then
- * deletes the highlighted one at once; `^r` on the empty field opens the list with that
- * question already asked about the first model.
+ * file. The file is COPIED into the project's `models.7z`, and the original is never
+ * touched. The prompt stays open for the next file. With an empty field, `^v` opens the
+ * desktop's file picker. `shift+h` or `^r` opens the list of the models. In the list,
+ * `^r` asks about the highlighted model, and Enter deletes it.
  *
  * @param project - the project whose models these are.
  * @param onLeave - told the models of the project when the screen is left.

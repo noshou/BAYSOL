@@ -45,33 +45,24 @@ import {
 // ========================================================================================
 
 /**
- * A finished run is `runs/<stamp>.7z` with the run's files in it as FLAT names
- * (`run.LOG`, `<model>.xlsx`, `<model>.tex`, `<model>-plots.txt`, `compare.tsv`, ...), and
- * up to two small companions that keep the cheap files away from the heavy ones (item 16
- * of the UI bugfix list in `notes/release-0.5.0-todo.md`):
+ * A finished run is `runs/<stamp>.7z`, with the run's files under FLAT names (`run.LOG`,
+ * `<model>.xlsx`, `compare.tsv`, ...). Two small companions split the files:
  *
- * - `<stamp>.meta.7z`: the small metadata (`run.json`, every `.LOG`, `.json`, `.tsv`,
- *   `plots.txt`, `<model>-plots.txt`), so a listing, the comparison and the open-runs
- *   screen never decode the solid block of the workbooks;
- * - `<stamp>.draws.7z`: a worksheet of a workbook tree that is over `DRAWS_MIN_BYTES`
- *   (the `draws` sheet, 13 MB of XML). Measured: the method is the same (level 9 was
- *   already the configured one, and xz, PPMd and LZMA2 tuning gain under 1 percent), so
- *   the group saves no bytes; it keeps the 13 MB block out of the archive that holds the
- *   rest (a sixel cache added to the run rewrites 113 KB, not 1.8 MB).
+ * - `<stamp>.meta.7z`: the small metadata (`run.json`, logs, `.json`, `.tsv`, plot text),
+ *   so listings never decode the solid block of the workbooks;
+ * - `<stamp>.draws.7z`: a big worksheet of a workbook tree (the `draws` sheet, 13 MB of
+ *   XML). It keeps that block out of the archive that holds the rest. It saves no bytes.
  *
- * `<stamp>.7z` always exists and holds the rest. A run packed before the split is that
- * one archive holding everything; readers look a file up in every archive of the run
- * ([[archivesOf]]), so both kinds open alike. While the run goes, and for a run whose
- * pack failed, its files are in the plain folder
- * `runs/<stamp>/` instead (the run's name is the same either way).
+ * `<stamp>.7z` always exists and holds the rest. A run packed before the split is one
+ * archive with everything. Readers look a file up in every archive of the run
+ * ([[archivesOf]]). While a run goes, or after a failed pack, its files stay in the plain
+ * folder `runs/<stamp>/`.
  *
- * A workbook goes in as the tree of its unzipped XML files (`m.xlsx` as `m/...`), which
- * compresses far better; readers rebuild a proper `.xlsx` from it ([[materializeRunFile]],
- * `store/view/workbook-tree.ts`).
+ * A workbook goes in as the tree of its unzipped XML files (`m.xlsx` as `m/...`).
+ * Readers rebuild the `.xlsx` ([[materializeRunFile]], `store/view/workbook-tree.ts`).
  *
- * Packing is atomic: the archive is made beside the folder, tested with `7z t`, compared
- * with the list of what was asked for, and only then are the packed files (and the
- * folder, once empty) removed. A failure leaves the run folder as it was.
+ * Packing is atomic: the archive is tested, checked against the request, and only then
+ * are the packed files removed. A failure leaves the run folder as it was.
  *
  * A run is one flat folder or its one archive.
  */

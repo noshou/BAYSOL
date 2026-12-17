@@ -1,14 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The tables of the user's library: the custom solutes (both kinds in one table: the
-// non-biological solutes, with the form that makes and changes them (a formula gives Z,
-// with a live preview), and the polymers, whose form is in `./polymers.tsx`) and the
-// saved recipes.
+// The user's library tables: the custom solutes (non-biological solutes and polymers, whose
+// form is in `./polymers.tsx`) and the saved recipes.
 //
-// Contents:
-//   1. The non-biological form
-//   2. `CustomSolutesTable`: the custom solutes
-//   3. `RecipesTable`: the saved recipes
 
 import { basename } from "node:path"
 import { type ReactNode, useMemo, useRef, useState } from "react"
@@ -677,14 +671,14 @@ function loadRecipes(root: string): { items: Recipe[]; locked?: string } {
 
 /**
  * The saved recipes of the user: one row for each recipe of the recipes file, with the
- * columns name, solutes (how many), kinds (`3 solute 1 polymer 2 custom 4 seq`), pH, σ
- * (blank for a recipe without) and notes (their titles, blank for none).
+ * columns name, solutes (how many), kinds (`3 solute 1 polymer 2 custom 4 seq`), pH, σ,
+ * °C (blank for a recipe without) and notes (their titles, blank for none).
  *
  * There is no unsaved state: every edit writes the file at once and the rows are read
  * again from it. A template recipe (a `template` key: a shipped buffer, the user's own
  * buffer or a table of amounts, `store/template/recipes.ts`) adds a `template` column
  * (`builtin`, `custom`, `table`; `invalid` for a definition that cannot be used: the recipe
- * is read-only, Enter tells the problem and only deleting works); `shift+t` makes one (a
+ * is read-only, Enter tells the problem and only deleting works); `shift+w` makes one (a
  * name, then the questions of `store/template/wizard.ts`, saved at once; its `solutes` are
  * the fixed rows). Keys: up and down move; Enter asks the recipe's name (prefilled: the
  * rename, written) and opens its solutes in a [[SolutesTable]] (its `^w` writes the
@@ -829,7 +823,7 @@ export function RecipesTable(): ReactNode {
     /** Opens the wizard on the definition of a recipe (a bad one starts from nothing). */
     const editTemplate = (recipe: Recipe) => {
         if (recipe.template === undefined) {
-            return t.setNote(`${recipe.name} is not a template (shift+t makes one)`, true)
+            return t.setNote(`${recipe.name} is not a template (shift+w makes one)`, true)
         }
         editing.current = recipe.name
         making.current = undefined

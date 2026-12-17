@@ -12,7 +12,7 @@ using ..MolecularStructure:
     STANDARD_NUCLEOTIDES, BACKBONE_ATOMS, BACKBONE_MIN, legacyNucleotidesInFile,
     sanitizedCopy, STANDARD_AMINO_ACIDS, aminoParent, _isAminoType,
     isNucleotide, isAminoAcid, elementRadius, _inferElement, PROTEIN_BACKBONE_ATOMS,
-    NUCLEOBASE_ATOMS
+    NUCLEOBASE_ATOMS, isCifPath, _scanAtoms
 
 # ---------------------------------------------------------------------------
 #   Constants and shared types
@@ -201,6 +201,7 @@ include("incomplete.jl")
 include("chain-ends.jl")
 include("balance.jl")
 include("content.jl")
+include("cif-bridge.jl")
 
 export propkaPkas, PropkaError, resolveHydrogens, Pdb2pqrError,
     TitrationMethod, Propka, NoTitration, FORCE_FIELDS, DEFAULT_FORCE_FIELD
