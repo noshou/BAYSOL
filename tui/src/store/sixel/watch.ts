@@ -30,6 +30,12 @@ export const RESIZE_SETTLE_MS = 250
 /** The longest wait for the terminal's reply. */
 export const REPLY_WAIT_MS = 300
 
+/**
+ * The smallest growth of the cell height that counts as a font zoom. A smaller one can be
+ * the rounding of a cell size worked out from the text area (`CSI 14 t`).
+ */
+const FONT_ZOOM_MIN = 1.1
+
 /** The most of the reply text kept while waiting (a reply is a few bytes). */
 const KEEP_CHARS = 128
 
@@ -39,11 +45,15 @@ const KEEP_CHARS = 128
  * @property cell - the cell size in pixels, `undefined` when it is not known.
  * @property settled - no resize is in progress (the size and the cell size are final).
  * @property generation - counts the changes of the cell size.
+ * @property magnify - how much larger the font is than at start-up (1 or more): the
+ *     viewer enlarges its figure by it, since a picture that fills its area hardly changes
+ *     in pixels when the font is zoomed.
  */
 export type CellState = {
     cell: CellSize | undefined
     settled: boolean
     generation: number
+    magnify: number
 }
 
 /** What the watcher uses of the output stream (a real or a fake terminal). */
@@ -73,6 +83,7 @@ const differs = (a: CellSize | undefined, b: CellSize | undefined): boolean =>
  */
 export class CellWatcher {
     private current: CellState
+    private readonly first: CellSize | undefined
     private readonly listeners = new Set<() => void>()
     private settleTimer: NodeJS.Timeout | undefined
     private replyTimer: NodeJS.Timeout | undefined
@@ -88,7 +99,8 @@ export class CellWatcher {
         private readonly settleMs: number = RESIZE_SETTLE_MS,
         private readonly replyMs: number = REPLY_WAIT_MS,
     ) {
-        this.current = { cell, settled: true, generation: 0 }
+        this.current = { cell, settled: true, generation: 0, magnify: 1 }
+        this.first = cell
     }
 
     /** The state now; the same object until it changes (for `useSyncExternalStore`). */
@@ -190,8 +202,11 @@ export class CellWatcher {
         const was = this.current
         const changed = cell !== undefined && differs(cell, was.cell)
         if (changed) setSixelSupport({ supported: true, cell, reason: "" })
+        const now = changed ? cell : was.cell
+        const growth = now && this.first ? now.height / this.first.height : 1
         this.set({
-            cell: changed ? cell : was.cell,
+            cell: now,
+            magnify: growth >= FONT_ZOOM_MIN ? growth : 1,
             settled: true,
             generation: was.generation + (changed ? 1 : 0),
         })

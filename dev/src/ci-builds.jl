@@ -1,29 +1,40 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# The builds that run on GitHub now. A commit must not happen while one runs: the second job
-# of a long build (pkg/handover.jl) checks the commit of its branch and fails when it moved.
-# `bysl gh-ci` records each build it starts in a registry file. The precommit step
-# `ci-builds` asks GitHub, so it also sees a run that a plain `git push` started, or one
-# started on another machine; the registry decides only when GitHub cannot answer.
+# The builds that this session runs on GitHub. A session must not commit while its own build
+# runs. A build of another session, of a plain `git push` or of another machine does not
+# block: the second job of a long build (pkg/handover.jl) checks only the branch of its own
+# run. `bysl gh-ci` records each build it starts, with its session, in a registry file. The
+# precommit step `ci-builds` asks GitHub if the recorded builds of the caller's session
+# ended; when GitHub cannot answer, a recorded build counts as running.
 module CiBuilds
 
 using ..Common
 using ..Platform: Platform
 using JSON3
 
-"The file with one line `run<TAB>branch` for each build that `bysl gh-ci` started."
+"The file with one line `run<TAB>branch<TAB>session` for each build of `bysl gh-ci`."
 registry_path() = get(ENV, "BYSL_CI_REGISTRY") do
     joinpath(Platform.cache_dir(), "bysl-ci-builds.tsv")
 end
 
-"The recorded builds of the registry file `path`, as `(run, branch)`."
+"""
+    session(env = ENV) -> String
+
+The session of the caller: `BYSL_SESSION`, else the Claude Code session, else empty. All
+callers with an empty value (plain terminals) count as one session.
+"""
+session(env::AbstractDict = ENV)::String =
+    get(() -> get(env, "CLAUDE_CODE_SESSION_ID", ""), env, "BYSL_SESSION")
+
+"The recorded builds of the registry file `path`, as `(run, branch, session)`."
 function registered(path::AbstractString = registry_path())
-    rows = Tuple{Int,String}[]
+    rows = Tuple{Int,String,String}[]
     isfile(path) || return rows
     for line in eachline(path)
         cells = split(line, '\t')
         id = tryparse(Int, first(cells))
-        (id === nothing || length(cells) != 2) || push!(rows, (id, String(cells[2])))
+        (id === nothing || length(cells) != 3) ||
+            push!(rows, (id, String(cells[2]), String(cells[3])))
     end
     return rows
 end
@@ -31,14 +42,16 @@ end
 "Writes the registry file `path` with `rows`."
 function write_registry(path::AbstractString, rows)
     mkpath(dirname(abspath(path)))
-    write(path, join(["$id\t$branch\n" for (id, branch) in rows]))
+    write(path, join(["$id\t$branch\t$who\n" for (id, branch, who) in rows]))
     return nothing
 end
 
-"Records the build of the run `id` on `branch`."
-register(path::AbstractString, id::Integer, branch::AbstractString) =
+"Records the build of the run `id` on `branch`, started by the session `who`."
+register(path::AbstractString, id::Integer, branch::AbstractString,
+    who::AbstractString = session()) =
     write_registry(path,
-        vcat(filter(r -> r[1] != id, registered(path)), [(Int(id), String(branch))]))
+        vcat(filter(r -> r[1] != id, registered(path)),
+            [(Int(id), String(branch), String(who))]))
 
 """
     can_build(branch) -> Bool
@@ -73,37 +86,32 @@ function gh_text(cmd::Vector{String})
 end
 
 """
-    check(; list, path, io) -> Bool
+    check(; list, path, who, io) -> Bool
 
-The precommit step `ci-builds`: false while a CI run that makes an installer is not
-completed. `list` gives the JSON of `list_command`, or nothing when GitHub cannot answer;
-then the recorded builds decide. Completed runs leave the registry.
+The precommit step `ci-builds`: false while a build of the session `who` is not completed.
+`list` gives the JSON of `list_command`, or nothing when GitHub cannot answer; then each
+recorded build of `who` counts as running. Completed runs leave the registry.
 """
 function check(; list = () -> gh_text(list_command()),
     path::AbstractString = registry_path(),
+    who::AbstractString = session(),
     io::IO = stdout)::Bool
+    rows = registered(path)
+    any(r -> r[3] == who, rows) || return true
     text = list()
     if text === nothing
-        rows = registered(path)
-        if isempty(rows)
-            println(io, "skipped: gh cannot list the runs, and no build is recorded")
-            return true
-        end
-        println(io, "gh cannot say whether these recorded builds ended:")
-        foreach(r -> println(io, "  run ", r[1], "  ", r[2]), rows)
-        return false
+        println(io, "gh cannot say whether these builds of your session ended:")
+    else
+        ended = Set(
+            Int(r.databaseId) for r in JSON3.read(text) if String(r.status) == "completed"
+        )
+        kept = filter(r -> !(r[1] in ended), rows)
+        kept == rows || write_registry(path, kept)
+        rows = kept
+        any(r -> r[3] == who, rows) || return true
+        println(io, "a CI build of your session runs now; do not commit until it ends:")
     end
-    runs = JSON3.read(text)
-    active = [
-        (Int(r.databaseId), String(r.headBranch)) for r in runs
-        if String(r.status) != "completed" && can_build(String(r.headBranch))
-    ]
-    ended = Set(Int(r.databaseId) for r in runs if String(r.status) == "completed")
-    kept = filter(r -> !(r[1] in ended), registered(path))
-    kept == registered(path) || write_registry(path, kept)
-    isempty(active) && return true
-    println(io, "a CI build runs now; do not commit until it ends:")
-    foreach(r -> println(io, "  run ", r[1], "  ", r[2]), active)
+    foreach(r -> r[3] == who && println(io, "  run ", r[1], "  ", r[2]), rows)
     return false
 end
 

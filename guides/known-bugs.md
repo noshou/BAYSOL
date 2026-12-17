@@ -122,6 +122,21 @@ now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
   Still to check on a real terminal (iTerm2, WezTerm, Windows Terminal): resize by dragging,
   zoom with `ctrl` and `+`, no blur, no pixel row in the terminal's background colour, and
   that the terminal answers the cell size query after a resize (else the old size is kept).
+- *A font zoom did not enlarge a sixel figure: fixed in code, not checked on a real terminal*
+  (reported by the owner in Konsole, 16 December 2026). The viewer showed the Unicode plot
+  during the resize and then a picture of about the same size, because a font zoom hardly
+  changes the plot area in pixels. Now the area stays blank until a new picture is ready (the
+  first one and another plot too, so the Unicode plot shows only when picked with `shift+t`
+  or when no picture can be made), and
+  the figure is enlarged by the growth of the cell height since start-up (from 1.1 up to 4).
+  Arrows move around it. A terminal that does not report its new cell size gets no
+  enlargement.
+- *Figures are a bit blurry in Konsole* (reported by the owner, 16 December 2026, display scale
+  150 %). The figure files are sharp (vector fonts, no bitmaps). A test showed the same figure
+  through sixel, the kitty protocol and the iTerm2 protocol (the last two with 3 times the
+  pixels): all three were blurry. So a second protocol does not help. The probable cause is
+  that Konsole draws pictures at the scaled size and then stretches them; this is not
+  confirmed (check: the same plot on a screen at 100 %). No change in BAYSOL is planned.
 - *Stray pixels sometimes appear after the terminal is resized* (6 December 2026). The painter
   now forgets its picture on a resize and the picture is made again only when the size has
   settled. Since 16 December 2026 the first frame after a resize also clears the whole

@@ -196,6 +196,10 @@ function request_env(env::AbstractDict)
         wanted = name == "PATH" || name in names || any(p -> startswith(k, p), prefixes)
         (wanted && !occursin('\n', v)) && push!(out, "$name=$v")
     end
+    # the session of the caller (see ci-builds.jl). Always sent, so that a command never
+    # takes the session of the shell that started the daemon
+    haskey(env, "BYSL_SESSION") ||
+        push!(out, "BYSL_SESSION=" * get(env, "CLAUDE_CODE_SESSION_ID", ""))
     return out
 end
 

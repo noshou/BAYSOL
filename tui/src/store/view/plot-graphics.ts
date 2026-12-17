@@ -283,12 +283,16 @@ export function pixelBox(
 }
 
 /** The zoom factors usable with a box: the raster at that factor must not be huge. */
-export const zoomLevels = (box: SixelBox): number[] =>
-    GRAPHIC_ZOOMS.filter(
+export function zoomLevels(box: SixelBox, magnify = 1): number[] {
+    // the first level is the font zoom, held to what the largest raster allows
+    const largest = ZOOM_MAX_SIDE / Math.max(box.widthPx, box.heightPx)
+    const first = Math.max(1, Math.min(magnify, largest, Math.max(...GRAPHIC_ZOOMS)))
+    return GRAPHIC_ZOOMS.map((z) => z * first).filter(
         (z) =>
-            z === 1 ||
+            z === first ||
             (box.widthPx * z <= ZOOM_MAX_SIDE && box.heightPx * z <= ZOOM_MAX_SIDE),
     )
+}
 
 /**
  * The most a view can be panned, in cells: what the image sticks out past the area.

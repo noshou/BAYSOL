@@ -219,6 +219,7 @@ test("a zoom: the reply gives a new cell size, stored and counted", () => {
     assert.equal(watcher.snapshot.settled, true)
     assert.deepEqual(watcher.snapshot.cell, { width: 12, height: 24 })
     assert.equal(watcher.snapshot.generation, 1)
+    assert.equal(watcher.snapshot.magnify, 24 / START.height)
     assert.deepEqual(getSixelSupport().cell, { width: 12, height: 24 })
     watcher.uninstall()
 })

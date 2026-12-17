@@ -83,8 +83,8 @@ Steps, in order; all run, and the exit status is 1 if any failed:
     --dry-run   print the steps, run nothing
     --threads N Julia threads (4, auto, 4,1); default one
 
-ci-builds fails while a CI run that makes an installer is not completed: a commit during
-a build is not allowed. whitespace strips trailing blanks on changed lines and fails on
+ci-builds fails while a CI build that your session started is not completed; builds of
+other sessions do not count. whitespace strips trailing blanks on changed lines and fails on
 conflict markers. The harvest steps rewrite stale files, which belong in the commit.
 """
 
@@ -250,7 +250,7 @@ function run(argv::Vector{String}; absent = Deps.missing_test_tools)::Int
         println("\n=== ", name)
         if dry
             println(
-                action === :ci_builds ? "(fail while a CI build runs on GitHub)" :
+                action === :ci_builds ? "(fail while a CI build of this session runs)" :
                 action === :whitespace ?
                 "(strip trailing whitespace from the changed lines; fail on conflict " *
                 "markers)" :

@@ -182,7 +182,7 @@ libatomic.so.1 (libc6,x86-64) => /usr/lib64/libatomic.so.1
                 r = with_child(; rc)
                 @test r.code == rc && r.kept && last(r.log) == "child-end"
             end
-            for sig in ("9", "6")   # killed, aborted: the file stays
+            for sig in ("9", "1")   # killed, hung up: the file stays
                 r = with_child(; signal = sig)
                 @test r.code != 0 && r.kept && r.log == [started, "child-run-present"]
             end
