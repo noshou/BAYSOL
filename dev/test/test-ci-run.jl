@@ -504,7 +504,7 @@ end
     @test !b("gh-ci/1-macos-x64__clean=build-4")
 end
 
-@testset "ci-builds: the check fails while a build of the session runs" begin
+@testset "ci-builds: the check fails while a CI build runs" begin
     B = Dev.CiBuilds
     path = tempname()
     B.register(path, 7, "ci", "me")
@@ -512,13 +512,23 @@ end
     B.register(path, 7, "ci", "me")
     @test sort(B.registered(path)) == [(7, "ci", "me"), (8, "gh-ci/1-all", "me")]
     io = IOBuffer()
-    run_of(id, status) = "{\"databaseId\":$id,\"status\":\"$status\"}"
+    run_of(
+        id,
+        status,
+        branch = "ci",
+    ) = "{\"databaseId\":$id,\"status\":\"$status\",\"headBranch\":\"$branch\"}"
     text = "[" * run_of(7, "in_progress") * "," * run_of(8, "completed") * "]"
-    # a build of another session does not block
-    @test B.check(; list = () -> text, path, who = "other", io)
+    # a running build blocks every session, one that the registry does not know too
+    @test !B.check(; list = () -> text, path, who = "other", io)
     @test !B.check(; list = () -> text, path, who = "me", io)
     @test occursin("run 7  ci", String(take!(io)))
     @test B.registered(path) == [(7, "ci", "me")]
+    foreign = "[" * run_of(50, "queued", "gh-ci/2-all") * "]"
+    @test !B.check(; list = () -> foreign, path = tempname(), who = "me", io)
+    # a run that makes no installer does not block
+    fit = "[" * run_of(51, "in_progress", "gh-ci/2-linux-x64__fit=A1") * "]"
+    @test B.check(; list = () -> fit, path = tempname(), who = "me", io)
+    @test B.check(; list = () -> "[]", path = tempname(), who = "me", io)
     # gh cannot answer: a recorded build of the session blocks, another does not
     @test !B.check(; list = () -> nothing, path, who = "me", io)
     @test B.check(; list = () -> nothing, path, who = "other", io)

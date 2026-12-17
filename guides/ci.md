@@ -265,9 +265,9 @@ with the expected time of the part (`dev/src/pkg/handover.jl`). When the part do
    `bysl ci-run --continue <folder>`, which runs `bysl pkg --resume`.
 
 The job `continue` checks that the packed build is of its own commit, and that the branch did
-not move. Do not commit while a build that your session started runs: `bysl precommit`
-fails in that time (step `ci-builds`). Builds of other sessions do not count. A session is
-`BYSL_SESSION`, else the Claude Code session; all plain terminals are one session. The job
+not move. Do not commit while a CI build runs: `bysl precommit` fails in that time (step
+`ci-builds`), whatever session or machine started the build. If `gh` cannot answer, a build
+of your own session counts (`BYSL_SESSION`, else the Claude Code session). The job
 `continue` runs only when the build stopped (the output `handed` of
 the job `build`). A system whose build did not stop skips `continue` and `finish`: a job that
 needs a machine only to find that it has nothing to do could lose its machine to the capacity
