@@ -503,6 +503,34 @@ end
     @test [j[:name] for j in skipped] == ["continue linux-x64", "logs macos-x64"]
 end
 
+@testset "a build that did not stop: its later jobs are skipped and the run passes" begin
+    # the job names are those of run 122 on GitHub: a skipped job keeps its template
+    tpl = "\${{ inputs.name }}"
+    chain(system, clean) = [
+        job("$system / $system", "completed", "success"),
+        job("$system / continue $tpl", "completed", "skipped"),
+        job("$system / finish $tpl", "completed", "skipped"),
+        job("$system / clean " * (clean ? system : tpl), "completed",
+            clean ? "success" : "skipped"),
+        job("$system / logs $system", "completed", "success"),
+    ]
+    for (system, clean) in (("linux-x64", false), ("windows-x64", true))
+        runner, _ = fake_runner([view_json("completed", "success", chain(system, clean))])
+        io = IOBuffer()
+        status = GhCi.control([system]; runner, sleeper = noop, out = io, interval = 0)
+        out = String(take!(io))
+        @test status == 0
+        @test says(out, "released: $system")
+        @test !occursin("FAILED", out)
+    end
+    # a skipped later job after a failed build is no pass
+    bad = [job("linux-x64 / linux-x64", "completed", "failure"),
+        job("linux-x64 / continue $tpl", "completed", "skipped")]
+    runner, _ = fake_runner([view_json("completed", "failure", bad)])
+    @test GhCi.control(["linux-x64"]; runner, sleeper = noop, out = devnull,
+        interval = 0) == 1
+end
+
 @testset "ci.yml calls system.yml once for each system, with the table of the runners" begin
     ci = read(joinpath(repo_dir, ".github", "workflows", "ci.yml"), String)
     sys = read(joinpath(repo_dir, ".github", "workflows", "system.yml"), String)

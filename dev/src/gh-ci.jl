@@ -212,15 +212,18 @@ const LATER_JOBS = ("continue", "finish")
     build_result(jobs, system; builds = true) -> String
 
 The result of the build of `system`: that of its job and, when `builds`, of its
-`LATER_JOBS`. They end a build that stopped near the time limit of the job before; each
-passes at once when there is nothing to continue.
+`LATER_JOBS`. They end a build that stopped near the time limit of the job before. A
+later job that the run skipped (the build did not stop, so there is nothing to continue)
+is no failure.
 """
 function build_result(jobs, system::AbstractString; builds::Bool = true)::String
     result = job_result(named_job(jobs, system))
     builds || return result
     for later in LATER_JOBS
         result == "ok" || break
-        result = job_result(named_job(jobs, "$later $system"))
+        rest = named_job(jobs, "$later $system")
+        rest !== nothing && text(get(rest, :conclusion, nothing)) == "skipped" && continue
+        result = job_result(rest)
     end
     return result
 end
@@ -426,6 +429,8 @@ function system_done(system::AbstractString, jobs; builds::Bool = true)::Bool
         rest = named_job(jobs, "$later $system")
         rest !== nothing && text(get(rest, :status, nothing)) == "completed" ||
             return false
+        # a skipped job has nothing to do: the build did not stop
+        text(get(rest, :conclusion, nothing)) == "skipped" && continue
         text(get(rest, :conclusion, nothing)) == "success" || return true
     end
     system in [r.name for r in RUNNERS if r.clean] || return true

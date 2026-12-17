@@ -558,6 +558,10 @@ end
     @test state(running, [job("linux-x64", "in_progress")]) == "running"
     @test state(running, [built]) == "running"          # its later jobs do not exist yet
     @test state(running, vcat(built, later)) == "completed"
+    # a build that did not stop skips its later jobs: the system is completed at once
+    skipped = [job("continue linux-x64", "completed", "skipped"),
+        job("finish linux-x64", "completed", "skipped")]
+    @test state(running, vcat(built, skipped)) == "completed"
     @test state(ended, [job("linux-x64", "completed", "failure")]) == "failed"
     timed_out = (; name = "linux-x64", status = "completed", conclusion = "cancelled",
         steps = [(; name = "Run", status = "completed", conclusion = "cancelled")])
