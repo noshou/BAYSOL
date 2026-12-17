@@ -342,9 +342,6 @@ end
     @test C.wsl_path("C:\\Users\\Nathan\\BAYSOL") == "/mnt/c/Users/Nathan/BAYSOL"
     @test C.wsl_path("D:/a b/c.run") == "/mnt/d/a b/c.run"
     @test C.wsl_name(ubuntu) == "baysol-clean-ubuntu"
-    @test C.fuse_install(:apt) == "apt-get install -y fuse3"
-    @test C.fuse_install(:dnf) == "dnf install -y fuse3"
-    @test C.fuse_install(:zypper) == "zypper --non-interactive install fuse3"
 end
 
 @testset "scenario steps: names, users and order" begin

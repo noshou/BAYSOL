@@ -50,7 +50,6 @@ bysl fixtures list                                     # the archive sets, their
 bysl fixtures pack                                     # test/fixtures/experiments/<ID>/ -> <ID>.7z (all, or the IDs named)
 bysl fixtures unpack SASDMJ9                           # the archive into the tmp folder (reused if complete)
 bysl fixtures clean                                    # remove the unpacked copies (only the tool's own tmp folder)
-bysl audit baysol                                      # the libraries a built bundle needs: bundle, system, relies, MISSING
 bysl deps                                              # what a developer needs, what this machine has, how to install the rest
 bysl deps --yes                                        # install the missing required items (no sudo, no prompts)
 bysl deps --manager choco --install-manager            # prefer a package manager; get one when none is found
@@ -71,7 +70,7 @@ The tools run in a **daemon**, a Julia process that stays alive with the tools c
 
 | Kind | Commands | What the daemon does |
 |---|---|---|
-| Light | `fmt`, `harvest`, `results`, `deps`, `audit`, `cache`, `fixtures`, `extract`, `plots`, `help` | Runs it at once, inside the daemon. Light commands never wait. |
+| Light | `fmt`, `harvest`, `results`, `deps`, `cache`, `fixtures`, `extract`, `plots`, `help` | Runs it at once, inside the daemon. Light commands never wait. |
 | Heavy | `fits`, `docs`, `unit`, `test`, `precommit`, `vis`, `assets`, `pkg`, `cleanroom`, `ci-run` | Runs it as a sub process, and **only one heavy command runs at a time**. The others queue (first in, first out). |
 | Per system | `gh-ci` | Never queued. It takes the lock of each system it names, all or none; a busy system refuses the call at once (status 3). |
 
@@ -81,7 +80,7 @@ The tools run in a **daemon**, a Julia process that stays alive with the tools c
 
 The daemon listens on a socket or named pipe that only the user can reach. A command gets its own exit status, its stdout and stderr on separate streams, the working directory it was typed in, and from the environment its `PATH` (sent under the name `PATH` on Windows too) and the variables `BAYSOL_ROOT`, `JULIA`, `BIOME`, `NO_COLOR`, `BYSL_LOCK_TOKEN`, plus every variable whose name starts with `BAYSOL_`, `BYSL_`, `JULIA_` or `UV_`. A value with a newline is not sent.
 
-- The daemon restarts by itself when a source file of the tools has changed, and stops after 8 hours without a command (`BYSL_IDLE=seconds` changes that, `0` means never). `bysl daemon start|stop|status|restart` manages it.
+- The daemon restarts by itself when a source file of the tools has changed, and stops after 8 hours without a command (`BYSL_IDLE=seconds` changes that, `0` means never). `bysl daemon status|restart|cancel` manages it.
 
 ```sh
 bysl daemon status      # running and waiting commands, then the five CI runners
@@ -119,7 +118,7 @@ ci runners:
 | `bysl.jl`                                                                                                                         | the launcher: client of the daemon, `daemon` management, `BYSL_DIRECT`                                                                                                                                                                                           |
 | `Project.toml`, `Manifest.toml`                                                                                                   | the environment of the package `Dev`                                                                                                                                                                                                                             |
 | `src/Dev.jl`                                                                                                                      | the registry of the tools and the dispatcher; `server.jl` is the daemon, `common.jl` the helpers every tool shares (the repository root, running programs, git, the fitting-test lookups, number formatting, the cache), `precompile.jl` the precompile workload |
-| `src/harvest.jl`, `plots.jl`, `extract.jl`, `checks.jl`, `vis.jl`, `cache.jl`, `audit.jl`, `assets.jl`, `test.jl` | one file per tool (`bysl harvest`, `plots`, `extract`, `precommit` with `unit` and `docs`, `vis`, `cache`, `audit`, `assets`, `test`) |
+| `src/harvest.jl`, `plots.jl`, `extract.jl`, `checks.jl`, `vis.jl`, `cache.jl`, `assets.jl`, `test.jl` | one file per tool (`bysl harvest`, `plots`, `extract`, `precommit` with `unit` and `docs`, `vis`, `cache`, `assets`, `test`) |
 | `src/pkg/`, `cleanroom/`, `deps/`, `fmt/`, `fits/`, `fixtures/`, `pmv/`, `results/` | the tools of several files: each folder has a root file of the same name (`pkg/pkg.jl`) that holds the module line, its imports and the list of `include`s, nothing else |
 | `src/report.jl`                                                                                                                   | the readers of a fitting-test run: `parse_log` turns the sections of a run log (`<ID>.LOG`) into maps of numbers, `parse_report` reads the text reports (`res*.txt`) of older revisions; used by `results.jl`                                                    |
 | `test/`                                                                                                                           | the tests of the tools (`runtests.jl`, `test-*.jl`, `helpers.jl`, `data/`) and their own `Project.toml`; run by `bysl test`                                                                                                                                      |
@@ -421,11 +420,10 @@ Facts about the compilers (read from `share/julia/juliac/juliac.jl` and the Nuit
 
 After the first build, check (each command reads files only):
 
-1. `bysl audit baysol --files` (exit status 0, no MISSING; `relies` lines are what the bundle expects the machine to have) on the unpacked bundle: every import of every executable and DLL is shipped (on Windows the same as `llvm-objdump -p baysol.exe | findstr "DLL Name"` for `baysol.exe`, `baysol-tui.exe`, `lib\pytools\baysol-pytools.exe`).
-2. `baysol.exe version`, then `baysol.exe run` on a small project: the first run proves that the JLL libraries (SQLite, Rmath, ...) are found beside the exe, and that the artifact marker folders `share\julia\artifacts\<hash>` are enough.
-3. `baysol-tui.exe --help`: the SEA blob is injected and the assets are inside.
-4. `lib\pytools\baysol-pytools.exe propka3 --help` and `... pdb2pqr --help`: the stripped, frozen Python runs (if it does not, the report's `strip:` line names the refused files; strip a smaller set).
-5. `baysol-pkg-report.txt`: no `strip: WARNING` line, no `workload:` failures.
+1. `baysol.exe version`, then `baysol.exe run` on a small project: the first run proves that the JLL libraries (SQLite, Rmath, ...) are found beside the exe, and that the artifact marker folders `share\julia\artifacts\<hash>` are enough.
+2. `baysol-tui.exe --help`: the SEA blob is injected and the assets are inside.
+3. `lib\pytools\baysol-pytools.exe propka3 --help` and `... pdb2pqr --help`: the stripped, frozen Python runs (if it does not, the report's `strip:` line names the refused files; strip a smaller set).
+4. `baysol-pkg-report.txt`: no `strip: WARNING` line, no `workload:` failures.
 6. macOS only: `codesign -dv baysol` and `./baysol version`; `install_name_tool` and `llvm-strip` invalidate the signature, and Apple Silicon kills an unsigned binary: run `codesign --force --sign - <file>` on `baysol`, `baysol-tui` and every dylib as the last step if so.
 
 Still unverified. If the build fails, look at these first: `llvm-strip` on the Nuitka PE files; `uv`'s Python build under Nuitka on Windows; whether `libjulia-internal.dll` finds the JLL DLLs beside the exe through the default DLL search (the first `baysol.exe run` shows it); `addenv("PATH" => ...)` when the real variable is spelled `Path`.
@@ -445,23 +443,6 @@ All of it is in `dev/src/pkg/machine/`, as pure functions with canned-input test
 - **Archiver.** `find_7z` tries `7zz`, `7z`, `7za` on the PATH, then the npm `7za`, and takes the first that starts (`seven_zip_works`) (it unpacks the Node.js zip and the `.7z` of the reference fits; the packages are made with `mksquashfs` (Linux), NSIS (Windows) and `hdiutil` (macOS)). LOG row `archiver`.
 - **Build paths in the binary.** After the overwrite below, the build scans the finished bundle read only (always, a warning, no switch) for the home folder, the work folder and the repository path (as written, with the other separator, and as UTF-16 on Windows) and writes the count as the LOG row `buildPathStrings`; before the scan they are overwritten (always: no variable turns it off): the same number of bytes, the letters of the home folder, the work folder and the repository path become `x` (separators stay), in the Julia image `baysol` right after juliac and in the executable of the frozen Python tools in the bundle stage, before the strip and the signing. They are the method file names of the depot packages, of the Julia installation and of our own sources that the image keeps, and the Python of the build in the frozen tools; nothing reads them back (an image scrubbed after the build ran fits and the frozen tools as before, on Windows and Linux, and the smoke test and the smoke fits of a build check it every time). Other places such strings can come from: debug info and line tables of compiled methods (`--debug-info`), method file and line metadata and cached IR in the sysimage (the hidden `--strip-metadata` and `--strip-ir` that `juliac.jl` adds under `--trim` and that `BAYSOL_JULIAC_STRIP` sets), `@__DIR__`/`@__FILE__` constants of packages, depot and artifact paths baked into JLL packages, the Nuitka build of the Python tools and the Node/esbuild/postject side. `BAYSOL_JULIAC_DEBUG_INFO=0|1|2` starts the Julia that runs `juliac.jl` with `--debug-info=N`; `juliac.jl` builds its subprocess commands with `Base.julia_cmd()`, which repeats that level (`-g`), so no edit of `juliac.jl` is needed. Compare `buildPathStrings` of two builds to see what it removed.
 - **Parallel jobs.** `BAYSOL_PKG_JOBS=N` (default 1, the behaviour so far; never more than the cores) runs only the three cold-depot `Pkg.instantiate` calls up to N at once: the first alone (it makes the registry and the shared packages), the others start in list order when `fits_memory` allows the peak known from the earlier build LOGs (else 4 GiB) in the free RAM + swap (Linux) or free disk above the floor (macOS, Windows), and always when nothing runs, so it degrades to sequential. Their report lines come after all are done, in order. Nothing else is parallel: the stages, juliac and the trace fits stay sequential, because the step logs redirect the whole process, the fits run in the driver and share scratch folders (`notes/pkg-parallel-design.md`). The risk is Pkg's depot locks under a cold depot; use 1 if an install fails oddly.
-
-## bysl audit
-
-```
-bysl audit DIR [--search DIR]... [--files] [--strict]
-```
-
-Audits a built bundle (the `baysol/` folder that `bysl pkg` stages, or any folder) without a build: every PE (`.exe`, `.dll`), ELF (`.so`) and Mach-O (`.dylib`) file under `DIR` is found by its signature and its imports are read from the headers, in Julia. That is the choice over `llvm-objdump -p`, `readelf`, `otool -L` or `dumpbin`: one parser per format of about 40 lines, no tool to install, the same result on every system, and the tests run it on files built in the test and on the real files of the machine (`julia`, Node). The allowlist is chosen by the format of the file, not by the system that audits, so a Windows bundle can be audited on Linux.
-
-Each imported library gets one status, and the table shows the worst one per library with the files that need it:
-
-- **bundle**: found in the bundle where the loader of that format looks. PE: beside the importing file, the bundle root and `julia/` (names compare without case). ELF: the `RUNPATH` (else `RPATH`) of the importing file with `$ORIGIN` expanded, nothing beside the file unless the path says so. Mach-O: `@rpath` through the `LC_RPATH` entries, `@loader_path` and `@executable_path` (taken as the bundle root). `--search DIR` adds a folder that the launcher puts on the loader's path (like `LD_LIBRARY_PATH`). A file outside the bundle never counts.
-- **system**: present on every clean install. Windows 10 and 11: `kernel32`, `user32`, `advapi32`, `ws2_32`, `ntdll`, `msvcrt`, `ucrtbase`, `api-ms-win-*`, `ext-ms-win-*` and the other system DLLs of `WINDOWS_SYSTEM`. Linux: glibc (`libc`, `libm`, `libdl`, `libpthread`, `librt`, `libutil`, `libresolv`, `libanl`), the dynamic loader and the vDSO. macOS: anything under `/usr/lib/` and `/System/Library/`.
-- **relies**: not carried and not always there, so the bundle depends on the machine: `libstdc++.so.6`, `libgcc_s.so.1`, `libgomp`, `libatomic`, `libgfortran` and `libquadmath` on Linux, the Visual C++ runtime (`vcruntime140`, `msvcp140`, `concrt140`, `vcomp140`, ...) on Windows. It is reported, never silently allowed; `--strict` makes it a failure.
-- **MISSING**: none of the above. The MinGW runtime of Julia on Windows (`libgcc_s_seh-1`, `libgfortran-5`, `libstdc++-6`, `libwinpthread-1`, `libquadmath-0`) is not a system file, so it is MISSING unless the bundle carries it; a block after the table says for each how many binaries import it and whether the bundle holds it.
-
-`--files` lists the imports of every binary. The exit status is 1 if anything is MISSING or a file with a binary signature cannot be read (the report names it), else 0; 2 for a wrong command line. Weak Mach-O imports (`LC_LOAD_WEAK_DYLIB`) are not needed by definition and are skipped. Run on the `bin/` folder of a Windows Julia 1.12.7 (63 programs and libraries, 263 imports) it finds every import in the folder or in the system list: the MinGW runtime is carried and nothing relies on the machine.
 
 ## bysl deps
 

@@ -198,17 +198,6 @@ function finish_stage(acc::NoAccount; kw...)
 end
 
 """
-    memory_figure(label, value, quality, source) -> String
-
-One figure of a stage line: `peak RAM 635 MiB (measured: cgroup memory.peak)`, or
-`swap n/a (n/a: why)` when there is no trustworthy value.
-"""
-function memory_figure(label::AbstractString, value, quality, source)::String
-    value === nothing && return "$label n/a (n/a: $source)"
-    return "$label $value MiB ($quality: $source)"
-end
-
-"""
     memory_line(figures) -> String
 
 The memory part of a stage's report line, from the NamedTuple of [`finish_stage`](@ref):
