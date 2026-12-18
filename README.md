@@ -147,18 +147,28 @@ No dates or promises. The details of every open problem are in [Known bugs](guid
 Not part of the next bug-fix release. These need a release of their own.
 
 - [ ] A `.cif` model (a file, a PDB ID or a URL) loses its hydrogens when `addHydrogens = false`, and a `.pdb` keeps them. This is kept so that no fit changes. The `.cif` file now has its hydrogens, so a later release can make both formats keep them.
-- [ ] oxDNA (DNA), oxRNA (RNA) and oxNA (DNA-RNA hybrid) input, all three in the first version (topology and configuration, one or more frames): build an all-atom model, minimize its energy with restraints, and save a hydrogenated `.cif` that the user can get. The minimizer is not chosen: see the table below. Large structures are stored as mmCIF and hydrogenated in chunks. A group of chains in contact with more than 45,000 heavy atoms still stops with an error. Raw caDNAno files are not an input.
+- [ ] oxDNA (DNA), oxRNA (RNA) and oxNA (DNA-RNA hybrid) input, all three in the first version (topology and configuration, one or more frames): build an all-atom model, minimize its energy with restraints, and save a hydrogenated `.cif` that the user can get. The oxDNA files are read with OAT (oxDNA analysis tools) and the structure is minimized with OpenMM. Both run in the Python program `baysol-pytools`, frozen by Nuitka, like `propka` and `pdb2pqr`. Large structures are stored as mmCIF and hydrogenated in chunks. A group of chains in contact with more than 45,000 heavy atoms still stops with an error. Raw caDNAno files are not an input. A step that builds the all-atom model from the oxDNA model is still to design. OAT has no such step.
 
-Minimizer candidates. None is tested in BAYSOL. Check each point before a decision.
+Decision (2026-12-15): OpenMM, with the AMBER OL15 (DNA) and OL3 (RNA) force fields and the OBC2 implicit solvent. A study measured these points on a DNA duplex (1BNA, 758 atoms) and an RNA duplex (1RNA, 880 atoms), on the CPU:
+
+- OpenMM and Molly.jl give the same energy at the start (to 0.1 kJ/mol) with the same force field. OpenMM minimizes in 2 to 4 s. Molly.jl needs 19 to 27 s with its steepest descent minimizer (about 9 times slower) and stops at a higher energy.
+- Frozen by Nuitka, OpenMM runs as fast as plain Python. It needs one plugin, `libOpenMMCPU.so` (0.7 MB), which must be copied after the build. It must load the plugin once, because a second load crashes the program.
+- OAT 2.0.5 reads oxDNA topology and configuration files in the frozen program.
+- Tested on 6 DNA, RNA and hybrid duplexes and one 155-nucleotide RNA (5045 atoms): free, restrained and noisy-start minimization keep the helix (RMSD 0.3 to 0.9 A, worst bond 0.04 A). The 5045-atom RNA needs 4 minutes for 1000 iterations. A converted oxDNA file is not yet tested. The loader must give standard residue names, 5' OH ends, no ions or ligands and a complete backbone. Modified bases have no template.
+
+Aggressive stripping: the frozen program does not ship what the minimizer does not use. These packages are not shipped: `matplotlib`, `scipy` and `scikit-learn` (OAT lists them, but the program ran without them), all OpenMM plugins except the CPU plugin, the force field files that are not used, and the BLAS library of numpy (as for `pdb2pqr`). In the study, leaving out the three packages cut the program from 434 MiB (32 minutes to build) to 172 MiB (5 minutes). The other cuts are not measured. Check each cut with a test run of the frozen program, and never strip a file that Python needs at start-up.
+
+Other minimizers, read from the documentation and not run:
 
 | Tool | Pros | Cons |
 | --- | --- | --- |
-| [Molly.jl](https://github.com/JuliaMolSim/Molly.jl) (first candidate) | Julia, so no Python and no Nuitka step. Reads OpenMM `.xml` force fields. Has energy minimization and implicit solvent. GPU support for NVIDIA, AMD, Intel and Apple. | DNA support is not verified. The non-NVIDIA GPU paths are less tested, and Apple GPUs use 32-bit numbers only. The effect on the `juliac` build, the install size and the speed is unknown. |
-| OpenMM | Mature, with AMBER DNA force fields and implicit solvent. Reads and writes `.cif`. Has Windows packages. | Python and C++. Nuitka must collect its plugins and data files, or the package ships a Python environment. Larger install. |
-| GROMACS | Mature and very fast on CPUs. | A C++ dependency with no Windows package found on conda-forge. Uses `.gro` and `.pdb`, not `.cif`. No implicit solvent in current releases. |
-| AmberTools | The reference tools for AMBER force fields, with implicit solvent. | A large dependency with no simple Windows package. |
+| [OpenMM](https://openmm.org) (chosen) | Mature, with AMBER DNA force fields and implicit solvent. Reads and writes `.cif`. Fast on the CPU. Frozen program tested. | Python and C++ in the package. The plugin copy step and the load-once rule. |
+| [Molly.jl](https://github.com/JuliaMolSim/Molly.jl) | Julia, so no Python and no Nuitka step. Reads the OpenMM `.xml` force fields. | About 9 times slower than OpenMM here. Chemfiles adds false `O3'`-`O3'` bonds to nucleic-acid `.pdb` files, so a workaround on an internal Molly function is needed. 75 more packages (GPU and kernel packages among them), with an install size not measured. No DNA test in its repository. |
+| [GROMACS](https://www.gromacs.org) | Mature and very fast on CPUs. Minimizers `steep`, `cg` and `l-bfgs`. | Removed implicit solvent in version 2019, so a nucleic acid needs explicit water and ions, or a vacuum run that distorts the charged backbone. Needs `pdb2gmx` with matching residue names. OL15 is not in the standard set. Uses `.gro` and `.pdb`, not `.cif`. No official Windows binary. The conda-forge platforms are not checked. |
+| [AmberTools](https://ambermd.org/AmberTools.php) (`sander`) | The reference tools for AMBER force fields. Generalized Born implicit solvent (`igb` 1, 2, 5, 7, 8). Open source (GPL, and LGPL for `sander`). The conda-forge package is about 90 to 100 MB. | Needs `tleap` and topology files (`prmtop`). No Windows package on conda-forge was found. Mixes many programs and licenses. |
+| [xtb](https://github.com/grimme-lab/xtb) with GFN-FF | One program. Reads `.pdb`. Geometry optimization with the ALPB implicit solvent, which GFN-FF supports. Cost grows with the square of the atom count. | A general force field, not tuned for nucleic acids. No DNA or RNA benchmark found, so the helix geometry may change. License and platforms not checked. |
 
-First test for Molly.jl: minimize a short DNA duplex, RNA duplex and hybrid duplex with Molly.jl and with OpenMM (same force field, same start). Compare the energy of each term, the structures and the SAXS curves.
+Not chosen without a test: Tinker (proprietary freeware with a non-commercial license), LAMMPS (no Generalized Born solvent found, AMBER input only through `prmtop` and `parmed`, Windows only through WSL2).
 
 ### Further ahead
 
