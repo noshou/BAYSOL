@@ -154,9 +154,9 @@ end
     rows = collect(1:length(d["_atom_site.id"]))
     @test length(rows) == 120_000
     plan = _planChunks(d, rows)
-    @test length(plan) == 3                            # two chains (40,000 atoms) each
+    @test length(plan) == 2                  # four chains (80,000 atoms), then two
     @test sort(vcat(plan...)) == ["A", "B", "C", "D", "E", "F"]
-    @test all(length.(plan) .== 2)
+    @test length.(plan) == [4, 2]
     chunks = chunksOf(d, rows)
     @test sort(vcat((c.rows for c in chunks)...)) == rows   # every row once
     for c in chunks
@@ -175,8 +175,8 @@ end
 end
 
 @testset "chunks: a contact group above the limit stops with a clear error" begin
-    # three chains of 20,000 atoms side by side, 1.5 Å apart in x: all in contact
-    chains = [("A", "A", 0.0, 5000, 1), ("B", "B", 0.0, 5000, 1), ("C", "C", 0.0, 5000, 1)]
+    # five chains of 20,000 atoms side by side, 1.5 Å apart in x: all in contact
+    chains = [(string(c), string(c), 0.0, 5000, 1) for c in 'A':'E']
     d = synthetic(chains)
     err = try
         _planChunks(d, collect(1:length(d["_atom_site.id"])))
@@ -202,7 +202,45 @@ end
     @test sum(length, values(chunk.residues)) == 32
 end
 
-@testset "merge: new atoms follow the old, ids and other fields stay" begin
+@testset "merge: a new atom stands where pdb2pqr wrote it" begin
+    d = synthetic([("A", "A", 0.0, 3, 1)])
+    chunk = only(chunksOf(d, collect(1:12)))
+    dir = mktempdir()
+    try
+        lines = [l for l in split(chunk.text, '\n') if startswith(l, "ATOM")]
+        hyd(name, num) =
+            "ATOM      0  $name ALA A" * lpad(num, 4) * "       1.000   2.000   3.000" *
+            "  1.00  0.00           H"
+        # an H before the first atom, then each residue followed by its own hydrogen
+        text = vcat(
+            hyd("H1 ", 1), lines[1:4], hyd("HA ", 1), lines[5:8], hyd("HA ", 2),
+            lines[9:12], hyd("HA ", 3), "END",
+        )
+        out = joinpath(dir, "out.pdb")
+        write(out, join(text, "\n") * "\n")
+        added = _newAtoms(d, chunk, out)
+        @test length(added) == 4
+        merged = _withNewAtoms(d, collect(1:12), added)
+        names = merged["_atom_site.label_atom_id"]
+        old = d["_atom_site.label_atom_id"]
+        @test names == vcat(
+            "H1", old[1:4], "HA", old[5:8], "HA", old[9:12], "HA",
+        )
+        # the old rows keep their relative order
+        @test filter(!=("H1"), filter(!=("HA"), names)) == old
+        # the atoms are numbered in file order: the loader orders a residue by id
+        @test merged["_atom_site.id"] == string.(1:16)
+        # an id that another category holds follows its atom (old row 5 is atom 7 now)
+        d2 = synthetic([("A", "A", 0.0, 3, 1)])
+        d2["_atom_site_anisotrop.id"] = ["5", "1"]
+        merged2 = _withNewAtoms(d2, collect(1:12), added)
+        @test merged2["_atom_site_anisotrop.id"] == ["7", "2"]
+    finally
+        rm(dir; recursive = true, force = true)
+    end
+end
+
+@testset "merge: new atoms follow the old, other fields stay" begin
     d = synthetic([("A", "A", 0.0, 3, 1)])
     d["_atom_site_anisotrop.id"] = ["1", "2"]          # refers to atoms by id
     chunk = only(chunksOf(d, collect(1:12)))
@@ -243,8 +281,7 @@ end
         @test merged["_atom_site.Cartn_x"][row] == "1.700"
         ids = merged["_atom_site.id"]
         @test length(ids) == 16 && length(unique(ids)) == 16
-        @test ids[1:12] == d["_atom_site.id"]          # old ids unchanged
-        @test ids[13:16] == ["13", "14", "15", "16"]
+        @test ids == string.(1:16)                     # numbered in file order
         @test merged["_atom_site_anisotrop.id"] == ["1", "2"]
         @test merged["_struct.title"] == d["_struct.title"]
         @test merged["_atom_site.label_atom_id"][13] == "HA"

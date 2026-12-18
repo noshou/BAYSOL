@@ -19,11 +19,13 @@ using ..MolecularStructure: fileTag, readCif, writeCif, modelRows, chainKeys,
     MMCIFDict
 
 """
-The most heavy atoms one chunk holds. pdb2pqr writes about one hydrogen for each heavy atom
-of a protein, and the `.pdb` it writes holds at most 99,999 atoms: 45,000 heavy atoms leave
-room for the hydrogens. A guardrail of the PDB format, not a setting.
+The most heavy atoms one chunk holds: the 99,999 atoms that the serial columns of the `.pdb`
+input hold. The output of pdb2pqr may hold more atoms (it adds hydrogens and numbers them in
+hybrid-36); `_pdbAtoms` reads it by column and never reads the serials. SASDUX3 has a
+contact group of 50,269 heavy atoms and needs this. A guardrail of the PDB format, not a
+setting.
 """
-const CHUNK_MAX_HEAVY_ATOMS = 45_000
+const CHUNK_MAX_HEAVY_ATOMS = 99_999
 
 """
 Chains with atoms closer than this (Å) belong to one contact group, and a group is never cut
@@ -52,6 +54,13 @@ const CHUNK_PARENT_COLUMNS = (
     "pdbx_PDB_ins_code", "auth_seq_id", "auth_comp_id", "auth_asym_id",
     "pdbx_PDB_model_num",
 )
+
+"""
+An atom of the output of pdb2pqr that the `.cif` does not have: `atom` (see
+[`_pdbAtoms`](@ref)), `parent` (the first row of its residue), and its place: after the row
+`anchor`, or before it when `before` is true.
+"""
+const NewAtom = NamedTuple{(:atom, :parent, :anchor, :before),Tuple{Any,Int,Int,Bool}}
 
 """
 One piece of a structure that runs through pdb2pqr as one `.pdb`.
@@ -446,7 +455,11 @@ the `.cif`.
 function _newAtoms(d::MMCIFDict, chunk::Chunk, outPath::AbstractString)
     names = atomLabels(d)
     xyzCol = (d["_atom_site.Cartn_x"], d["_atom_site.Cartn_y"], d["_atom_site.Cartn_z"])
-    found = NamedTuple{(:atom, :parent),Tuple{Any,Int}}[]
+    found = NewAtom[]
+    # The row of the last output atom that the `.cif` has: a new atom goes right after it,
+    # as in the output of pdb2pqr. Before the first such atom, a new atom goes before the
+    # first row of the chunk.
+    previous = 0
     for a in _pdbAtoms(outPath)
         rows = get(chunk.residues, (a.chain, a.number, a.code), nothing)
         rows === nothing && throw(
@@ -455,18 +468,22 @@ function _newAtoms(d::MMCIFDict, chunk::Chunk, outPath::AbstractString)
                 "that the input does not have",
             ),
         )
-        element = a.element
-        if _isHydrogenAtom(a.name, element)
-            push!(found, (; atom = a, parent = first(rows)))
+        anchor = previous == 0 ? first(chunk.rows) : previous
+        if _isHydrogenAtom(a.name, a.element)
+            push!(found, (; atom = a, parent = first(rows), anchor, before = previous == 0))
             continue
         end
-        present = any(rows) do i
+        hit = findfirst(rows) do i
             names[i] == a.name || all(
                 k -> abs(parse(Float64, xyzCol[k][i]) - a.xyz[k]) < CHUNK_SAME_SPOT,
                 1:3,
             )
         end
-        present || push!(found, (; atom = a, parent = first(rows)))
+        if hit === nothing
+            push!(found, (; atom = a, parent = first(rows), anchor, before = previous == 0))
+        else
+            previous = rows[hit]
+        end
     end
     return found
 end
@@ -506,11 +523,14 @@ end
 
 """
 The dictionary `d` with the rows `keep` and the new atoms `added` (from [`_newAtoms`](@ref),
-all chunks) in its `_atom_site` loop. The new atoms follow the old ones and take the ids
-`max + 1, max + 2, ...`. Every old row keeps its id, so the other categories that refer to
-atoms (`_atom_site_anisotrop`) still match. A new atom copies the identity of its residue
-([`CHUNK_PARENT_COLUMNS`](@ref)) from the first atom of the residue. `moved` (from
-[`_movedAtoms`](@ref)) gives new coordinates to old rows.
+all chunks) in its `_atom_site` loop. Each new atom stands where pdb2pqr wrote it: right
+after its `anchor` row (before it when `before`), so the atoms are in the order of the
+output of pdb2pqr. The atoms are numbered 1, 2, 3, ... in that order: the loader orders the
+atoms of a residue by id, the order fixes the order of the sums of the scattering model, and
+a fit at the edge of its gates reads a change of the last digits as a new run. The ids in
+`_atom_site_anisotrop` follow the renumbering, so that category still matches. A new atom
+copies the identity of its residue ([`CHUNK_PARENT_COLUMNS`](@ref)) from the first atom of
+the residue. `moved` (from [`_movedAtoms`](@ref)) gives new coordinates to old rows.
 
 # Returns
 A new `MMCIFDict`.
@@ -550,7 +570,34 @@ function _withNewAtoms(
             push!(out[col], v)
         end
     end
-    return out
+    # the order of the output of pdb2pqr: a new atom after (or before) its anchor row
+    index = Dict(row => n for (n, row) in enumerate(keep))
+    nOld = length(keep)
+    before = Dict{Int,Vector{Int}}()
+    after = Dict{Int,Vector{Int}}()
+    for (n, new) in enumerate(added)
+        place = new.before ? before : after
+        push!(get!(place, get(index, new.anchor, 0), Int[]), nOld + n)
+    end
+    order = Int[]
+    for n in 1:nOld
+        append!(order, get(before, n, Int[]))
+        push!(order, n)
+        append!(order, get(after, n, Int[]))
+    end
+    append!(order, get(before, 0, Int[]), get(after, 0, Int[]))  # an anchor not kept
+    merged = selectRows(out, order)
+    # The loader orders the atoms of a residue by id: number them 1, 2, 3, ... in file
+    # order, as pdb2pqr does, so that the model lists the atoms as it did from the `.pdb`.
+    oldIds = merged["_atom_site.id"]
+    ids = string.(1:length(oldIds))
+    if haskey(merged, "_atom_site_anisotrop.id")
+        renumbered = Dict(zip(oldIds, ids))
+        merged["_atom_site_anisotrop.id"] =
+            [get(renumbered, v, v) for v in merged["_atom_site_anisotrop.id"]]
+    end
+    merged["_atom_site.id"] = ids
+    return merged
 end
 
 """
@@ -661,7 +708,7 @@ function _resolveHydrogensCif(
     stem = splitext(basename(cifPath))[1]
     tag = fileTag(cifPath)
     records = titration isa Propka ? titration.pKas : nothing
-    added = NamedTuple{(:atom, :parent),Tuple{Any,Int}}[]
+    added = NewAtom[]
     moved = Dict{Int,NTuple{3,Float64}}()
     total = (; restored = 0, added = 0, h5tDropped = 0, ligands = 0)
     tmp = mktempdir(_storeDir())
