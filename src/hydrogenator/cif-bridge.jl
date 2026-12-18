@@ -601,10 +601,20 @@ function _withNewAtoms(
 end
 
 """
+The version of the hydrogenated `.cif` that this code writes. It is in the name of the
+file, and the cache lives on in the folder of the user across versions of BAYSOL. Raise it
+whenever a change of the code changes the file for the same input (the order or the ids of
+the atoms, the chunking, the coordinates), so that no cached file of an older version is
+read. The test `test-cif-chunks.jl` pins the output of the merge to this number.
+"""
+const HYDROGENATION_VERSION = 1
+
+"""
 The hydrogenated name of the `.cif` at `cifPath` for `(pH, ff, titration)`:
-`<stem>_<tag>_pH<pH>_<ff>_<method>.cif` in [`_storeDir`](@ref). `<tag>` is that of the
-`.cif`'s content ([`fileTag`](@ref)), so an edited file never reuses the cache of the old
-one. A stem that already ends with the tag (a file the store made) takes it only once.
+`<stem>_<tag>_pH<pH>_<ff>_<method>_v<version>.cif` in [`_storeDir`](@ref). `<tag>` is that
+of the `.cif`'s content ([`fileTag`](@ref)), so an edited file never reuses the cache of the
+old one; `<version>` is [`HYDROGENATION_VERSION`](@ref), so a change of the code does not
+either. A stem that already ends with the tag (a file the store made) takes it only once.
 """
 function _hydrogensPathCif(
     cifPath::AbstractString, pH::Real, ff::Symbol, titration::TitrationMethod,
@@ -614,7 +624,8 @@ function _hydrogensPathCif(
     endswith(stem, "_" * tag) || (stem *= "_" * tag)
     return joinpath(
         _storeDir(),
-        "$(stem)_pH$(Float64(pH))_$(lowercase(String(ff)))_$(_methodTag(titration)).cif",
+        "$(stem)_pH$(Float64(pH))_$(lowercase(String(ff)))_$(_methodTag(titration))" *
+        "_v$(HYDROGENATION_VERSION).cif",
     )
 end
 

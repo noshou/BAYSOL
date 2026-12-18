@@ -231,7 +231,7 @@ export function deleteModel(projectDir: string, modelName: string): boolean {
 
 /**
  * The files Julia generates from the models (the `.cif` of a `.pdb` model, the `.pka` files
- * of PROPKA, the hydrogenated `<stem>_<tag>_pH<pH>_<ff>_<method>.cif` with its
+ * of PROPKA, the hydrogenated `<stem>_<tag>_pH<pH>_<ff>_<method>_v<version>.cif` with its
  * `.balance`) are kept in `models.7z` under this folder name, so [[listModels]] (which
  * accepts no entry with a `/`) never shows them. See `notes/models-7z.md`.
  */

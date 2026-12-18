@@ -17,7 +17,9 @@ using BAYSOL.MolecularStructure: readCif, writeCif, selectRows, modelRows, chain
     authChainIds, keepChains, loadMolecule, nAtoms, StructureSourceError, MMCIFDict,
     isCifPath, fileTag, _storeDir, resolveStruct, LocalPathSource, dropDuplicateRows
 using BAYSOL.Hydrogenator: Pdb2pqrError, CHUNK_MAX_HEAVY_ATOMS, chunksOf, _planChunks,
-    _newAtoms, _withNewAtoms, _movedAtoms, _unitNumbers, _pdbAtoms
+    _newAtoms, _withNewAtoms, _movedAtoms, _unitNumbers, _pdbAtoms, HYDROGENATION_VERSION,
+    _hydrogensPathCif, NoTitration
+using SHA: sha256
 
 const _FIXTURES = joinpath(@__DIR__, "..", "..", "fixtures", "molecules")
 
@@ -235,6 +237,41 @@ end
         d2["_atom_site_anisotrop.id"] = ["5", "1"]
         merged2 = _withNewAtoms(d2, collect(1:12), added)
         @test merged2["_atom_site_anisotrop.id"] == ["7", "2"]
+    finally
+        rm(dir; recursive = true, force = true)
+    end
+end
+
+# The cache of the user outlives a version of BAYSOL. If this test fails, the
+# file that the merge writes changed for the same input: raise
+# HYDROGENATION_VERSION in cif-bridge.jl (it is in the name of the cached file,
+# so no older file is read), then put the new number and the new hash here.
+@testset "the merged file is pinned to HYDROGENATION_VERSION" begin
+    d = synthetic([("A", "A", 0.0, 3, 1)])
+    chunk = only(chunksOf(d, collect(1:12)))
+    dir = mktempdir()
+    try
+        lines = [l for l in split(chunk.text, '\n') if startswith(l, "ATOM")]
+        hyd(name, num) =
+            "ATOM      0  $name ALA A" * lpad(num, 4) * "       1.000   2.000   3.000" *
+            "  1.00  0.00           H"
+        text = vcat(
+            hyd("H1 ", 1), lines[1:4], hyd("HA ", 1), lines[5:8], hyd("HA ", 2),
+            lines[9:12], hyd("HA ", 3), "END",
+        )
+        out = joinpath(dir, "out.pdb")
+        write(out, join(text, "\n") * "\n")
+        merged = _withNewAtoms(d, collect(1:12), _newAtoms(d, chunk, out))
+        file = joinpath(dir, "merged.cif")
+        writeCif(file, merged)
+        @test HYDROGENATION_VERSION == 1
+        @test bytes2hex(sha256(read(file))) ==
+              "22ba42b9aa07903495fe5a78d2c970875794ef502c144ff98270ff6943d876c0"
+        # the version is in the name of the cached file
+        src = joinpath(dir, "SYN.cif")
+        writeCif(src, d)
+        name = basename(_hydrogensPathCif(src, 7.5, :parse, NoTitration()))
+        @test endswith(name, "_pH7.5_parse_notitration_v$(HYDROGENATION_VERSION).cif")
     finally
         rm(dir; recursive = true, force = true)
     end
