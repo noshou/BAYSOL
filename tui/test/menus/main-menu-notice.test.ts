@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Keep the update check off: a test must not ask the network or write the cache.
+process.env.BAYSOL_NO_UPDATE_CHECK = "1"
+
 import assert from "node:assert/strict"
 import { EventEmitter } from "node:events"
 import { PassThrough } from "node:stream"

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Keep the update check off: a test must not ask the network or write the cache.
+process.env.BAYSOL_NO_UPDATE_CHECK = "1"
+
 // The rule of the owner (2026-11-09): everything the program shows fits the smallest
 // terminal (80 x 24) and is brief, with no message cut mid-sentence by an ellipsis. The
 // screens are drawn (Ink's `renderToString`) at 80 columns and at a wider terminal, over a

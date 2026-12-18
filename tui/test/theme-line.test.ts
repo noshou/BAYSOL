@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Keep the update check off: a test must not ask the network or write the cache.
+process.env.BAYSOL_NO_UPDATE_CHECK = "1"
+
 // The last row of the frame ends one column short: the bottom-right cell of the terminal
 // is a plain space, never a glyph, and the logo (two cells) sits right before it.
 

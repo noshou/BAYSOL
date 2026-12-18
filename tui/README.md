@@ -30,7 +30,7 @@ config folder, `BAYSOL_HOME`, `BAYSOL_CACHE` and `BAYSOL_THREADS` (a variable yo
 the main menu. The wizard sets the projects folder, the caches, the threads per fit and the shortcuts (desktop entry,
 PATH link), repairs the shortcuts and uninstalls (the app and caches, or everything including the projects, which asks
 for the word `delete`). Nothing is written until you apply; changes apply at the next start. After an uninstall the
-terminal interface quits (the wizard's exit status 22). The `help` page says the same.
+terminal interface quits (the wizard's exit status 22). After an update is staged the wizard exits with 24 and the interface quits too. The `help` page says the same.
 
 The rest of this section is the source checkout.
 
@@ -162,6 +162,17 @@ The options are drawn as pictures (new project, load project, open, settings, he
 A project name uses letters, digits, `.`, `_` and `-`, starts with a letter or a digit, has at most 40
 characters, and is unique without regard to case. A new project gets an exact copy of the global settings; its
 own settings can then differ. A name that is taken, or a folder that cannot be made, is told under the prompt.
+
+### The update notice
+
+At start the main menu asks the GitHub releases API for the newest release. The code is `src/core/update-check.ts`. When a newer version exists, one line shows on the menu: `update ready: 0.7.0 (open setup to update)`. The request has a timeout of 4 seconds. It runs at most once every 24 hours. It sends no user or project data. An error shows nothing, and the menu never waits for the check.
+
+Turn the check off in one of two ways:
+
+- Set the environment variable `BAYSOL_NO_UPDATE_CHECK=1`.
+- Write `{"updateCheck": false}` to `update-check.json` in the BAYSOL folder.
+
+The URL, the timeout and the interval are in `assets/data/update_check.json`. The default is on.
 
 ### The project menu
 
@@ -933,6 +944,7 @@ renamed, so a reader never sees half a file.
     settings.json            global settings, sparse: only what you changed
     settings.log             (a line for each saved value that a load reset)
     theme.json               {"theme": "graphite"}
+    update-check.json        {"updateCheck": false}, optional: turns the update check off
     custom-solutes.json      your custom solutes
     recipes.json             your saved recipes (named buffers, with their pH and σ)
     projects/<name>/

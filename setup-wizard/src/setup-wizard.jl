@@ -14,6 +14,8 @@ using REPL.Terminals: TTYTerminal, raw!
 
 include(joinpath(@__DIR__, "..", "..", "platform", "platform.jl"))
 include(joinpath(@__DIR__, "deps.jl"))  # the optional-dependency check
+include(joinpath(@__DIR__, "update.jl"))  # the update step: releases and verified downloads
+include(joinpath(@__DIR__, "update-apply.jl"))  # the update step: staging and the finisher
 
 export formatClock, startClock, stopClock!, pauseClock!, resumeClock!, clockTick!,
     parseYesNo, parseThreads, describeInstall, startNow, advancedMenu,
@@ -23,7 +25,7 @@ export formatClock, startClock, stopClock!, pauseClock!, resumeClock!, clockTick
     rollback!, uninstall, runWizard,
     DepItem, Route, DepResult, defaultItems, scanDependencies, dependencyReport,
     checkDependencies, offerInstall, readDepAnswers, saveDepAnswers,
-    LAUNCH_TUI, LAUNCH_CLI, UNINSTALLED, SETUP_CANCELLED
+    LAUNCH_TUI, LAUNCH_CLI, UNINSTALLED, SETUP_CANCELLED, UPDATING
 
 "The marker file of a cache folder (the one the interface writes)."
 const CACHE_TAG = "CACHEDIR.TAG"
@@ -42,6 +44,12 @@ The exit status of `baysol setup --installer` when the user cancelled or quit an
 `install.json` was written by the run.
 """
 const SETUP_CANCELLED = 23
+
+"""
+The exit status after the wizard staged an update. The finisher replaces the install
+after this program has ended, so the caller must quit, as after an uninstall.
+"""
+const UPDATING = 24
 
 "The word the user types to confirm that all the data is deleted."
 const CONFIRM_WORD = "delete"
@@ -2647,11 +2655,14 @@ the setup: it is 0 only when this run wrote `install.json` (`writeInstall` ran a
 file reads back; the menu path does not matter), `SETUP_CANCELLED` when nothing was written
 (a No to the apply, Quit, an aborted menu, a failed apply).
 `tty`, `menu` (`request`), `flow` ([`setupFlow`](@ref)) and `readLine` stand for the
-terminal, the menus and the questions (a test passes its own).
+terminal, the menus and the questions (a test passes its own). With `current` (the version
+of the app) the main menu offers `Update to <tag>` when `checkUpdate` (default
+[`checkForUpdate`](@ref)) finds a newer release. Without `current` no check is made.
 
 # Returns
 The exit status: 0, `LAUNCH_TUI` or `LAUNCH_CLI` (a Yes to starting), `UNINSTALLED` after
-an uninstall, 130 after ^c, or 1 if the input is not a terminal or a step failed; with
+an uninstall, `UPDATING` after an update was staged, 130 after ^c, or 1 if the input is not
+a terminal or a step failed; with
 `installer`: 0, `SETUP_CANCELLED`, `UNINSTALLED`, 130 or 1.
 
 # Exceptions
@@ -2661,7 +2672,8 @@ function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
     io::IO = stdout, env = ENV, home = homedir(), firstRun::Bool = false,
     launch::Bool = true, advanced::Bool = false, clock::Bool = true,
     installer::Bool = false, tty = () -> stdin isa Base.TTY, menu = request,
-    flow = setupFlow, readLine = _readLine)
+    flow = setupFlow, readLine = _readLine, current = nothing,
+    checkUpdate = checkForUpdate)
     if !tty()
         println(io, "Needs a terminal.")
         return 1
@@ -2674,18 +2686,27 @@ function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
     try
         started = 0  # what the start question chose; set inside the loop, read after it
         removed = false  # an uninstall ran
+        staged = false  # an update was staged; the finisher runs after this program
         initial = true
+        # the newest release, checked once; only when the update can be installed
+        release = firstRun || current === nothing ? nothing :
+                  checkUpdate(current)
+        # the menu items: the update item only when there is a release (its own index)
+        updateAt = release === nothing ? 0 : 3
+        uninstallAt = updateAt == 0 ? 3 : 4
+        quitAt = uninstallAt + 1
         while true
             file = installFile(; env, home)
             saved = readInstall(file)
+            labels = [saved === nothing ? "Set up" : "Change", "Advanced"]
+            release === nothing || push!(labels, "Update to $(release.tag)")
+            append!(labels, ["Uninstall", "Quit"])
             choice =
                 firstRun ? 1 :
                 initial && advanced ? 2 :
-                menu("Choose:",
-                    RadioMenu([saved === nothing ? "Set up" : "Change", "Advanced",
-                        "Uninstall", "Quit"]))
+                menu("Choose:", RadioMenu(labels))
             initial = false
-            (choice < 1 || choice == 4) && break  # Quit, or the menu was aborted
+            (choice < 1 || choice == quitAt) && break  # Quit, or the menu was aborted
             cur = something(saved, defaultInstall(; env, home))
             gone = false
             try
@@ -2695,7 +2716,11 @@ function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
                     i === nothing || (started = launch ? startNow(io, i) : 0)
                 elseif choice == 2
                     started = advancedMenu(io, bundle; launch, env, home)
-                elseif choice == 3
+                elseif choice == updateAt
+                    # the program folder: on Linux the bundle is a mount, not the folder
+                    staged = offerUpdate(io, release, launcherDir(bundle, env);
+                        protect = [cur.home, cur.structureCache, dirname(file)])
+                elseif choice == uninstallAt
                     what = menu("Uninstall:",
                         RadioMenu(["App and caches (your projects stay)",
                             "Everything, projects too (no undo)", "Back"]))
@@ -2739,9 +2764,10 @@ function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
                 return 1
             end
             removed |= gone
-            (firstRun || gone || started != 0) && break  # setup once at the first run
+            (firstRun || gone || staged || started != 0) && break  # setup once at first run
         end
         removed && return UNINSTALLED
+        staged && return UPDATING
         installer || return started
         saved = readInstall(installFile(; env, home))
         return INSTALL_WRITES[] > writes && saved !== nothing ? 0 : SETUP_CANCELLED

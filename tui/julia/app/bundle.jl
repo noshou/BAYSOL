@@ -24,17 +24,27 @@ function bundleDir()::String
            dirname(folder) : folder
 end
 
+"The value of the field `key` of `Project.toml` at `root`, or `?` when it is not there."
+function _projectField(key::AbstractString, root::AbstractString)::String
+    toml = read(joinpath(root, "Project.toml"), String)
+    m = match(Regex("^$key\\s*=\\s*\"([^\"]*)\"", "m"), toml)
+    return m === nothing ? "?" : m[1]
+end
+
 "The version line of `Project.toml` at `root`: `v<version> <release_name>`."
 function _versionLine(root::AbstractString = dirname(dirname(dirname(@__DIR__))))::String
-    file = joinpath(root, "Project.toml")
-    isfile(file) || return "unknown"
-    toml = read(file, String)
-    function field(k)
-        m = match(Regex("^$k\\s*=\\s*\"([^\"]*)\"", "m"), toml)
-        return m === nothing ? "?" : m[1]
-    end
-    return "v" * field("version") * " " * field("release_name")
+    isfile(joinpath(root, "Project.toml")) || return "unknown"
+    return "v" * _projectField("version", root) * " " * _projectField("release_name", root)
 end
+
+"""
+    _appVersion(root) -> String
+
+The `version` of `Project.toml` at `root` (for example `0.6.1`), read at build time. The
+update check reads it; `?` when the file is missing (then no update is offered).
+"""
+_appVersion(root::AbstractString = dirname(dirname(dirname(@__DIR__)))) =
+    isfile(joinpath(root, "Project.toml")) ? _projectField("version", root) : "?"
 
 "The copyright line of `Project.toml` at `root`: `Copyright (C) <year> <holder>`."
 function _noticeLine(root::AbstractString = dirname(dirname(dirname(@__DIR__))))::String
@@ -143,7 +153,9 @@ end
 What follows the wizard: the interface or a shell when the user chose to launch
 one. The status `UNINSTALLED` goes on as it is when the interface started the
 wizard (`noLaunch()`, the interface sets `BAYSOL_NO_LAUNCH`), because the
-interface quits on it; for a user who ran `baysol setup` it is 0, a success.
+interface quits on it; for a user who ran `baysol setup` it is 0, a success. The status
+`UPDATING` is handled the same way: the interface quits on it, and the finisher replaces the
+install after this program has ended.
 `baysol setup --installer` does not come here: its status goes out as the wizard gives it
 (0 saved, `SETUP_CANCELLED` 23, `UNINSTALLED` 22, 130, 1).
 """
@@ -151,6 +163,7 @@ function afterSetup(bundle::AbstractString, status::Integer)::Int
     status == SetupWizard.LAUNCH_TUI && return startTui(bundle, String[])
     status == SetupWizard.LAUNCH_CLI && return startShell(bundle)
     status == SetupWizard.UNINSTALLED && return noLaunch() ? Int(status) : 0
+    status == SetupWizard.UPDATING && return noLaunch() ? Int(status) : 0
     return Int(status)
 end
 

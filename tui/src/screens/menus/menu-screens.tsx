@@ -33,6 +33,7 @@ import {
     UnusableFileError,
 } from "../../core/file-system.js"
 import { formatNumber } from "../../core/terminal.js"
+import { updateNoticeOnStart } from "../../core/update-check.js"
 import {
     type BufferRow,
     bufferFile,
@@ -788,6 +789,17 @@ export function MainMenu(): ReactNode {
     const typed = useRef("")
     // bumped when a project is deleted, so the list is read again
     const [listed, setListed] = useState(0)
+    // the update notice, when a newer release exists (never blocks the menu)
+    const [update, setUpdate] = useState<string>()
+    useEffect(() => {
+        let live = true
+        void updateNoticeOnStart().then((text) => {
+            if (live) setUpdate(text)
+        })
+        return () => {
+            live = false
+        }
+    }, [])
 
     const closeOverlay = useCallback(() => setOverlay(null), [])
     useFooterHint(`setup (${keys.setup.label})`, useScreenActive())
@@ -796,8 +808,9 @@ export function MainMenu(): ReactNode {
     const setup = useCallback(() => {
         setNotice(undefined)
         void suspendTerminal(async () => {
-            const { problem, uninstalled } = runSetupWizard(process.env)
-            if (uninstalled) nav.quit() // the app is gone: nothing to return to
+            const { problem, uninstalled, updating } = runSetupWizard(process.env)
+            // the app is gone, or it is replaced after this program ends: quit
+            if (uninstalled || updating) nav.quit()
             else if (problem !== undefined) {
                 setNoticeIsError(true)
                 setNotice(problem)
@@ -927,8 +940,10 @@ export function MainMenu(): ReactNode {
                 return step.taken
             }}
             onChoose={choose}
-            notice={pickList.note ?? notice}
-            noticeIsError={pickList.note === undefined && noticeIsError}
+            notice={pickList.note ?? notice ?? update}
+            noticeIsError={
+                pickList.note === undefined && notice !== undefined && noticeIsError
+            }
             overlay={shown}
             overlayLegend={overlay ? overlayLegend : undefined}
         />

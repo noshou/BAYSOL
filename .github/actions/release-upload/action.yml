@@ -20,6 +20,7 @@ runs:
         NOTES="$NOTES A file counts only with a .clean-ok file of its name"
         NOTES="$NOTES in this release."
         NOTES="$NOTES Linux files need no marker: their clean room ran in the build job."
+        NOTES="$NOTES Before publishing, add SHA256SUMS: the update step needs it."
         ensure() {
           gh release view "$TAG" > /dev/null 2>&1 && return 0
           gh release create "$TAG" --draft --target "$GITHUB_SHA" \

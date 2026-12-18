@@ -9,7 +9,11 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, test } from "node:test"
-import { runSetupWizard, SETUP_UNINSTALLED } from "../../src/core/file-system.js"
+import {
+    runSetupWizard,
+    SETUP_UNINSTALLED,
+    SETUP_UPDATING,
+} from "../../src/core/file-system.js"
 import { helpText } from "../../src/screens/menus/menus.js"
 
 /** The folders the tests made; removed after the last test. */
@@ -53,9 +57,15 @@ const posixOnly = { skip: process.platform === "win32" }
 test("the wizard's exit status says whether the app was uninstalled", posixOnly, () => {
     assert.deepEqual(runSetupWizard({ BAYSOL_BUNDLE: fakeBundle(0) }), {
         uninstalled: false,
+        updating: false,
     })
     assert.deepEqual(runSetupWizard({ BAYSOL_BUNDLE: fakeBundle(SETUP_UNINSTALLED) }), {
         uninstalled: true,
+        updating: false,
+    })
+    assert.deepEqual(runSetupWizard({ BAYSOL_BUNDLE: fakeBundle(SETUP_UPDATING) }), {
+        uninstalled: false,
+        updating: true,
     })
 })
 
