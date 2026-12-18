@@ -267,14 +267,15 @@ manager. Once a run exists it offers `open project folder` and **`open runs`**.
 - **`^l`** on a run reads its `run.LOG` (the full log, including the sampler's output and the
   errors) in a pager, the same screen as `logs > view run.LOG`: **`shift+↓`** or PgDn a page down,
   **`shift+↑`** or PgUp a page up, `/` find, `shift+j` go to a line, Space mark, `shift+y` copy. Esc closes it.
-- **`shift+d`**, **`shift+l`** and **`shift+c`** take files out of a run. **`shift+d`** *moves the data*
+- **`shift+d`**, **`shift+l`**, **`shift+o`** and **`shift+c`** take files out of a run. **`shift+d`** *moves the data*
   (every model's workbook and the comparison table `.tsv`) to your data folder and **`shift+l`** *moves the tex
-  plots* (every `.tex` figure of every model and the comparison) to your plot folder: each opens a dropdown,
-  **`move all`** (the whole run) or **`move by model: NAME`** (one model, or the `comparison`). **`shift+c`**
+  plots* (every `.tex` figure of every model and the comparison) to your plot folder, and **`shift+o`** *moves the models* (every file of the project's `models.7z`,
+  hydrogenated structures included) to `models` in the BAYSOL data folder: each opens a dropdown,
+  **`move all`** (the whole run) or **`move by model: NAME`** (one model, or the `comparison`; for models, one file). **`shift+c`**
   *compiles* the highlighted row's figures with LaTeX into PDFs in the plot folder. The folders are the
   settings `plot dir` and `data dir` (`output` settings), by default the `plots` and `data` folders of the
-  BAYSOL data folder, one folder for all projects. The files go into a folder named for the run inside it
-  (`<plot folder>/<run>/`, `<data folder>/<run>/`), named for the model (`<model>.tex`, `<model>.xlsx`,
+  BAYSOL data folder, one folder for all projects. The files go into `<project>/<run>` inside it
+  (`<plot folder>/<project>/<run>/`, `<data folder>/<project>/<run>/`, `<model folder>/<project>/<run>/`), named for the model (`<model>.tex`, `<model>.xlsx`,
   `<project>-compare.tsv`); when a name is taken the files of that model get `-2`, `-3`, ... and nothing is
   ever replaced. Compiling needs a LaTeX compiler: with
   `latex compiler path` empty it looks for `lualatex`, then `xelatex`, on the `PATH`, and if there is none it says so

@@ -522,6 +522,9 @@ export const keys = {
     /** Move (copy) the workbooks and comparison table of a run to the data folder. */
     moveData:        shiftKey("d"),
 
+    /** Move (copy) the hydrogenated models of a run (or one model) to the model folder. */
+    moveModels:      shiftKey("o"),
+
     /** Compile the plots of the highlighted model or comparison into the plot folder. */
     compilePlots:    shiftKey("c"),
 } as const satisfies Record<string, Hotkey>

@@ -14,5 +14,6 @@
         "pdflatex"
     ],
     "folder": "plots",
-    "dataFolder": "data"
+    "dataFolder": "data",
+    "modelFolder": "models"
 }

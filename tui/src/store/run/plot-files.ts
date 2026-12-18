@@ -32,6 +32,13 @@ import {
 } from "../../core/environment.js"
 import { isFile } from "../../core/file-system.js"
 import { displayWidth, truncate, truncateStart } from "../../core/terminal.js"
+import {
+    GENERATED_DIR,
+    generatedFiles,
+    listModels,
+    modelsArchive,
+    modelsProblem,
+} from "../projects/models.js"
 import { isWorkbookName, rebuildWorkbookAsync } from "../view/view.js"
 import { archivesHolding } from "./run.js"
 
@@ -45,6 +52,7 @@ const COMPARISON = "comparison"
 /**
  * One model of a run (or its comparison) whose files an action takes.
  *
+ * @property projectDir - the project's folder.
  * @property project - the project's folder name.
  * @property run - the run's name (its stamp).
  * @property runDir - the run's path (its folder, which may be packed away).
@@ -54,6 +62,7 @@ const COMPARISON = "comparison"
  *     to the run folder.
  */
 export type PlotUnit = {
+    projectDir: string
     project: string
     run: string
     runDir: string
@@ -68,6 +77,7 @@ export const plotUnit = (
     run: { id: string; dir: string },
     model: { name: string; tex: readonly string[]; workbook?: string | undefined },
 ): PlotUnit => ({
+    projectDir,
     project: basename(projectDir),
     run: run.id,
     runDir: run.dir,
@@ -108,13 +118,41 @@ export function dataRoot(setting: unknown, dataFolder: () => string = appDir): s
 }
 
 /**
- * The folder a run's files go into: a folder named for the run, inside the destination.
+ * The model folder: `models` in the BAYSOL data folder. ONE folder for all the projects;
+ * it has no setting (a setting is also a keyword of Julia, which never copies models).
  *
- * @param root - the plot or data folder ([[plotRoot]], [[dataRoot]]).
+ * @param dataFolder - the BAYSOL data folder, the program's own when left out.
+ * @returns the folder's path (it is not made here).
+ */
+export function modelRoot(dataFolder: () => string = appDir): string {
+    return join(dataFolder(), PLOTS_FLOW.modelFolder)
+}
+
+/**
+ * The folder a run's files go into: `<destination>/<project>/<run>`.
+ *
+ * @param root - the plot, data or model folder ([[plotRoot]], [[dataRoot]],
+ *     [[modelRoot]]).
  * @param unit - a unit of the run.
  * @returns the path (made when the files are put).
  */
-export const runFolder = (root: string, unit: PlotUnit): string => join(root, unit.run)
+export const runFolder = (root: string, unit: PlotUnit): string =>
+    join(root, unit.project, unit.run)
+
+/**
+ * Every file of the project's `models.7z`, as archive entries: the models as they were
+ * added and the files Julia made of them (`generated/`: the internal `.cif`, the
+ * hydrogenated structures, the PROPKA output). Nothing is left out. A project with no
+ * `models.7z` gives none.
+ *
+ * @param projectDir - the project's folder.
+ * @returns the archive entries, the models first, each part sorted.
+ */
+export function modelFiles(projectDir: string): string[] {
+    if (modelsProblem(projectDir) !== undefined) return []
+    const generated = [...generatedFiles(projectDir).keys()].sort()
+    return [...listModels(projectDir), ...generated.map((f) => `${GENERATED_DIR}/${f}`)]
+}
 
 /**
  * The name a unit's file has in the destination folder, keyed off the model: the file's
@@ -238,20 +276,23 @@ const restOf = (room: number, head: string): number =>
 /** The text of a count: `1 plot`, `3 plots`. */
 const plots = (n: number): string => `${n} plot${n === 1 ? "" : "s"}`
 
-/** What a move takes: the `.tex` figures or the data files. */
-export type MoveKind = "tex" | "data"
+/** What a move takes: the `.tex` figures, the data files or the model files. */
+export type MoveKind = "tex" | "data" | "model"
 
 /**
- * Move tex / move data: copies the `.tex` figures (to the plot folder) or the data files,
- * the workbooks and the comparison table (to the data folder), of the units into the
- * folder, in a folder of the run's name ([[runFolder]]). The originals stay (they are in
- * the run's archive); a file of the same name there is never replaced: the unit's files
- * take `-2`, `-3`, ... ([[freeNames]]).
+ * Move tex / move data / move models: copies the `.tex` figures (to the plot folder), the
+ * data files, the workbooks and the comparison table (to the data folder), or every file
+ * of `models.7z` ([[modelFiles]], to the model folder), of the units into the folder, in
+ * `<project>/<run>` ([[runFolder]]). The originals stay (they are in the run's archive, or
+ * in `models.7z`); a file of the same name there is never replaced: the unit's files take
+ * `-2`, `-3`, ... ([[freeNames]]). A move of models takes the files of the first unit only
+ * (they belong to the project, not to a model).
  *
  * @param kind - which files.
  * @param units - the models (and comparison) to take.
- * @param root - the destination folder ([[plotRoot]] or [[dataRoot]]).
+ * @param root - the destination folder ([[plotRoot]], [[dataRoot]] or [[modelRoot]]).
  * @param room - the cells of the note row; only the folder in the note is cut to fit it.
+ * @param only - for a move of models: the archive entries to take (all when left out).
  * @returns what to tell the user.
  * @throws Error naming what is wrong: nothing to move, an unreadable archive, a folder
  *     that cannot be written.
@@ -261,15 +302,40 @@ export async function moveFiles(
     units: readonly PlotUnit[],
     root: string,
     room = Number.POSITIVE_INFINITY,
+    only?: readonly string[],
 ): Promise<string> {
-    const filesOf = (u: PlotUnit): readonly string[] => (kind === "tex" ? u.tex : u.data)
-    const taking = units.filter((u) => filesOf(u).length > 0)
+    const filesOf = (u: PlotUnit): readonly string[] =>
+        kind === "tex"
+            ? u.tex
+            : kind === "data"
+                ? u.data
+                : modelFiles(u.projectDir).filter(
+                    (e) => only === undefined || only.includes(e),
+                )
+    const given = kind === "model" ? units.slice(0, 1) : units
+    const taking = given
+        .map((u) => ({ unit: u, rels: filesOf(u) }))
+        .filter((t) => t.rels.length > 0)
     if (taking.length === 0)
-        throw new Error(kind === "tex" ? "no plots (.tex) to move" : "no data to move")
+        throw new Error(
+            kind === "tex"
+                ? "no plots (.tex) to move"
+                : kind === "data"
+                    ? "no data to move"
+                    : "no models to move",
+        )
     let count = 0
-    for (const unit of taking) {
-        const rels = filesOf(unit)
+    for (const { unit, rels } of taking) {
         await withTempFolder("move", async (tmp) => {
+            if (kind === "model") {
+                await extractEntries(modelsArchive(unit.projectDir), rels, tmp)
+                count += putFiles(
+                    tmp,
+                    runFolder(root, unit),
+                    rels.map((e) => [e, basename(e)]),
+                )
+                return
+            }
             const names = await bring(unit, rels, tmp)
             count += putFiles(
                 tmp,
@@ -278,7 +344,8 @@ export async function moveFiles(
             )
         })
     }
-    const files = `${count} data file${count === 1 ? "" : "s"}`
+    const noun = kind === "model" ? "model file" : "data file"
+    const files = `${count} ${noun}${count === 1 ? "" : "s"}`
     const what = kind === "tex" ? plots(count) : files
     const head = `moved ${what} to `
     // only the folder (data) is cut, from its start: the end names it

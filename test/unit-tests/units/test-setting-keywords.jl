@@ -191,7 +191,7 @@ quiet(f) = redirect_stdout(f, devnull)
 
     @testset "results: dpi reaches only the PNG of a compiled figure" begin
         P = BAYSOL.Pipeline
-        @test P.FIGURES_DPI == 150
+        @test P.FIGURES_DPI == 600
         @test P._saveKwargs(:png, nothing, "", 300).dpi == 300
         @test !haskey(P._saveKwargs(:pdf, nothing, "", 300), :dpi)
         @test !haskey(P._saveKwargs(:svg, nothing, "", 300), :dpi)
@@ -390,7 +390,7 @@ end
         rk = BAYSOL.resultsKeywords(defaults)
         @test rk.tableSigfigs == 17 && rk.tex == true && rk.compile == false
         @test rk.formats == (:pdf,) && rk.style == BAYSOL.PlotStyle()
-        @test rk.dpi == 150 && rk.dpi isa Int
+        @test rk.dpi == 600 && rk.dpi isa Int
         @test BAYSOL.runArguments(defaults) == (nSamples = 1000, nAdapt = 300)
         @test length(BAYSOL.seedKeywords(defaults)) == 25
         @test length(BAYSOL.runKeywords(defaults)) == 23

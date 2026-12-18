@@ -199,8 +199,8 @@ test("numbers: a whole number setting, limits and their edges", () => {
     assert.equal(kept("RNG_SEED", -7), -7)
 })
 
-test("FIGURES_DPI: default 150, 36 to 1200, whole, a setting of the whole run", () => {
-    assert.equal(def("FIGURES_DPI").default, 150)
+test("FIGURES_DPI: default 600, 36 to 1200, whole, a setting of the whole run", () => {
+    assert.equal(def("FIGURES_DPI").default, 600)
     assert.equal(kept("FIGURES_DPI", 36), 36)
     assert.equal(kept("FIGURES_DPI", 1200), 1200)
     assert.equal(kept("FIGURES_DPI", 35), "must be at least 36")
@@ -768,6 +768,7 @@ test("each tunables JSON asset has exactly the keys of its TypeScript type", () 
         accepted: "array",
         folder: "value",
         dataFolder: "value",
+        modelFolder: "value",
     }
     const logsFlow: KeyTree<LogsFlow> = {
         pager: { overlap: "value", sideStep: "value", tabWidth: "value" },

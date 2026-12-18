@@ -491,6 +491,7 @@ export type PlotsFlow = {
     accepted: string[]
     folder: string
     dataFolder: string
+    modelFolder: string
 }
 
 /**
