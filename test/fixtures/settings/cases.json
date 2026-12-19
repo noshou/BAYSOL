@@ -277,6 +277,42 @@
       "mention": "one of"
     },
     {
+      "setting": "ENSEMBLE",
+      "value": "individual",
+      "valid": true,
+      "expect": "individual"
+    },
+    {
+      "setting": "ENSEMBLE",
+      "value": "mean",
+      "valid": false,
+      "mention": "one of"
+    },
+    {
+      "setting": "DESIGN_LATTICE",
+      "value": "he",
+      "valid": true,
+      "expect": "he"
+    },
+    {
+      "setting": "DESIGN_LATTICE",
+      "value": "hex",
+      "valid": false,
+      "mention": "one of"
+    },
+    {
+      "setting": "DESIGN_PLATFORM",
+      "value": "CUDA",
+      "valid": true,
+      "expect": "CUDA"
+    },
+    {
+      "setting": "DESIGN_PLATFORM",
+      "value": "GPU",
+      "valid": false,
+      "mention": "one of"
+    },
+    {
       "setting": "PLOT_TEXT_FONT",
       "value": "Latin Modern Roman",
       "valid": true,

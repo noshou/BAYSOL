@@ -413,7 +413,7 @@ end
 end
 
 @testset "plan" begin
-    @test P.STAGES == ["pytools", "tui", "trace", "julia", "bundle"]
+    @test P.STAGES == ["pytools", "design", "tui", "trace", "julia", "bundle"]
     @test P.WORKLOAD == unique(P.WORKLOAD)
 end
 

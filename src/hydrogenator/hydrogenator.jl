@@ -204,6 +204,7 @@ include("balance.jl")
 include("content.jl")
 include("cif-bridge.jl")
 include("params.jl")
+include("all-atom-py.jl")
 include("design.jl")
 
 export propkaPkas, PropkaError, resolveHydrogens, Pdb2pqrError,

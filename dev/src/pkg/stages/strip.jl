@@ -533,6 +533,7 @@ function stage_bundle(work)
     cp(joinpath(work, "tui", exe("baysol-tui")), joinpath(out, exe("baysol-tui")))
     cp(joinpath(work, "pytools", "baysol-pytools.dist"), joinpath(out, "lib", "pytools"))
     freed = prune_pytools(joinpath(out, "lib", "pytools"))
+    cp(joinpath(work, "design"), joinpath(out, "lib", "design"))
     note("  pytools: $(round(freed / 2^20; digits = 1)) MiB of unused numpy files left out")
     copy_runtime(runtime_layout(out).libjulia)
     if Platform.ismacos()
@@ -555,12 +556,16 @@ function stage_bundle(work)
     pytools = joinpath(out, "lib", "pytools")
     path_scrub_step(frozen_tool_binaries(pytools, joinpath(pytools, exe("baysol-pytools")));
         work)
+    design = joinpath(out, "lib", "design")
+    path_scrub_step(frozen_tool_binaries(design, joinpath(design, exe("baysol-design")));
+        work)
     # Last: every file is in place and patchelf is done. Only the bundle's copies are
     # touched, never the Julia installation they came from.
     strip_bundle(out,
         [
             Platform.program(out),
             joinpath(out, "lib", "pytools", exe("baysol-pytools")),
+            joinpath(out, "lib", "design", exe("baysol-design")),
         ])
     # after everything that changes a binary
     Platform.ismacos() && sign_macos(macho_files(out))

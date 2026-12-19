@@ -22,3 +22,6 @@ const MINIMIZE_TOLERANCE = 10.0
 
 "Largest number of iterations of the OpenMM minimization."
 const MINIMIZE_ITERATIONS = 5000
+
+"The file extensions of an oxDNA configuration or trajectory."
+const OXDNA_CONF_EXTENSIONS = (".dat", ".oxdna", ".conf")

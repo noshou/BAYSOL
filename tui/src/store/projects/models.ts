@@ -18,6 +18,7 @@ import {
     packAdd,
     packAddAsync,
     packChangeAsync,
+    packDrop,
     packFile,
     packNames,
     packProblem,
@@ -31,14 +32,39 @@ import { lockedIn } from "./project-folders.js"
 // ========================================================================================
 
 /**
- * The models of a project: the structure files (`.cif` or `.pdb`) in its `models.7z`
- * archive, or in the old `models/` folder while there is no archive. A model is always a
- * COPY of the user's file. It leaves the list only by [[deleteModel]]. The old folder is
- * never changed here.
+ * The models of a project: the structure files (`.cif` or `.pdb`) and the design inputs (a
+ * design file or an oxDNA configuration) in its `models.7z` archive, or in the old
+ * `models/` folder while there is no archive. An oxDNA configuration keeps its topology,
+ * the `.top` file of the same name, beside it; the topology is no model of its own. A model
+ * is always a COPY of the user's file. It leaves the list only by [[deleteModel]]. The old
+ * folder is never changed here.
  */
 
-/** The file extensions a model may have, lower case, without the dot. */
-const modelExtensions: ReadonlySet<string> = new Set(["cif", "pdb"])
+/** The extensions of an oxDNA configuration or trajectory (Julia's rule). */
+const configurationExtensions: ReadonlySet<string> = new Set(["dat", "oxdna", "conf"])
+
+/** The file extensions a model may have, lower case, without the dot (Julia's rule). */
+const modelExtensions: ReadonlySet<string> = new Set([
+    "cif",
+    "pdb",
+    "json",
+    "sc",
+    "scadnano",
+    "cndo",
+    "rpoly",
+    "ma",
+    "dnajson",
+    "lammps",
+    "lmp",
+    "xyz",
+    ...configurationExtensions,
+])
+
+/** The extension of a file name, lower case, without the dot; `""` without one. */
+const extensionOf = (fileName: string): string => {
+    const dot = fileName.lastIndexOf(".")
+    return dot >= 0 ? fileName.slice(dot + 1).toLowerCase() : ""
+}
 
 /** The message for a copy that failed for a reason the checks could not see. */
 const copyFailed = "could not copy the file!"
@@ -60,19 +86,29 @@ export function modelsDir(projectDir: string): string {
  * @returns the answer (case does not matter).
  */
 export function accepted(fileName: string): boolean {
-    const dot = fileName.lastIndexOf(".")
-    return (
-        dot >= 0 &&
-        !fileName.includes("/") &&
-        modelExtensions.has(fileName.slice(dot + 1).toLowerCase())
-    )
+    return !fileName.includes("/") && modelExtensions.has(extensionOf(fileName))
+}
+
+/** Whether a file name is an oxDNA topology. */
+const isTopology = (fileName: string): boolean =>
+    !fileName.includes("/") && extensionOf(fileName) === "top"
+
+/**
+ * The topology a model needs.
+ *
+ * @param modelName - the model's file name or path.
+ * @returns the name (or path) of its `.top` file, `undefined` for a model that needs none.
+ */
+export function topologyOf(modelName: string): string | undefined {
+    if (!configurationExtensions.has(extensionOf(modelName))) return undefined
+    return `${modelName.slice(0, modelName.lastIndexOf("."))}.top`
 }
 
 /** The pack of the models: `models.7z`, and the `models/` folder it replaced. */
 export const MODELS_PACK: Pack = {
     archive: "models.7z",
     folder: "models",
-    accepts: accepted,
+    accepts: (name) => accepted(name) || isTopology(name),
 }
 
 /** @returns the path of a project's `models.7z` (it may not exist). */
@@ -88,7 +124,14 @@ export const modelsArchive = (projectDir: string): string =>
  *     there are none, whether the archive and the folder are missing, empty or emptied.
  */
 export function listModels(projectDir: string): string[] {
-    return packNames(projectDir, MODELS_PACK)
+    return packNames(projectDir, MODELS_PACK).filter(accepted)
+}
+
+/** The topologies that the models of a project have beside them. */
+export function topologies(projectDir: string, models: readonly string[]): string[] {
+    const there = new Set(packNames(projectDir, MODELS_PACK))
+    return models.map(topologyOf).filter((top) => top !== undefined && there.has(top)) as
+        string[]
 }
 
 /**
@@ -118,7 +161,10 @@ export function extractModels(
 }
 
 /** The model prompt takes only structure files. */
-const ONLY_STRUCTURES = { accept: accepted, message: "only .cif and .pdb files" }
+const ONLY_STRUCTURES = {
+    accept: accepted,
+    message: "only structure or design files",
+}
 
 /**
  * What is wrong with a path as the file to add as a model.
@@ -136,10 +182,26 @@ export function modelPathProblem(
 ): string | undefined {
     const problem = checkPath(path, 42, ONLY_STRUCTURES)
     if (problem !== undefined) return problem
+    const top = topologyOf(path)
+    if (top !== undefined && checkPath(top, 42) !== undefined)
+        return "needs its .top file beside it"
     const lower = basename(path).toLowerCase()
-    return existing.some((n) => n.toLowerCase() === lower)
+    const stem = top === undefined ? undefined : basename(top).toLowerCase()
+    return existing.some(
+        (n) =>
+            n.toLowerCase() === lower ||
+            (stem !== undefined && topologyOf(n)?.toLowerCase() === stem),
+    )
         ? "a model with that name exists"
         : undefined
+}
+
+/** The files a model brings: itself and its topology, name to path. */
+function filesOf(path: string): [string, string][] {
+    const top = topologyOf(path)
+    const files: [string, string][] = [[basename(path), path]]
+    if (top !== undefined) files.push([basename(top), top])
+    return files
 }
 
 /**
@@ -156,7 +218,8 @@ export function modelPathProblem(
 export function addModel(projectDir: string, path: string): string {
     const archive = modelsArchive(projectDir)
     return lockedIn(projectDir, archive, () => {
-        packAdd(projectDir, MODELS_PACK, basename(path), path)
+        for (const [name, source] of filesOf(path))
+            packAdd(projectDir, MODELS_PACK, name, source)
         return archive
     })
 }
@@ -213,12 +276,10 @@ export function deleteModel(projectDir: string, modelName: string): boolean {
     if (!listModels(projectDir).includes(modelName)) return false
     try {
         return lockedIn(projectDir, modelsArchive(projectDir), () =>
-            packRemove(
-                projectDir,
-                MODELS_PACK,
-                modelName,
-                generatedOf(projectDir, modelName),
-            ),
+            packRemove(projectDir, MODELS_PACK, modelName, [
+                ...topologies(projectDir, [modelName]),
+                ...generatedOf(projectDir, modelName),
+            ]),
         )
     } catch {
         return false
@@ -363,13 +424,14 @@ export async function addModelsAsync(
     const existing = [...listModels(projectDir)]
     for (const path of paths) {
         const reason = modelPathProblem(path, [...existing, ...files.keys()])
-        if (reason === undefined) files.set(basename(path), path)
+        if (reason === undefined)
+            for (const [name, source] of filesOf(path)) files.set(name, source)
         else result.skipped.push([path, reason])
     }
     if (files.size === 0) return result
     try {
         await packAddAsync(projectDir, MODELS_PACK, files, modelsLock(projectDir))
-        result.copied.push(...files.keys())
+        result.copied.push(...[...files.keys()].filter(accepted))
     } catch (error) {
         result.problem = messageOf(error, copyFailed)
         for (const path of files.values()) result.skipped.push([path, copyFailed])
@@ -396,11 +458,50 @@ export async function deleteModelAsync(
             (state) => {
                 if (!state.names.includes(modelName)) return undefined
                 const generated = generatedOf(projectDir, modelName)
-                return { drop: [modelName, ...generated] }
+                const top = topologies(projectDir, [modelName])
+                return { drop: [modelName, ...top, ...generated] }
             },
             modelsLock(projectDir),
         )
     } catch {
         return false
     }
+}
+
+// ========================================================================================
+// 5. The built files of the design inputs
+// ========================================================================================
+
+/** The `.cif` of one frame that the design chain built, with the tag of its inputs. */
+const builtName = /^(.*)_[0-9a-f]{8}_(frame\d{4}\.cif|relaxed\.(top|dat))$/
+
+/** Whether a model of this name goes through the design chain. */
+const isDesign = (fileName: string): boolean =>
+    accepted(fileName) && !["cif", "pdb"].includes(extensionOf(fileName))
+
+/**
+ * The files that earlier runs built from the design inputs of a project.
+ *
+ * @param projectDir - the project's folder.
+ * @returns their archive entries; empty when the project has none.
+ */
+export function builtModels(projectDir: string): string[] {
+    const stems = new Set(listModels(projectDir).filter(isDesign).map(stemOfModel))
+    return [...generatedFiles(projectDir).keys()]
+        .filter((file) => stems.has(builtName.exec(file)?.[1] ?? ""))
+        .map(generatedEntry)
+}
+
+/**
+ * Takes the built files of the design inputs out of the archive, so the next run makes new
+ * ones.
+ *
+ * @throws ArchiveError for a 7-Zip that is missing or fails.
+ */
+export function dropBuiltModels(projectDir: string): void {
+    const drop = builtModels(projectDir)
+    if (drop.length === 0) return
+    lockedIn(projectDir, modelsArchive(projectDir), () =>
+        packDrop(projectDir, MODELS_PACK, drop),
+    )
 }

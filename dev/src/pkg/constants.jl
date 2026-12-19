@@ -222,4 +222,4 @@ the other systems, where it has no wheel and pip would try to build it.
 py_packages(os::Symbol = Platform.os()) =
     os === :linux ? copy(PY_PACKAGES) : filter(p -> p != "patchelf", PY_PACKAGES)
 
-const STAGES = ["pytools", "tui", "trace", "julia", "bundle"]
+const STAGES = ["pytools", "design", "tui", "trace", "julia", "bundle"]

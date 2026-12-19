@@ -61,8 +61,10 @@ import { MAX_ROWS } from "../../store/lists.js"
 import type { Note } from "../../store/notes.js"
 import {
     brokenNames,
+    builtModels,
     createProject,
     deleteProject,
+    dropBuiltModels,
     hasRuns,
     InvalidNameError,
     listProjects,
@@ -660,8 +662,11 @@ export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
         [nav, project, suspendTerminal],
     )
 
-    /** `run: shift+r`: refuse a live run, else start at once (buffer's temperature). */
-    const startRun = useCallback(() => {
+    /**
+     * `run: shift+r`: refuse a live run, else start at once (buffer's temperature). A
+     * project whose design models were built before is asked first what to fit.
+     */
+    const startNow = useCallback(() => {
         const live = liveRun(project.dir)
         if (live !== undefined) return setNotice(`a run is in progress (pid ${live.pid})`)
         setNotice(undefined)
@@ -681,6 +686,32 @@ export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
             setNotice(messageOf(error, "could not start the run"))
         }
     }, [project.dir, nav, warm])
+
+    const reuse = useConfirm()
+    const startRun = useCallback(() => {
+        let built = 0
+        try {
+            built = liveRun(project.dir) === undefined
+                ? builtModels(project.dir).length
+                : 0
+        } catch {
+            // the run start says what is wrong with the models
+        }
+        if (built === 0) return startNow()
+        reuse.ask(
+            { text: REUSE_QUESTION, yes: "use", no: "cancel", other: "make new" },
+            startNow,
+            undefined,
+            () => {
+                try {
+                    dropBuiltModels(project.dir)
+                } catch (error) {
+                    return setNotice(messageOf(error, "could not remove the models"))
+                }
+                startNow()
+            },
+        )
+    }, [project.dir, startNow, reuse.ask])
 
     /** `notes: shift+n`: the project's notes list; `^w` there writes `project.json`. */
     const openNotes = useCallback(() => {
@@ -727,11 +758,13 @@ export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
             spec={projectMenuSpec}
             header={<MenuHeader caption={`project: ${project.id}`} />}
             onChoose={choose}
+            intercept={reuse.handleKey}
             notice={
+                reuse.note ??
                 notice ??
                 (missing.length > 0 ? missingNotice(missing) : shownUnpacking)
             }
-            noticeIsError={shownUnpacking === undefined}
+            noticeIsError={reuse.note === undefined && shownUnpacking === undefined}
             taskbar={taskbar}
             overlay={
                 choosing ? (
@@ -753,6 +786,9 @@ export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
 // ========================================================================================
 // 3. The main menu
 // ========================================================================================
+
+/** What shift+r asks when the design models of the project were built before. */
+const REUSE_QUESTION = "saved all-atom models: ⏎ use · shift+x make new · esc cancel"
 
 /** The options of the main menu; exported so a test can check their hotkeys. */
 export const mainMenuSpec = new MenuSpec(

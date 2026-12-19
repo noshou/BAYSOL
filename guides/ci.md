@@ -278,7 +278,7 @@ in the same way on a third runner (it runs only when `continue` stopped). The th
 stops.
 
 To test the route, push a branch `gh-ci/<stamp>-<system>__handover=<part>` by hand. The part
-is a stage (`pytools`, `tui`, `trace`, `julia`) or one trace fit (`fit.SASDAH5`).
+is a stage (`pytools`, `design`, `tui`, `trace`, `julia`) or one trace fit (`fit.SASDAH5`).
 
 ## GitHub deletes each runner
 

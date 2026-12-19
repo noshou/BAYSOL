@@ -13,19 +13,35 @@ Base.showerror(io::IO, e::DesignError) = print(io, "DesignError: ", e.msg)
 
 """
 The programs of the design chain: a `python` with OpenMM, OAT and numpy, the `oxdna`
-executable and the `src` folder of tacoxDNA.
+executable and the `src` folder of tacoxDNA. In the packaged program `pytools` is the one
+executable that holds the Python steps, and `python` and `tacoxdna` are empty.
 """
 struct DesignTools
     python   :: String
     oxdna    :: String
     tacoxdna :: String
+    pytools  :: Union{Nothing,String}
 end
+
+DesignTools(python, oxdna, tacoxdna) = DesignTools(python, oxdna, tacoxdna, nothing)
+
+"The command of the converter `script` of tacoxDNA."
+_converter(tools::DesignTools, script::AbstractString, args::Vector{String}) =
+    tools.pytools === nothing ?
+    `$(tools.python) $(joinpath(tools.tacoxdna, script)) $args` :
+    `$(tools.pytools) tacoxdna $(splitext(script)[1]) $args`
+
+"The command of the all-atom program."
+_allAtom(tools::DesignTools, args::Vector{String}) =
+    tools.pytools === nothing ? `$(tools.python) -c $_ALL_ATOM_PY $args` :
+    `$(tools.pytools) allatom $args`
 
 """
     designTools() -> DesignTools
 
 The programs of the design chain, from the environment variables `BAYSOL_DESIGN_PYTHON`,
-`BAYSOL_OXDNA` and `BAYSOL_TACOXDNA`.
+`BAYSOL_OXDNA` and `BAYSOL_TACOXDNA`. The packaged program sets `BAYSOL_DESIGNTOOLS` and
+`BAYSOL_OXDNA` only.
 
 # Returns
 The programs.
@@ -38,6 +54,10 @@ function designTools()::DesignTools
         path = get(ENV, name, "")
         exists(path) || throw(DesignError("set $name to an existing path"))
         String(path)
+    end
+    pytools = get(ENV, "BAYSOL_DESIGNTOOLS", "")
+    if !haskey(ENV, "BAYSOL_DESIGN_PYTHON") && isfile(pytools)
+        return DesignTools("", named("BAYSOL_OXDNA", isfile), "", pytools)
     end
     return DesignTools(
         named("BAYSOL_DESIGN_PYTHON", isfile),
@@ -64,17 +84,21 @@ const _DESIGN_SCRIPTS = Dict(
 
 The design format of the file at `path`, from its extension. A `.json` is told apart by
 its content: cadnano has `vstrands`, scadnano has `helices`, and any other is taken as
-Tiamat. LAMMPS and XYZ files and a `.pdb` have no format here: the caller names them.
+Tiamat. A `.pdb` has no format here: BAYSOL reads it as a structure.
 
 # Returns
-`:cadnano`, `:scadnano`, `:cando`, `:rpoly`, `:vhelix`, `:tiamat`, or `nothing`.
+`:cadnano`, `:scadnano`, `:cando`, `:rpoly`, `:vhelix`, `:tiamat`, `:lammps`, `:xyz`, or
+`nothing`.
 
 # Exceptions
 - `SystemError`: a `.json` cannot be read.
 """
 function designFormat(path::AbstractString)::Union{Symbol,Nothing}
     ext = lowercase(splitext(path)[2])
-    ext == ".sc" && return :scadnano
+    ext in (".sc", ".scadnano") && return :scadnano
+    ext == ".dnajson" && return :tiamat
+    ext in (".lammps", ".lmp") && return :lammps
+    ext == ".xyz" && return :xyz
     ext == ".cndo" && return :cando
     ext == ".rpoly" && return :rpoly
     ext == ".ma" && return :vhelix
@@ -83,6 +107,132 @@ function designFormat(path::AbstractString)::Union{Symbol,Nothing}
     occursin("\"vstrands\"", text) && return :cadnano
     occursin("\"helices\"", text) && return :scadnano
     return :tiamat
+end
+
+"""
+    isDesignInput(path) -> Bool
+
+Whether the file at `path` goes through the design chain: a design file
+([`designFormat`](@ref)) or an oxDNA configuration (`OXDNA_CONF_EXTENSIONS`).
+
+# Returns
+The answer.
+
+# Exceptions
+- `SystemError`: a `.json` cannot be read.
+"""
+isDesignInput(path::AbstractString)::Bool =
+    lowercase(splitext(path)[2]) in OXDNA_CONF_EXTENSIONS || designFormat(path) !== nothing
+
+"""
+    designTopology(conf) -> String
+
+The topology of the oxDNA configuration `conf`: the `.top` file beside it with the same
+name.
+
+# Returns
+The path.
+
+# Exceptions
+- `DesignError`: there is no such file.
+"""
+function designTopology(conf::AbstractString)::String
+    top = splitext(conf)[1] * ".top"
+    isfile(top) || throw(
+        DesignError("$(basename(conf)) needs its topology $(basename(top)) beside it"),
+    )
+    return String(top)
+end
+
+"""
+    designFrames(path) -> Int
+
+The number of configurations of the design input `path`: a design file gives one.
+
+# Returns
+The number.
+
+# Exceptions
+- `DesignError`: an oxDNA file holds no configuration.
+- `SystemError`: the file cannot be read.
+"""
+function designFrames(path::AbstractString)::Int
+    lowercase(splitext(path)[2]) in OXDNA_CONF_EXTENSIONS || return 1
+    n = count(startswith("t ="), eachline(path))
+    n > 0 || throw(DesignError("no configuration in $(basename(path))"))
+    return n
+end
+
+"""
+The length of the first `scaf` list of the cadnano file text `text`: the number of bases
+of a virtual helix.
+
+# Returns
+The length, or 0 when there is no such list.
+
+# Exceptions
+None.
+"""
+function _cadnanoLength(text::AbstractString)::Int
+    at = findfirst("\"scaf\"", text)
+    at === nothing && return 0
+    depth, n = 0, 0
+    for c in SubString(text, last(at) + 1)
+        if c == '['
+            depth += 1
+            depth == 2 && (n += 1)
+        elseif c == ']'
+            depth -= 1
+            depth == 0 && break
+        end
+    end
+    return n
+end
+
+"""
+The lattice of the cadnano file text `text`, `"sq"` or `"he"`. cadnano makes helices of a
+multiple of 32 bases on the square lattice and of 21 on the honeycomb lattice. `lattice`
+names it when it is not `"auto"`.
+
+# Returns
+The lattice.
+
+# Exceptions
+- `DesignError`: the length fits both lattices or neither.
+"""
+function _cadnanoLattice(text::AbstractString, lattice::AbstractString)::String
+    lattice == "auto" || return String(lattice)
+    n = _cadnanoLength(text)
+    square, honeycomb = n > 0 && n % 32 == 0, n > 0 && n % 21 == 0
+    square == honeycomb && throw(
+        DesignError("set DESIGN_LATTICE to sq or he: $n bases do not show the lattice"),
+    )
+    return square ? "sq" : "he"
+end
+
+"""
+The further arguments of the converter of `format` for the file `input`.
+
+# Returns
+The arguments.
+
+# Exceptions
+- `DesignError`: the lattice of a cadnano file is not clear.
+- `SystemError`: the file cannot be read.
+"""
+function _formatArgs(
+    format::Symbol,
+    input::AbstractString,
+    lattice::AbstractString,
+)::Vector{String}
+    format === :cadnano && return [_cadnanoLattice(read(input, String), lattice)]
+    format === :pdb && return ["53"]
+    format === :xyz && return ["--dsDNA", "--open"]
+    if format === :tiamat
+        rna = occursin(r"\"molecule\"\s*:\s*\"RNA\"", read(input, String))
+        return ["--molecule=$(rna ? "RNA" : "DNA")", "--tiamat-version=2"]
+    end
+    return String[]
 end
 
 """
@@ -192,8 +342,7 @@ function convertDesign(
     name = basename(input)
     cp(input, joinpath(dir, name); force = true)
     before = Set(readdir(dir))
-    path = joinpath(tools.tacoxdna, script)
-    _runStep(`$(tools.python) $path $name $args`, dir, "convert.log")
+    _runStep(_converter(tools, script, [name; args]), dir, "convert.log")
     made = filter(f -> !(f in before), readdir(dir))
     find(exts) = findfirst(f -> any(e -> endswith(f, e), exts), made)
     top, conf = find((".top",)), find((".oxdna", ".dat", ".conf", ".oxdna.conf"))
@@ -244,86 +393,6 @@ function relaxDesign(
 end
 
 """
-The Python program of the all-atom step: OAT writes the all-atom PDB of one configuration,
-OpenMM adds the hydrogens, minimizes with AMBER14 and implicit solvent, and writes mmCIF.
-Arguments: topology, configuration, output `.cif`, tolerance, iterations, platform. The
-5' end of a linear strand keeps no phosphate, as the AMBER 5' residues have none. A
-circular strand is closed with a bond.
-"""
-const _ALL_ATOM_PY = raw"""
-import io, re, sys
-import openmm as mm
-from openmm import app
-from oxDNA_analysis_tools.UTILS import RyeReader as rye
-from oxDNA_analysis_tools import oxDNA_PDB as oat
-
-top, conf, out, tolerance, iterations, platform = sys.argv[1:]
-old = "->" not in open(top).readline()
-system = rye.strand_describe(top)[0]
-info = rye.describe(top, conf)
-frame = rye.inbox(rye.get_confs(info[0], info[1], 0, 1)[0], center=True)
-base = out[:-4]
-oat.oxDNA_PDB(frame, system, base, reverse=old, format="pdb")
-
-# The strands of the PDB file are in the order of the strands of the topology. A circular
-# strand keeps each phosphate and gets one bond more below.
-circular = [strand.is_circular() for strand in system.strands]
-lines, first, strand = [], None, 0
-for line in open(base + ".pdb").read().split("\n"):
-    if line.startswith("ATOM"):
-        name = re.sub(r"^R?(D?[ACGTU])[35]$", r"\1", line[17:20].strip())
-        line = line[:17] + name.rjust(3) + line[20:]
-        residue = line[21:27]
-        first = first or residue
-        at_start = residue == first and not circular[strand]
-        if at_start and line[12:16].strip() in ("P", "OP1", "OP2"):
-            continue
-    elif line.startswith("TER"):
-        first, strand = None, strand + 1
-    lines.append(line)
-open(base + ".pdb", "w").write("\n".join(lines) + "\n")
-
-pdb = app.PDBFile(base + ".pdb")
-field = app.ForceField("amber14/DNA.OL15.xml", "amber14/RNA.OL3.xml", "implicit/obc2.xml")
-model = app.Modeller(pdb.topology, pdb.positions)
-# OpenMM gives the first and last residue of a chain the hydrogens of an end (HO5', HO3'),
-# also in a ring. Those two get the hydrogens of an inner residue instead.
-app.Modeller._loadStandardHydrogenDefinitions()
-variants = [None] * model.topology.getNumResidues()
-chains = list(model.topology.chains())
-if len(chains) != len(circular):
-    sys.exit(f"{len(circular)} strands gave {len(chains)} chains")
-for chain, ring in zip(chains, circular):
-    if not ring:
-        continue
-    # The residues are in 5' to 3' order: OpenMM makes its bonds along the chain so.
-    ends = list(chain.residues())
-    phosphorus = next(a for a in ends[0].atoms() if a.name == "P")
-    oxygen = next(a for a in ends[-1].atoms() if a.name == "O3'")
-    model.topology.addBond(phosphorus, oxygen)
-    for end in (ends[0], ends[-1]):
-        variants[end.index] = [
-            (h.name, h.parent)
-            for h in app.Modeller._residueHydrogens[end.name].hydrogens
-            if h.terminal is None]
-model.delete([a for a in model.topology.atoms() if a.element is app.element.hydrogen])
-model.addHydrogens(field, variants=variants)
-built = field.createSystem(model.topology, nonbondedMethod=app.NoCutoff)
-context = mm.Context(built, mm.VerletIntegrator(0.001),
-                     mm.Platform.getPlatformByName(platform))
-context.setPositions(model.positions)
-mm.LocalEnergyMinimizer.minimize(context, float(tolerance), int(iterations))
-positions = context.getState(getPositions=True).getPositions()
-text = io.StringIO()
-app.PDBxFile.writeFile(model.topology, positions, text)
-# OpenMM writes names such as C5' with no quotes, and mmCIF readers reject that.
-quoted = re.compile(r'''(?<=\s)([^\s"]+'[^\s"]*)(?=\s)''')
-rows = [quoted.sub(r'"\1"', row) if row.startswith(("ATOM", "HETATM")) else row
-        for row in text.getvalue().split("\n")]
-open(out, "w").write("\n".join(rows))
-"""
-
-"""
     allAtomCif(tools, top, conf, cif; platform) -> String
 
 Write the minimized all-atom mmCIF of the oxDNA configuration `conf` to `cif`.
@@ -345,10 +414,11 @@ function allAtomCif(
     endswith(cif, ".cif") || throw(DesignError("the output must be a .cif: $cif"))
     out = abspath(cif)
     mkpath(dirname(out))
-    files = [abspath(top), abspath(conf), out]
-    # Not one list for the two limits: Julia would make the iterations a float.
-    tolerance, iterations = MINIMIZE_TOLERANCE, MINIMIZE_ITERATIONS
-    cmd = `$(tools.python) -c $_ALL_ATOM_PY $files $tolerance $iterations $platform`
+    args = [
+        abspath(top), abspath(conf), out, string(MINIMIZE_TOLERANCE),
+        string(MINIMIZE_ITERATIONS), String(platform),
+    ]
+    cmd = _allAtom(tools, args)
     # `addHydrogens` opens a context of its own on the default platform.
     _runStep(
         addenv(cmd, "OPENMM_DEFAULT_PLATFORM" => platform),
@@ -406,17 +476,22 @@ function _designManifest(
     """
 end
 
+"The tag of the files that the `inputs` and the `settings` of a design make."
+_designTag(inputs::Vector{String}, settings::Vector{String}) =
+    bytes2hex(sha256(_designManifest(inputs, settings)))[1:8]
+
 """
-    buildDesign(tools, input, dir; topology, format, args, platform,
-                temperature, salt) -> Vector{String}
+    buildDesign(tools, input, dir; topology, format, lattice, platform, temperature,
+                salt, steps, report) -> Vector{String}
 
 The all-atom mmCIF files of `input` in `dir`, one for each configuration.
 
 With `topology`, `input` is an oxDNA configuration or trajectory, already simulated, so
 oxDNA does not run again. Without it, `input` is a design file of `format`: it is
-converted and relaxed. The files are `<stem>_frame0001.cif` and so on, with the stem of
-`input`, and `<stem>_design.json` records what made them. A file is reused only when that
-record is equal, so an interrupted build continues at the first missing file.
+converted and relaxed. The files are `<stem>_<tag>_frame0001.cif` and so on, with the stem
+of `input` and a tag of what made them (the input files, the settings and the program). An
+existing file is reused, so an interrupted build continues at the first missing file.
+`report` gets one line for each step.
 
 # Returns
 The paths, in the order of the frames.
@@ -430,10 +505,12 @@ function buildDesign(
     dir::AbstractString;
     topology::Union{Nothing,AbstractString} = nothing,
     format::Union{Nothing,Symbol} = topology === nothing ? designFormat(input) : nothing,
-    args::Vector{String} = String[],
+    lattice::AbstractString = "auto",
     platform::AbstractString = "CPU",
     temperature::Real = RELAX_TEMPERATURE,
     salt::Real = RELAX_SALT,
+    steps::Integer = RELAX_MD_STEPS,
+    report::Function = line -> println("design: ", line),
 )::Vector{String}
     topology === nothing && format === nothing &&
         throw(DesignError("name the design format of $input"))
@@ -441,23 +518,22 @@ function buildDesign(
     stem = splitext(basename(input))[1]
     inputs = String[input]
     topology === nothing || push!(inputs, topology)
+    args = format === nothing ? String[] : _formatArgs(format, input, lattice)
     settings = string.([
-        format, args..., temperature, salt, RELAX_MIN_STEPS, RELAX_MD_STEPS,
+        format, args..., temperature, salt, RELAX_MIN_STEPS, steps,
         RELAX_BACKBONE_FORCE, MINIMIZE_TOLERANCE, MINIMIZE_ITERATIONS,
     ])
-    manifest = _designManifest(inputs, settings)
-    record = joinpath(dir, stem * "_design.json")
-    same = isfile(record) && read(record, String) == manifest
-    top = topology === nothing ? joinpath(dir, stem * "_relaxed.top") : String(topology)
-    conf = topology === nothing ? joinpath(dir, stem * "_relaxed.dat") : String(input)
-    if topology === nothing && !(same && isfile(top) && isfile(conf))
-        # The old all-atom files belong to the old record: write the new one first.
-        write(record, manifest)
-        same = false
+    tag = _designTag(inputs, settings)
+    base = joinpath(dir, "$(stem)_$tag")
+    top = topology === nothing ? base * "_relaxed.top" : String(topology)
+    conf = topology === nothing ? base * "_relaxed.dat" : String(input)
+    if topology === nothing && !(isfile(top) && isfile(conf))
         mktempdir(dir) do work
+            report("converting $(basename(input)) to oxDNA files")
             madeTop, made = convertDesign(tools, format, input, work; args)
+            report("relaxing in oxDNA")
             relaxed = relaxDesign(
-                tools, madeTop, made, joinpath(work, "relax"); temperature, salt,
+                tools, madeTop, made, joinpath(work, "relax"); temperature, salt, steps,
             )
             mv(madeTop, top; force = true)
             mv(relaxed, conf; force = true)
@@ -465,11 +541,12 @@ function buildDesign(
     end
     frames = _splitFrames(conf)
     isempty(frames) && throw(DesignError("no configuration in $conf"))
-    write(record, manifest)
     return map(enumerate(frames)) do (i, frame)
-        cif = joinpath(dir, stem * "_frame" * lpad(i, 4, '0') * ".cif")
-        same && isfile(cif) && return cif
-        rm(cif; force = true)
+        cif = base * "_frame" * lpad(i, 4, '0') * ".cif"
+        isfile(cif) && return cif
+        report(
+            "adding hydrogens and minimizing frame $i of $(length(frames)) (OpenMM)",
+        )
         mktempdir(dir) do work
             one = joinpath(work, "frame.dat")
             write(one, frame)

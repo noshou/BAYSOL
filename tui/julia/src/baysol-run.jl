@@ -41,6 +41,7 @@ import BAYSOL.Pipeline: seedModel, runModel, results, compareResults, writeLog,
 # The settings files, the buffer and the references of single models: the other files of
 # this module (`settings-file.jl` first, the others read JSON with its reader).
 include("settings-file.jl")
+include("design-models.jl")
 include("buffer.jl")
 include("model-references.jl")
 include("cli.jl")
@@ -621,15 +622,17 @@ end
 
 """
 The models of a project folder, `(name, path)` in file order: the `.cif` and `.pdb` files
-of `<project>/models/` (any case of the extension), named by their file stem; a stem that is
+and the design inputs (`isDesignInput`) of `<project>/models/` (any case of the
+extension), named by their file stem; a stem that is
 taken, or that the run's own folders use (`RUN_RESERVED_NAMES`), gets `-2`, `-3`, ...
 """
 function _projectModels(project::AbstractString)
     folder = joinpath(project, "models")
     isdir(folder) || return Tuple{String,String}[]
-    files = sort(
-        filter(f -> lowercase(splitext(f)[2]) in (".cif", ".pdb"), readdir(folder)),
-    )
+    model(f) =
+        lowercase(splitext(f)[2]) in (".cif", ".pdb") ||
+        isDesignInput(joinpath(folder, f))
+    files = sort(filter(f -> isfile(joinpath(folder, f)) && model(f), readdir(folder)))
     used = Set{String}(RUN_RESERVED_NAMES)
     out = Tuple{String,String}[]
     for f in files
@@ -1003,7 +1006,7 @@ function _runModel!(st, rec, inputs, cfg, tee)
     s = inputs
     _LAST_LOG[] = nothing      # so a failure before `seedModel` finds no stale statistics
     seed = seedModel(
-        MolecularStructure.LocalPathSource(rec.path), s.energy, s.q, s.I, s.σ, s.pH,
+        _moleculeSource(rec, cfg), s.energy, s.q, s.I, s.σ, s.pH,
         s.σ_pH, s.solutes;
         s.seedKw..., t = cfg.temperature,
     )
@@ -1457,6 +1460,9 @@ function runProject(
     tableDir = nothing,
     plotTuiSizes = nothing,
     modelSettings = nothing,
+    ensemble = nothing,
+    designLattice = nothing,
+    designPlatform = nothing,
     style::Union{Nothing,PlotStyle} = nothing,
     watchStdin::Bool = (ui === :tui),
     stdinIo::IO = stdin,
@@ -1487,6 +1493,7 @@ function runProject(
         mapJitterDirections, mapJitterMaxOptima, mapJitterWithinNats,
         basinRestartNats, harvestCover, harvestDivergent, tex, compile, formats,
         dpi, tableSigfigs, plotDir, latexCompiler, plotCompare, tableDir, plotTuiSizes,
+        ensemble, designLattice, designPlatform,
     )
     # the settings of single models given as a keyword: the shape and the names are
     # checked at once, the values with the settings in the inputs block below
@@ -1680,6 +1687,8 @@ function runProject(
                 rec.overrides = sort!(String.(collect(keys(own))))
                 mref = (; references = proj.references, refChi2 = proj.refChi2)
                 plans[rec.name] = (;
+                    ensemble = sM[:ENSEMBLE], lattice = sM[:DESIGN_LATTICE],
+                    platform = sM[:DESIGN_PLATFORM],
                     seedKw = seedKeywords(sM),
                     cfg = merge(
                         makeCfg(sM, keys(own)),
@@ -1691,6 +1700,7 @@ function runProject(
                 push!(st.errors, note)
                 @warn note
             end
+            _expandDesign!(st, plans)
             # only now is the run ready: a failure above leaves no model to start
             inputs, cfg = inputsT, cfgT
         catch e

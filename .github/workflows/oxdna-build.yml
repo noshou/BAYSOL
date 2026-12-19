@@ -70,7 +70,7 @@ jobs:
           oxdna="$PWD/../oxdna-build/bin/oxDNA"
           converter="$PWD/../tacoxDNA/src/cadnano_oxDNA.py"
           python -c 'import re, sys
-          text = open("src/hydrogenator/design.jl").read()
+          text = open("src/hydrogenator/all-atom-py.jl").read()
           code = re.search(r"const _ALL_ATOM_PY = raw\"\"\"\n(.*?)\"\"\"", text, re.S)
           open(sys.argv[1], "w").write(code.group(1))' "$work/all-atom.py"
           cd "$work"

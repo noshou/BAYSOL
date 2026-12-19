@@ -68,6 +68,17 @@ struct URLSource <: StructureSource
 end
 
 """
+The frames that the design chain built, as `.cif` files that hold their hydrogens, so a fit
+adds none. More than one path is an ensemble: the fit takes the mean of their intensities.
+"""
+struct _FrameSource <: StructureSource
+    paths::Vector{String}
+end
+
+"Whether the file of `source` holds the hydrogens that a fit takes."
+_carriesHydrogens(source::StructureSource)::Bool = source isa _FrameSource
+
+"""
 The selector of the atoms the hydrogenation takes for `model`:
 [`_modelSelector`](@ref) without hydrogens. It keeps heavy atoms of standard
 residues and of nucleotides, including modified ones that are HETATM records
@@ -92,8 +103,10 @@ was before the `.cif` became the canonical format ([`resolveStruct`](@ref)).
 - none.
 """
 _keepsFileHydrogens(source::StructureSource, model::Integer)::Bool =
-    source isa LocalPathSource && model == 1 &&
-    lowercase(splitext(source.path)[2]) in (".pdb", ".ent")
+    _carriesHydrogens(source) || (
+        source isa LocalPathSource && model == 1 &&
+        lowercase(splitext(source.path)[2]) in (".pdb", ".ent")
+    )
 
 """
     resolveStruct(source::StructureSource; model = 1) -> String
@@ -218,6 +231,9 @@ function resolveStruct(source::PDBIDSource; model::Integer = 1)::String
     end
     return _cifModel(existing, model)
 end
+
+resolveStruct(source::_FrameSource; model::Integer = 1)::String =
+    resolveStruct(LocalPathSource(first(source.paths)); model)
 
 """
 Heuristic mmCIF/legacy-PDB sniff on downloaded content, per PDBTools.jl's

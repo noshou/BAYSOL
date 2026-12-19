@@ -374,6 +374,23 @@ as it is, with the hydrogens it carries. The tool and force field are not a sett
 const ADD_HYDROGENS = true
 
 """
+How the frames of an ensemble (an oxDNA trajectory) are fitted: `average` fits one curve,
+the mean of the intensities of the frames; `individual` fits each frame on its own.
+"""
+const ENSEMBLE = "average"
+
+"""
+The lattice of a cadnano design, `sq` (square) or `he` (honeycomb). `auto` reads it from
+the length of the virtual helices.
+"""
+const DESIGN_LATTICE = "auto"
+
+"""
+The OpenMM platform of the all-atom minimization of a design: `CPU`, `OpenCL` or `CUDA`.
+"""
+const DESIGN_PLATFORM = "CPU"
+
+"""
 The failure classes of the ladder: the keys of `LADDER`, in the order the classifier tries
 them after the c1 kink (which `runModel` handles in the attempt itself):
 `stepCollapse` (R̂ far above the gate with a collapsed step size), `splitChains` (R̂ far
@@ -572,6 +589,8 @@ a marker may have, and it is an ordered list, not a subset (see `SETTING_KINDS`)
 const SETTING_CHOICES = (
     FIGURES_FORMATS = (:pdf, :png, :svg), PLOT_COMPARE_MARKERS = PLOT_MARKER_NAMES,
     PLOT_Q_UNIT = (Symbol("Å⁻¹"), Symbol("nm⁻¹")),
+    ENSEMBLE = (:average, :individual), DESIGN_LATTICE = (:auto, :sq, :he),
+    DESIGN_PLATFORM = (:CPU, :OpenCL, :CUDA),
 )
 
 """
@@ -616,7 +635,7 @@ const SETTING_NAMES = (
     :PLOT_XTICK_ELBOW_PT, :PLOT_XTICK_LABEL_PAD_PT, :PLOT_YTICK_LABEL_PAD_PT,
     :Q_MIN, :Q_MAX, :SIGMA_SCALE, :EXCLUDE_Q, :LMAX, :CHAINS, :MODEL, :ADD_HYDROGENS,
     :PLOT_COMPARE, :PLOT_COMPARE_COLOURS, :PLOT_COMPARE_MARKERS, :PLOT_LW_COMPARE,
-    :PLOT_TUI_SIZES, :LADDER,
+    :PLOT_TUI_SIZES, :LADDER, :ENSEMBLE, :DESIGN_LATTICE, :DESIGN_PLATFORM,
 )
 
 """
@@ -635,7 +654,9 @@ const SETTING_KINDS = (
     Q_MIN = :optionalFloat, Q_MAX = :optionalFloat, LMAX = :optionalInt,
     EXCLUDE_Q = :ranges, CHAINS = :strings, PLOT_COMPARE_COLOURS = :colours,
     PLOT_COMPARE_MARKERS = :markers, PLOT_TUI_SIZES = :sizes, FIGURES_DIR = :path,
-    FIGURES_COMPILER = :path, TABLE_DIR = :path, PLOT_Q_UNIT = :choice, LADDER = :ladder,
+    FIGURES_COMPILER = :path, TABLE_DIR = :path, PLOT_Q_UNIT = :choice,
+    LADDER = :ladder,
+    ENSEMBLE = :choice, DESIGN_LATTICE = :choice, DESIGN_PLATFORM = :choice,
 )
 
 """

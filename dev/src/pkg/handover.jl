@@ -22,6 +22,7 @@ holds the bundle, the archive and its tests, which follow it.
 """
 const EXPECTED_SECONDS = Dict(
     "pytools" => 1500,
+    "design" => 1800,
     "tui" => 600,
     "trace" => 2700,
     "fit" => 2700,

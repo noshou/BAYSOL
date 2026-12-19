@@ -86,7 +86,7 @@ end
     defaults = defaultSettings()
     @test defaults isa Dict{Symbol,Any}
     @test Set(keys(defaults)) == Set(_settingNames())
-    @test length(defaults) == 102
+    @test length(defaults) == 105
     for n in _settingNames()
         @test defaults[n] == _settingDefault(n)
     end
@@ -349,7 +349,7 @@ const JUNK = ["null", "true", "false", "0", "1", "-1", "2.5", "1e999", "\"\"", "
     P = BAYSOL.Pipeline
     R = BAYSOLRun
     names = _settingNames()
-    @test length(names) == 102
+    @test length(names) == 105
     allLimits = _mergedTable(:SETTING_LIMITS)      # built once, not for every junk value
     allChoices = _mergedTable(:SETTING_CHOICES)
     for n in names
@@ -466,7 +466,7 @@ end
         @test (r isa Dict{Symbol,Any}) || (r isa InvalidSettingsError)
         if r isa Dict
             accepted += 1
-            @test length(r) == 102
+            @test length(r) == 105
             @test r[:N_ADAPT] isa Int && r[:N_ADAPT] >= 1
             @test r[:RNG_SEED] isa Int
             @test r[:FIGURES_TEX] isa Bool
@@ -687,7 +687,7 @@ end
     P = BAYSOL.Pipeline
     R = BAYSOLRun
     rows = P.SETTING_KEYWORDS
-    perFit = (:seedModel, :runModel, :runModelArgs)
+    perFit = (:seedModel, :runModel, :runModelArgs, :design)
     # the run-level list is the settings of the entries that are not a fit's own, and a
     # new setting has to be placed in one or the other
     runLevel = Set(r.setting for r in rows if !(r.entry in perFit))
@@ -700,7 +700,8 @@ end
         :FIGURES_COMPILER, :TABLE_DIR)
         @test R._isRunLevel(n)
     end
-    for n in (:Q_MIN, :Q_MAX, :SIGMA_SCALE, :EXCLUDE_Q, :CHAINS, :MODEL, :ADD_HYDROGENS,
+    for n in (:ENSEMBLE, :DESIGN_LATTICE, :DESIGN_PLATFORM,
+        :Q_MIN, :Q_MAX, :SIGMA_SCALE, :EXCLUDE_Q, :CHAINS, :MODEL, :ADD_HYDROGENS,
         :LMAX, :RNG_SEED, :VAL_SIGMA, :TARGET_ACCEPT, :N_CHAINS, :N_ADAPT, :N_DRAWS,
         :SHELL_THICKNESS, :MAP_N_STARTS, :BOUNDS_δρ₁₂)
         @test !R._isRunLevel(n)

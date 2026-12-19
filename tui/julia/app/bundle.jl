@@ -88,7 +88,8 @@ noLaunch() = !isempty(get(ENV, "BAYSOL_NO_LAUNCH", ""))
     prepareEnvironment(bundle)
 
 Sets what the fit and the other programs read, unless the caller set it already: the
-one Python executable (`BAYSOL_PYTOOLS`), the
+one Python executable (`BAYSOL_PYTOOLS`), the design
+tools (`BAYSOL_DESIGNTOOLS`, `BAYSOL_OXDNA`), the
 revision of a build (`BAYSOL_REVISION`, [`BUILD_REVISION`](@ref)), the folders of
 `install.json` (`BAYSOL_HOME`, `BAYSOL_CACHE`) and `BAYSOL_BUNDLE` itself.
 """
@@ -100,6 +101,10 @@ function prepareEnvironment(bundle::AbstractString)::Nothing
     setDefault("BAYSOL_BUNDLE", bundle)
     pytools = joinpath(bundle, "lib", "pytools", Platform.exe("baysol-pytools"))
     isfile(pytools) && setDefault("BAYSOL_PYTOOLS", pytools)
+    design(name) = joinpath(bundle, "lib", "design", Platform.exe(name))
+    isfile(design("baysol-design")) &&
+        setDefault("BAYSOL_DESIGNTOOLS", design("baysol-design"))
+    isfile(design("oxDNA")) && setDefault("BAYSOL_OXDNA", design("oxDNA"))
     setDefault("BAYSOL_REVISION", BUILD_REVISION)
     i = SetupWizard.readInstall(SetupWizard.installFile())
     if i !== nothing
