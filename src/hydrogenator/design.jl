@@ -253,7 +253,7 @@ circular strand is closed with a bond.
 const _ALL_ATOM_PY = raw"""
 import io, re, sys
 import openmm as mm
-from openmm import app, unit
+from openmm import app
 from oxDNA_analysis_tools.UTILS import RyeReader as rye
 from oxDNA_analysis_tools import oxDNA_PDB as oat
 
@@ -286,22 +286,28 @@ open(base + ".pdb", "w").write("\n".join(lines) + "\n")
 pdb = app.PDBFile(base + ".pdb")
 field = app.ForceField("amber14/DNA.OL15.xml", "amber14/RNA.OL3.xml", "implicit/obc2.xml")
 model = app.Modeller(pdb.topology, pdb.positions)
+# OpenMM gives the first and last residue of a chain the hydrogens of an end (HO5', HO3'),
+# also in a ring. Those two get the hydrogens of an inner residue instead.
+app.Modeller._loadStandardHydrogenDefinitions()
+variants = [None] * model.topology.getNumResidues()
 chains = list(model.topology.chains())
 if len(chains) != len(circular):
     sys.exit(f"{len(circular)} strands gave {len(chains)} chains")
 for chain, ring in zip(chains, circular):
     if not ring:
         continue
+    # The residues are in 5' to 3' order: OpenMM makes its bonds along the chain so.
     ends = list(chain.residues())
-    ends = (ends[0], ends[-1])
-    atom = {(i, a.name): a for i, r in enumerate(ends) for a in r.atoms()}
-    # The end that holds the phosphate to close the ring is the 5' end.
-    five = min((0, 1), key=lambda i: sum(
-        (pdb.positions[atom[i, "P"].index][k] - pdb.positions[atom[1 - i, "O3'"].index][k])
-        .value_in_unit(unit.nanometer) ** 2 for k in range(3)))
-    model.topology.addBond(atom[five, "P"], atom[1 - five, "O3'"])
+    phosphorus = next(a for a in ends[0].atoms() if a.name == "P")
+    oxygen = next(a for a in ends[-1].atoms() if a.name == "O3'")
+    model.topology.addBond(phosphorus, oxygen)
+    for end in (ends[0], ends[-1]):
+        variants[end.index] = [
+            (h.name, h.parent)
+            for h in app.Modeller._residueHydrogens[end.name].hydrogens
+            if h.terminal is None]
 model.delete([a for a in model.topology.atoms() if a.element is app.element.hydrogen])
-model.addHydrogens(field)
+model.addHydrogens(field, variants=variants)
 built = field.createSystem(model.topology, nonbondedMethod=app.NoCutoff)
 context = mm.Context(built, mm.VerletIntegrator(0.001),
                      mm.Platform.getPlatformByName(platform))
@@ -339,8 +345,10 @@ function allAtomCif(
     endswith(cif, ".cif") || throw(DesignError("the output must be a .cif: $cif"))
     out = abspath(cif)
     mkpath(dirname(out))
-    cmd = `$(tools.python) -c $_ALL_ATOM_PY $(abspath(top)) $(abspath(conf)) $out
-           $MINIMIZE_TOLERANCE $MINIMIZE_ITERATIONS $platform`
+    files = [abspath(top), abspath(conf), out]
+    # Not one list for the two limits: Julia would make the iterations a float.
+    tolerance, iterations = MINIMIZE_TOLERANCE, MINIMIZE_ITERATIONS
+    cmd = `$(tools.python) -c $_ALL_ATOM_PY $files $tolerance $iterations $platform`
     # `addHydrogens` opens a context of its own on the default platform.
     _runStep(
         addenv(cmd, "OPENMM_DEFAULT_PLATFORM" => platform),

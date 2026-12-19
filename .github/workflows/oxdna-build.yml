@@ -60,8 +60,8 @@ jobs:
           cmake --build ../oxdna-build --target oxDNA --parallel 3
       - name: Python packages
         run: |
-          python -m pip install openmm==8.6.1 numpy zstandard \
-              "git+https://github.com/lorenzo-rovigatti/oxDNA.git@$OXDNA_REV#subdirectory=analysis"
+          repo="git+https://github.com/lorenzo-rovigatti/oxDNA.git@$OXDNA_REV"
+          python -m pip install openmm==8.6.1 numpy zstandard "$repo#subdirectory=analysis"
       - name: Run each step on the cadnano sample
         run: |
           work="$PWD/../work"
