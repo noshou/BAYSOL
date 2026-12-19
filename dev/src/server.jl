@@ -50,6 +50,9 @@ function launch_tool(root, args, julia)
     return `$julia --startup-file=no --project=$(joinpath(root, "dev")) -e $expr $args`
 end
 
+"The seconds that a process gets to end after SIGTERM before SIGKILL ends it."
+const KILL_GRACE = 3.0
+
 # Ends a process and everything it started.
 function kill_tree(proc)
     pid = getpid(proc)
@@ -60,7 +63,15 @@ function kill_tree(proc)
         )
     else
         ccall(:kill, Cint, (Cint, Cint), -pid, 15)   # the group (`detach` made one)
-        process_running(proc) && kill(proc)
+        # A process that does not end on SIGTERM (Julia handles that signal on its own
+        # event loop, so a blocked process can ignore it for long) is ended by SIGKILL.
+        # The group is signalled in any case: a member can outlive its leader.
+        deadline = time() + KILL_GRACE
+        while process_running(proc) && time() < deadline
+            sleep(0.05)
+        end
+        ccall(:kill, Cint, (Cint, Cint), -pid, 9)
+        process_running(proc) && kill(proc, 9)
     end
     return nothing
 end
