@@ -174,3 +174,29 @@ Modified bases without a known base get no hydrogens, and hydrogens that exist o
 ```
 
 ```
+
+## Design chain (in development)
+
+This chain makes an all-atom mmCIF from a DNA or RNA design. It is not yet part of
+`runModel` or of the terminal interface.
+
+| Step | Function | Program |
+|---|---|---|
+| design file to oxDNA files | `convertDesign` | tacoxDNA |
+| relaxation | `relaxDesign` | oxDNA |
+| all-atom model and minimization | `allAtomCif` | OAT and OpenMM |
+
+`buildDesign` runs the steps and gives one `<stem>_frameNNNN.cif` for each configuration.
+An oxDNA trajectory is an ensemble, and it is not relaxed again. `<stem>_design.json`
+records the inputs and the settings, and files are reused only when the record is equal.
+
+Three environment variables name the programs: `BAYSOL_DESIGN_PYTHON` (a Python with
+OpenMM, OAT and numpy), `BAYSOL_OXDNA` (the `oxDNA` executable) and `BAYSOL_TACOXDNA`
+(the `src` folder of tacoxDNA). The values of the relaxation and of the minimization are in
+`params.jl`.
+
+Limits of this version:
+
+- A hybrid strand in the old topology format is not marked.
+- The new topology format is not tested.
+- Circular strands are closed. The test of this is a small single strand.

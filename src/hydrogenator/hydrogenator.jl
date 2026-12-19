@@ -6,6 +6,7 @@ Adds hydrogens to structures with pdb2pqr and propka3, run as subprocesses.
 module Hydrogenator
 
 using FastClosures: @closure
+using SHA: sha256
 using ..Runtime: Lazy, force, KeyedCache
 using ..MolecularStructure:
     _storeDir, component, ComponentError, AMBER_NUCLEIC_NAMES, WATER_NAMES,
@@ -202,6 +203,8 @@ include("chain-ends.jl")
 include("balance.jl")
 include("content.jl")
 include("cif-bridge.jl")
+include("params.jl")
+include("design.jl")
 
 export propkaPkas, PropkaError, resolveHydrogens, Pdb2pqrError,
     TitrationMethod, Propka, NoTitration, FORCE_FIELDS, DEFAULT_FORCE_FIELD
