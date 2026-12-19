@@ -179,10 +179,17 @@ end
 "The Julia projects whose packages the steps need (folders under the repository)."
 const PROJECTS = ((), ("dev",), ("test",), ("docs",), ("setup-wizard",), ("tui", "julia"))
 
+"""
+The Julia code that installs and precompiles the packages of a project. `Pkg.instantiate`
+prints a failed precompile and still ends with status 0, and the build then runs for hours
+before it fails. `Pkg.precompile()` throws when a package of the project fails.
+"""
+const INSTANTIATE_CODE = "using Pkg; Pkg.instantiate(); Pkg.precompile()"
+
 "The command that instantiates the Julia project in the folder `parts` of the repository."
 function instantiate_command(julia::AbstractString, parts...)::Vector{String}
     return String[String(julia), "--startup-file=no", "--project="*in_root(parts...),
-        "-e", "using Pkg; Pkg.instantiate()"]
+        "-e", INSTANTIATE_CODE]
 end
 
 """
@@ -228,7 +235,7 @@ function steps(system::Symbol = Platform.os(); out::AbstractString = "gh-ci-out"
         Step("tui-tests", [[npm, "test"]], in_root("tui"), :commands),
         Step("wizard-tests",
             [
-                String[String(julia), base..., "-e", "using Pkg; Pkg.instantiate()"],
+                String[String(julia), base..., "-e", INSTANTIATE_CODE],
                 String[
                     String(julia),
                     base...,

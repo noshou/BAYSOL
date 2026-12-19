@@ -22,12 +22,38 @@ isempty(files) && (println(stderr, "bysl test: no test file matches"); exit(2))
 # Test files that are skipped on Windows, with the reason (the skip is printed).
 const WINDOWS_SKIPS = Dict("test-pmv.jl" => "Pmv does not work on Windows yet")
 
+# A test file that does not end within this many minutes is a hang:
+# the run prints the stacks of all tasks (they show where it waits)
+# and ends with status 1. Without this, a hang of one test used up
+# the whole time of a CI job (6 h, on linux-arm64) before it failed.
+const FILE_LIMIT_MINUTES = 40
+
+function with_limit(f, name)
+    watchdog = Timer(FILE_LIMIT_MINUTES * 60) do _
+        println(stderr, "\nFAILED: $name did not end within $FILE_LIMIT_MINUTES minutes")
+        try
+            ccall(:jl_print_task_backtraces, Cvoid, (Cint,), 0)
+        catch e
+            println(stderr, "no task stacks: ", e)
+        end
+        flush(stderr)
+        exit(1)
+    end
+    try
+        f()
+    finally
+        close(watchdog)
+    end
+end
+
 @testset "dev tools" begin
     for f in files
         if Platform.iswindows() && haskey(WINDOWS_SKIPS, f)
             Helpers.skipped(f, WINDOWS_SKIPS[f])
             continue
         end
-        @testset "$f" include(joinpath(@__DIR__, f))
+        with_limit(f) do
+            @testset "$f" include(joinpath(@__DIR__, f))
+        end
     end
 end

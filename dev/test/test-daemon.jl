@@ -497,3 +497,25 @@ end
     end
     @test istaskdone(srv)
 end
+
+# A process that ignores SIGTERM must still end: `kill_tree` sends SIGKILL after a grace.
+# Julia itself ends on SIGTERM whatever its signal table says, so the process is a POSIX sh
+# (on every system but Windows, where taskkill ends a tree).
+@testset "kill_tree ends a process that ignores SIGTERM" begin
+    sh = Platform.iswindows() ? nothing : Platform.which("sh")
+    if Platform.iswindows()
+        println("skipped: kill_tree with SIGTERM (taskkill ends a tree on Windows)")
+    else
+        sh === nothing && error("install sh: run `bysl deps`")
+        script = "trap '' TERM; echo ready; while :; do sleep 1; done"
+        out = Pipe()
+        proc = run(pipeline(detach(`$sh -c $script`); stdout = out); wait = false)
+        close(out.in)
+        @test readline(out) == "ready"          # the trap is set from here on
+        t0 = time()
+        Server.kill_tree(proc)
+        @test timedwait(() -> !process_running(proc), 10.0) == :ok
+        @test time() - t0 >= Server.KILL_GRACE - 0.5   # it waited for SIGTERM first
+        @test time() - t0 < Server.KILL_GRACE + 30
+    end
+end
