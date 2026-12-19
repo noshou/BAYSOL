@@ -53,7 +53,20 @@ jobs:
                   -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
                   -DCMAKE_INSTALL_PREFIX="$prefix"
               cmake --build ../dlfcn-build --target install
-              options+=(-G "MinGW Makefiles" "-DCMAKE_CXX_FLAGS=-I$prefix/include"
+              # the source changes of `dev/src/pkg/stages/design.jl` for MinGW
+              python -c 'import re, sys
+          text = open("dev/src/pkg/stages/design.jl").read()
+          def raw(name):
+              return re.search(name + r" = raw\"\"\"\n(.*?)\"\"\"", text, re.S).group(1)
+          lists = open("../oxDNA/CMakeLists.txt").read()
+          old = raw("DESIGN_CMAKE_LINE")
+          assert old in lists
+          new = lists.replace(old, raw("DESIGN_CMAKE_WINDOWS"))
+          open("../oxDNA/CMakeLists.txt", "w").write(new)
+          open("../oxDNA/baysol-posix48.h", "w").write(raw("DESIGN_POSIX48"))'
+              header="$(cygpath -m "$PWD/../oxDNA/baysol-posix48.h")"
+              options+=(-G "MinGW Makefiles"
+                  "-DCMAKE_CXX_FLAGS=-I$prefix/include -include $header"
                   "-DCMAKE_EXE_LINKER_FLAGS=-static"
                   "-DCMAKE_CXX_STANDARD_LIBRARIES=$prefix/lib/libdl.a -lpsapi")
           fi
@@ -62,10 +75,11 @@ jobs:
       - name: Python packages
         run: |
           repo="git+https://github.com/lorenzo-rovigatti/oxDNA.git@$OXDNA_REV"
-          # the 8.6.1 wheel of an Intel Mac does not load (a symbol is missing)
+          # the Intel Mac wheel of 8.6.1 does not load (a symbol is missing)
           openmm=8.6.1
           [ "${{ matrix.os }}" = macos-15-intel ] && openmm=8.6.0
-          python -m pip install "openmm==$openmm" numpy zstandard "$repo#subdirectory=analysis"
+          python -m pip install "openmm==$openmm" numpy zstandard \
+              "$repo#subdirectory=analysis"
       - name: Run each step on the cadnano sample
         run: |
           work="$PWD/../work"

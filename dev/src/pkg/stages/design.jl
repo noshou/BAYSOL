@@ -91,6 +91,45 @@ const DESIGN_PACKAGES = [
 "The OpenMM of an Intel Mac: the 8.6.1 wheel for it does not load (a symbol is missing)."
 const DESIGN_OPENMM_MACOS_X64 = "openmm==8.6.0"
 
+# Windows only. MinGW has no `drand48`: this header gives it, with the POSIX generator. The
+# state is in an inline function, so all files of the program share it.
+const DESIGN_POSIX48 = raw"""
+#pragma once
+#include <stdlib.h>
+inline unsigned long long &baysol_state48() {
+    static unsigned long long state = 0x1234abcd330eULL;
+    return state;
+}
+inline void srand48(long seed) {
+    baysol_state48() = ((unsigned long long) (seed & 0xffffffffL) << 16) | 0x330eULL;
+}
+inline double drand48() {
+    unsigned long long &x = baysol_state48();
+    x = (0x5deece66dULL * x + 0xbULL) & 0xffffffffffffULL;
+    return (double) x / 281474976710656.0;
+}
+"""
+
+# Windows only. The line of the oxDNA `CMakeLists.txt` that
+# quotes its definitions for a Unix shell, and its replacement.
+const DESIGN_CMAKE_LINE = raw"""
+ADD_DEFINITIONS(-D'RELEASE="${tag}"' -D'GIT_COMMIT="${revision}"' -D'BUILD_TIME="${today}"')
+"""
+const DESIGN_CMAKE_WINDOWS = raw"""
+add_compile_definitions([[RELEASE="pinned"]] [[GIT_COMMIT="pinned"]] [[BUILD_TIME="-"]])
+"""
+
+"Changes the oxDNA source in `oxdna` for MinGW; returns the header that each file needs."
+function patch_oxdna_windows(oxdna)::String
+    lists = joinpath(oxdna, "CMakeLists.txt")
+    text = replace(read(lists, String), "\r\n" => "\n")
+    need(occursin(DESIGN_CMAKE_LINE, text), "oxDNA CMakeLists.txt has no line to change")
+    write(lists, replace(text, DESIGN_CMAKE_LINE => DESIGN_CMAKE_WINDOWS))
+    header = joinpath(oxdna, "baysol-posix48.h")
+    write(header, DESIGN_POSIX48)
+    return replace(header, '\\' => '/')
+end
+
 "The converters of tacoxDNA that the program runs."
 const DESIGN_CONVERTERS = [
     "cadnano_oxDNA", "scadnano_oxDNA", "CanDo_oxDNA", "rpoly_oxDNA", "vHelix_oxDNA",
@@ -285,9 +324,11 @@ function build_design_native(work)
     flags = ["-DCMAKE_BUILD_TYPE=Release", "-DNATIVE_COMPILATION=OFF"]
     if Platform.iswindows()
         prefix = build_dlfcn(folder, download_store(work))
+        header = patch_oxdna_windows(oxdna)
         append!(flags,
             [
-                "-G", "MinGW Makefiles", "-DCMAKE_CXX_FLAGS=-I$prefix/include",
+                "-G", "MinGW Makefiles",
+                "-DCMAKE_CXX_FLAGS=-I$prefix/include -include \"$header\"",
                 "-DCMAKE_EXE_LINKER_FLAGS=-static",
                 "-DCMAKE_CXX_STANDARD_LIBRARIES=$prefix/lib/libdl.a -lpsapi",
             ])
