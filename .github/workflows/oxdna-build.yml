@@ -50,6 +50,7 @@ jobs:
               prefix="$(cygpath -m "$PWD/../dlfcn-install")"
               cmake -S ../dlfcn -B ../dlfcn-build -G "MinGW Makefiles" \
                   -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release \
+                  -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
                   -DCMAKE_INSTALL_PREFIX="$prefix"
               cmake --build ../dlfcn-build --target install
               options+=(-G "MinGW Makefiles" "-DCMAKE_CXX_FLAGS=-I$prefix/include"
@@ -61,7 +62,10 @@ jobs:
       - name: Python packages
         run: |
           repo="git+https://github.com/lorenzo-rovigatti/oxDNA.git@$OXDNA_REV"
-          python -m pip install openmm==8.6.1 numpy zstandard "$repo#subdirectory=analysis"
+          # the 8.6.1 wheel of an Intel Mac does not load (a symbol is missing)
+          openmm=8.6.1
+          [ "${{ matrix.os }}" = macos-15-intel ] && openmm=8.6.0
+          python -m pip install "openmm==$openmm" numpy zstandard "$repo#subdirectory=analysis"
       - name: Run each step on the cadnano sample
         run: |
           work="$PWD/../work"

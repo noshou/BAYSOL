@@ -88,6 +88,9 @@ const DESIGN_PACKAGES = [
     "nuitka==4.3.5", "patchelf",
 ]
 
+"The OpenMM of an Intel Mac: the 8.6.1 wheel for it does not load (a symbol is missing)."
+const DESIGN_OPENMM_MACOS_X64 = "openmm==8.6.0"
+
 "The converters of tacoxDNA that the program runs."
 const DESIGN_CONVERTERS = [
     "cadnano_oxDNA", "scadnano_oxDNA", "CanDo_oxDNA", "rpoly_oxDNA", "vHelix_oxDNA",
@@ -294,6 +297,9 @@ function build_design_native(work)
     venv = joinpath(folder, "venv")
     py = joinpath(venv, Platform.iswindows() ? "Scripts" : "bin", exe("python"))
     packages = filter(!=("patchelf"), DESIGN_PACKAGES)
+    if Sys.isapple() && Sys.ARCH === :x86_64
+        replace!(p -> startswith(p, "openmm==") ? DESIGN_OPENMM_MACOS_X64 : p, packages)
+    end
     ok = rc(`uv venv --python $PY_VERSION $venv`)
     ok &= rc(`uv pip install --python $py $packages`)
     ok &= rc(`uv pip install --python $py --no-deps $(joinpath(oxdna, "analysis"))`)
@@ -346,6 +352,7 @@ function build_dlfcn(folder, store)::String
     build, prefix = joinpath(folder, "dlfcn-build"), joinpath(folder, "dlfcn")
     ok = rc(
         `cmake -S $source -B $build -G "MinGW Makefiles" -DBUILD_SHARED_LIBS=OFF
+        -DCMAKE_POLICY_VERSION_MINIMUM=3.5
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$prefix`,
     )
     ok &= rc(`cmake --build $build --target install`)
