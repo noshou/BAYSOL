@@ -2,7 +2,7 @@
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "7fa99a261a897507c272846621507853f5e53236"
+project_hash = "9c5f73d0328330441aafa21abcbce02856217e76"
 
 [[deps.ADTypes]]
 deps = ["PrecompileTools"]
@@ -173,18 +173,11 @@ uuid = "f10a6c88-74b5-485f-9c8c-589f8f9e3c2a"
 version = "0.6.1"
 
 [[deps.BAYSOLRun]]
-deps = ["BAYSOL", "SetupWizard", "Printf", "REPL"]
+deps = ["BAYSOL", "Printf", "REPL", "SetupWizard"]
 entryfile = "src/baysol-run.jl"
 path = "."
 uuid = "ddc2d533-6b3e-4051-a2d8-71ee69d924c4"
-version = "0.6.0"
-
-[[deps.SetupWizard]]
-deps = ["REPL"]
-entryfile = "src/setup-wizard.jl"
-path = "../../setup-wizard"
-uuid = "4b0c7a52-3f0e-4d52-9a6e-6a1f0d2c8e11"
-version = "0.6.0"
+version = "0.6.1"
 
 [[deps.BangBang]]
 deps = ["Accessors", "ConstructionBase", "InitialValues", "LinearAlgebra"]
@@ -1083,6 +1076,13 @@ deps = ["ConstructionBase", "Future", "MacroTools", "StaticArraysCore"]
 git-tree-sha1 = "89880a2cca5cabc68c9023f58e544beda1d2fc1f"
 uuid = "efcf1570-3423-57d1-acb7-fd33fddbac46"
 version = "1.2.0"
+
+[[deps.SetupWizard]]
+deps = ["Downloads", "REPL", "SHA"]
+entryfile = "src/setup-wizard.jl"
+path = "../../setup-wizard"
+uuid = "4b0c7a52-3f0e-4d52-9a6e-6a1f0d2c8e11"
+version = "0.6.1"
 
 [[deps.Sockets]]
 uuid = "6462fe0b-24de-5631-8697-dd941f90decc"
