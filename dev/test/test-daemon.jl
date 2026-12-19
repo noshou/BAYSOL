@@ -307,6 +307,13 @@ field(text, name) = parse(Float64, match(Regex("$name=(\\S*)"), text)[1])
             process_alive(pid) || break
             sleep(0.1)
         end
+        if process_alive(pid)    # say what the process is: a zombie, or still running
+            status = "/proc/$pid/status"
+            println("daemon test: process $pid still alive after the client left: ",
+                isfile(status) ?
+                join(filter(l -> startswith(l, r"State|PPid|Name"),
+                    readlines(status)), "; ") : "no /proc entry")
+        end
         @test !process_alive(pid)
         s6, _, _ = request(socket, state, ["fits", "0.1", "0"])
         @test s6 == 0                                   # the lock is free again

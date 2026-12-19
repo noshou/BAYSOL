@@ -65,6 +65,7 @@ module Precommit
 using ...Common
 using ...Deps: Deps
 using ..CiBuilds: CiBuilds
+using ..Manifests: Manifests
 
 const WHO = "bysl precommit"
 

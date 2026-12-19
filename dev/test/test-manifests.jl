@@ -92,6 +92,10 @@ end
     @test Manifests.check()
 end
 
+@testset "the precommit runs the step manifests" begin
+    @test first(Dev.Checks.Precommit.run_one(:manifests)) == "ok"
+end
+
 @testset "the CI step packages fails when a package cannot precompile" begin
     julia = Base.julia_cmd().exec[1]
     mktempdir() do dir
