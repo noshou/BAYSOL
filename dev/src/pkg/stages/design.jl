@@ -207,8 +207,10 @@ of the GPL parts are.
 """
 function design_notice()::String
     sources = join(
-        ["  $(s.name): $(s.url)/archive/$(s.rev).tar.gz\n    SHA-256 $(s.sha256)"
-         for s in DESIGN_SOURCES],
+        [
+            "  $(s.name): $(s.url)/archive/$(s.rev).tar.gz\n    SHA-256 $(s.sha256)"
+            for s in DESIGN_SOURCES
+        ],
         "\n",
     )
     return """
