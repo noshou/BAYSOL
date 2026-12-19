@@ -225,3 +225,14 @@ xattr -dr com.apple.quarantine baysol
 
 Do this only for a package you got from the BAYSOL releases page. A Mac that a school or company
 manages can refuse it all the same.
+
+## Update
+
+The setup wizard (`baysol setup`, or Shift+A in the terminal interface) shows an item
+`Update to vX.Y.Z` only when a newer release has an installer for your system. Offline, or
+when no newer release exists, the item does not appear. Choose it and answer Yes to start the
+update. The wizard checks the download against `SHA256SUMS`, then exits. A detached helper
+replaces the program folder and runs the new installer. Your projects, settings, caches and
+menu entries stay. If the installer fails, the old folder comes back, and the line in
+`update.log` (in the temp folder) says why. Downgrades are not offered: install an older
+installer by hand, as above.

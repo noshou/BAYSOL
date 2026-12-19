@@ -772,17 +772,25 @@ function clearScreen(): void {
 export const SETUP_UNINSTALLED = 22
 
 /**
+ * The exit status of the setup wizard after it staged an update (`UPDATING` of
+ * `SetupWizard`). The installer replaces the app after the wizard has ended.
+ */
+export const SETUP_UPDATING = 24
+
+/**
  * Runs the setup wizard of the packaged app (`<bundle>/baysol setup`) on the terminal until
  * the user leaves it; the wizard does not offer to launch anything from here.
  *
  * @param env - the environment; `BAYSOL_BUNDLE` (set by the launcher) names the app.
  * @returns `problem`: a text if there is no packaged app or the wizard could not be
  *     started; `uninstalled`: true if the user uninstalled the app (nothing is left to
- *     return to).
+ *     return to); `updating`: true if the user staged an update (the app is replaced
+ *     after this program ends, so the interface quits).
  */
 export function runSetupWizard(env: NodeJS.ProcessEnv): {
     problem?: string
     uninstalled: boolean
+    updating?: boolean
 } {
     const bundle = env.BAYSOL_BUNDLE
     if (!bundle) {
@@ -807,14 +815,18 @@ export function runSetupWizard(env: NodeJS.ProcessEnv): {
         stdio: "inherit",
         env: { ...env, BAYSOL_NO_LAUNCH: "1" },
     })
-    clearScreen()
+    // after an update the wizard's line that says when it runs stays on the screen
+    if (result.status !== SETUP_UPDATING) clearScreen()
     if (result.error) {
         return {
             problem: `could not start the setup wizard: ${result.error.message}`,
             uninstalled: false,
         }
     }
-    return { uninstalled: result.status === SETUP_UNINSTALLED }
+    return {
+        uninstalled: result.status === SETUP_UNINSTALLED,
+        updating: result.status === SETUP_UPDATING,
+    }
 }
 
 /**

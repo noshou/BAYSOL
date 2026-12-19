@@ -1,0 +1,7 @@
+{
+  "updateCheck": true,
+  "url": "https://api.github.com/repos/noshou/BAYSOL/releases/latest",
+  "userAgent": "baysol-update-check",
+  "timeoutSeconds": 4,
+  "intervalHours": 24
+}

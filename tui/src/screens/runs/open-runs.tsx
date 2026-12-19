@@ -20,6 +20,8 @@ import {
     failedNote,
     listOpenRuns,
     type MoveKind,
+    modelFiles,
+    modelRoot,
     moveFiles,
     type OpenModel,
     type OpenRow,
@@ -90,6 +92,7 @@ const OPEN_FULL: LegendItem[] = [
     legendFor("run.LOG", keys.showLog),
     legendFor("move data", keys.moveData),
     legendFor("move tex plots", keys.moveTex),
+    legendFor("move models", keys.moveModels),
     legendFor("compile plots", keys.compilePlots),
     legendFor("delete run", keys.remove),
     legendBack,
@@ -105,6 +108,16 @@ export function moveChoices(
     return [
         { label: MOVE_ALL, value: null },
         ...models.map((m) => ({ label: `move by model: ${m.name}`, value: m.name })),
+    ]
+}
+
+/** The choices of a move of models: every file of `models.7z`, then one each. */
+export function moveFileChoices(
+    files: readonly string[],
+): { label: string; value: string | null }[] {
+    return [
+        { label: MOVE_ALL, value: null },
+        ...files.map((file) => ({ label: `move file: ${file}`, value: file })),
     ]
 }
 
@@ -213,12 +226,14 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
     // `shift+d` / `shift+l` open a dropdown under the list: the whole run, or one model
     const [moving, setMoving] = useState<MoveKind | undefined>()
     const [moveKeys, setMoveKeys] = useState<LegendItem[]>([])
-    const withFiles = (what: MoveKind, run: OpenRun): OpenModel[] =>
+    const withFiles = (what: "tex" | "data", run: OpenRun): OpenModel[] =>
         runModels(run).filter((m) => (what === "tex" ? m.tex.length > 0 : m.workbook))
     const choices =
         moving === undefined || current === undefined
             ? []
-            : moveChoices(withFiles(moving, current.run))
+            : moving === "model"
+                ? moveFileChoices(modelFiles(project.dir))
+                : moveChoices(withFiles(moving, current.run))
     const lines = Math.min(choices.length, suggestionLines)
     const reserved = moving === undefined ? 0 : lines + DROPDOWN_CHROME
     const pageSize = Math.max(3, useBodyRows() - reserved)
@@ -269,7 +284,8 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
      */
     const filesAction = (
         what: MoveKind | "compile",
-        models: readonly OpenModel[],
+        models: readonly { name: string; tex: readonly string[]; workbook?: string }[],
+        only?: readonly string[],
     ): void => {
         if (current === undefined) return
         const { run } = current
@@ -279,7 +295,9 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
                 ? "moving data..."
                 : what === "tex"
                     ? "moving plots..."
-                    : "compiling plots...",
+                    : what === "model"
+                        ? "moving models..."
+                        : "compiling plots...",
         )
         void (async () => {
             try {
@@ -308,8 +326,11 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
                             units,
                             what === "data"
                                 ? dataRoot(settings.get("TABLE_DIR"))
-                                : plotRoot(settings.get("FIGURES_DIR")),
+                                : what === "model"
+                                    ? modelRoot()
+                                    : plotRoot(settings.get("FIGURES_DIR")),
                             noteRoom,
+                            only,
                         )
                 say(text)
             } catch (error) {
@@ -334,17 +355,34 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
         const what = moving
         setMoving(undefined)
         if (what === undefined || current === undefined) return
-        const models = withFiles(what, current.run)
-        filesAction(what, name === null ? models : models.filter((m) => m.name === name))
+        if (what === "model") {
+            const unit = runModels(current.run)[0] ?? { name: "models", tex: [] }
+            filesAction("model", [unit], name === null ? undefined : [name])
+        } else {
+            const models = withFiles(what, current.run)
+            const picked = name === null ? models : models.filter((m) => m.name === name)
+            filesAction(what, picked)
+        }
     }
 
     /** Opens the dropdown of a move, or says there is nothing to move. */
     const openMove = (what: MoveKind, run: OpenRun): void => {
-        if (withFiles(what, run).length > 0) {
+        const any =
+            what === "model"
+                ? modelFiles(project.dir).length > 0
+                : withFiles(what, run).length > 0
+        if (any) {
             setMoving(what)
             return
         }
-        say(what === "tex" ? "no plots (.tex) to move" : "no data to move", true)
+        say(
+            what === "tex"
+                ? "no plots (.tex) to move"
+                : what === "data"
+                    ? "no data to move"
+                    : "no models to move",
+            true,
+        )
     }
 
     useKeys((press) => {
@@ -364,6 +402,7 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
         // a capital press matches the plain key too, so the capitals are tested first
         else if (press.is(keys.moveData)) openMove("data", current.run)
         else if (press.is(keys.moveTex)) openMove("tex", current.run)
+        else if (press.is(keys.moveModels)) openMove("model", current.run)
         else if (press.is(keys.compilePlots)) {
             if (current.kind !== "run" && !renderable)
                 return say("plots are already rendered")
@@ -425,6 +464,9 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
     const wholeRun = current === undefined ? [] : runModels(current.run)
     const hasData = wholeRun.some((m) => m.workbook !== undefined)
     const hasTexRun = wholeRun.some((m) => m.tex.length > 0)
+    // read again with the list of runs (every few seconds): models may be added or deleted
+    // biome-ignore lint/correctness/useExhaustiveDependencies: `runs` is the trigger
+    const hasModels = useMemo(() => modelFiles(project.dir).length > 0, [runs, project.dir])
     const legend = confirm.question
         ? questionLegend(confirm.question)
         : moving !== undefined
@@ -436,6 +478,7 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
                 current !== undefined && legendFor("delete run", keys.remove),
                 hasData && legendFor("move data", keys.moveData),
                 hasTexRun && legendFor("move tex plots", keys.moveTex),
+                hasModels && legendFor("move models", keys.moveModels),
                 hasTex && renderable && legendFor("compile plots", keys.compilePlots),
                 legendBack,
             ])

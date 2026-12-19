@@ -29,13 +29,14 @@ Defaults: menu entry and PATH link on, Desktop icon and taskbar pin off, no PATH
 
 ### The menu
 
-Later visits (`baysol setup`, or Shift+A in the interface) show a menu of four that returns after every step:
+Later visits (`baysol setup`, or Shift+A in the interface) show a menu of four (five when an update exists) that returns after every step:
 
 | Entry               | What it does                                                                                                                                                                                  |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Set up (Change)     | The same flow as the first run, on the current settings. Writes nothing until you answer Yes to Apply.                                                                                        |
 | Advanced            | Repair, Check dependencies, Folders, and What the icon opens and the terminal (see below). `baysol setup --advanced` starts here.                                                              |
 | Uninstall           | Removes the app and all of its caches; only the projects folder stays (without the empty `settings.json` the interface makes in it) after a Yes. The second scope also removes the projects, and then you must type `delete`. Anything else cancels. Afterwards nothing of the app is left: not the cache folder (`<cache home>/baysol`), the configuration folder, an empty `<tmp>/baysol`, or on macOS the Dock entry of `org.baysol.app`. On Windows the uninstall entry of Settings > Apps (`HKCU\...\Uninstall\BAYSOL`) goes too, when it leads to the app's folder. Started from the interface, the wizard ends with status 22 and the interface quits. |
+| Update to v0.7.0    | Shown only when a newer release can be installed (see Update below). Asks once, default No; a Yes stages the update and the wizard ends with status 24. |
 | Quit                | Leaves the wizard.                                                                                                                                                                            |
 
 ### Advanced
@@ -139,6 +140,7 @@ Every file and folder the wizard makes for the icons, entries and the PATH link 
 | 21     | The same, and the icon opens the command line                     |
 | 22     | The app was uninstalled; the caller must not carry on             |
 | 23     | `--installer` only: cancelled or quit, nothing was saved          |
+| 24     | An update was staged; the finisher replaces the app after this program ends. The caller must quit, as after 22 |
 | 130    | Ctrl+C                                                            |
 | 1      | No terminal, or an error                                          |
 
@@ -146,9 +148,34 @@ Every file and folder the wizard makes for the icons, entries and the PATH link 
 
 Setting `BAYSOL_NO_LAUNCH=1` skips the "Start BAYSOL now?" question, which is what the terminal interface does when it starts the wizard.
 
+## Update (`src/update.jl`, `src/update-apply.jl`)
+
+The main menu shows `Update to v0.7.0` only when a newer release can be installed. Offline, a same or older release, or any error: no item and no message. Downgrades are never offered; download the installer by hand for that. The check runs once per menu start, waits at most `UPDATE_CHECK_WAIT` seconds, and runs only when the wizard gets `current` (the plain `baysol setup`, also from the terminal interface).
+
+Choosing the item asks `Update BAYSOL to v0.7.0 now?` (default No). On Yes:
+
+1. `stageUpdate` downloads the installer and `SHA256SUMS` into a new temp folder and checks the SHA-256. A failure prints one line. The install is not changed.
+2. The wizard writes `update-plan.txt`, starts a detached finisher, prints one line and exits with 24 (`UPDATING`).
+3. The finisher waits until the wizard has ended. It moves the install folder to `<folder>.old`, runs the installer with `--no-setup`, then removes `.old` and the temp folder.
+4. If the installer fails, the finisher removes the partial new folder, moves `.old` back and writes one line to `update.log`. The installer file stays, so the user can start it by hand.
+
+Projects, `install.json`, caches, icons and menu entries are not touched. The full uninstall is not called. The finisher is `update-finish.sh` on Linux and macOS (paths are arguments) and a PowerShell `-Command` on Windows (paths are environment variables). Refused folders (`_bundleRefusal`) are never moved.
+
+**Untested:** the macOS and Windows commands are checked as data only (`test/test-update-apply.jl`). The real installers and the finisher run have not been tried on those systems.
+
+The logic of the update step. Every network and file access is a keyword argument.
+
+- `parseVersion(text)`: reads `v0.7.0` or `0.7.0` as `(0, 7, 0)`. Other text throws `ArgumentError`.
+- `isNewer(latest, current)`: `true` only when `latest` is higher. Downgrades are never offered.
+- `latestRelease(; fetch)`: reads the newest release of the GitHub API. Returns a `Release` or `nothing`.
+- `installerAsset(release; os, arch)`: finds the installer of the system and `SHA256SUMS`. The name is `baysol-<version>-<os>-<arch>.<ext>`, with `arm64` or `x64`.
+- `parseChecksums(text)`: reads `sha256sum` lines into a dictionary.
+- `downloadVerified(release, dir; download, os, arch)`: downloads the installer and the checksum file, then checks the SHA-256. It throws `UpdateError` and removes its own files on a failure.
+- `updateAvailable(current; fetch, os, arch)`: returns the newer `Release` or `nothing`. It never throws and never prints, so an offline check shows nothing.
+
 ## Development
 
-The package has no dependencies besides `REPL`.
+The package uses only the standard library: `REPL`, `Downloads` and `SHA`.
 
 ```bash
 # the tests

@@ -25,9 +25,10 @@ import {
 import { basename, delimiter, dirname, join } from "node:path"
 import { test } from "node:test"
 import { readSystem, tmpProcessFolder } from "../../src/core/environment.js"
-import { moveChoices } from "../../src/screens/runs/runs.js"
+import { moveChoices, moveFileChoices } from "../../src/screens/runs/runs.js"
 import { parseSetting, valueText } from "../../src/screens/screen-rules/screen-rules.js"
 import { readPlots } from "../../src/screens/viewer/viewer.js"
+import { addModelsAsync, packGenerated } from "../../src/store/projects/projects.js"
 import {
     compilePlots,
     dataRoot,
@@ -35,13 +36,17 @@ import {
     findCompiler,
     freeNames,
     listOpenRuns,
+    modelFiles,
     moveFiles,
     type OpenModel,
     type PlotUnit,
     plotRoot,
     plotUnit,
     readRunText,
+    runCache,
     runModels,
+    stageModels,
+    unstageModels,
 } from "../../src/store/run/run.js"
 import { defaultCatalog, validateValue } from "../../src/store/settings/settings.js"
 import { makeRun } from "../support/fake/fake.js"
@@ -136,6 +141,7 @@ test("the data folder is the setting, else `data` in the BAYSOL data folder", ()
 
 test("names are keyed off the model; the comparison's are named for the project", () => {
     const unit = (over: Partial<PlotUnit>): PlotUnit => ({
+        projectDir: "/p/demo",
         project: "demo",
         run: "r",
         runDir: "/x",
@@ -183,10 +189,10 @@ test("move tex: from the archive or the folder, into the run folder", async () =
         const { dir } = await makeRun(p, pack)
         const { model, compare } = unitsOf(p, dir)
         const target = join(root, pack === undefined ? "packed" : "plain")
-        const folder = join(target, model.run)
+        const folder = join(target, model.project, model.run)
         const note = await moveFiles("tex", [model], target)
         assert.equal(note, `moved 2 plots to ${target}`)
-        assert.deepEqual(readdirSync(target), [model.run], "only the run's folder")
+        assert.deepEqual(readdirSync(target), [model.project], "only the project's folder")
         assert.deepEqual(readdirSync(folder).sort(), ["m.tex", "m_residuals.tex"])
         for (const name of ["m.tex", "m_residuals.tex"])
             assert.equal(
@@ -217,8 +223,8 @@ test("move tex never replaces a file and keeps no staging file", async () => {
     const { dir } = await makeRun(p)
     const { model } = unitsOf(p, dir)
     const root = tempDir()
-    const folder = join(root, model.run)
-    mkdirSync(folder)
+    const folder = join(root, model.project, model.run)
+    mkdirSync(folder, { recursive: true })
     writeFileSync(join(folder, "m.tex"), "old")
     await moveFiles("tex", [model], root)
     assert.equal(readFileSync(join(folder, "m.tex"), "utf-8"), "old")
@@ -243,11 +249,11 @@ test("move data: the workbook and the comparison table, into the data folder", a
         assert.ok(run)
         const units = runModels(run).map((m) => plotUnit(p, run, m))
         const root = join(tempDir(), "data")
-        const folder = join(root, run.id)
+        const folder = join(root, basename(p), run.id)
         const note = await moveFiles("data", units, root)
         assert.equal(note, `moved 2 data files to ${root}`)
         const project_ = basename(p)
-        assert.deepEqual(readdirSync(root), [run.id], "only the run's folder")
+        assert.deepEqual(readdirSync(root), [basename(p)], "only the project's folder")
         assert.deepEqual(
             readdirSync(folder).sort(),
             ["m.xlsx", `${project_}-compare.tsv`].sort(),
@@ -356,8 +362,8 @@ test("compile plots: PDFs land in the run's folder, built in a temp dir", async 
         delete process.env.FAKE_LOG
     }
     const name = p.split("/").pop() as string
-    const folder = join(root, model.run)
-    assert.deepEqual(readdirSync(root), [model.run], "only the run's folder")
+    const folder = join(root, model.project, model.run)
+    assert.deepEqual(readdirSync(root), [model.project], "only the project's folder")
     assert.deepEqual(readdirSync(folder).sort(), [
         `${name}-compare.pdf`,
         "m-2.pdf",
@@ -396,7 +402,7 @@ test("compile plots: a figure that fails is named, the others are still made", a
     const why = /1 failed: m\/m_residuals\.tex: ! Undefined control sequence\.$/
     assert.match(note, why)
     assert.match(note, /^compiled 1 plot, 1 failed: /)
-    assert.deepEqual(readdirSync(join(root, model.run)), ["m.pdf"])
+    assert.deepEqual(readdirSync(join(root, model.project, model.run)), ["m.pdf"])
     // when every figure fails, it is an error that says why
     const only = { ...model, tex: model.tex.filter((t) => t.includes("residuals")) }
     await assert.rejects(
@@ -445,7 +451,7 @@ test("compile plots: an empty setting uses the PATH's lualatex", async () => {
     } finally {
         delete process.env.FAKE_LOG
     }
-    assert.equal(readdirSync(join(root, model.run)).length, 2)
+    assert.equal(readdirSync(join(root, model.project, model.run)).length, 2)
 })
 
 // ========================================================================================
@@ -502,4 +508,58 @@ test("the dropdown of a move offers the whole run, then each model", () => {
         { label: "move by model: comparison", value: "comparison" },
     ])
     assert.deepEqual(moveChoices([]), [{ label: "move all", value: null }])
+})
+
+test("move models: every file of models.7z, or the ones picked", async () => {
+    const project = tempDir()
+    const from = tempDir()
+    writeFileSync(join(from, "a.cif"), "data_a")
+    writeFileSync(join(from, "b.pdb"), "ATOM b")
+    await addModelsAsync(project, [join(from, "a.cif"), join(from, "b.pdb")])
+    const run = join(tempDir(), "run-m")
+    mkdirSync(run)
+    stageModels(project, run, () => tempDir())
+    const cache = runCache(run) as string
+    writeFileSync(join(cache, "a_1c31e007_pH7.0_parse_propka.cif"), "H")
+    writeFileSync(join(cache, "a.pka"), "pka")
+    await packGenerated(project, cache)
+    unstageModels(run)
+    const all = [
+        "a.cif",
+        "b.pdb",
+        "generated/a.pka",
+        "generated/a_1c31e007_pH7.0_parse_propka.cif",
+    ]
+    assert.deepEqual(modelFiles(project), all)
+    assert.deepEqual(moveFileChoices(all).map((c) => c.value), [null, ...all])
+    const unit: PlotUnit = {
+        projectDir: project,
+        project: basename(project),
+        run: "r1",
+        runDir: run,
+        name: "models",
+        tex: [],
+        data: [],
+    }
+    const root = join(tempDir(), "models")
+    const folder = join(root, basename(project), "r1")
+    assert.equal(await moveFiles("model", [unit], root), `moved 4 model files to ${root}`)
+    assert.deepEqual(readdirSync(root), [basename(project)])
+    assert.deepEqual(readdirSync(folder).sort(), [
+        "a.cif",
+        "a.pka",
+        "a_1c31e007_pH7.0_parse_propka.cif",
+        "b.pdb",
+    ])
+    assert.equal(readFileSync(join(folder, "a.cif"), "utf-8"), "data_a")
+    // one picked file; a file that is there is never replaced
+    const note = await moveFiles("model", [unit], root, undefined, ["generated/a.pka"])
+    assert.equal(note, `moved 1 model file to ${root}`)
+    assert.ok(existsSync(join(folder, "a-2.pka")))
+    assert.equal(readFileSync(join(folder, "a.pka"), "utf-8"), "pka")
+    // a project with no models.7z has nothing to move
+    await assert.rejects(
+        moveFiles("model", [{ ...unit, projectDir: tempDir() }], root),
+        /no models to move/,
+    )
 })

@@ -37,45 +37,34 @@ const RUNNERS = (
 const SYSTEMS = Tuple(r.name for r in RUNNERS)
 
 const USAGE = """
-The CI run on GitHub, started and watched from this machine. It runs the workflow on a
-snapshot of the working tree for the chosen systems, waits for the result and prints a
-summary. Your branch, index and files are not changed.
+Run the CI on GitHub from this machine and wait for the result. The command pushes a
+snapshot of the working tree. It does not change your branch, index or files.
 
     bysl gh-ci [SYSTEM ...] [--only STEP,...] [--fit ID,...] [--seeds S,...]
                [--dry-run] [--no-wait]
 
-SYSTEM is one of linux-x64, linux-arm64, windows-x64, macos-arm64, macos-x64, or all.
-No SYSTEM means all five. Any subset is allowed; a name given twice counts once.
+SYSTEM: linux-x64, linux-arm64, windows-x64, macos-arm64, macos-x64, or all.
+With no SYSTEM, the command runs all five.
 
-    --only STEP,...   run only these CI steps (deps and packages always run first)
-    --fit ID,...      run the fitting tests ID... (no build, unless --only names build)
-    --seeds S,...     with --fit: run each fit once per seed (1 to 40 integers)
+    --only STEP,...   run only these steps (deps and packages always run first)
+    --fit ID,...      run only these fitting tests (no build, unless --only has build)
+    --seeds S,...     with --fit: run each fit once for each seed (1 to 40)
+    --dry-run         show the systems, the branch and the commands; run nothing
+    --no-wait         stop when the run starts and print its URL
 
-The options go to the run through the branch name (`__only=...`, `__fit=...`,
-`__seeds=...`). A fit ID may not contain `__`. Read "Rerun only what failed" in the CI
-guide.
+A fit ID must not contain `__`. See "Rerun only what failed" in the CI guide.
 
-`bysl daemon status` shows the state of each system while the run goes on. A system that
-waits for a machine is `polling`. When GitHub gives it none (a job cancelled after 15
-minutes, "not acquired by Runner"), that is no failure: the system runs again in a run of
-its own, up to 24 tries, while the other systems go on. The summary shows its last try.
+`bysl daemon status` shows each system while the run goes on. A system that waits for a
+machine is `polling`. If GitHub gives no machine in 15 minutes, the system runs again
+alone (up to 24 tries). This is not a failure.
 
-Steps, in order:
-    1. take the lock of each chosen system in the daemon (exit status 3 when one is busy)
-    2. commit a snapshot of the working tree, with the HEAD commit as its parent
-    3. push the snapshot to the branch gh-ci/<UTC time>-<systems>
-    4. find the GitHub Actions run of that commit (up to 2 minutes)
-    5. watch the run; print one line when a job or its current step changes, and
-       `released: <system>` when the jobs of a system end (its lock is free again)
-    6. print the summary; cancel the run when it still runs; delete the branch
+With --no-wait, the run and its branch stay. Delete the branch when the run ends.
 
-    --dry-run   print the systems, the branch and every command; run nothing, take no lock
-    --no-wait   stop after step 4 and print the run URL. The run and the branch are kept,
-                because the run needs the branch. Delete the branch when the run ends.
-
-Exit status: 0 when every chosen system and its clean job passed; 1 when one failed or
-when gh is missing or not logged in (gh auth login); 2 for a wrong name or option;
-3 when a chosen system is busy, held by another run.
+Exit status:
+    0  every chosen system passed
+    1  a system failed, or gh is missing or not logged in (gh auth login)
+    2  a wrong name or option
+    3  a chosen system is busy
 """
 
 """

@@ -215,12 +215,13 @@ end
 Add explicit hydrogens: runs pdb2pqr on the structure at `pdbPath` and returns the path to
 a hydrogen-included structure stored in the `MolecularStructure` store.
 
-A `.cif` (the canonical format, from `resolveStruct`) is cut into chunks that fit a `.pdb`
-(see `cif-bridge.jl`: at most 99,999 atoms, one-character chain ids). Each chunk runs
-through pdb2pqr. The hydrogens, and the heavy atoms pdb2pqr adds, go into a copy of the
-`.cif`, named `<stem>_<tag>_pH<pH>_<ff>_<method>.cif`. The heavy atoms of the `.cif` keep
-their names and ids and take the coordinates of pdb2pqr. The copy holds the first model,
-without the input hydrogens. A `.pdb` runs as one piece, as before, and gives a `.pdb`.
+A `.cif` (the canonical format, from `resolveStruct`) is cut into chunks that fit a
+`.pdb` (see `cif-bridge.jl`: at most 99,999 atoms, one-character chain ids). Each
+chunk runs through pdb2pqr. The hydrogens, and the heavy atoms pdb2pqr adds, go into
+a copy of the `.cif`, named `<stem>_<tag>_pH<pH>_<ff>_<method>_v<version>.cif`. The
+heavy atoms of the `.cif` keep their names and ids and take the coordinates of
+pdb2pqr. The copy holds the first model, without the input hydrogens. A `.pdb` runs
+as one piece, as before, and gives a `.pdb`.
 
 # Arguments
 - `pdbPath`: path to a heavy-atom `.cif` (e.g. from `resolveStruct`), or `.pdb`.

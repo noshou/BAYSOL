@@ -30,7 +30,7 @@ config folder, `BAYSOL_HOME`, `BAYSOL_CACHE` and `BAYSOL_THREADS` (a variable yo
 the main menu. The wizard sets the projects folder, the caches, the threads per fit and the shortcuts (desktop entry,
 PATH link), repairs the shortcuts and uninstalls (the app and caches, or everything including the projects, which asks
 for the word `delete`). Nothing is written until you apply; changes apply at the next start. After an uninstall the
-terminal interface quits (the wizard's exit status 22). The `help` page says the same.
+terminal interface quits (the wizard's exit status 22). After an update is staged the wizard exits with 24 and the interface quits too. The `help` page says the same.
 
 The rest of this section is the source checkout.
 
@@ -162,6 +162,17 @@ The options are drawn as pictures (new project, load project, open, settings, he
 A project name uses letters, digits, `.`, `_` and `-`, starts with a letter or a digit, has at most 40
 characters, and is unique without regard to case. A new project gets an exact copy of the global settings; its
 own settings can then differ. A name that is taken, or a folder that cannot be made, is told under the prompt.
+
+### The update notice
+
+At start the main menu asks the GitHub releases API for the newest release. The code is `src/core/update-check.ts`. When a newer version exists, one line shows on the menu: `update ready: 0.7.0 (open setup to update)`. The request has a timeout of 4 seconds. It runs at most once every 24 hours. It sends no user or project data. An error shows nothing, and the menu never waits for the check.
+
+Turn the check off in one of two ways:
+
+- Set the environment variable `BAYSOL_NO_UPDATE_CHECK=1`.
+- Write `{"updateCheck": false}` to `update-check.json` in the BAYSOL folder.
+
+The URL, the timeout and the interval are in `assets/data/update_check.json`. The default is on.
 
 ### The project menu
 
@@ -562,7 +573,7 @@ the highlighted setting under it:
 | :-- | :-- |
 | sampler | sampling: `N_ADAPT`, `N_DRAWS`, `RETRY_N_ADAPT`, `RETRY_N_DRAWS`, `RNG_SEED`, `TARGET_ACCEPT`; chains: `N_CHAINS`, `CHAIN_START_RADII`, `OPTIMUM_CHAIN_CAP`, `OPTIMUM_MIN_CHAINS`, `OPTIMUM_CHAIN_RADIUS`, `OPTIMUM_CHAIN_FRACTION`; MAP search: `MAP_MAX_ITER`, `MAP_N_STARTS`, `MAP_F_SUCCESSIVE`, `MAP_OPTIMA_KEPT`; MAP jitter: `MAP_JITTER_RADII`, `MAP_JITTER_DIRECTIONS`, `MAP_JITTER_MAX_OPTIMA`, `MAP_JITTER_WITHIN_NATS`; basins and harvest: `BASIN_RESTART_NATS`, `HARVEST_COVER`, `HARVEST_DIVERGENT` |
 | model | data selection: `Q_MIN`, `Q_MAX`, `SIGMA_SCALE`, `EXCLUDE_Q`; structure: `CHAINS`, `MODEL`, `ADD_HYDROGENS`; contrast priors: `BOUNDS_δρ₁₂`, `MODE_δρ₁₂`, `κ_δρ₁₂`, `κ_δρ₃`, `φ_max`; excluded volume: `EXCL_VOL_CORR_BOUNDS`, `EXCL_VOL_CORR_EPS`, `PMV_FALLBACK_UNCERT`; hydration shell: `SHELL_THICKNESS`, `PROBE_RADIUS`, `SHELL_AREA_PER_POINT`, `SHELL_MIN_POINTS`, `SHELL_SAMPLE`, `SASA_N_OCC`; bead model: `BEAD_RAY_RANGE`, `BEAD_RAY_DIRS`, `LMAX` |
-| output | tables: `TABLE_SIGFIGS`, `VAL_SIGMA` (2), `TABLE_DIR` (the data dir; empty: `<BAYSOL data folder>/data`); figures: `FIGURES_TEX`, `FIGURES_FORMATS`, `FIGURES_DPI` (the resolution of the PNG figures, 36 to 1200, default 150), `FIGURES_DIR` (the plot dir; empty: `<BAYSOL data folder>/plots`), `FIGURES_COMPILER` (the LaTeX compiler path; empty: `lualatex`, then `xelatex`, on the `PATH`). The three are typed as one line of text and are settings of the whole run |
+| output | tables: `TABLE_SIGFIGS`, `VAL_SIGMA` (2), `TABLE_DIR` (the data dir; empty: `<BAYSOL data folder>/data`); figures: `FIGURES_TEX`, `FIGURES_FORMATS`, `FIGURES_DPI` (the resolution of the PNG figures, 36 to 1200, default 600), `FIGURES_DIR` (the plot dir; empty: `<BAYSOL data folder>/plots`), `FIGURES_COMPILER` (the LaTeX compiler path; empty: `lualatex`, then `xelatex`, on the `PATH`). The three are typed as one line of text and are settings of the whole run |
 | plots | colours, line widths, markers, comparison (`PLOT_COMPARE`, `PLOT_COMPARE_COLOURS`, `PLOT_COMPARE_MARKERS`, `PLOT_LW_COMPARE`), size and text (fonts, `PLOT_PREVIEW_SIZE`, `PLOT_TUI_SIZES`), histogram and ranges, ticks: the `PLOT_*` settings |
 
 Every setting is on a sheet. A run that does not converge at the first pass is rerun once with `RETRY_N_ADAPT` and `RETRY_N_DRAWS` (2000 each by default), so a small `N_ADAPT`/`N_DRAWS` can end as a longer run; extra chains are also started at other optima (`OPTIMUM_MIN_CHAINS`), so a run can have more chains than `N_CHAINS`. `RNG_SEED` makes a run reproducible; `VAL_SIGMA` is the
@@ -792,15 +803,17 @@ none is a row of its own. The state of a model is `done`, `failed`, `aborted`, `
   more row, `comparison`, after its models: Enter opens `compare.tsv` in the same viewer (one table: the
   measured curve, each model's fit and each reference on the measured q; a table only, no plots); a failed one says
   why in the note row.
-- **`shift+d`, `shift+l` and `shift+c`** move and compile the files of a run. **Move data** (`shift+d`) copies the
+- **`shift+d`, `shift+l`, `shift+o` and `shift+c`** move and compile the files of a run. **Move data** (`shift+d`) copies the
   workbooks (`<model>.xlsx`) and the comparison table into the data folder; **move tex plots** (`shift+l`) copies the
-  `.tex` figures into the plot folder; each opens a dropdown, `move all` (every model and the `comparison`) or
-  `move by model: NAME`; **compile plots** (`shift+c`, the highlighted row) extracts the figures to a temporary
+  `.tex` figures into the plot folder; **move models** (`shift+o`) copies the files of the project's `models.7z`
+  (the models as added and the files Julia made of them, hydrogenated structures included) into the model folder,
+  `<BAYSOL data folder>/models` (it has no setting); each opens a dropdown, `move all` (every model and the
+  `comparison`; for models, every file) or `move by model: NAME` (for models, `move file: NAME`); **compile plots** (`shift+c`, the highlighted row) extracts the figures to a temporary
   folder, runs the LaTeX compiler on each and puts the PDFs in the plot folder. The legend shows each key where
   there is something to take (`shift+c` only while a figure is not rendered yet; a rendered run's plots can be
   shown as graphics with `shift+t` in the plots mode on a sixel terminal). The files come from the run's archive
   (or its folder) and
-  go into a folder of the run's name inside the destination (`<folder>/<run>/`), named for the model
+  go into `<folder>/<project>/<run>/` inside the destination, named for the model
   (`<model>.tex`, `<model>_hist_c1.tex`, `<model>.xlsx`; the comparison's are
   `<project>-compare.tsv`, `<project>-compare.tex`); when a name is taken, ALL the files of that model get `-2`, then
   `-3`, ... before the extension, and nothing is ever replaced (a copy that loses a race for a name starts again with
@@ -919,7 +932,7 @@ or Space (mark); every other key is a Ctrl or a Shift key, and each key does one
 | `Space`, `shift+y`, `shift+u` | viewer and pager: mark, copy (OSC 52); viewer: show formulas |
 | `c`, `r`, `v` | the viewer's copy question only: cell, row, column |
 | `^l` | `open runs`: read the run's `run.LOG` |
-| `shift+d`, `shift+l`, `shift+c` | `open runs`: move the data, move the tex plots (a dropdown: all, or one model), compile the highlighted row's plots |
+| `shift+d`, `shift+l`, `shift+o`, `shift+c` | `open runs`: move the data, move the tex plots, move the models (a dropdown: all, or one), compile the highlighted row's plots |
 | `shift+↑` PgUp, `shift+↓` PgDn | viewer and pager: a page up and down |
 | menu hotkeys | main: `n` `l` `o` `s` `h` `q`; project: `m` `d` `b` `g` `s` `o`; settings: `u` `m` `a` `p` |
 
@@ -933,6 +946,7 @@ renamed, so a reader never sees half a file.
     settings.json            global settings, sparse: only what you changed
     settings.log             (a line for each saved value that a load reset)
     theme.json               {"theme": "graphite"}
+    update-check.json        {"updateCheck": false}, optional: turns the update check off
     custom-solutes.json      your custom solutes
     recipes.json             your saved recipes (named buffers, with their pH and σ)
     projects/<name>/

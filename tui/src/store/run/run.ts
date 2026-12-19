@@ -80,6 +80,8 @@ export {
     findCompiler,
     freeNames,
     type MoveKind,
+    modelFiles,
+    modelRoot,
     moveFiles,
     type PlotUnit,
     plotRoot,

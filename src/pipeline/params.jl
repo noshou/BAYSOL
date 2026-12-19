@@ -52,10 +52,10 @@ const FIGURES_FORMATS = (:pdf,)
 
 """
 Default `dpi` of [`results`](@ref): the resolution, in dots per inch, of the `:png`
-figures that `compile` makes (a PDF and an SVG are vector graphics and have none). 150 is
-what the PNGs have always had; the terminal interface rasterises the PDF itself.
+figures that `compile` makes (a PDF and an SVG are vector graphics and have none). 600 is
+sharp enough to print; the terminal interface rasterises the PDF itself.
 """
-const FIGURES_DPI = 150
+const FIGURES_DPI = 600
 
 """
 Default `plotDir` of [`results`](@ref): the folder the `.tex`

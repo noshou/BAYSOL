@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# The builds that this session runs on GitHub. A session must not commit while its own build
-# runs. A build of another session, of a plain `git push` or of another machine does not
-# block: the second job of a long build (pkg/handover.jl) checks only the branch of its own
-# run. `bysl gh-ci` records each build it starts, with its session, in a registry file. The
-# precommit step `ci-builds` asks GitHub if the recorded builds of the caller's session
-# ended; when GitHub cannot answer, a recorded build counts as running.
+# The builds of the CI on GitHub. Nobody must commit while a build runs, whatever
+# session or machine started it. The precommit step `ci-builds` asks GitHub for the runs
+# of the workflow `ci.yml` that make an installer and are not completed. `bysl gh-ci`
+# also records each build it starts, with its session, in a registry file. When GitHub
+# cannot answer, a recorded build of the caller's session counts as running.
 module CiBuilds
 
 using ..Common
@@ -88,30 +87,34 @@ end
 """
     check(; list, path, who, io) -> Bool
 
-The precommit step `ci-builds`: false while a build of the session `who` is not completed.
-`list` gives the JSON of `list_command`, or nothing when GitHub cannot answer; then each
-recorded build of `who` counts as running. Completed runs leave the registry.
+The precommit step `ci-builds`: false while a CI build is not completed, whoever started
+it. `list` gives the JSON of `list_command`, or nothing when GitHub cannot answer; then each
+recorded build of the session `who` counts as running. Completed runs leave the registry.
 """
 function check(; list = () -> gh_text(list_command()),
     path::AbstractString = registry_path(),
     who::AbstractString = session(),
     io::IO = stdout)::Bool
     rows = registered(path)
-    any(r -> r[3] == who, rows) || return true
     text = list()
     if text === nothing
-        println(io, "gh cannot say whether these builds of your session ended:")
-    else
-        ended = Set(
-            Int(r.databaseId) for r in JSON3.read(text) if String(r.status) == "completed"
-        )
-        kept = filter(r -> !(r[1] in ended), rows)
-        kept == rows || write_registry(path, kept)
-        rows = kept
         any(r -> r[3] == who, rows) || return true
-        println(io, "a CI build of your session runs now; do not commit until it ends:")
+        println(io, "gh cannot say whether these builds of your session ended:")
+        foreach(r -> r[3] == who && println(io, "  run ", r[1], "  ", r[2]), rows)
+        return false
     end
-    foreach(r -> r[3] == who && println(io, "  run ", r[1], "  ", r[2]), rows)
+    runs = JSON3.read(text)
+    ended = Set(Int(r.databaseId) for r in runs if String(r.status) == "completed")
+    kept = filter(r -> !(r[1] in ended), rows)
+    kept == rows || write_registry(path, kept)
+    branch(r) = String(get(r, :headBranch, ""))
+    running = [
+        (Int(r.databaseId), branch(r)) for r in runs
+        if String(r.status) != "completed" && can_build(branch(r))
+    ]
+    isempty(running) && return true
+    println(io, "a CI build runs now; do not commit until it ends:")
+    foreach(r -> println(io, "  run ", r[1], "  ", r[2]), running)
     return false
 end
 

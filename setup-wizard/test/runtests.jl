@@ -682,7 +682,8 @@ winOr(win, other) = Platform.iswindows() ? win : other
     end
     @testset "exit statuses: the TUI's SETUP_UNINSTALLED is the wizard's" begin
         @test UNINSTALLED == 22  # tui/src/core/file-system.ts SETUP_UNINSTALLED
-        @test length(unique((0, LAUNCH_TUI, LAUNCH_CLI, UNINSTALLED))) == 4
+        @test UPDATING == 24  # tui/src/core/file-system.ts SETUP_UPDATING
+        @test length(unique((0, LAUNCH_TUI, LAUNCH_CLI, UNINSTALLED, UPDATING))) == 5
     end
     @testset "default caches never sit inside the projects folder" begin
         d = defaultInstall(; env, home)
@@ -1468,6 +1469,8 @@ winOr(win, other) = Platform.iswindows() ? win : other
     end
     include("test-installer.jl")
     include("test-managers.jl")
+    include("test-update.jl")
+    include("test-update-apply.jl")
 end
 
 @testset "launcherDir: the squashfs package names its launcher folder, not the mount" begin

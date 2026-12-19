@@ -83,9 +83,9 @@ Steps, in order; all run, and the exit status is 1 if any failed:
     --dry-run   print the steps, run nothing
     --threads N Julia threads (4, auto, 4,1); default one
 
-ci-builds fails while a CI build that your session started is not completed; builds of
-other sessions do not count. whitespace strips trailing blanks on changed lines and fails on
-conflict markers. The harvest steps rewrite stale files, which belong in the commit.
+ci-builds fails while a CI build is not completed, whoever started it. whitespace strips
+trailing blanks on changed lines and fails on conflict markers. The harvest steps rewrite
+stale files, which belong in the commit.
 """
 
 # File types scanned for trailing whitespace in untracked files.

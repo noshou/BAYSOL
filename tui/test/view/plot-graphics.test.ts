@@ -67,6 +67,7 @@ import {
 import { tempDir } from "../support/fixtures.js"
 
 const unit = (name: string, tex: string[]): PlotUnit => ({
+    projectDir: "/p/proj",
     project: "proj",
     run: "r1",
     runDir: "/nowhere",

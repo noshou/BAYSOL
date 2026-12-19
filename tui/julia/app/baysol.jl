@@ -23,6 +23,9 @@ const VERSION_LINE = _versionLine()
 "The copyright line, read from `Project.toml` at build time."
 const NOTICE_LINE = _noticeLine()
 
+"The version of the app (`version` of `Project.toml`), which the update check compares."
+const APP_VERSION = _appVersion()
+
 const USAGE = """
 baysol $VERSION_LINE
 $NOTICE_LINE
@@ -91,7 +94,7 @@ function baysolMain(args::Vector{String})::Int
     elseif cmd == "setup"
         return afterSetup(bundle,
             SetupWizard.runWizard(bundle; launch = !noLaunch(),
-                advanced = "--advanced" in rest))
+                advanced = "--advanced" in rest, current = APP_VERSION))
     elseif cmd == "tui"
         return startTui(bundle, rest)
     elseif cmd == ""
