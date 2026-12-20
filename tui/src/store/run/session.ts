@@ -494,10 +494,11 @@ export class RunSession {
                 note = `not packed: ${why}`
             }
             // what Julia generated goes into the project's `models.7z`, in the background
+            // after a run that did not finish, the complete design models stay too
             const cache = runCache(this.runDir)
-            if (phase === "done" && cache !== undefined) {
+            if (cache !== undefined) {
                 try {
-                    await packGenerated(this.projectDir, cache)
+                    await packGenerated(this.projectDir, cache, phase !== "done")
                 } catch (error) {
                     const why = messageOf(error, "unknown error")
                     const lead = note === undefined ? "" : `${note}; `

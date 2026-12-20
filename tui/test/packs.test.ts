@@ -415,6 +415,20 @@ test("generated files survive an added model and go with their model", async () 
     assert.deepEqual([...generatedFiles(project).keys()], [])
 })
 
+test("after a run that did not finish, only complete design files stay", async () => {
+    const project = tempDir()
+    await addModelsAsync(project, [source("ring.json", "{}")])
+    const run = join(tempDir(), "run-u")
+    mkdirSync(run)
+    stageModels(project, run, tempDir)
+    const cache = runCache(run) as string
+    const complete = ["ring_0123abcd_frame0001.cif", "ring_0123abcd_relaxed.dat"]
+    for (const name of [...complete, "ring.pdb", "ring.pka"])
+        writeFileSync(join(cache, name), "x")
+    assert.equal(await packGenerated(project, cache, true), 2)
+    assert.deepEqual([...generatedFiles(project).keys()].sort(), complete)
+})
+
 test("a project without models.7z stores nothing, Julia keeps its cache", async () => {
     const project = oldProject({ "a.pdb": "A" })
     const run = join(tempDir(), "run-p")

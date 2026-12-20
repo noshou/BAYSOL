@@ -313,7 +313,7 @@ function design_notice()::String
 
       oxDNA and its oxDNA_analysis_tools (GPL-3.0), licenses/oxDNA.txt
       tacoxDNA (GPL-3.0), licenses/tacoxDNA.txt
-      OpenMM (MIT; its OpenCL and CUDA platforms are LGPL-3.0), https://openmm.org
+      OpenMM (MIT; its OpenCL platform is LGPL-3.0), https://openmm.org
       numpy, zstandard, scadnano and their dependencies, licenses/<package>/
 
     The source of each GPL part is at a fixed revision:

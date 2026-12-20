@@ -211,7 +211,8 @@ vHelix `.ma`, `.lammps`/`.lmp`, `.xyz`) or an oxDNA configuration (`.dat`, `.oxd
 needs its `.top` file with the same name beside it; BAYSOL copies the two files. The first run makes all-atom
 models with oxDNA and OpenMM and keeps them in `models.7z`. A later run asks: `⏎` uses them, `shift+x` makes
 new ones, `esc` cancels. The setting `ENSEMBLE` gives one fit for the mean of the frames (`average`) or one
-fit for each frame (`individual`). This needs the design tools (in development).
+fit for each frame (`individual`). This needs the design tools (in development). A packaged BAYSOL has no
+CUDA platform for OpenMM, so `DESIGN_PLATFORM` there can be `CPU` or `OpenCL`.
 
 | Key | Does |
 | :-- | :-- |

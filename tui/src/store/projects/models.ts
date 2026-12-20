@@ -368,10 +368,16 @@ export function extractGenerated(projectDir: string, into: string): string {
  * `models.7z` stores nothing (Julia used its normal cache).
  *
  * @param folder - the cache folder the run used ([[extractGenerated]] made it).
+ * @param onlyBuilt - store only the files of the design chain: after a run that did not
+ *     finish, so that the next run does not build them again.
  * @returns how many files were stored.
  * @throws ArchiveError, ProjectGoneError, FileInUseError, as [[addModelsAsync]].
  */
-export async function packGenerated(projectDir: string, folder: string): Promise<number> {
+export async function packGenerated(
+    projectDir: string,
+    folder: string,
+    onlyBuilt = false,
+): Promise<number> {
     const found = new Map<string, string>()
     for (const name of entryNames(folder)) {
         const path = join(folder, name)
@@ -381,6 +387,8 @@ export async function packGenerated(projectDir: string, folder: string): Promise
             continue
         }
         if (name.includes(".tmp.") || !isSafeEntryName(generatedEntry(name))) continue
+        // the design chain moves a file to its name only when it is complete
+        if (onlyBuilt && !builtName.test(name)) continue
         found.set(name, path)
     }
     let stored = 0
