@@ -184,6 +184,12 @@ using Base.CoreLogging: with_logger, NullLogger   # (the Logging stdlib is not a
             load(rna)
             load(both)
         end
+        # an ensemble of a design input with `ENSEMBLE = "average"`: two frames that keep
+        # their hydrogens, and the mean of their forward caches. No design tool runs.
+        part("design frames") do
+            frames = MolecularStructure._FrameSource([dna, dna])
+            seedModel(frames, 9000.0, q, I, σ, 7.0, 0.1, solutes)
+        end
         # the static build of a structure above the thread thresholds, as tasks
         part("large structure") do
             Runtime.withWorkers(4) do
