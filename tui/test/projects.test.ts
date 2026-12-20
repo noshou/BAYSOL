@@ -45,7 +45,6 @@ import {
     runIds,
     runStatus,
     settleRun,
-    topologyOf,
 } from "../src/store/projects/projects.js"
 import { destructiveQuestion } from "../src/ui/input.js"
 import { plainRun, runOn, tempDir } from "./support/fixtures.js"
@@ -468,10 +467,7 @@ test("paths", () => {
     assert.equal(modelPathProblem("one.pdb", []), "use a full absolute path")
     assert.equal(modelPathProblem(join(src, "none.pdb"), []), "no such file")
     assert.equal(modelPathProblem(src, []), "that is a folder, not a file")
-    assert.equal(
-        modelPathProblem(file(src, "n.txt", "x"), []),
-        "only structure or design files",
-    )
+    assert.equal(modelPathProblem(file(src, "n.txt", "x"), []), "only .cif and .pdb files")
     assert.equal(modelPathProblem(pdb, ["ONE.pdb"]), "a model with that name exists")
     for (const m of [
         "use a full absolute path",
@@ -516,11 +512,7 @@ test("adding several", () => {
     )
     assert.deepEqual(
         skipped.map((s) => s[1]),
-        [
-            "a model with that name exists",
-            "only structure or design files",
-            "no such file",
-        ],
+        ["a model with that name exists", "only .cif and .pdb files", "no such file"],
     )
     const into = join(tempDir(), "out")
     extractModels(project, ["a.pdb"], into)
@@ -644,9 +636,9 @@ test("pickNote tells copied and skipped files", () => {
     assert.equal(
         pickNote({
             copied: ["a.pdb"],
-            skipped: [["/x/b.txt", "only structure or design files"]],
+            skipped: [["/x/b.txt", "only .cif and .pdb files"]],
         }),
-        "copied a.pdb, skipped 1: only structure or design files",
+        "copied a.pdb, skipped 1: only .cif and .pdb files",
     )
     assert.equal(
         pickNote({ copied: [], skipped: [["/x/b.txt", "no such file"], ["/y", "z"]] }),
@@ -669,11 +661,4 @@ test("the deletion question names the model and warns", () => {
     assert.ok(long.includes("…"))
     assert.ok(long.startsWith("delete model …x"))
     assert.ok(long.length <= 58)
-})
-
-test("models: an oxDNA configuration keeps its topology and its built files", () => {
-    assert.ok(accepted("run.dat") && accepted("a.oxdna") && accepted("design.sc"))
-    assert.ok(!accepted("run.top"))
-    assert.equal(topologyOf("x/run.dat"), "x/run.top")
-    assert.equal(topologyOf("a.cif"), undefined)
 })

@@ -206,13 +206,6 @@ The archive is written in the background: the note says `adding <name>...` (a li
 7-Zip works, the screen stays usable, and the list is read again when the write ends. Leaving the screen or quitting
 (`^c`, `^d`) first lets the write finish, and the archive is replaced only as a whole, so it is never left half written.
 
-A model can also be a design file (cadnano `.json`, scadnano, Tiamat `.dnajson`, CanDo `.cndo`, `.rpoly`,
-vHelix `.ma`, `.lammps`/`.lmp`, `.xyz`) or an oxDNA configuration (`.dat`, `.oxdna`, `.conf`). A configuration
-needs its `.top` file with the same name beside it; BAYSOL copies the two files. The first run makes all-atom
-models with oxDNA and OpenMM and keeps them in `models.7z`. A later run asks: `⏎` uses them, `shift+x` makes
-new ones, `esc` cancels. The setting `ENSEMBLE` gives one fit for the mean of the frames (`average`) or one
-fit for each frame (`individual`). This needs the design tools (in development).
-
 | Key | Does |
 | :-- | :-- |
 | `^v` (on an empty field) | pick files in the desktop file chooser |
@@ -579,7 +572,7 @@ the highlighted setting under it:
 | Sheet | Groups and settings |
 | :-- | :-- |
 | sampler | sampling: `N_ADAPT`, `N_DRAWS`, `RETRY_N_ADAPT`, `RETRY_N_DRAWS`, `RNG_SEED`, `TARGET_ACCEPT`; chains: `N_CHAINS`, `CHAIN_START_RADII`, `OPTIMUM_CHAIN_CAP`, `OPTIMUM_MIN_CHAINS`, `OPTIMUM_CHAIN_RADIUS`, `OPTIMUM_CHAIN_FRACTION`; MAP search: `MAP_MAX_ITER`, `MAP_N_STARTS`, `MAP_F_SUCCESSIVE`, `MAP_OPTIMA_KEPT`; MAP jitter: `MAP_JITTER_RADII`, `MAP_JITTER_DIRECTIONS`, `MAP_JITTER_MAX_OPTIMA`, `MAP_JITTER_WITHIN_NATS`; basins and harvest: `BASIN_RESTART_NATS`, `HARVEST_COVER`, `HARVEST_DIVERGENT` |
-| model | data selection: `Q_MIN`, `Q_MAX`, `SIGMA_SCALE`, `EXCLUDE_Q`; structure: `CHAINS`, `MODEL`, `ADD_HYDROGENS`, `ENSEMBLE`, `DESIGN_LATTICE`, `DESIGN_PLATFORM`; contrast priors: `BOUNDS_δρ₁₂`, `MODE_δρ₁₂`, `κ_δρ₁₂`, `κ_δρ₃`, `φ_max`; excluded volume: `EXCL_VOL_CORR_BOUNDS`, `EXCL_VOL_CORR_EPS`, `PMV_FALLBACK_UNCERT`; hydration shell: `SHELL_THICKNESS`, `PROBE_RADIUS`, `SHELL_AREA_PER_POINT`, `SHELL_MIN_POINTS`, `SHELL_SAMPLE`, `SASA_N_OCC`; bead model: `BEAD_RAY_RANGE`, `BEAD_RAY_DIRS`, `LMAX` |
+| model | data selection: `Q_MIN`, `Q_MAX`, `SIGMA_SCALE`, `EXCLUDE_Q`; structure: `CHAINS`, `MODEL`, `ADD_HYDROGENS`; contrast priors: `BOUNDS_δρ₁₂`, `MODE_δρ₁₂`, `κ_δρ₁₂`, `κ_δρ₃`, `φ_max`; excluded volume: `EXCL_VOL_CORR_BOUNDS`, `EXCL_VOL_CORR_EPS`, `PMV_FALLBACK_UNCERT`; hydration shell: `SHELL_THICKNESS`, `PROBE_RADIUS`, `SHELL_AREA_PER_POINT`, `SHELL_MIN_POINTS`, `SHELL_SAMPLE`, `SASA_N_OCC`; bead model: `BEAD_RAY_RANGE`, `BEAD_RAY_DIRS`, `LMAX` |
 | output | tables: `TABLE_SIGFIGS`, `VAL_SIGMA` (2), `TABLE_DIR` (the data dir; empty: `<BAYSOL data folder>/data`); figures: `FIGURES_TEX`, `FIGURES_FORMATS`, `FIGURES_DPI` (the resolution of the PNG figures, 36 to 1200, default 600), `FIGURES_DIR` (the plot dir; empty: `<BAYSOL data folder>/plots`), `FIGURES_COMPILER` (the LaTeX compiler path; empty: `lualatex`, then `xelatex`, on the `PATH`). The three are typed as one line of text and are settings of the whole run |
 | plots | colours, line widths, markers, comparison (`PLOT_COMPARE`, `PLOT_COMPARE_COLOURS`, `PLOT_COMPARE_MARKERS`, `PLOT_LW_COMPARE`), size and text (fonts, `PLOT_PREVIEW_SIZE`, `PLOT_TUI_SIZES`), histogram and ranges, ticks: the `PLOT_*` settings |
 

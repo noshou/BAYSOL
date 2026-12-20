@@ -38,7 +38,6 @@ import {
     listModels,
     modelsArchive,
     modelsProblem,
-    topologies,
 } from "../projects/models.js"
 import { isWorkbookName, rebuildWorkbookAsync } from "../view/view.js"
 import { archivesHolding } from "./run.js"
@@ -152,12 +151,7 @@ export const runFolder = (root: string, unit: PlotUnit): string =>
 export function modelFiles(projectDir: string): string[] {
     if (modelsProblem(projectDir) !== undefined) return []
     const generated = [...generatedFiles(projectDir).keys()].sort()
-    const models = listModels(projectDir)
-    return [
-        ...models,
-        ...topologies(projectDir, models),
-        ...generated.map((f) => `${GENERATED_DIR}/${f}`),
-    ]
+    return [...listModels(projectDir), ...generated.map((f) => `${GENERATED_DIR}/${f}`)]
 }
 
 /**
