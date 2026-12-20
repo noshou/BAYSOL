@@ -492,13 +492,37 @@ export const DATA_EXTENSIONS: readonly string[] = [
     "rad", "saxs",
 ]
 
-/** The pickers by kind: models (several `.cif`/`.pdb`), the buffer's sequence file (ONE,
- * FASTA or FASTQ) and a project's measured curve (ONE text file or `.xlsx`). */
+/** The extensions of an oxDNA configuration or trajectory (Julia's rule). */
+export const CONFIGURATION_EXTENSIONS: readonly string[] = ["dat", "oxdna", "conf"]
+
+/**
+ * The extensions a model file may have (lower case, no dot; Julia's rule): a structure
+ * (`.cif`, `.pdb`), a design file, or an oxDNA configuration, whose `.top` file is taken
+ * from beside it.
+ */
+export const MODEL_EXTENSIONS: readonly string[] = [
+    "cif",
+    "pdb",
+    "json",
+    "sc",
+    "scadnano",
+    "cndo",
+    "rpoly",
+    "ma",
+    "dnajson",
+    "lammps",
+    "lmp",
+    "xyz",
+    ...CONFIGURATION_EXTENSIONS,
+]
+
+/** The pickers by kind: models (several of [[MODEL_EXTENSIONS]]), the buffer's sequence
+ * file (ONE, FASTA or FASTQ) and a project's measured curve (ONE text file or `.xlsx`). */
 const pickerSpecs = {
     structure: {
         title: "Choose models",
-        label: "Structure files",
-        exts: ["cif", "pdb"],
+        label: "Structure and design files",
+        exts: [...MODEL_EXTENSIONS],
         multiple: true,
     },
     sequence: {

@@ -68,8 +68,11 @@ for chain, ring in zip(chains, circular):
             (h.name, h.parent)
             for h in app.Modeller._residueHydrogens[end.name].hydrogens
             if h.terminal is None]
+# A `stage:` line tells the caller which step runs now (`allAtomCif`, `stage`).
+print("stage: hydrogens", flush=True)
 model.delete([a for a in model.topology.atoms() if a.element is app.element.hydrogen])
 model.addHydrogens(field, variants=variants)
+print("stage: minimize", flush=True)
 built = field.createSystem(model.topology, nonbondedMethod=app.NoCutoff)
 context = mm.Context(built, mm.VerletIntegrator(0.001),
                      mm.Platform.getPlatformByName(platform))

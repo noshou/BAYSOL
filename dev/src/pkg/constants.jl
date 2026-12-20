@@ -26,8 +26,8 @@ and `baysol-<semver>-macos-<arch>.dmg`.
                     keeps all of it)
     --workload DIR  project folders the build fits once (default: exported by `bysl fits
                     export` from the entries of WORKLOAD)
-    --stage NAME    run only this stage (pytools, design, tui, trace, julia, bundle); it needs
-                    the earlier stages' folder, so it implies --resume
+    --stage NAME    run only this stage (pytools, design, tui, trace, julia, bundle); it
+                    needs the earlier stages' folder, so it implies --resume
     --resume        continue the folder of a failed build (its caches included) instead
                     of starting cold; stages with a marker are skipped
     --keep-work     keep the scratch folder after the archive is written

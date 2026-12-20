@@ -27,6 +27,7 @@ import {
 } from "./claim-and-output.js"
 import { briefError, firstErrorLine, readLogText } from "./logs.js"
 import { groupAlive, signalGroup } from "./process-group.js"
+import { type Stages, stagesAfter } from "./stages.js"
 import { machineThreads } from "./threads.js"
 import { closeAllWarmUps, type WarmSpawner, WarmUp } from "./warm-up.js"
 
@@ -57,6 +58,7 @@ export const isEnd = (phase: RunPhase): boolean =>
  * @property startedMs - when it was started (ms since 1970).
  * @property endedMs - when the child ended (`undefined` while it runs).
  * @property note - something to tell the user (a failed start).
+ * @property stages - where the design chain is (absent: no design model runs).
  */
 export type RunView = {
     readonly id: string
@@ -66,6 +68,7 @@ export type RunView = {
     readonly startedMs: number
     readonly endedMs: number | undefined
     readonly note: string | undefined
+    readonly stages?: Stages | undefined
 }
 
 /**
@@ -422,8 +425,17 @@ export class RunSession {
     /** Wires the child: its output, its end, and the claim marker's renewal. */
     private watch(): void {
         const { child } = this
+        // the stages are read from whole lines of stdout, so a scrolled line still counts
+        let rest = ""
+        const readStages = (text: string) => {
+            const lines = (rest + text).split(/\r?\n/)
+            rest = lines.pop() ?? ""
+            this.update({ stages: lines.reduce(stagesAfter, this.current.stages) })
+        }
         const feed = (channel: number) => (chunk: Buffer) => {
-            this.tail.feed(channel, chunk.toString("utf-8"))
+            const text = chunk.toString("utf-8")
+            if (channel === 0) readStages(text)
+            this.tail.feed(channel, text)
             this.update({ lines: this.tail.lines })
         }
         child.stdout?.on("data", feed(0))

@@ -309,9 +309,28 @@ Nothing.
 # Exceptions
 - `DesignError`: the program fails. The message holds the last lines of the log.
 """
-function _runStep(cmd::Cmd, dir::AbstractString, log::AbstractString)::Nothing
+function _runStep(
+    cmd::Cmd,
+    dir::AbstractString,
+    log::AbstractString;
+    line::Function = text -> nothing,
+)::Nothing
     path = joinpath(dir, log)
-    ok = success(pipeline(ignorestatus(Cmd(cmd; dir)); stdout = path, stderr = path))
+    ok = open(path, "w") do io
+        out = Pipe()
+        proc = run(pipeline(ignorestatus(Cmd(cmd; dir)); stdout = out, stderr = out);
+            wait = false)
+        close(out.in)
+        try
+            for text in eachline(out)
+                println(io, text)
+                line(text)
+            end
+            success(proc)
+        finally
+            process_running(proc) && kill(proc)
+        end
+    end
     ok && return nothing
     tail = join(last(readlines(path), 8), "\n    ")
     throw(DesignError("$(first(cmd.exec)) failed:\n    $tail"))
@@ -410,6 +429,7 @@ function allAtomCif(
     conf::AbstractString,
     cif::AbstractString;
     platform::AbstractString = "CPU",
+    stage::Function = name -> nothing,
 )::String
     endswith(cif, ".cif") || throw(DesignError("the output must be a .cif: $cif"))
     out = abspath(cif)
@@ -423,7 +443,8 @@ function allAtomCif(
     _runStep(
         addenv(cmd, "OPENMM_DEFAULT_PLATFORM" => platform),
         dirname(out),
-        basename(out) * ".log",
+        basename(out) * ".log";
+        line = text -> startswith(text, "stage: ") && stage(chopprefix(text, "stage: ")),
     )
     isfile(out) || throw(DesignError("no mmCIF was written"))
     return out
@@ -491,7 +512,9 @@ oxDNA does not run again. Without it, `input` is a design file of `format`: it i
 converted and relaxed. The files are `<stem>_<tag>_frame0001.cif` and so on, with the stem
 of `input` and a tag of what made them (the input files, the settings and the program). An
 existing file is reused, so an interrupted build continues at the first missing file.
-`report` gets one line for each step.
+`report` gets one line for each step, as `<stage>: <text>`. The first line is
+`stages: ...` with the stages of this input, in order: `convert` and `relax` (oxDNA, a
+design file only), `hydrogens`, `minimize` (OpenMM, each frame), `fit`.
 
 # Returns
 The paths, in the order of the frames.
@@ -515,6 +538,8 @@ function buildDesign(
     topology === nothing && format === nothing &&
         throw(DesignError("name the design format of $input"))
     mkpath(dir)
+    made = topology === nothing ? ["convert", "relax"] : String[]
+    report("stages: " * join([made; "hydrogens"; "minimize"; "fit"], " "))
     stem = splitext(basename(input))[1]
     inputs = String[input]
     topology === nothing || push!(inputs, topology)
@@ -529,9 +554,9 @@ function buildDesign(
     conf = topology === nothing ? base * "_relaxed.dat" : String(input)
     if topology === nothing && !(isfile(top) && isfile(conf))
         mktempdir(dir) do work
-            report("converting $(basename(input)) to oxDNA files")
+            report("convert: $(basename(input)) to oxDNA files")
             madeTop, made = convertDesign(tools, format, input, work; args)
-            report("relaxing in oxDNA")
+            report("relax: oxDNA relaxation")
             relaxed = relaxDesign(
                 tools, madeTop, made, joinpath(work, "relax"); temperature, salt, steps,
             )
@@ -541,18 +566,20 @@ function buildDesign(
     end
     frames = _splitFrames(conf)
     isempty(frames) && throw(DesignError("no configuration in $conf"))
-    return map(enumerate(frames)) do (i, frame)
+    cifs = map(enumerate(frames)) do (i, frame)
         cif = base * "_frame" * lpad(i, 4, '0') * ".cif"
         isfile(cif) && return cif
-        report(
-            "adding hydrogens and minimizing frame $i of $(length(frames)) (OpenMM)",
-        )
+        stage(name) = report("$name: frame $i of $(length(frames)) (OpenMM)")
         mktempdir(dir) do work
             one = joinpath(work, "frame.dat")
             write(one, frame)
-            made = allAtomCif(tools, top, one, joinpath(work, "frame.cif"); platform)
+            made = allAtomCif(
+                tools, top, one, joinpath(work, "frame.cif"); platform, stage,
+            )
             mv(made, cif; force = true)
         end
         return cif
     end
+    report("fit: $(length(cifs)) structure(s) ready")
+    return cifs
 end

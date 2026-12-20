@@ -10,7 +10,12 @@ import {
     type Locked,
     listEntries,
 } from "../../core/archive.js"
-import { entryNames, messageOf } from "../../core/file-system.js"
+import {
+    CONFIGURATION_EXTENSIONS,
+    entryNames,
+    MODEL_EXTENSIONS,
+    messageOf,
+} from "../../core/file-system.js"
 import { checkPath } from "../lists.js"
 import {
     extractPack,
@@ -40,25 +45,8 @@ import { lockedIn } from "./project-folders.js"
  * folder is never changed here.
  */
 
-/** The extensions of an oxDNA configuration or trajectory (Julia's rule). */
-const configurationExtensions: ReadonlySet<string> = new Set(["dat", "oxdna", "conf"])
-
-/** The file extensions a model may have, lower case, without the dot (Julia's rule). */
-const modelExtensions: ReadonlySet<string> = new Set([
-    "cif",
-    "pdb",
-    "json",
-    "sc",
-    "scadnano",
-    "cndo",
-    "rpoly",
-    "ma",
-    "dnajson",
-    "lammps",
-    "lmp",
-    "xyz",
-    ...configurationExtensions,
-])
+const configurationExtensions: ReadonlySet<string> = new Set(CONFIGURATION_EXTENSIONS)
+const modelExtensions: ReadonlySet<string> = new Set(MODEL_EXTENSIONS)
 
 /** The extension of a file name, lower case, without the dot; `""` without one. */
 const extensionOf = (fileName: string): string => {
