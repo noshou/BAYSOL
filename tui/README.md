@@ -206,6 +206,13 @@ The archive is written in the background: the note says `adding <name>...` (a li
 7-Zip works, the screen stays usable, and the list is read again when the write ends. Leaving the screen or quitting
 (`^c`, `^d`) first lets the write finish, and the archive is replaced only as a whole, so it is never left half written.
 
+A model can also be a design file (cadnano `.json`, scadnano, Tiamat `.dnajson`, CanDo `.cndo`, `.rpoly`,
+vHelix `.ma`, `.lammps`/`.lmp`, `.xyz`) or an oxDNA configuration (`.dat`, `.oxdna`, `.conf`). A configuration
+needs its `.top` file with the same name beside it; BAYSOL copies the two files. The first run makes all-atom
+models with oxDNA and OpenMM and keeps them in `models.7z`. A later run asks: `⏎` uses them, `shift+x` makes
+new ones, `esc` cancels. The setting `ENSEMBLE` gives one fit for the mean of the frames (`average`) or one
+fit for each frame (`individual`). This needs the design tools (in development).
+
 | Key | Does |
 | :-- | :-- |
 | `^v` (on an empty field) | pick files in the desktop file chooser |

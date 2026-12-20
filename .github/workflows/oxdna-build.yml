@@ -66,7 +66,7 @@ jobs:
           open("../oxDNA/baysol-posix48.h", "w").write(raw("DESIGN_POSIX48"))'
               header="$(cygpath -m "$PWD/../oxDNA/baysol-posix48.h")"
               options+=(-G "MinGW Makefiles"
-                  "-DCMAKE_CXX_FLAGS=-I$prefix/include -include $header"
+                  "-DCMAKE_CXX_FLAGS=-I$prefix/include -include $header -DSIGUSR2=SIGBREAK"
                   "-DCMAKE_EXE_LINKER_FLAGS=-static"
                   "-DCMAKE_CXX_STANDARD_LIBRARIES=$prefix/lib/libdl.a -lpsapi")
           fi

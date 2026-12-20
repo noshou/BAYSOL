@@ -207,7 +207,7 @@ function design_guest_script()::String
             "for f in /mnt/host/src/*.tar.gz; do tar -xzf \$f -C /opt/src; done",
             "cmake -S /opt/src/$oxdna -B /opt/oxdna -DCMAKE_BUILD_TYPE=Release " *
             "-DNATIVE_COMPILATION=OFF " *
-            "-DCMAKE_EXE_LINKER_FLAGS='-static-libstdc++ -static-libgcc'",
+            "-DCMAKE_EXE_LINKER_FLAGS='-static-libstdc++'",
             "cmake --build /opt/oxdna -j \$(nproc) --target oxDNA",
             "U=/mnt/host/uv",
             "\$U venv -q --python $PY_VERSION /opt/venv",
@@ -221,6 +221,9 @@ function design_guest_script()::String
             "mv /mnt/host/nuitka/baysol-design.dist $dist",
             # OpenMM loads its platforms from the folder beside the package
             "cp -a /opt/venv/lib/python$PY_VERSION/site-packages/OpenMM.libs $dist/",
+            # the image's libgcc_s needs a symbol that AlmaLinux adds to glibc 2.34
+            # (version 2.35); each Linux system has a libgcc_s of its own
+            "rm -f $dist/libgcc_s.so.1",
             "cp /opt/oxdna/bin/oxDNA $dist/oxDNA",
             "mkdir -p $dist/tacoxdna $dist/licenses",
             join(
@@ -328,7 +331,8 @@ function build_design_native(work)
         append!(flags,
             [
                 "-G", "MinGW Makefiles",
-                "-DCMAKE_CXX_FLAGS=-I$prefix/include -include \"$header\"",
+                "-DCMAKE_CXX_FLAGS=-I$prefix/include -include \"$header\" " *
+                "-DSIGUSR2=SIGBREAK",
                 "-DCMAKE_EXE_LINKER_FLAGS=-static",
                 "-DCMAKE_CXX_STANDARD_LIBRARIES=$prefix/lib/libdl.a -lpsapi",
             ])
