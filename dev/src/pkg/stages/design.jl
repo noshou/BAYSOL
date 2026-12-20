@@ -119,6 +119,7 @@ inline long lrand48() {
 inline ssize_t getline(char **line, size_t *size, FILE *file) {
     size_t n = 0;
     int c = EOF;
+    if (*line == NULL) *size = 0;  // the caller may leave the size unset
     while ((c = fgetc(file)) != EOF) {
         if (n + 2 > *size) {
             size_t more = *size < 64 ? 128 : *size * 2;
