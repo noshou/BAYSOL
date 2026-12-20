@@ -20,7 +20,7 @@ import { hostname } from "node:os"
 import { dirname, join } from "node:path"
 import { test } from "node:test"
 import { projectsRoot } from "../src/core/environment.js"
-import { entryNames, writeJson } from "../src/core/file-system.js"
+import { entryNames, MODEL_EXTENSIONS, writeJson } from "../src/core/file-system.js"
 import { pickNote } from "../src/screens/models/models.js"
 import { checkPath, complete, hintsFor, pathSuggestions } from "../src/store/lists.js"
 import {
@@ -676,4 +676,14 @@ test("models: an oxDNA configuration keeps its topology and its built files", ()
     assert.ok(!accepted("run.top"))
     assert.equal(topologyOf("x/run.dat"), "x/run.top")
     assert.equal(topologyOf("a.cif"), undefined)
+})
+
+test("models: a configuration needs its topology; the picker offers the design files", () => {
+    const src = tempDir("model-top")
+    const dat = join(src, "run.dat")
+    writeFileSync(dat, "t = 0\n")
+    assert.equal(modelPathProblem(dat, []), "needs its .top file beside it")
+    writeFileSync(join(src, "run.top"), "1 1\n")
+    assert.equal(modelPathProblem(dat, []), undefined)
+    for (const ext of MODEL_EXTENSIONS) assert.ok(accepted(`x.${ext}`), ext)
 })
