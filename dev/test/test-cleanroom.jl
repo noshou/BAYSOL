@@ -936,3 +936,31 @@ end
         Dev.PkgTool.cleanroom_checks(:windows, :x86_64; on_runner = false, cache_ok = true)
     @test "Windows Sandbox" in [r[2] for r in rows]
 end
+
+# `sh` and the tools it calls are those of Git for Windows (or MSYS2) on Windows
+sh_script(script) = addenv(`$(need_tool("sh")) -c $script`, "PATH" => tools_path())
+
+@testset "the install step tries again when the package repository gives an error" begin
+    mktempdir() do dir
+        counter = joinpath(dir, "count")
+        # a command that fails twice and then works (the repository came back)
+        flaky =
+            "n=\$(cat $(Platform.posix_path(counter)) 2>/dev/null || echo 0); " *
+            "n=\$((n + 1)); echo \$n > $(Platform.posix_path(counter)); [ \$n -ge 3 ]"
+        script = C.retry_script(flaky; attempts = 3, pause = 0)
+        out = IOBuffer()
+        proc = run(pipeline(ignorestatus(sh_script(script)); stdout = out, stderr = out))
+        @test proc.exitcode == 0
+        @test count("RETRY", String(take!(out))) == 2
+        # a repository that stays broken still fails the step, with its own status
+        rm(counter)
+        script = C.retry_script("false"; attempts = 3, pause = 0)
+        out = IOBuffer()
+        proc = run(pipeline(ignorestatus(sh_script(script)); stdout = out, stderr = out))
+        @test proc.exitcode == 1
+        @test count("RETRY", String(take!(out))) == 2
+    end
+    # the step of a package-manager target uses it
+    steps = C.scenario(C.target_named("opensuse-tumbleweed"); installer = guest_installer)
+    @test occursin("RETRY", stepnamed(steps, "(b) install").script)
+end

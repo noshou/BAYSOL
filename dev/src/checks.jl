@@ -6,6 +6,7 @@ module Checks
 
 using ..Common
 using ..CiBuilds: CiBuilds
+using ..Manifests: Manifests
 
 # --- the unit suite and the documentation build
 
@@ -64,6 +65,7 @@ module Precommit
 using ...Common
 using ...Deps: Deps
 using ..CiBuilds: CiBuilds
+using ..Manifests: Manifests
 
 const WHO = "bysl precommit"
 
@@ -193,6 +195,7 @@ function steps(julia)
                 "gcpause",
                 "cache"]),
         ("whitespace", true, :whitespace),
+        ("manifests", true, :manifests),
         ("default-settings", false, ["bysl", "harvest", "defaults"]),
         ("ts-format", true, ["bysl", "fmt", "--check", "--ts"]),
         # Knip (config: knip.jsonc) finds unused dependencies, files, exports, types in tui/
@@ -210,7 +213,8 @@ function run_one(action)
     t0 = time()
     ok =
         action === :whitespace ? whitespace() :
-        action === :ci_builds ? CiBuilds.check() : run_step(false, action)
+        action === :ci_builds ? CiBuilds.check() :
+        action === :manifests ? Manifests.check() : run_step(false, action)
     return (ok ? "ok" : "FAILED", time() - t0)
 end
 
@@ -251,6 +255,8 @@ function run(argv::Vector{String}; absent = Deps.missing_test_tools)::Int
         if dry
             println(
                 action === :ci_builds ? "(fail while a CI build of this session runs)" :
+                action === :manifests ?
+                "(fail when a Manifest.toml disagrees with a Project.toml it lists)" :
                 action === :whitespace ?
                 "(strip trailing whitespace from the changed lines; fail on conflict " *
                 "markers)" :

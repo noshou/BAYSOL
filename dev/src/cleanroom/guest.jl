@@ -95,6 +95,33 @@ function want(code::Int, markers::Vector{String} = String[])
 end
 
 """
+    retry_script(body; attempts = 3, pause = 20) -> String
+
+Shell text that runs `body` until the last command of it exits 0, at most `attempts`
+times and `pause` seconds apart, then exits with the status of the last try. A package
+repository of a rolling distribution can be out of sync for a short time (openSUSE
+Tumbleweed: a metadata file "not found on medium"). A repository that stays broken still
+fails the step.
+"""
+function retry_script(body::AbstractString; attempts::Integer = 3, pause::Real = 20)::String
+    return join(
+        [
+            "try=1",
+            "while :; do",
+            body,
+            "rc=\$?",
+            "[ \$rc -eq 0 ] && exit 0",
+            "[ \$try -ge $attempts ] && exit \$rc",
+            "try=\$((try + 1))",
+            "echo \"RETRY \$try of $attempts: the package repository gave an error\"",
+            "sleep $pause",
+            "done",
+        ],
+        "\n",
+    )
+end
+
+"""
     scenario(target; installer, workload, project) -> Vector{Step}
 
 The steps of a Linux target on a cold system. `installer` and `workload` are the guest
@@ -189,8 +216,7 @@ function scenario(t; installer::AbstractString, workload = nothing,
                 "sed -n 's/^install them with: //p' | head -n 1)",
                 "cmd=\${cmd#sudo }",
                 "[ -n \"\$cmd\" ] || { echo 'NO INSTALL COMMAND'; exit 1; }",
-                b_update * "echo \"RUN: \$cmd\"",
-                "sh -c \"\$cmd\"",
+                retry_script(b_update * "echo \"RUN: \$cmd\"\nsh -c \"\$cmd\""),
             ],
             "\n",
         ),
