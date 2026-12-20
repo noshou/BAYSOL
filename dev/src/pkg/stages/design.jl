@@ -91,11 +91,13 @@ const DESIGN_PACKAGES = [
 "The OpenMM of an Intel Mac: the 8.6.1 wheel for it does not load (a symbol is missing)."
 const DESIGN_OPENMM_MACOS_X64 = "openmm==8.6.0"
 
-# Windows only. MinGW has no `drand48`: this header gives it, with the POSIX generator. The
-# state is in an inline function, so all files of the program share it.
+# Windows only. MinGW has no `drand48` and no `getline`: this header gives them. The random
+# generator is the POSIX one; its state is in an inline function, so all files share it.
 const DESIGN_POSIX48 = raw"""
 #pragma once
+#include <stdio.h>
 #include <stdlib.h>
+#include <sys/types.h>
 inline unsigned long long &baysol_state48() {
     static unsigned long long state = 0x1234abcd330eULL;
     return state;
@@ -103,11 +105,55 @@ inline unsigned long long &baysol_state48() {
 inline void srand48(long seed) {
     baysol_state48() = ((unsigned long long) (seed & 0xffffffffL) << 16) | 0x330eULL;
 }
-inline double drand48() {
+inline unsigned long long baysol_next48() {
     unsigned long long &x = baysol_state48();
     x = (0x5deece66dULL * x + 0xbULL) & 0xffffffffffffULL;
-    return (double) x / 281474976710656.0;
+    return x;
 }
+inline double drand48() {
+    return (double) baysol_next48() / 281474976710656.0;
+}
+inline long lrand48() {
+    return (long) (baysol_next48() >> 17);
+}
+inline ssize_t getline(char **line, size_t *size, FILE *file) {
+    size_t n = 0;
+    int c = EOF;
+    while ((c = fgetc(file)) != EOF) {
+        if (n + 2 > *size) {
+            size_t more = *size < 64 ? 128 : *size * 2;
+            char *grown = (char *) realloc(*line, more);
+            if (grown == NULL) return -1;
+            *line = grown;
+            *size = more;
+        }
+        (*line)[n++] = (char) c;
+        if (c == '\n') break;
+    }
+    if (n == 0) return -1;
+    (*line)[n] = '\0';
+    return (ssize_t) n;
+}
+inline unsigned short *seed48(unsigned short seed[3]) {
+    static unsigned short old[3];
+    unsigned long long &x = baysol_state48();
+    for (int i = 0; i < 3; i++) old[i] = (unsigned short) (x >> (16 * i));
+    x = (unsigned long long) seed[0] | ((unsigned long long) seed[1] << 16) |
+        ((unsigned long long) seed[2] << 32);
+    return old;
+}
+"""
+
+# Windows only. The signal manager of oxDNA uses Unix headers; BAYSOL does not need it.
+const DESIGN_SIGNAL_H = raw"""
+#pragma once
+namespace SignalManager {
+void manage_segfault();
+}
+"""
+const DESIGN_SIGNAL_CPP = raw"""
+#include "SignalManager.h"
+void SignalManager::manage_segfault() {}
 """
 
 # Windows only. The line of the oxDNA `CMakeLists.txt` that
@@ -125,6 +171,9 @@ function patch_oxdna_windows(oxdna)::String
     text = replace(read(lists, String), "\r\n" => "\n")
     need(occursin(DESIGN_CMAKE_LINE, text), "oxDNA CMakeLists.txt has no line to change")
     write(lists, replace(text, DESIGN_CMAKE_LINE => DESIGN_CMAKE_WINDOWS))
+    utilities = joinpath(oxdna, "src", "Utilities")
+    write(joinpath(utilities, "SignalManager.h"), DESIGN_SIGNAL_H)
+    write(joinpath(utilities, "SignalManager.cpp"), DESIGN_SIGNAL_CPP)
     header = joinpath(oxdna, "baysol-posix48.h")
     write(header, DESIGN_POSIX48)
     return replace(header, '\\' => '/')
