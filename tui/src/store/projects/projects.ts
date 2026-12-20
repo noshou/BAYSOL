@@ -14,8 +14,10 @@ export {
     addModel,
     addModels,
     addModelsAsync,
+    builtModels,
     deleteModel,
     deleteModelAsync,
+    dropBuiltModels,
     extractGenerated,
     extractModels,
     GENERATED_DIR,
@@ -27,6 +29,8 @@ export {
     modelsDir,
     modelsProblem,
     packGenerated,
+    topologies,
+    topologyOf,
 } from "./models.js"
 export {
     brokenNames,

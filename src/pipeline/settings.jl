@@ -543,6 +543,10 @@ const SETTING_KEYWORDS = (
     _kw(:PLOT_TUI_SIZES, :plotTuiSizes, :results; check = true),
     _kw(:FIGURES_DIR, :plotDir, :results; check = true),
     _kw(:FIGURES_COMPILER, :latexCompiler, :results; check = true),
+    # the design input of a model (`runProject`, for each model)
+    _kw(:ENSEMBLE, :ensemble, :design; check = true),
+    _kw(:DESIGN_LATTICE, :designLattice, :design; check = true),
+    _kw(:DESIGN_PLATFORM, :designPlatform, :design; check = true),
     # runProject alone
     _kw(:PLOT_COMPARE, :plotCompare, :runProject),
     _kw(:TABLE_DIR, :tableDir, :runProject),

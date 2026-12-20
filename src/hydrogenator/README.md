@@ -174,3 +174,19 @@ Modified bases without a known base get no hydrogens, and hydrogens that exist o
 ```
 
 ```
+
+## Design chain (in development)
+
+A design file or an oxDNA configuration becomes all-atom `.cif` files. `runProject` does this for a model of one of these kinds in `models/`, then fits the files with the hydrogens that they hold (no pdb2pqr).
+
+| Input | Extensions | Steps |
+|---|---|---|
+| cadnano, scadnano, Tiamat | `.json`, `.sc`, `.scadnano`, `.dnajson` | tacoxDNA, oxDNA relaxation, all-atom step |
+| CanDo, rpoly, vHelix, LAMMPS, XYZ | `.cndo`, `.rpoly`, `.ma`, `.lammps`, `.lmp`, `.xyz` | the same |
+| oxDNA, oxRNA, oxNA | `.dat`, `.oxdna`, `.conf`, each with its `.top` of the same name | all-atom step only |
+
+The all-atom step uses OAT and OpenMM: it adds the hydrogens, minimizes with AMBER14 and implicit solvent, and writes mmCIF. Circular strands are closed. The files are `<stem>_<tag>_frame0001.cif` in the structure cache; the tag is of the inputs, the settings and the program, so an existing file is reused. `ENSEMBLE` says how the frames of a trajectory are fitted.
+
+The programs come from `BAYSOL_DESIGN_PYTHON` (with OpenMM, OAT, numpy, zstandard and, for scadnano, scadnano), `BAYSOL_OXDNA` and `BAYSOL_TACOXDNA`. The packaged program does not hold them yet.
+
+Limits: oxDNA relaxation runs at 0.5 M monovalent salt and does not model Mg²⁺. The old oxDNA topology format does not mark a DNA/RNA hybrid. The new topology format is not tested. LAMMPS takes a data file only. A `.pdb` is read as a structure, not as a design. No test has run a full-size origami.

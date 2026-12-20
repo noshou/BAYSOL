@@ -280,6 +280,17 @@ export function packRemove(
     return true
 }
 
+/**
+ * Takes entries out of a packed archive, generated ones too. A plain folder is left as it
+ * is. The caller holds the lock.
+ *
+ * @throws [[ArchiveError]] for a 7-Zip that is missing or fails.
+ */
+export function packDrop(projectDir: string, pack: Pack, drop: readonly string[]): void {
+    const state = packState(projectDir, pack)
+    if (state.kind === "packed") rewrite(projectDir, pack, state, drop, undefined)
+}
+
 // ========================================================================================
 // 4. Writing without blocking
 // ========================================================================================

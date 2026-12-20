@@ -95,6 +95,8 @@ function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
             ok = step("stage $s",
                 () -> if s == "pytools"
                     stage_pytools(work)
+                elseif s == "design"
+                    stage_design(work)
                 elseif s == "tui"
                     stage_tui(work)
                 elseif s == "trace"

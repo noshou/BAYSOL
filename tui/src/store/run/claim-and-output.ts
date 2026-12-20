@@ -20,6 +20,7 @@ import { bufferFile } from "../buffer.js"
 import { dataJsonFile, dataTsvFile } from "../data/data.js"
 import { packState } from "../packs.js"
 import {
+    accepted,
     CLAIM_FILE,
     extractGenerated,
     extractModels,
@@ -37,6 +38,7 @@ import {
     runDirOf,
     settleRun,
     startLockName,
+    topologies,
 } from "../projects/projects.js"
 import {
     copyReferences,
@@ -213,8 +215,8 @@ export function stageModels(
         if (state.kind !== "packed") return undefined
         const folder = runModelsFolder(runDir)
         rmSync(folder, { recursive: true, force: true })
-        const names = [...state.names].sort()
-        extractModels(projectDir, names, folder)
+        const names = state.names.filter(accepted).sort()
+        extractModels(projectDir, [...names, ...topologies(projectDir, names)], folder)
         const used = new Set<string>(RESERVED_MODEL_NAMES)
         const entries = names.map((file) => {
             const path = join(folder, file)

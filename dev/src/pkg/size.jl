@@ -75,6 +75,7 @@ function size_component(rel::AbstractString)::String
     base = basename(rel)
     startswith(base, "libLLVM") && return "libLLVM"
     startswith(rel, "lib/pytools/") && return "Python tools (lib/pytools)"
+    startswith(rel, "lib/design/") && return "design tools (lib/design)"
     base == exe("baysol") && return "baysol (Julia code, compiled in)"
     base == exe("baysol-tui") && return "Node and TUI (baysol-tui)"
     top = first(split(rel, '/'))

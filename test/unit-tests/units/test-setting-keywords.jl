@@ -337,7 +337,7 @@ end
     @testset "the table covers the catalog exactly" begin
         @test allunique(r.setting for r in rows)
         @test Set(r.setting for r in rows) == Set(_settingNames())
-        @test length(rows) == 102
+        @test length(rows) == 105
     end
 
     @testset "the keyword exists where the table says" begin
@@ -348,6 +348,9 @@ end
                 @test r.keyword in kws(BAYSOL.runModel)
             elseif r.entry === :results
                 @test r.keyword in kws(BAYSOL.results)
+            elseif r.entry === :design
+                # the design input of a model: a keyword of runProject alone
+                @test !(r.keyword in kws(BAYSOL.results))
             elseif r.entry === :runProject
                 # a switch of the run alone (checked through runProject's overrides, in
                 # tui/test/run-project.test.jl)
@@ -366,12 +369,12 @@ end
         @test :font in kws(BAYSOL.results)
         # checked keywords (the new ones) are exactly the ones validated at the entry
         @test all(
-            r -> r.entry in (:seedModel, :runModel, :results),
+            r -> r.entry in (:seedModel, :runModel, :results, :design),
             filter(r -> r.check, rows),
         )
         # the 30 that had no keyword, 6 data ones, the memory headroom, the terminal plot
-        # sizes, the plot dir, the compiler, the dpi
-        @test count(r -> r.check, rows) == 41
+        # sizes, the plot dir, the compiler, the dpi, the three of a design input
+        @test count(r -> r.check, rows) == 44
     end
 
     defaults = defaultSettings()

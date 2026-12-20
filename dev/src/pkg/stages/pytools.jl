@@ -171,11 +171,11 @@ const GUEST_BUILD_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbi
 const GUEST_WSL_NAME = "baysol-build"
 
 """
-    run_in_rootfs(folder, script; outputs, store, log, backend = guest_backend())
+    run_in_rootfs(folder, script; outputs, store, log, rootfs, backend = guest_backend())
 
-Runs the `sh` text `script` as root in a fresh [`PYTOOLS_ROOTFS`](@ref). The files of
-`folder` are at `/mnt/host`; the entries `outputs` that the script writes there are in
-`folder` afterwards. `store` keeps the downloads, `log` gets the script's output. The
+Runs the `sh` text `script` as root in a fresh `rootfs` ([`PYTOOLS_ROOTFS`](@ref)). The
+files of `folder` are at `/mnt/host`; the entries `outputs` that the script writes there are
+in `folder` afterwards. `store` keeps the downloads, `log` gets the script's output. The
 system is removed again.
 
 # Returns
@@ -185,7 +185,7 @@ system is removed again.
 `ToolError` when this machine has no way to run it or the script fails.
 """
 function run_in_rootfs(folder, script; outputs, store, log,
-    backend::Symbol = guest_backend())
+    rootfs = PYTOOLS_ROOTFS, backend::Symbol = guest_backend())
     cr = cleanroom_module()
     need(
         backend !== :none,
@@ -193,8 +193,8 @@ function run_in_rootfs(folder, script; outputs, store, log,
         " (or build on WSL with wsl.exe reachable)",
     )
     mkpath(store)
-    backend === :wsl && return run_in_wsl(folder, script; outputs, log)
-    rootfs_file = cr.ensure_rootfs(PYTOOLS_ROOTFS, store)
+    backend === :wsl && return run_in_wsl(folder, script; outputs, log, rootfs)
+    rootfs_file = cr.ensure_rootfs(rootfs, store)
     root = folder * "-root"
     scratch = mkpath(folder * "-scratch")
     cr.userns_remove(root)
@@ -216,7 +216,7 @@ The WSL route of [`run_in_rootfs`](@ref): the distribution cannot see the file s
 the build machine, so the files go in and come out as `tar` streams (which keep the modes
 and links that a Windows drive would lose).
 """
-function run_in_wsl(folder, script; outputs, log)
+function run_in_wsl(folder, script; outputs, log, rootfs = PYTOOLS_ROOTFS)
     cr = cleanroom_module()
     exe_path = Platform.wsl_exe()
     host = cr.wsl_host(exe_path)
@@ -226,7 +226,7 @@ function run_in_wsl(folder, script; outputs, log)
         "the distribution $name exists: `wsl --unregister $name` first",
     )
     windows_side = mkpath(cr.wsl_cache(exe_path))    # `wsl --import` needs a Windows path
-    rootfs_file = cr.ensure_rootfs(PYTOOLS_ROOTFS, windows_side)
+    rootfs_file = cr.ensure_rootfs(rootfs, windows_side)
     vhd = joinpath(windows_side, "vhd-" * name)
     rm(vhd; recursive = true, force = true)
     mkpath(vhd)

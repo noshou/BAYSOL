@@ -207,8 +207,7 @@ on a developer's own machine. The steps run in this order:
 1. **deps**: `bysl deps --yes` installs the missing required tools. It never runs a command that
    needs administrator rights.
 2. **packages**: instantiates the Julia packages of `dev`, `test`, `docs`, `setup-wizard`
-   and `tui/julia`. A fresh runner has none of them. A package that does not precompile
-   fails this step at once (`Pkg.precompile()`), not hours later in the build.
+   and `tui/julia`. A fresh runner has none of them.
 3. **tool-tests**: `bysl test`.
 4. **unit-tests**: `bysl unit`.
 5. **tui-tests**: `npm test` in the folder `tui/`.
@@ -279,7 +278,7 @@ in the same way on a third runner (it runs only when `continue` stopped). The th
 stops.
 
 To test the route, push a branch `gh-ci/<stamp>-<system>__handover=<part>` by hand. The part
-is a stage (`pytools`, `tui`, `trace`, `julia`) or one trace fit (`fit.SASDAH5`).
+is a stage (`pytools`, `design`, `tui`, `trace`, `julia`) or one trace fit (`fit.SASDAH5`).
 
 ## GitHub deletes each runner
 

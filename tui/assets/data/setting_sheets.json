@@ -171,6 +171,18 @@
       {
        "name": "ADD_HYDROGENS",
        "description": "Whether hydrogens are added (PROPKA and pdb2pqr); no fits the structure as it is, with the hydrogens it carries."
+      },
+      {
+       "name": "ENSEMBLE",
+       "description": "How the frames of an oxDNA trajectory are fitted: average fits one curve, the mean intensity of the frames; individual fits each frame."
+      },
+      {
+       "name": "DESIGN_LATTICE",
+       "description": "Lattice of a cadnano design: sq (square) or he (honeycomb). auto reads it from the helix length."
+      },
+      {
+       "name": "DESIGN_PLATFORM",
+       "description": "OpenMM platform that minimizes a design: CPU, or a GPU with OpenCL or CUDA."
       }
      ]
     },

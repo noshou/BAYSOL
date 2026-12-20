@@ -366,6 +366,7 @@ function seedModel(
             (dummy.n > 0 ? "; $(dummy.n) dummy-like residues (undefined behaviour)" : "")
 
         hpath = path
+        addHydrogens &= !MolecularStructure._carriesHydrogens(molSrc)
         if addHydrogens
             tStage = tick()
             choice = Hydrogenator.hydrogenationChoice(infos, path)
@@ -444,43 +445,49 @@ function seedModel(
                        ) * "]",
             )
         end
-        mol = timed!(log, :static, 1, "loadMolecule") do
+        # The frames of an ensemble after the first are loaded as they are: the design
+        # chain built them with their hydrogens.
+        paths =
+            molSrc isa MolecularStructure._FrameSource ?
+            [hpath; molSrc.paths[2:end]] : [hpath]
+        mols = timed!(log, :static, 1, "loadMolecule") do
             # Without added hydrogens, the hydrogens of the file stay only for a local
             # .pdb: this is how every fit was made before the .cif became canonical.
-            MolecularStructure.loadMolecule(
-                hpath;
-                hydrogens = addHydrogens ||
-                            MolecularStructure._keepsFileHydrogens(molSrc, ck.model),
-            )
+            # The frames of the design chain keep theirs.
+            keep = addHydrogens ||
+                MolecularStructure._keepsFileHydrogens(molSrc, ck.model)
+            [MolecularStructure.loadMolecule(p; hydrogens = keep) for p in paths]
         end
 
         # The accessible surface comes first: the diameter of the whole
         # scatterer cloud fixes the Shannon width and the band limit.
-        shell = timed!(log, :static, 1, "SASA") do
-            sasa(
-            mol; probe = probe, nTarget = nTarget,
-            shellAreaPerPoint = ck.shellAreaPerPoint,
-            shellMinPoints = ck.shellMinPoints, shellSample = ck.shellSample,
-            sasaNOcc = ck.sasaNOcc, beadRayRange = ck.beadRayRange,
-            beadRayDirs = ck.beadRayDirs
-)
+        shells = timed!(log, :static, 1, "SASA") do
+            [
+                sasa(
+                    mol; probe = probe, nTarget = nTarget,
+                    shellAreaPerPoint = ck.shellAreaPerPoint,
+                    shellMinPoints = ck.shellMinPoints, shellSample = ck.shellSample,
+                    sasaNOcc = ck.sasaNOcc, beadRayRange = ck.beadRayRange,
+                    beadRayDirs = ck.beadRayDirs,
+                ) for mol in mols
+            ]
         end
-        info  = timed!(
-        log, :static, 1, "shannon (diameter, binning)"
-) do
-            D = DataGrid.cloudDiameter(
-            hcat(MolecularStructure.coordsCartesian(mol), shell[1])
-)
+        info = timed!(log, :static, 1, "shannon (diameter, binning)") do
+            D = maximum(
+                DataGrid.cloudDiameter(
+                    hcat(MolecularStructure.coordsCartesian(mol), shell[1]),
+                ) for (mol, shell) in zip(mols, shells)
+            )
             DataGrid.shannonData(
-            qvals,
-            iExp,
-            σ_exp;
-            D = D,
-            rebin = rebin,
-            maxBinBias = maxBinBias,
-            lMax = lMax,
-            dropNonpositive = dropNonpositive
-)
+                qvals,
+                iExp,
+                σ_exp;
+                D = D,
+                rebin = rebin,
+                maxBinBias = maxBinBias,
+                lMax = lMax,
+                dropNonpositive = dropNonpositive,
+            )
         end
         # Fewer than 3 points cannot fit the scale and the background.
         length(info.q) >= 3 || throw(
@@ -512,19 +519,22 @@ function seedModel(
 
         # Forward model.
         fw = timed!(log, :static, 1, "forwardCache") do
-            Scattering.forwardCache(
-                mol,
-                info.q,
-                info.lMax,
-                energy;
-                chunk = blmChunk,
-                thickness = thickness,
-                probe = probe,
-                nTarget = nTarget,
-                shell = shell,
-                memoryHeadroom = ck.memoryHeadroom,
-                stageLog = log,
-            )
+            caches = [
+                Scattering.forwardCache(
+                    mol,
+                    info.q,
+                    info.lMax,
+                    energy;
+                    chunk = blmChunk,
+                    thickness = thickness,
+                    probe = probe,
+                    nTarget = nTarget,
+                    shell = shell,
+                    memoryHeadroom = ck.memoryHeadroom,
+                    stageLog = log,
+                ) for (mol, shell) in zip(mols, shells)
+            ]
+            Scattering._meanCache(caches)
         end
 
         return timed!(log, :static, 1, "seedSampler (priors, WLS)") do

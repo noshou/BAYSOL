@@ -269,7 +269,7 @@ export function ModelsScreen({
                     <PathPrompt
                         key={fieldKey}
                         maxLength={MAX_PATH_TYPED}
-                        placeholder="full absolute path of a .cif or .pdb file"
+                        placeholder="full absolute path of a structure or design file"
                         suggest={suggestModelPaths}
                         error={problem}
                         onSubmit={submit}

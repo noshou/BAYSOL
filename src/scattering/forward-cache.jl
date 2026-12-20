@@ -176,6 +176,28 @@ struct ForwardCache
 end
 
 """
+The cache of the mean intensity of `caches`, one for each frame of an ensemble, all on the
+same q values and band limit. I(q) is linear in the Gram matrix, so the mean of the
+matrices gives the mean of the intensities.
+
+# Returns
+The cache.
+
+# Exceptions
+- `ArgumentError`: no cache, or caches of different grids or atom counts.
+"""
+function _meanCache(caches::Vector{ForwardCache})::ForwardCache
+    isempty(caches) && throw(ArgumentError("_meanCache: no cache"))
+    a = first(caches)
+    all(c -> c.qvals == a.qvals && c.lMax == a.lMax && c.nAtoms == a.nAtoms, caches) ||
+        throw(ArgumentError("_meanCache: the frames differ in q values, lMax or atoms"))
+    length(caches) == 1 && return a
+    G = sum(c -> c.G, caches) ./ length(caches)
+    rM = sum(c -> c.rM, caches) / length(caches)
+    return ForwardCache(G, _packGram(G), a.qvals, rM, a.formFactorLog, a.nAtoms, a.lMax)
+end
+
+"""
 The static build does not fit in the free memory: even a block of one q value
 ([`forwardCache`](@ref)) needs more than `Platform.free_memory()` minus the headroom
 (`MEMORY_HEADROOM`, percent of the total memory).
