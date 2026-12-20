@@ -117,6 +117,10 @@ jobs:
           restart_step_counter = 1
           refresh_vel = 1
           INPUT
-          "$oxdna" input_min
+          "$oxdna" input_min || {
+              [ "$RUNNER_OS" = Windows ] &&
+                  gdb -batch -ex run -ex bt --args "$oxdna" input_min
+              exit 1
+          }
           python all-atom.py design.json.top relaxed.dat out.cif 10 200 CPU
           test -s out.cif
