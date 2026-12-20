@@ -678,7 +678,7 @@ test("models: an oxDNA configuration keeps its topology and its built files", ()
     assert.equal(topologyOf("a.cif"), undefined)
 })
 
-test("models: a configuration needs its topology; the picker offers the design files", () => {
+test("models: a configuration needs its topology; all extensions are accepted", () => {
     const src = tempDir("model-top")
     const dat = join(src, "run.dat")
     writeFileSync(dat, "t = 0\n")

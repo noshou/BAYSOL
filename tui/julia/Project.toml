@@ -1,6 +1,6 @@
 name = "BAYSOLRun"
 uuid = "ddc2d533-6b3e-4051-a2d8-71ee69d924c4"
-version = "0.6.1"
+version = "0.7.0"
 entryfile = "src/baysol-run.jl"
 
 [deps]

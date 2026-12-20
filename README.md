@@ -6,7 +6,7 @@ fitting them to a single point, and fits CRYSOL's excluded-volume correction for
 curve, a 3D structure (PDB or mmCIF) and the buffer recipe. It returns the fit parameters with
 their uncertainties, not one best guess.
 
-**Current release: 0.6.1 (`manegre`)**, a pre-release. See [Known bugs](guides/known-bugs.md).
+**Current release: 0.7.0 (`acide_désoxyribonucléique`)**, a pre-release. See [Known bugs](guides/known-bugs.md).
 
 ## Where to start
 
