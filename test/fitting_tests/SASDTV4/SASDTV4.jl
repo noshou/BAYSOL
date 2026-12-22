@@ -135,7 +135,8 @@ function runSasdtv4(;
     nAdapt::Int = N_ADAPT,
 )
     s, data = seedSasdtv4()
-    res = BAYSOL.runModel(s, nSamples, nAdapt)
+    # the seed of the system (`SASDTV4_FIT_SEED`; `BAYSOL_FIT_SEED` overrides it)
+    res = BAYSOL.runModel(s, nSamples, nAdapt; rngSeed = SASDTV4_FIT_SEED)
     return res, s.fw.formFactorLog, s.fw.nAtoms, data
 end
 

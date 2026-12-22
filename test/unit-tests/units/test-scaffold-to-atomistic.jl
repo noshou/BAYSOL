@@ -8,7 +8,7 @@ using Test
 using BAYSOL.Hydrogenator: scaffoldFormat, scaffoldFrames, scaffoldTopology,
     isScaffoldInput,
     _interaction, _relaxInput, _splitFrames, _scaffoldManifest, _scaffoldTag,
-    _cadnanoLattice, _cpuThreads,
+    _cadnanoLattice, _cpuThreads, _formatArgs, _SCAFFOLD_SCRIPTS, convertScaffold,
     buildScaffold, ox2cif, ScaffoldTools, ScaffoldError
 using BAYSOL.Scattering: ForwardCache, _meanCache, intensityTerms
 
@@ -17,8 +17,27 @@ using BAYSOL.Scattering: ForwardCache, _meanCache, intensityTerms
         file(name, text) = (write(joinpath(dir, name), text); joinpath(dir, name))
         @test scaffoldFormat(file("a.json", "{\"vstrands\": []}")) === :cadnano
         @test scaffoldFormat(file("b.json", "{\"helices\": []}")) === :scadnano
-        @test scaffoldFormat(file("c.json", "{}")) === :tiamat
-        @test scaffoldFormat("d.sc") === :scadnano
+        @test scaffoldFormat(file("c.dnajson", "{}")) === :tiamat
+        @test scaffoldFormat(file("d.sc", "{\"helices\": [{}]}")) === :scadnano
+        # a file that is not a scaffold fails at once, and its message names the file
+        message(f) =
+            try
+                scaffoldFormat(f)
+                ""
+            catch err
+                err isa ScaffoldError || rethrow()
+                err.msg
+            end
+        @test occursin("c.json is not a scaffold file", message(file("c.json", "{}")))
+        @test occursin("x.json is not valid JSON", message(file("x.json", "{\"a\"")))
+        @test occursin("top level is not an object", message(file("y.json", "[1, 2]")))
+        @test occursin("no `helices` list", message(file("z.sc", "{\"helices\": 3}")))
+        @test occursin("not valid JSON", message(file("w.dnajson", "nope")))
+        # a list that is not a list does not make a cadnano file
+        @test occursin(
+            "v.json is not a scaffold",
+            message(file("v.json", "{\"vstrands\": 1}")),
+        )
         @test scaffoldFormat("e.cndo") === :cando
         @test scaffoldFormat("f.pdb") === nothing
         @test _interaction(file("dna.top", "2 1\n1 A -1 1\n1 T 0 -1\n")) == "DNA2"
@@ -31,6 +50,53 @@ using BAYSOL.Scattering: ForwardCache, _meanCache, intensityTerms
     text = _relaxInput(:md, "t.top", "c.dat", "l.dat"; interaction = "RNA2")
     @test occursin("interaction_type = RNA2\n", text)
     @test occursin("thermostat = langevin\n", text)
+end
+
+@testset "scaffold chain: every converter, with a stand-in program" begin
+    mktempdir() do dir
+        # The stand-in is a Julia script under the name of each converter: it records its
+        # arguments and writes a topology and a configuration, as tacoxDNA does.
+        src = joinpath(dir, "src")
+        mkpath(src)
+        body = join(
+            [
+                "name = splitext(ARGS[1])[1]",
+                "write(\"args.txt\", join(ARGS, \" \"))",
+                "write(name * \".top\", \"1 1\\n1 A -1 -1\\n\")",
+                "write(name * \".oxdna\", \"t = 0\\n\")",
+            ], "\n")
+        for script in values(_SCAFFOLD_SCRIPTS)
+            write(joinpath(src, script), body)
+        end
+        tools = ScaffoldTools(joinpath(Sys.BINDIR, Base.julia_exename()), src)
+        inputs = Dict(
+            :cadnano => "a.json", :scadnano => "a.sc", :cando => "a.cndo",
+            :rpoly => "a.rpoly", :vhelix => "a.ma", :tiamat => "a.dnajson",
+            :pdb => "a.pdb", :lammps => "a.lmp", :xyz => "a.xyz",
+        )
+        @test Set(keys(inputs)) == Set(keys(_SCAFFOLD_SCRIPTS))
+        for (format, name) in inputs
+            input = joinpath(dir, name)
+            write(input, format === :cadnano ? "{\"vstrands\": []}" : "{}")
+            work = joinpath(dir, "work-" * String(format))
+            args = format === :cadnano ? ["sq"] : _formatArgs(format, input, "auto")
+            top, conf = convertScaffold(tools, format, input, work; args)
+            @test basename(top) == splitext(name)[1] * ".top"
+            @test basename(conf) == splitext(name)[1] * ".oxdna"
+            @test split(read(joinpath(work, "args.txt"), String)) == [name; args]
+        end
+        @test_throws ScaffoldError convertScaffold(tools, :nope, "a.json", dir)
+        @test _formatArgs(:pdb, "", "auto") == ["53"]
+        @test _formatArgs(:xyz, "", "auto") == ["--dsDNA", "--open"]
+        @test _formatArgs(:cando, "", "auto") == String[]
+        rna = joinpath(dir, "rna.dnajson")
+        write(rna, "{\"molecule\": \"RNA\"}")
+        @test _formatArgs(:tiamat, rna, "auto") ==
+              ["--molecule=RNA", "--tiamat-version=2"]
+        dna = joinpath(dir, "dna.dnajson")
+        write(dna, "{\"molecule\": \"DNA\"}")
+        @test _formatArgs(:tiamat, dna, "auto")[1] == "--molecule=DNA"
+    end
 end
 
 @testset "scaffold chain: the CPU threads of OpenMM" begin

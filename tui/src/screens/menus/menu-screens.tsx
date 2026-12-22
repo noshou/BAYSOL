@@ -63,6 +63,7 @@ import {
     brokenNames,
     builtModels,
     createProject,
+    damagedProjectsNotice,
     deleteProject,
     dropBuiltModels,
     hasRuns,
@@ -817,7 +818,9 @@ export function MainMenu(): ReactNode {
     const { suspendTerminal } = useApp()
     const [overlay, setOverlay] = useState<Overlay>(null)
     const [error, setError] = useState<string>()
-    const [notice, setNotice] = useState<string>()
+    const [notice, setNotice] = useState<string | undefined>(() =>
+        damagedProjectsNotice(projectsDir()),
+    )
     // every notice is a problem but the confirmation of a deletion
     const [noticeIsError, setNoticeIsError] = useState(true)
     const [newLegend, setNewLegend] = useState<LegendItem[]>([])

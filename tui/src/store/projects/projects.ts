@@ -35,6 +35,7 @@ export {
 export {
     brokenNames,
     createProject,
+    damagedProjectsNotice,
     deleteProject,
     InvalidNameError,
     inProject,

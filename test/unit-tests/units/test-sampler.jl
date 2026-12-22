@@ -43,7 +43,11 @@ const SMPL_E     = 9000.0
 const SMPL_LMAX  = 3
 const SMPL_CHUNK = UInt64(4)
 
-smplFw() = forwardCache(smplMol(), SMPL_Q, SMPL_LMAX, SMPL_E; chunk = SMPL_CHUNK)
+# The memory is given, so that the free memory of the machine never decides this test.
+smplFw() = forwardCache(
+    smplMol(), SMPL_Q, SMPL_LMAX, SMPL_E; chunk = SMPL_CHUNK,
+    memory = () -> (64 * 2^30, 64 * 2^30),
+)
 
 # Buffer only: the measured macromolecule is never
 # a solute (see BulkElectronDensity.Solute).

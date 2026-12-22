@@ -35,7 +35,11 @@ A `Seed` on the toy helix with synthetic data (ξ_TRUE,
 c1 = 1.1) at ~1 % noise: smooth, well-posed, fast.
 """
 function sdgSeed(; relNoise = 0.01)
-    fw = forwardCache(sdgMol(), SDG_Q, 3, 9000.0; chunk = UInt64(4))
+    # The memory is given, so that the free memory of the machine never decides this test.
+    fw = forwardCache(
+        sdgMol(), SDG_Q, 3, 9000.0; chunk = UInt64(4),
+        memory = () -> (64 * 2^30, 64 * 2^30),
+    )
     y = referenceIntensity(fw, 1.7, 0.3, CRYSOL_SOLVENT_DENSITY, (1.05, -0.05, -1.0), 1.1)
     σ = max.(abs.(y) .* relNoise, 1.0e-6)
     Random.seed!(0x5D6)

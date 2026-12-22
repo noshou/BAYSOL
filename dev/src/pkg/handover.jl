@@ -26,6 +26,7 @@ const EXPECTED_SECONDS = Dict(
     "trace" => 2700,
     "fit" => 2700,
     "trace-step" => 1200,
+    "trace-run" => 3000,
     "julia" => 7800,
     "bundle" => 2400,
 )

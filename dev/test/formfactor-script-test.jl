@@ -97,7 +97,9 @@ end
     dir = mktempdir()
     make_source(joinpath(dir, "good.sqlite"), "[2.31, 1.02, 1.5886, 0.865, 0.2156]")
     make_source(joinpath(dir, "bad.sqlite"), "[1, 2, 3]")
-    extract(joinpath(dir, "good.sqlite"), joinpath(dir, "keep.sqlite3"))
+    made, made_out = extract(joinpath(dir, "good.sqlite"), joinpath(dir, "keep.sqlite3"))
+    @test made
+    made || println(made_out)
     before = read(joinpath(dir, "keep.sqlite3"))
     ok, out = extract(joinpath(dir, "bad.sqlite"), joinpath(dir, "keep.sqlite3"))
     @test !ok && occursin("expected 5 amplitudes", out)

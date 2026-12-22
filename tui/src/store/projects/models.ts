@@ -2,7 +2,7 @@
 
 // Models: the model files of a project, and the generated files written in the background.
 
-import { lstatSync, mkdirSync, statSync } from "node:fs"
+import { lstatSync, mkdirSync, readFileSync, statSync } from "node:fs"
 import { basename, join } from "node:path"
 import {
     extractNamesSync,
@@ -154,11 +154,45 @@ const ONLY_STRUCTURES = {
     message: "only structure or scaffold files",
 }
 
+/** The extensions of a scaffold file that is JSON text. */
+const JSON_SCAFFOLDS = new Set(["json", "sc", "scadnano", "dnajson"])
+
+/**
+ * What is wrong with the JSON of a scaffold file, found before the file is added, so that a
+ * file of another kind fails here and not in the middle of a run. A `.json` is a cadnano
+ * file (a `vstrands` list) or a scadnano file (a `helices` list). A `.sc` or `.scadnano`
+ * needs `helices`. A `.dnajson` needs only an object. The same rules as `scaffoldFormat`
+ * in Julia.
+ *
+ * @param path - the file, which exists and can be read.
+ * @returns a short message (42 characters at most), or `undefined` if it is fine or is
+ *     not a JSON scaffold.
+ */
+function scaffoldJsonProblem(path: string): string | undefined {
+    const extension = extensionOf(path)
+    if (!JSON_SCAFFOLDS.has(extension)) return undefined
+    let value: unknown
+    try {
+        value = JSON.parse(readFileSync(path, "utf8"))
+    } catch {
+        return "not valid JSON"
+    }
+    if (typeof value !== "object" || value === null || Array.isArray(value))
+        return "the JSON is not an object"
+    const lists = (key: string) => Array.isArray((value as Record<string, unknown>)[key])
+    if (extension === "dnajson") return undefined
+    if (extension === "json")
+        return lists("vstrands") || lists("helices")
+            ? undefined
+            : "no vstrands or helices list"
+    return lists("helices") ? undefined : "a scadnano file needs helices"
+}
+
 /**
  * What is wrong with a path as the file to add as a model.
  *
  * The checks run in this order: empty, not absolute, not there, a folder, the wrong
- * kind of file, not readable, name taken.
+ * kind of file, not readable, a scaffold file that is not valid, name taken.
  *
  * @param path - the path typed.
  * @param existing - the names of the models there are.
@@ -170,6 +204,8 @@ export function modelPathProblem(
 ): string | undefined {
     const problem = checkPath(path, 42, ONLY_STRUCTURES)
     if (problem !== undefined) return problem
+    const content = scaffoldJsonProblem(path)
+    if (content !== undefined) return content
     const top = topologyOf(path)
     if (top !== undefined && checkPath(top, 42) !== undefined)
         return "needs its .top file beside it"

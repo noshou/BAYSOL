@@ -365,7 +365,7 @@ end
     c = stepnamed(steps, "(c)").script
     @test occursin("EH=\$(mktemp -d)", c)
     @test occursin("env -i HOME=\"\$EH\" PATH=", c) && !occursin("'\$EH'", c)
-    @test occursin("version; rc=\$?", c)
+    @test occursin("version 2>&1); rc=\$?", c)   # a variable, never a shared file
     @test occursin("/home/tester/baysol-clean/baysol/baysol", c)
     @test occursin("--keep --no-setup", stepnamed(steps, "(b) the").script)
     # the fit is skipped with a reason when no workload is given

@@ -95,7 +95,7 @@ function want(code::Int, markers::Vector{String} = String[])
 end
 
 """
-    retry_script(body; attempts = 3, pause = 20) -> String
+    retry_script(body; attempts = 5, pause = 45) -> String
 
 Shell text that runs `body` until the last command of it exits 0, at most `attempts`
 times and `pause` seconds apart, then exits with the status of the last try. A package
@@ -103,7 +103,7 @@ repository of a rolling distribution can be out of sync for a short time (openSU
 Tumbleweed: a metadata file "not found on medium"). A repository that stays broken still
 fails the step.
 """
-function retry_script(body::AbstractString; attempts::Integer = 3, pause::Real = 20)::String
+function retry_script(body::AbstractString; attempts::Integer = 5, pause::Real = 45)::String
     return join(
         [
             "try=1",
@@ -271,9 +271,13 @@ function scenario(t; installer::AbstractString, workload = nothing,
             "EH=\$(mktemp -d)",
             "for i in first next; do",
             "  s=\$(date +%s%N)",
-            "  env -i HOME=\"\$EH\" PATH=" * GUEST_PATH * " BAYSOL_IN_TERMINAL=1 " *
-            sq(bin) * " version; rc=\$?",
+            # the output goes into a variable: a helper process that outlives the run
+            # (the mount of the image) can never write into the middle of the next line
+            "  out=\$(env -i HOME=\"\$EH\" PATH=" * GUEST_PATH *
+            " BAYSOL_IN_TERMINAL=1 " *
+            sq(bin) * " version 2>&1); rc=\$?",
             "  e=\$(date +%s%N)",
+            "  printf '%s\\n' \"\$out\"",
             "  echo \"TIME \$i \$(( (e - s) / 1000000 )) ms rc=\$rc\"",
             "done",
             "rm -rf \"\$EH\"",

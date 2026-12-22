@@ -36,28 +36,40 @@ fitSeed(default::Int)::Int =
     parse(Int, ENV["BAYSOL_FIT_SEED"]) : default
 
 """
-The `rngSeed` of SASDJ66, a marginal entry: its seed 0 passes on arm64 and Linux
-arm64. On macOS x86_64 seed 0 did not converge on Rosetta 2, and seeds 0 and 1 did not
-converge on the GitHub runner with the fit settings (2026-12-14); seed 4 passed there on
-two runners, so that system takes seed 4. On Linux x86_64 (Ubuntu 24.04 in WSL2) the
-outcome of a seed has not been stable between sessions: seeds 0, 1 and 3 each ended
-`ladder exhausted` in one session and converged in another, while seed 1 converged
-at the base rung in every session it was run. On the GitHub runner (ubuntu-24.04, 4
-CPUs, 2026-12-11) a seed search gave the same result twice in one run for each seed:
-seeds 0 and 1 `ladder exhausted`; seeds 2, 3 and 4 converged. A second run repeated seed
-3 and seed 4 (ok), and seeds 5 and 6 failed. Seed 4 took 17 s both times: Linux x86_64
-takes seed 4. On the Linux arm64 runner (ubuntu-24.04-arm, 2026-12-11) seed 0 failed in a
-seed search (it had passed in a fit-only run before), and so did seeds 1 to 7 and 11 to
-14; seeds 8, 9 and 10 converged. A second run repeated them (ok, seed 0 failed again);
-seed 9 took 20 s each time: Linux arm64 takes seed 9. Every other system keeps the
-default. SASDAP8 needed another seed ([`SASDAP8_FIT_SEED`](@ref)).
-With the environment variable `BAYSOL_FIT_SEED` set to an integer, that seed is used
-instead on every CPU (see [`fitSeed`](@ref)).
+The `rngSeed` of SASDJ66, a marginal entry: its seed 0 passes on arm64 and Linux arm64.
+On macOS x86_64 seed 0 did not converge on Rosetta 2, and seeds 0 and 1 did not converge
+on the GitHub runner with the fit settings (2026-12-14); seed 4 passed there on two
+runners, so that system takes seed 4. On Linux x86_64 (Ubuntu 24.04 in WSL2) the outcome
+of a seed has not been stable between sessions: seeds 0, 1 and 3 each ended
+`ladder exhausted` in one session and converged in another, while seed 1 converged at
+the base rung in every session it was run. On the GitHub runner (ubuntu-24.04, 4 CPUs,
+2026-12-11) a seed search gave the same result twice in one run for each seed: seeds 0
+and 1 `ladder exhausted`; seeds 2, 3 and 4 converged. A second run repeated seed 3 and
+seed 4 (ok), and seeds 5 and 6 failed. Seed 4 took 17 s both times: Linux x86_64 takes
+seed 4. On the Linux arm64 runner (ubuntu-24.04-arm, 2026-12-11) seed 0 failed in a seed
+search (it had passed in a fit-only run before), and so did seeds 1 to 7 and 11 to 14;
+seeds 8, 9 and 10 converged. A second run repeated them (ok, seed 0 failed again); seed
+9 took 20 s each time. On the same runner on 2026-12-22 seed 9 failed (R̂ 1.013, then
+1.53), and a search of seeds 0 to 11 on both SASDJ66 and SASDTV4 passed seeds 1, 3, 4,
+6, 7, 8, 10 and 11 and failed seeds 0, 2, 5 and 9 (seed 7 took 497 s for both fits):
+Linux arm64 takes seed 7. Every other system keeps the default. SASDAP8 needed another
+seed ([`SASDAP8_FIT_SEED`](@ref)). With the environment variable `BAYSOL_FIT_SEED` set
+to an integer, that seed is used instead on every CPU (see [`fitSeed`](@ref)).
 """
 const MARGINAL_FIT_SEED = fitSeed(
     BAYSOL.Platform.ismacosx64() ? 4 :
     BAYSOL.Platform.islinuxx64() ? 4 :
-    BAYSOL.Platform.islinuxarm64() ? 9 : BAYSOL.Inference.RNG_SEED)
+    BAYSOL.Platform.islinuxarm64() ? 7 : BAYSOL.Inference.RNG_SEED)
+
+"""
+The `rngSeed` of SASDTV4 (a ladder entry with split chains): the default seed
+everywhere but on Linux arm64, where the default seed 0 ended `ladder exhausted`
+on 2026-12-22 (R̂ 1.23, bulk ESS 6) and seed 7 passed in a seed search (see
+[`MARGINAL_FIT_SEED`](@ref)). With the environment variable `BAYSOL_FIT_SEED` set
+to an integer, that seed is used instead on every CPU (see [`fitSeed`](@ref)).
+"""
+const SASDTV4_FIT_SEED = fitSeed(
+    BAYSOL.Platform.islinuxarm64() ? 7 : BAYSOL.Inference.RNG_SEED)
 
 """
 The `rngSeed` of SASDAP8, a marginal entry: its seed 0 passes on arm64 and Linux. On

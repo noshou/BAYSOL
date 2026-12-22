@@ -191,7 +191,9 @@ Runs every project of [`WORKLOAD`](@ref) twice for real, each on its own copy un
 which starts the run as the run screen does, with `BAYSOL_TRACE_COMPILE` set so the Julia
 child writes its trace). The traces go to `<dir>/runs`. `<name>.done` marks a run that
 passed, so an interrupted build resumes at the run it was in and runs a failed one again.
-Returns the names of the runs that failed.
+Before each run the build checks the deadline of the job ([`time_for`](@ref)); a run that
+does not fit ends the loop, and the stage stops for a second job. Returns the names of the
+runs that failed.
 """
 function trace_project_runs(work, dir, julia, env)
     root = Common.root()
@@ -206,6 +208,7 @@ function trace_project_runs(work, dir, julia, env)
     for id in WORKLOAD, how in ("cli", "tui")
         name = "$id-$how"
         isfile(joinpath(runs, name * ".done")) && continue
+        time_for("trace-run", "$how run $id") || break
         copy = joinpath(projects, name)
         rm(copy; recursive = true, force = true)
         cp(joinpath(workload, id), copy)
@@ -251,6 +254,7 @@ A `ToolError` when the project does not unpack; file errors.
 function trace_scaffold_run(work, dir, julia, env)::Vector{String}
     runs = mkpath(joinpath(dir, "runs"))
     isfile(joinpath(runs, "scaffold.done")) && return String[]
+    time_for("trace-run", "scaffold run") || return String[]
     project = joinpath(mkpath(joinpath(dir, "projects")), "scaffold")
     rm(project; recursive = true, force = true)
     cp(joinpath(workload_folder(work, nothing), SCAFFOLD_TRACE_PROJECT), project)
@@ -363,6 +367,8 @@ function stage_trace(work)
     time_for("trace-step", "trace-projects") || return true
     append!(broken, trace_project_runs(work, dir, julia, env))
     append!(broken, trace_scaffold_run(work, dir, julia, env))
+    # a run that did not fit before the deadline stops the stage here, for a second job
+    isempty(HANDED_OVER[]) || return true
     time_for("trace-step", "trace-variants") || return true
     trace_output_variants(work, dir, julia, env)
     lines = String[]

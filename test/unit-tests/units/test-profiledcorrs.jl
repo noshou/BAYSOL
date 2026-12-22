@@ -32,7 +32,10 @@ function pcMol()
 end
 
 const PC_Q = collect(range(0.02, 0.35; length = 12))
-pcFw() = forwardCache(pcMol(), PC_Q, 3, 9000.0; chunk = UInt64(4))
+# The memory is given, so that the free memory of the machine never decides this test.
+pcFw() = forwardCache(
+    pcMol(), PC_Q, 3, 9000.0; chunk = UInt64(4), memory = () -> (64 * 2^30, 64 * 2^30),
+)
 
 # ξ = (ρₑ, δρ₁, δρ₂, δρ₃). This toy helix has no
 # cavity beads, so δρ₃ does not affect the curve.

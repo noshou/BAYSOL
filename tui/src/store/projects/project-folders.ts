@@ -206,6 +206,20 @@ export function brokenNames(root: string): string[] {
 }
 
 /**
+ * The notice for the projects that [[listProjects]] hides because their `project.json`
+ * cannot be used, so that a damaged file is named and not just missing from the list.
+ *
+ * @param root - the projects folder.
+ * @returns the notice, or `undefined` if every project folder is fine.
+ */
+export function damagedProjectsNotice(root: string): string | undefined {
+    const names = brokenNames(root)
+    return names.length === 0
+        ? undefined
+        : `project.json unusable, not listed: ${names.join(", ")}`
+}
+
+/**
  * The ids of the projects in a projects folder.
  *
  * @returns the ids, sorted without regard to case; empty if there is none.

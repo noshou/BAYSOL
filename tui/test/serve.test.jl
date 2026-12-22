@@ -66,7 +66,17 @@ end
 @testset "serve: a line that is not a run" begin
     ran = Ref(false)
     runner = (project; kw...) -> (ran[] = true)
-    for bad in ("not json\n", "{}\n", """{"project":"/p"}\n""", "[1,2]\n")
+    for bad in (
+        "not json\n",
+        "{}\n",
+        """{"project":"/p"}\n""",
+        "[1,2]\n",
+        # the keys are there, the values are of the wrong type
+        """{"project":5,"temperature":20,"runDir":"/r"}\n""",
+        """{"project":"/p","temperature":"hot","runDir":"/r"}\n""",
+        """{"project":"/p","temperature":20,"runDir":null}\n""",
+    )
+
         status = redirect_stderr(devnull) do
             serveProject(IOBuffer(bad), IOBuffer(); runner)
         end

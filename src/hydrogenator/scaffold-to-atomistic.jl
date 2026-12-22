@@ -83,33 +83,81 @@ const _SCAFFOLD_SCRIPTS = Dict(
 )
 
 """
+    _scaffoldJson(path[, key]) -> Union{JSON3.Object,Nothing}
+
+The JSON object in the file at `path`. A `ScaffoldError` names the file when the text is not
+JSON or its top level is not an object. With `key`, `nothing` when the object has no list
+of that name.
+"""
+function _scaffoldJson(path::AbstractString)
+    object = try
+        JSON3.read(read(path, String))
+    catch err
+        err isa SystemError && rethrow()
+        throw(ScaffoldError("$(basename(path)) is not valid JSON"))
+    end
+    object isa JSON3.Object || throw(
+        ScaffoldError(
+            "$(basename(path)) is not a scaffold file: its top level is not an object",
+        ),
+    )
+    return object
+end
+
+function _scaffoldJson(path::AbstractString, key::AbstractString)
+    object = _scaffoldJson(path)
+    return _hasList(object, key) ? object : nothing
+end
+
+_hasList(object, key::AbstractString) = get(object, Symbol(key), nothing) isa JSON3.Array
+
+"""
     scaffoldFormat(path) -> Union{Symbol,Nothing}
 
 The scaffold format of the file at `path`, from its extension. A `.json` is told apart by
-its content: cadnano has `vstrands`, scadnano has `helices`, and any other is taken as
-Tiamat. A `.pdb` has no format here: BAYSOL reads it as a structure.
+its content: cadnano has a `vstrands` list and scadnano has a `helices` list. A `.sc`,
+`.scadnano`, `.dnajson` or `.json` file is read as JSON first, so a file that is not JSON,
+not an object, or neither of the two fails here, with its name in the message. A `.pdb`
+has no format here: BAYSOL reads it as a structure.
 
 # Returns
 `:cadnano`, `:scadnano`, `:cando`, `:rpoly`, `:vhelix`, `:tiamat`, `:lammps`, `:xyz`, or
 `nothing`.
 
 # Exceptions
-- `SystemError`: a `.json` cannot be read.
+- `SystemError`: a JSON file cannot be read.
+- `ScaffoldError`: a JSON file is not valid, or is not a scaffold file.
 """
 function scaffoldFormat(path::AbstractString)::Union{Symbol,Nothing}
     ext = lowercase(splitext(path)[2])
-    ext in (".sc", ".scadnano") && return :scadnano
-    ext == ".dnajson" && return :tiamat
+    if ext in (".sc", ".scadnano")
+        _scaffoldJson(path, "helices") === nothing &&
+            throw(
+                ScaffoldError(
+                    "$(basename(path)) is not a scadnano file: it has no `helices` list",
+                ),
+            )
+        return :scadnano
+    end
+    if ext == ".dnajson"
+        _scaffoldJson(path)
+        return :tiamat
+    end
     ext in (".lammps", ".lmp") && return :lammps
     ext == ".xyz" && return :xyz
     ext == ".cndo" && return :cando
     ext == ".rpoly" && return :rpoly
     ext == ".ma" && return :vhelix
     ext == ".json" || return nothing
-    text = read(path, String)
-    occursin("\"vstrands\"", text) && return :cadnano
-    occursin("\"helices\"", text) && return :scadnano
-    return :tiamat
+    object = _scaffoldJson(path)
+    _hasList(object, "vstrands") && return :cadnano
+    _hasList(object, "helices") && return :scadnano
+    throw(
+        ScaffoldError(
+            "$(basename(path)) is not a scaffold file: a cadnano file has a `vstrands` " *
+            "list and a scadnano file has a `helices` list",
+        ),
+    )
 end
 
 """

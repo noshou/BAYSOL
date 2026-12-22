@@ -29,6 +29,7 @@ import {
     addModels,
     brokenNames,
     createProject,
+    damagedProjectsNotice,
     deleteModel,
     deleteProject,
     extractModels,
@@ -387,6 +388,10 @@ test("a broken project folder keeps its name", () => {
     // not listed, but listed as broken; a plain folder is not
     assert.deepEqual(listProjects(root), [])
     assert.deepEqual(brokenNames(root), ["Demo"])
+    assert.equal(
+        damagedProjectsNotice(root),
+        "project.json unusable, not listed: Demo",
+    )
     const existing = entryNames(root)
     const broken = brokenNames(root)
     assert.equal(
@@ -473,6 +478,24 @@ test("paths", () => {
         "only structure or scaffold files",
     )
     assert.equal(modelPathProblem(pdb, ["ONE.pdb"]), "a model with that name exists")
+    // a JSON scaffold is checked when it is added, not in the middle of a run
+    const good = file(src, "a.json", '{"vstrands": []}')
+    assert.equal(modelPathProblem(good, []), undefined)
+    assert.equal(modelPathProblem(file(src, "b.sc", '{"helices": []}'), []), undefined)
+    assert.equal(modelPathProblem(file(src, "c.dnajson", "{}"), []), undefined)
+    assert.equal(modelPathProblem(file(src, "d.json", "{"), []), "not valid JSON")
+    assert.equal(
+        modelPathProblem(file(src, "e.json", "[1]"), []),
+        "the JSON is not an object",
+    )
+    assert.equal(
+        modelPathProblem(file(src, "f.json", "{}"), []),
+        "no vstrands or helices list",
+    )
+    assert.equal(
+        modelPathProblem(file(src, "g.sc", '{"vstrands": []}'), []),
+        "a scadnano file needs helices",
+    )
     for (const m of [
         "use a full absolute path",
         "that is a folder, not a file",

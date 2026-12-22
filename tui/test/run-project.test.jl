@@ -11,7 +11,7 @@ using BAYSOL.Pipeline: _plotStyle
 using Main.BAYSOLRun: JSON3
 using Main.BAYSOLRun: _utcFields, _unixTime, _runStamp, _isoUtc, _parseIsoUtc,
     _parseRunStamp, _localOffset, _localZone, _zoneLabel, _zoneName, _claimRunDir,
-    _projectModels, _noModelsMessage, _readSnapshotData, _liveRun,
+    _projectModels, _noModelsMessage, _readSnapshotData, _liveRun, _readModelList,
     _writeJsonAtomic, RUN_FOLDER, RUN_STALE_S
 
 const _RP_CRAMBIN =
@@ -1516,4 +1516,32 @@ end
         r.entry === :runProject && @test r.keyword in kws
     end
     @test :style in kws
+end
+
+@testset "the model list of a run fails at once when it is damaged" begin
+    mktempdir() do dir
+        file = joinpath(dir, "models.json")
+        message(text) = begin
+            write(file, text)
+            try
+                _readModelList(file)
+                ""
+            catch err
+                err isa ArgumentError || rethrow()
+                err.msg
+            end
+        end
+        good = """[{"name":"a.pdb","path":"/x/a.pdb","size":3,"sha256":"ab"}]"""
+        write(file, good)
+        @test _readModelList(file) ==
+              [(; name = "a.pdb", path = "/x/a.pdb", size = 3, sha256 = "ab")]
+        @test occursin(
+            "models.json of the run is damaged: it is not valid JSON",
+            message("[{"),
+        )
+        @test occursin("it is not a list", message("{}"))
+        @test occursin("an entry is not an object", message("[1]"))
+        @test occursin("needs name, path, size and sha256", message("[{\"name\":\"a\"}]"))
+        @test occursin("needs name", message(replace(good, "3" => "\"3\"")))
+    end
 end

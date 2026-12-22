@@ -101,7 +101,8 @@ const LINUX_TARGETS = [
         )),
     (name = "opensuse-tumbleweed", label = "openSUSE Tumbleweed", manager = :zypper,
         musl = false,
-        refresh = "zypper --non-interactive refresh",
+        refresh = "zypper --non-interactive clean --all && " *
+                  "zypper --non-interactive refresh --force",
         file = "opensuse-tumbleweed-amd64-ea080b0d.tar.gz",
         url = REGISTRY * "opensuse/tumbleweed/blobs/sha256:" *
               "ea080b0d43223113863b641bd9bc7c590e75d9e7e1be65b6d79f4bb41fa50001",

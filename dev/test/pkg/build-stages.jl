@@ -731,6 +731,12 @@ end
     @test P.time_for("fit", "fit B2"; env = at, now = 0.0)
     @test !P.time_for("fit", "fit A1"; env = at, now = 0.0)
     reset()
+    # a project run of the trace stage (the longest section) is checked one by one
+    run = P.EXPECTED_SECONDS["trace-run"]
+    @test P.time_for("trace-run", "cli run A"; env, now = 10000.0 - run)
+    @test !P.time_for("trace-run", "tui run A"; env, now = 10000.0 - run + 1)
+    @test P.HANDED_OVER[] == "tui run A"
+    reset()
     @test issubset(P.STAGES, keys(P.EXPECTED_SECONDS))
 end
 

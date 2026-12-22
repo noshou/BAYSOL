@@ -417,7 +417,7 @@ test("generated files survive an added model and go with their model", async () 
 
 test("after a run that did not finish, only complete scaffold files stay", async () => {
     const project = tempDir()
-    await addModelsAsync(project, [source("ring.json", "{}")])
+    await addModelsAsync(project, [source("ring.json", '{"vstrands": []}')])
     const run = join(tempDir(), "run-u")
     mkdirSync(run)
     stageModels(project, run, tempDir)

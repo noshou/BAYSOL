@@ -6,6 +6,7 @@ Adds hydrogens to structures with pdb2pqr and propka3, run as subprocesses.
 module Hydrogenator
 
 using FastClosures: @closure
+using JSON3: JSON3
 using SHA: sha256
 using ..Runtime: Lazy, force, KeyedCache
 using ..MolecularStructure:

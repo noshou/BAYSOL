@@ -41,13 +41,14 @@ function serveProject(input::IO = stdin, out::IO = stdout; runner = runProject):
     end
     ok =
         spec isa JSON3.Object &&
-        haskey(spec, :project) &&
-        haskey(spec, :temperature) &&
-        haskey(spec, :runDir)
+        get(spec, :project, nothing) isa AbstractString &&
+        get(spec, :temperature, nothing) isa Real &&
+        get(spec, :runDir, nothing) isa AbstractString
     if !ok
         println(
             stderr,
-            "baysol serve: expected one JSON line with project, temperature and runDir",
+            "baysol serve: expected one JSON line with project (text), temperature " *
+            "(number) and runDir (text)",
         )
         return 2
     end

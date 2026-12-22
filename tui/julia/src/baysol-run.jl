@@ -710,11 +710,36 @@ function _snapshotInputs(project::AbstractString, dir::AbstractString)
         ]
         _writeJsonAtomic(file, entries)
     end
-    return [
+    return _readModelList(file)
+end
+
+"""
+    _readModelList(file) -> Vector{NamedTuple}
+
+The models listed in the `models.json` of a run: name, path, size and SHA-256 of each.
+
+# Exceptions
+`ArgumentError` with the file name when the text is not JSON, is not a list, or an entry
+lacks a key or has a value of the wrong type.
+"""
+function _readModelList(file::AbstractString)
+    fail(why) = throw(ArgumentError("$(basename(file)) of the run is damaged: $why"))
+    list = try
+        JSON3.read(read(file, String))
+    catch
+        fail("it is not valid JSON")
+    end
+    list isa JSON3.Array || fail("it is not a list")
+    return map(list) do e
+        e isa JSON3.Object || fail("an entry is not an object")
+        get(e, :name, nothing) isa AbstractString &&
+        get(e, :path, nothing) isa AbstractString &&
+        get(e, :size, nothing) isa Integer &&
+        get(e, :sha256, nothing) isa AbstractString ||
+            fail("an entry needs name, path, size and sha256")
         (; name = String(e.name), path = String(e.path), size = Int(e.size),
             sha256 = String(e.sha256))
-        for e in JSON3.read(read(file, String))
-    ]
+    end
 end
 
 "The SHA-256 of the file `path`, as lower-case hexadecimal."
