@@ -415,7 +415,7 @@ test("generated files survive an added model and go with their model", async () 
     assert.deepEqual([...generatedFiles(project).keys()], [])
 })
 
-test("after a run that did not finish, only complete design files stay", async () => {
+test("after a run that did not finish, only complete scaffold files stay", async () => {
     const project = tempDir()
     await addModelsAsync(project, [source("ring.json", "{}")])
     const run = join(tempDir(), "run-u")

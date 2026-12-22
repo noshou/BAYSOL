@@ -78,8 +78,8 @@ function merge_statements(lines; allowed = nothing)::Vector{String}
     return out
 end
 
-"The environment of every program the trace stage runs: the frozen Python and design tools,
-4 threads. The interface's
+"The environment of every program the trace stage runs: the frozen Python and scaffold
+tools, 4 threads. The interface's
 runs read `BAYSOL_THREADS` (their launcher passes `--threads=auto,1` otherwise, which
 overrides `JULIA_NUM_THREADS`): with 8 threads two of five of them hung for ever under
 Rosetta 2, and the fits and command-line runs at 4 threads never did."
@@ -87,8 +87,6 @@ function trace_env(work)
     return Dict(
         "BAYSOL_PYTOOLS" => joinpath(work, "pytools", "baysol-pytools.dist",
             exe("baysol-pytools")),
-        "BAYSOL_DESIGNTOOLS" => joinpath(work, "design", exe("baysol-design")),
-        "BAYSOL_OXDNA" => joinpath(work, "design", exe("oxDNA")),
         "JULIA_NUM_THREADS" => "4",
         "BAYSOL_THREADS" => "4", fit_env()...)
 end
@@ -233,16 +231,16 @@ function trace_project_runs(work, dir, julia, env)
     return failed
 end
 
-"The `WORKLOAD` project whose curve and buffer the design run takes (DNA)."
-const DESIGN_TRACE_PROJECT = "SASDAN8"
+"The `WORKLOAD` project whose curve and buffer the scaffold run takes (DNA)."
+const SCAFFOLD_TRACE_PROJECT = "SASDAN8"
 
 """
-    trace_design_run(work, dir, julia, env) -> Vector{String}
+    trace_scaffold_run(work, dir, julia, env) -> Vector{String}
 
-Runs one design model through the command line under `--trace-compile`: an oxDNA input of
-two frames (`test/fixtures/design/`, one configuration twice) in place of the models of
-[`DESIGN_TRACE_PROJECT`](@ref). The trace goes to `<dir>/runs/design.jl`, and
-`design.done` marks a run that passed.
+Runs one scaffold model through the command line under `--trace-compile`: an oxDNA input of
+two frames (`test/fixtures/scaffold/`, one configuration twice) in place of the models of
+[`SCAFFOLD_TRACE_PROJECT`](@ref). The trace goes to `<dir>/runs/scaffold.jl`, and
+`scaffold.done` marks a run that passed.
 
 # Returns
 The name of the run when it failed, else nothing in the vector.
@@ -250,29 +248,29 @@ The name of the run when it failed, else nothing in the vector.
 # Exceptions
 A `ToolError` when the project does not unpack; file errors.
 """
-function trace_design_run(work, dir, julia, env)::Vector{String}
+function trace_scaffold_run(work, dir, julia, env)::Vector{String}
     runs = mkpath(joinpath(dir, "runs"))
-    isfile(joinpath(runs, "design.done")) && return String[]
-    project = joinpath(mkpath(joinpath(dir, "projects")), "design")
+    isfile(joinpath(runs, "scaffold.done")) && return String[]
+    project = joinpath(mkpath(joinpath(dir, "projects")), "scaffold")
     rm(project; recursive = true, force = true)
-    cp(joinpath(workload_folder(work, nothing), DESIGN_TRACE_PROJECT), project)
+    cp(joinpath(workload_folder(work, nothing), SCAFFOLD_TRACE_PROJECT), project)
     unpack_references(project)
     models = joinpath(project, "models")
     rm(models; recursive = true, force = true)
     mkpath(models)
-    fixtures = joinpath(Common.root(), "test", "fixtures", "design")
+    fixtures = joinpath(Common.root(), "test", "fixtures", "scaffold")
     frame = read(joinpath(fixtures, "ring.dat"), String)
     write(joinpath(models, "ring.dat"), frame * frame)
     cp(joinpath(fixtures, "ring.top"), joinpath(models, "ring.top"))
     app = joinpath(Common.root(), "tui", "julia")
     cli = "using BAYSOLRun; exit(BAYSOLRun.runProjectCli(ARGS; io = stderr))"
-    ok = step("design run",
+    ok = step("scaffold run",
         () -> run_env(
             `$julia --startup-file=no $(fit_flags()) --threads=4
-            --trace-compile=$(joinpath(runs, "design.jl")) --project=$app -e $cli
+            --trace-compile=$(joinpath(runs, "scaffold.jl")) --project=$app -e $cli
             $project --temperature 20`, env))
-    ok || return ["design run"]
-    write(joinpath(runs, "design.done"), "")
+    ok || return ["scaffold run"]
+    write(joinpath(runs, "scaffold.done"), "")
     return String[]
 end
 
@@ -301,8 +299,8 @@ Stage `trace`: runs everything once with `--trace-compile` (one file per program
 synthetic fit (`bysl fits run --scratch <work>/trace/results`, so their workbooks, LOGs
 and plots land in the scratch folder and the repository's stay untouched), the Julia tests
 of the TUI, then every project of `WORKLOAD` once through the command line and once
-through the interface's run code (`trace_project_runs`), a design model
-(`trace_design_run`), and the output variants (`trace_output_variants`). A fit that fails
+through the interface's run code (`trace_project_runs`), a scaffold model
+(`trace_scaffold_run`), and the output variants (`trace_output_variants`). A fit that fails
 is reported and does not stop the stage, but the stage ends in an error after everything
 ran unless every failed fit ended with a saturated c1 ([`trace_failures`](@ref), a
 warning). A TUI test or a project run that fails also ends the stage in an error. A fit
@@ -364,8 +362,7 @@ function stage_trace(work)
     end
     time_for("trace-step", "trace-projects") || return true
     append!(broken, trace_project_runs(work, dir, julia, env))
-    need(isfile(env["BAYSOL_DESIGNTOOLS"]), "the trace stage needs the design stage first")
-    append!(broken, trace_design_run(work, dir, julia, env))
+    append!(broken, trace_scaffold_run(work, dir, julia, env))
     time_for("trace-step", "trace-variants") || return true
     trace_output_variants(work, dir, julia, env)
     lines = String[]

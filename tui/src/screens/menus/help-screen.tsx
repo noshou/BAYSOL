@@ -31,6 +31,7 @@ export function helpText(): string {
         "  q               quit (main menu)         ^t    theme list",
         `  ${keys.showWarranty.label}   the warranty (main menu)`,
         `  ${keys.showConditions.label}   the conditions of the license (main menu)`,
+        `  ${keys.showLicenses.label}   the licenses of the programs in the package`,
         "  ^c, ^d          quit from anywhere, also while a fit runs (it is stopped first)",
         "  In a text: PgUp/PgDn or shift+arrows a page, / find, Home/End.",
         "",

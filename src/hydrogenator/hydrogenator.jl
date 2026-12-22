@@ -199,13 +199,13 @@ include("propka.jl")
 include("pdb2pqr.jl")
 include("modified.jl")
 include("incomplete.jl")
-include("chain-ends.jl")
+include("nonnucleotide-chain-ends.jl")
 include("balance.jl")
 include("content.jl")
 include("cif-bridge.jl")
 include("params.jl")
-include("all-atom-py.jl")
-include("design.jl")
+include("scaffold-python-programs.jl")
+include("scaffold-to-atomistic.jl")
 
 export propkaPkas, PropkaError, resolveHydrogens, Pdb2pqrError,
     TitrationMethod, Propka, NoTitration, FORCE_FIELDS, DEFAULT_FORCE_FIELD

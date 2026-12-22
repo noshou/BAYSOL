@@ -3,8 +3,8 @@
 // The warranty and the conditions of the license, cut from the LICENSE file: the texts
 // the key sequences of the main menu open (the notice the GPL asks of a program).
 
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { join, relative } from "node:path"
 import { readAssetText, repoRoot } from "./environment.js"
 
 /** Where each text of the license starts, and where what follows it starts. */
@@ -13,15 +13,61 @@ const SECTIONS = {
     conditions: [/^ {2}0\. /m, /^ {2}15\. /m],
 } as const
 
-/** A text of the license that the main menu opens. */
-export type LicenseTopic = keyof typeof SECTIONS
+/** A text of the license that the main menu opens: `licenses` is the third-party ones. */
+export type LicenseTopic = keyof typeof SECTIONS | "licenses"
 
 /**
- * @param topic - `warranty` (sections 15 to 17) or `conditions` (sections 0 to 14).
+ * Where the package keeps the license files of the programs it holds: the Python tools
+ * (stage `pytools`), then Julia and its libraries (stage `bundle`).
+ */
+const THIRD_PARTY_FOLDERS = [["lib", "pytools", "licenses"], ["lib", "licenses"]]
+
+/**
+ * The license files of the third-party programs in the package: `NOTICE.txt` first, then
+ * every file of the folder under a line with its name. The build writes the folder
+ * (`bysl pkg`, stage `pytools`) and refuses a build without the files of a part.
+ *
+ * @param env - the environment; `BAYSOL_BUNDLE` (set by the launcher) names the package.
+ * @returns the text, or a line that says why there is none (a checkout has no package).
+ */
+export function thirdPartyText(env: NodeJS.ProcessEnv = process.env): string {
+    const bundle = env.BAYSOL_BUNDLE
+    const folders = bundle
+        ? THIRD_PARTY_FOLDERS.map((parts) => join(bundle, ...parts)).filter(existsSync)
+        : []
+    if (folders.length === 0) {
+        return "The licenses of the third-party programs are in the package of BAYSOL,\n" +
+            "in lib/pytools/licenses and lib/licenses. This is not a package.\n"
+    }
+    const files: [string, string][] = []
+    const walk = (root: string, dir: string): void => {
+        for (const name of readdirSync(dir).sort()) {
+            const path = join(dir, name)
+            if (statSync(path).isDirectory()) walk(root, path)
+            else files.push([root, path])
+        }
+    }
+    for (const folder of folders) walk(folder, folder)
+    const notice = ([, path]: [string, string]): number =>
+        Number(!path.endsWith("NOTICE.txt"))
+    files.sort((a, b) => notice(a) - notice(b))
+    return files
+        .map(([folder, path]) => {
+            const text = readFileSync(path, "utf8").replace(/\r\n/g, "\n").trimEnd()
+            const name = relative(folder, path).replace(/\\/g, "/")
+            return `${"=".repeat(8)} ${name} ${"=".repeat(8)}\n\n${text}`
+        })
+        .join("\n\n")
+}
+
+/**
+ * @param topic - `warranty` (sections 15 to 17), `conditions` (sections 0 to 14) or
+ *     `licenses` (the third-party ones, [[thirdPartyText]]).
  * @returns those sections of `LICENSE`: of the checkout, or of the asset of a packaged app.
  * @throws if the file lacks a heading that starts or ends the text.
  */
 export function licenseText(topic: LicenseTopic): string {
+    if (topic === "licenses") return thirdPartyText()
     const root = repoRoot()
     const text = (root === undefined
         ? readAssetText("LICENSE")

@@ -188,7 +188,7 @@ infeasible or ends non-finite. `maxIter` caps the iterations of each start.
 function _lbfgsRunner(
     seed::Seed{<:Real,N};
     f_abstol::Real = MAP_F_ABSTOL,
-    successive_f_tol::Int = MAP_F_SUCCESSIVE,
+    successive_f_tol::Int = MAP_STOP_ITERS,
     maxIter::Int = MAP_MAX_ITER,
 ) where {N}
     μ, σ = θ_prior_moments(seed.pr, Val(N))
@@ -310,7 +310,7 @@ function _samplingSpace(
     seed::Seed{<:Real,N};
     options::SamplerOptions = SamplerOptions(),
     f_abstol::Real = MAP_F_ABSTOL,
-    successive_f_tol::Int = options.mapFSuccessive,
+    successive_f_tol::Int = options.mapStopIters,
     base::UInt64 = drawBase(),
     extraStarts::AbstractVector = SVector{N,Float64}[],
 )::_SamplingSpace where {N}
@@ -463,7 +463,7 @@ function _harvestOptima(
     diverged::AbstractVector{Bool};
     options::SamplerOptions = SamplerOptions(),
     f_abstol::Real = MAP_F_ABSTOL,
-    successive_f_tol::Int = options.mapFSuccessive,
+    successive_f_tol::Int = options.mapStopIters,
 ) where {N,L}
     n = size(W, 1)
     n == 0 && return sp.optima, 0

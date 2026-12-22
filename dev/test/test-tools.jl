@@ -47,14 +47,6 @@ end
     @test run_tool("assets", "--bogus")[1] == 2
 end
 
-@testset "profile" begin
-    @test run_tool("fits", "profile")[1] == 2
-    r = run_tool("fits", "profile", "NOPE", "--dry-run")
-    @test r[1] == 2 && says(r[2], "no fitting test folder for: NOPE")
-    r = run_tool("fits", "profile", "SASDMJ9", "--delay", "0.001", "--nuts", "--dry-run")
-    @test r[1] == 0 && says(r[2], "profile-seed.jl --delay 0.001 --nuts SASDMJ9")
-end
-
 @testset "render-plots command line" begin
     @test run_tool("plots", "render")[1] == 2
     @test run_tool("plots", "render", "/nonexistent")[1] == 2
@@ -139,16 +131,11 @@ end
     @test status == 0 && lines == sort(lines) &&
           all(l -> occursin(r"^(SASD\w+|SYN-[\w-]+) ", l), lines)
     @test any(startswith("SASDMJ9 "), lines) && !occursin("=== fit", out)
-    @test run_tool("fits", "run", "SASDMJ9", "--approved", "--dry-run")[1] == 2
-    status, out = run_tool("fits", "run", "SASDMJ9", "SASDRN5", "--bench", "--report",
-        "--fixme", "--dry-run")
+    status, out = run_tool("fits", "run", "SASDMJ9", "SASDRN5", "--report", "--fixme",
+        "--dry-run")
     @test status == 0 && length(collect(eachmatch(r"=== fit:", out))) == 2
-    @test says(out, "bysl fits bench SASDMJ9 SASDRN5:fit2_model1 SASDRN5:fit3_model1",
-        "bysl results table SASDMJ9 SASDRN5",
+    @test says(out, "bysl results table SASDMJ9 SASDRN5",
         "bysl fits diagnose --report SASDMJ9 SASDRN5:fit2_model1")
-    @test !occursin("--approved", out)
-    status, out = run_tool("fits", "run", "SASDMJ9", "--bench", "--approved", "--dry-run")
-    @test status == 0 && occursin("bysl fits bench --approved SASDMJ9", out)
     status, out =
         run_tool("fits", "run", "SASDMJ9", "--trace-compile", "/tmp/x", "--dry-run")
     @test status == 0 &&
@@ -282,65 +269,24 @@ end
     @test isempty(D.missing_test_tools(:windows; probes = off))
 end
 
+
+@testset "a source file without the SPDX line fails the license-headers step" begin
+    dir = scratch_repo()    # a.jl has no header
+    result = Ref(true)
+    out = in_repo(dir) do
+        capture_stdout(() -> result[] = P.license_headers())
+    end
+    @test !result[] && occursin("no license header: a.jl", out)
+    write_file(
+        joinpath(dir, "a.jl"),
+        "# SPDX-License-Identifier: GPL-3.0-or-later\n\nx = 1\n",
+    )
+    write_file(joinpath(dir, "notes.md"), "no header needed\n")
+    in_repo(dir) do
+        capture_stdout(() -> result[] = P.license_headers())
+    end
+    @test result[]
 end
-
-# --- Bench: no benchmark is run. The approval guard is tested by running the tool WITHOUT
-# --approved (it must print its plan and do nothing), the rest are the pure functions.
-
-module TBench
-
-using Test
-using Dev
-using .Main.Helpers
-
-const B = Dev.Fits.Bench
-
-@testset "without --approved the tool refuses and says what it would run" begin
-    status, out = run_tool("fits", "bench", "--state", "cold", "SASDMJ9")
-    @test status == 0 && says(out, "not running", "Planned: --state cold SASDMJ9")
-    @test !occursin("cold state in", out)
-    # the warm state needs approval too
-    status, out =
-        run_tool("fits", "bench", "--state", "warm", "SASDMJ9", "SASDTK5:fit3_model1")
-    @test status == 0 && occursin("not running", out)
-end
-
-@testset "options with a value, the --keep flag, and positional specs" begin
-    r = B.parse_args(["--state", "cold", "--keep", "--samples", "5", "SASDMJ9",
-        "SASDTK5:fit3_model1"])
-    @test r.opts == Dict("state" => "cold", "keep" => 1, "samples" => "5")
-    @test r.specs == ["SASDMJ9", "SASDTK5:fit3_model1"]
-    status, out = run_tool("fits", "bench", "--approved", "SASDMJ9", "--out")
-    @test status == 2 && occursin("option --out needs a value", out)
-end
-
-@testset "what the cold state's repository copy leaves out" begin
-    @test B.excluded.(["docs/x.md", "test/visualize/xyz/a.xyz",
-        "test/baselines/results/r.json",
-        "test/fitting_tests/SASDMJ9/res.txt", "test/fitting_tests/SASDMJ9/res_hist.png",
-        "test/fitting_tests/SASDMJ9/SASDMJ9.jl", "src/inference/inference.jl",
-        "test/baselines/README.md", "dev/src/fits.jl"]) ==
-          [true, true, true, true, true, false, false, false, false]
-end
-
-@testset "the cold depot links source dirs and has no compiled/ cache" begin
-    scratch = scratch_dir()
-    mkpath(joinpath(scratch, "real", "packages"))
-    mkpath(joinpath(scratch, "real", "compiled"))
-    mkpath(joinpath(scratch, "real", "artifacts"))
-    B.make_depot(joinpath(scratch, "depot"), joinpath(scratch, "real"))
-    @test sort(readdir(joinpath(scratch, "depot"))) == ["artifacts", "packages"]
-    @test islink(joinpath(scratch, "depot", "packages"))
-end
-
-@testset "the child's JSON is its last {...} line, whatever came before it" begin
-    @test B.json_line(
-        "Transaction\n\n  Prefix: /x\n\nTransaction finished\n\n" *
-        "{\"a\":1,\"b\":{\"c\":2}}\n",
-    ) == "{\"a\":1,\"b\":{\"c\":2}}"
-    @test B.json_line("Transaction finished\nsomething else\n") === nothing
-end
-
 end
 
 import Dev

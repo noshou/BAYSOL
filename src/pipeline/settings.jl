@@ -22,10 +22,10 @@ const _MAX_PATH_LENGTH = 4096
 
 """
 The error `loadSettings` throws when `settings.json` cannot be read or holds an invalid
-value. [`seedModel`](@ref), [`runModel`](@ref), [`results`](@ref) and `runProject` throw it
-too, for a keyword that stands for a setting (`mapNStarts`, `shellSample`, ...) and is out
-of its limits: the same checks, the same lines. `problems` has a line for each, naming the
-setting. `hint` is the sentence that ends the message: what to do about it.
+value. [`seedModel`](@ref), [`runModel`](@ref), [`results`](@ref) and `runProject` throw
+it too, for a keyword that stands for a setting (`mapNStarts`, `shellSurfaceDirs`, ...)
+and is out of its limits: the same checks, the same lines. `problems` has a line for each,
+naming the setting. `hint` is the sentence that ends the message: what to do about it.
 
 # Exceptions
 This type is the exception; the fit that asked for the settings must not go on.
@@ -492,11 +492,11 @@ const SETTING_KEYWORDS = (
     _kw(:MODE_δρ₁₂, :mode_δρ₁₂, :seedModel; check = true),
     _kw(:φ_max, :φ_max, :seedModel; check = true),
     _kw(:EXCL_VOL_CORR_BOUNDS, :exclVolCorrBounds, :seedModel; check = true),
-    _kw(:EXCL_VOL_CORR_EPS, :exclVolCorrEps, :seedModel; check = true),
+    _kw(:EXCL_VOL_CORR_PAD, :exclVolCorrPad, :seedModel; check = true),
     _kw(:SHELL_AREA_PER_POINT, :shellAreaPerPoint, :seedModel; check = true),
     _kw(:SHELL_MIN_POINTS, :shellMinPoints, :seedModel; check = true),
-    _kw(:SHELL_SAMPLE, :shellSample, :seedModel; check = true),
-    _kw(:SASA_N_OCC, :sasaNOcc, :seedModel; check = true),
+    _kw(:SHELL_SURFACE_DIRS, :shellSurfaceDirs, :seedModel; check = true),
+    _kw(:SASA_EARLY_EXIT_DIRS, :sasaEarlyExitDirs, :seedModel; check = true),
     _kw(:BEAD_RAY_RANGE, :beadRayRange, :seedModel; check = true),
     _kw(:BEAD_RAY_DIRS, :beadRayDirs, :seedModel; check = true),
     _kw(:MEMORY_HEADROOM, :memoryHeadroom, :seedModel; check = true),
@@ -505,11 +505,11 @@ const SETTING_KEYWORDS = (
     _kw(:SIGMA_SCALE, :sigmaScale, :seedModel; check = true),
     _kw(:EXCLUDE_Q, :excludeQ, :seedModel; check = true),
     _kw(:LMAX, :lMax, :seedModel),
-    _kw(:CHAINS, :chains, :seedModel; check = true),
-    _kw(:MODEL, :model, :seedModel; check = true),
+    _kw(:STRUCTURE_CHAINS, :chains, :seedModel; check = true),
+    _kw(:STRUCTURE_MODEL, :model, :seedModel; check = true),
     _kw(:ADD_HYDROGENS, :addHydrogens, :seedModel),
     # runModel
-    _kw(:VAL_SIGMA, :sigma, :runModel),
+    _kw(:INTERVAL_SIGMA, :sigma, :runModel),
     _kw(:TARGET_ACCEPT, :δ, :runModel),
     _kw(:RNG_SEED, :rngSeed, :runModel),
     _kw(:N_CHAINS, :nChains, :runModel),
@@ -523,7 +523,7 @@ const SETTING_KEYWORDS = (
     _kw(:OPTIMUM_CHAIN_FRACTION, :optimumChainFraction, :runModel; check = true),
     _kw(:MAP_MAX_ITER, :mapMaxIter, :runModel; check = true),
     _kw(:MAP_N_STARTS, :mapNStarts, :runModel; check = true),
-    _kw(:MAP_F_SUCCESSIVE, :mapFSuccessive, :runModel; check = true),
+    _kw(:MAP_STOP_ITERS, :mapStopIters, :runModel; check = true),
     _kw(:MAP_OPTIMA_KEPT, :mapOptimaKept, :runModel; check = true),
     _kw(:MAP_JITTER_RADII, :mapJitterRadii, :runModel; check = true),
     _kw(:MAP_JITTER_DIRECTIONS, :mapJitterDirections, :runModel; check = true),
@@ -536,17 +536,18 @@ const SETTING_KEYWORDS = (
     _kw(:N_DRAWS, :nDraws, :runModelArgs),
     # results
     _kw(:TABLE_SIGFIGS, :tableSigfigs, :results; check = true),
-    _kw(:FIGURES_TEX, :tex, :results),
+    _kw(:FIGURES_WRITE_TEX, :tex, :results),
     _kw(:FIGURES_COMPILE, :compile, :results),
     _kw(:FIGURES_FORMATS, :formats, :results),
     _kw(:FIGURES_DPI, :dpi, :results; check = true),
     _kw(:PLOT_TUI_SIZES, :plotTuiSizes, :results; check = true),
     _kw(:FIGURES_DIR, :plotDir, :results; check = true),
     _kw(:FIGURES_COMPILER, :latexCompiler, :results; check = true),
-    # the design input of a model (`runProject`, for each model)
-    _kw(:ENSEMBLE, :ensemble, :design; check = true),
-    _kw(:DESIGN_LATTICE, :designLattice, :design; check = true),
-    _kw(:DESIGN_PLATFORM, :designPlatform, :design; check = true),
+    # the scaffold input of a model (`runProject`, for each model)
+    _kw(:SCAFFOLD_FRAMES, :scaffoldFrames, :scaffold; check = true),
+    _kw(:CADNANO_LATTICE, :cadnanoLattice, :scaffold; check = true),
+    _kw(:OPENMM_PLATFORM, :openmmPlatform, :scaffold; check = true),
+    _kw(:OPENMM_CPU_THREADS, :openmmCpuThreads, :scaffold; check = true),
     # runProject alone
     _kw(:PLOT_COMPARE, :plotCompare, :runProject),
     _kw(:TABLE_DIR, :tableDir, :runProject),
@@ -560,9 +561,9 @@ const SETTING_KEYWORDS = (
     _kw(:PLOT_COLOUR_HIST, :colorHist, :PlotStyle),
     _kw(:PLOT_COLOUR_REFERENCE, :colorReference, :PlotStyle),
     _kw(:PLOT_COLOUR_AXIS, :colorAxis, :PlotStyle),
-    _kw(:PLOT_TICK_COLOUR, :colorTick, :PlotStyle),
-    _kw(:PLOT_BG_COLOUR, :colorBg, :PlotStyle),
-    _kw(:PLOT_TEXT_COLOUR, :colorText, :PlotStyle),
+    _kw(:PLOT_COLOUR_TICK, :colorTick, :PlotStyle),
+    _kw(:PLOT_COLOUR_BG, :colorBg, :PlotStyle),
+    _kw(:PLOT_COLOUR_TEXT, :colorText, :PlotStyle),
     _kw(:PLOT_LW_MAP, :lwMap, :PlotStyle),
     _kw(:PLOT_LW_REFERENCE, :lwReference, :PlotStyle),
     _kw(:PLOT_LW_COMPARE, :lwCompare, :PlotStyle),
@@ -572,8 +573,8 @@ const SETTING_KEYWORDS = (
     _kw(:PLOT_LW_QUANTILE_RESID, :lwQuantileResid, :PlotStyle),
     _kw(:PLOT_LW_ZERO_LINE, :lwZeroLine, :PlotStyle),
     _kw(:PLOT_LW_ERRORBAR, :lwErrorbar, :PlotStyle),
-    _kw(:PLOT_MARKERSIZE, :markersize, :PlotStyle),
-    _kw(:PLOT_WHISKERWIDTH, :whiskerwidth, :PlotStyle),
+    _kw(:PLOT_MARKER_SIZE, :markersize, :PlotStyle),
+    _kw(:PLOT_WHISKER_WIDTH, :whiskerwidth, :PlotStyle),
     _kw(:PLOT_HIST_BINS, :histBins, :PlotStyle),
     _kw(:PLOT_WIDTH_HEIGHT_CM, :sizeCm, :PlotStyle),
     _kw(:PLOT_YLIM_LOG, :ylimLog, :PlotStyle),
@@ -582,11 +583,11 @@ const SETTING_KEYWORDS = (
     _kw(:PLOT_BORDER_PT, :borderPt, :PlotStyle),
     _kw(:PLOT_XTICK_ANGLE, :xtickAngle, :PlotStyle),
     _kw(:PLOT_Q_UNIT, :qUnit, :PlotStyle),
-    _kw(:PLOT_AXIS_LW, :lwAxis, :PlotStyle),
+    _kw(:PLOT_LW_AXIS, :lwAxis, :PlotStyle),
     _kw(:PLOT_LW_MAJOR_TICK, :lwTick, :PlotStyle),
     _kw(:PLOT_LW_MINOR_TICK, :lwMinorTick, :PlotStyle),
     _kw(:PLOT_TICK_LENGTH_CM, :tickLengthCm, :PlotStyle),
-    _kw(:PLOT_LINMIN_TICKS, :minorTicks, :PlotStyle),
+    _kw(:PLOT_MINOR_TICKS_LINEAR, :minorTicks, :PlotStyle),
     _kw(:PLOT_YTICK_LABEL_PAD_PT, :tickLabelPadPt, :PlotStyle),
     _kw(:PLOT_XTICK_LABEL_PAD_PT, :xtickLabelPadPt, :PlotStyle),
     _kw(:PLOT_XTICK_STUB_PT, :tickStubPt, :PlotStyle),
@@ -604,11 +605,11 @@ _settingInput(v::Union{Tuple,AbstractVector}) =
     Any[x isa Symbol ? String(x) : x for x in v]
 
 """
-The keywords of `entry` (`:seedModel`, `:runModel` or `:results`) in `kw`, a `NamedTuple`
-of the values a caller passed for the checked keywords of that entry point. Each is checked
-as `loadSettings` checks the setting of the same name: its type and limits and, for
-settings that depend on each other (`MODE_δρ₁₂` inside `BOUNDS_δρ₁₂`, `SASA_N_OCC` at most
-`SHELL_SAMPLE`, ...), the rules of `SETTING_RELATIONS`.
+The keywords of `entry` (`:seedModel`, `:runModel` or `:results`) in `kw`, a `NamedTuple` of
+the values a caller passed for the checked keywords of that entry point. Each is checked as
+`loadSettings` checks the setting of the same name: its type and limits and, for settings
+that depend on each other (`MODE_δρ₁₂` inside `BOUNDS_δρ₁₂`, `SASA_EARLY_EXIT_DIRS` at most
+`SHELL_SURFACE_DIRS`, ...), the rules of `SETTING_RELATIONS`.
 
 # Returns
 - `kw` with every value in the type of the setting's default (an `Int`, a `Float64`, a
@@ -641,12 +642,12 @@ end
 
 The keywords of [`seedModel`](@ref) that a setting stands for, from `settings` (what
 `loadSettings` returns): `thickness` (`SHELL_THICKNESS`), `probe` (`PROBE_RADIUS`),
-`κ_δρ₁₂`, `κ_δρ₃`, `pmvFallbackUncert` (`PMV_FALLBACK_UNCERT`), `bounds_δρ₁₂`,
-`mode_δρ₁₂`, `φ_max`, `exclVolCorrBounds` (`EXCL_VOL_CORR_BOUNDS`), `exclVolCorrEps`,
-`shellAreaPerPoint`, `shellMinPoints`, `shellSample`, `sasaNOcc`, `beadRayRange`,
-`beadRayDirs`, `memoryHeadroom` (`MEMORY_HEADROOM`), `qMin`, `qMax`, `sigmaScale`,
-`excludeQ`, `lMax` (`LMAX`), `chains`, `model` and `addHydrogens`. Where no setting name is
-given, the keyword is the lower-case name of the setting. Pass it on with
+`κ_δρ₁₂`, `κ_δρ₃`, `pmvFallbackUncert` (`PMV_FALLBACK_UNCERT`), `bounds_δρ₁₂`, `mode_δρ₁₂`,
+`φ_max`, `exclVolCorrBounds` (`EXCL_VOL_CORR_BOUNDS`), `exclVolCorrPad`,
+`shellAreaPerPoint`, `shellMinPoints`, `shellSurfaceDirs`, `sasaEarlyExitDirs`,
+`beadRayRange`, `beadRayDirs`, `memoryHeadroom` (`MEMORY_HEADROOM`), `qMin`, `qMax`,
+`sigmaScale`, `excludeQ`, `lMax` (`LMAX`), `chains`, `model` and `addHydrogens`. Where no
+setting name is given, the keyword is the lower-case name of the setting. Pass it on with
 `seedModel(...; seedKeywords(settings)...)`. The sampler settings are [`runKeywords`](@ref),
 the output and plot settings [`resultsKeywords`](@ref). Every setting is a keyword of one of
 the three. `settings.json` is one way to supply them, not the only one.
@@ -663,13 +664,14 @@ seedKeywords(settings::AbstractDict) = _keywords(settings, :seedModel)
 """
     runKeywords(settings) -> NamedTuple
 
-The keywords of [`runModel`](@ref) that a setting stands for, from `settings`: `sigma`
-(`VAL_SIGMA`), `δ` (`TARGET_ACCEPT`), `rngSeed`, `nChains`, `retryNAdapt`, `retryNDraws`,
-`chainStartRadii`, `ladder` (`LADDER`), `optimumChainCap`, `optimumMinChains`,
-`optimumChainRadius`, `optimumChainFraction`, `mapMaxIter`, `mapNStarts`, `mapFSuccessive`,
-`mapOptimaKept`, `mapJitterRadii`, `mapJitterDirections`, `mapJitterMaxOptima`,
-`mapJitterWithinNats`, `basinRestartNats`, `harvestCover` and `harvestDivergent`. Pass it on
-with `runModel(seed, runArguments(settings)...; runKeywords(settings)...)`.
+The keywords of [`runModel`](@ref) that a setting stands for, from `settings`:
+`sigma` (`INTERVAL_SIGMA`), `δ` (`TARGET_ACCEPT`), `rngSeed`, `nChains`,
+`retryNAdapt`, `retryNDraws`, `chainStartRadii`, `ladder` (`LADDER`),
+`optimumChainCap`, `optimumMinChains`, `optimumChainRadius`, `optimumChainFraction`,
+`mapMaxIter`, `mapNStarts`, `mapStopIters`, `mapOptimaKept`, `mapJitterRadii`,
+`mapJitterDirections`, `mapJitterMaxOptima`, `mapJitterWithinNats`,
+`basinRestartNats`, `harvestCover` and `harvestDivergent`. Pass it on with
+`runModel(seed, runArguments(settings)...; runKeywords(settings)...)`.
 
 # Returns
 - A `NamedTuple` of the 23 keywords.
@@ -699,8 +701,8 @@ runArguments(settings::AbstractDict) =
     resultsKeywords(settings) -> NamedTuple
 
 The keywords of [`results`](@ref) that settings stand for: `tableSigfigs` (`TABLE_SIGFIGS`),
-`tex` (`FIGURES_TEX`), `compile` (`FIGURES_COMPILE`), `formats` (`FIGURES_FORMATS`), `dpi`
-(`FIGURES_DPI`), `plotDir` (`FIGURES_DIR`), `latexCompiler` (`FIGURES_COMPILER`),
+`tex` (`FIGURES_WRITE_TEX`), `compile` (`FIGURES_COMPILE`), `formats` (`FIGURES_FORMATS`),
+`dpi` (`FIGURES_DPI`), `plotDir` (`FIGURES_DIR`), `latexCompiler` (`FIGURES_COMPILER`),
 `plotTuiSizes` (`PLOT_TUI_SIZES`), and `style`, the [`PlotStyle`](@ref) that the `PLOT_*`
 settings describe. Each setting is the field of the same meaning; the font is the pair
 `PLOT_TEXT_FONT`, `PLOT_MATH_FONT`. With the default settings `style` is `PlotStyle()`.

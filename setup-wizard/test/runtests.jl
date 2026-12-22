@@ -958,6 +958,31 @@ winOr(win, other) = Platform.iswindows() ? win : other
                 which = fakeWhich("WezTerm.app"), dims = big)
             @test only(r).found && occursin("WezTerm is installed", only(r).detail)
         end
+        @testset "OpenCL driver" begin
+            loader = SetupWizard.OPENCL_LOADERS[1]
+            has(paths...) = p -> p in paths
+            det(os; exists = has(), icds = () -> String[], env = Dict{String,String}()) =
+                SetupWizard._detectOpenCL(env, os; exists, icds)
+            # Linux: the loader and one vendor file; either alone is not enough
+            @test det(:linux; exists = has(loader), icds = () -> ["nvidia.icd"]).found
+            r = det(:linux; exists = has(loader))
+            @test !r.found && occursin("no driver file", r.detail)
+            r = det(:linux; icds = () -> ["mesa.icd"])
+            @test !r.found && occursin("libOpenCL.so.1", r.detail)
+            @test !det(:linux).found
+            # a missing vendor folder gives no file, not an error
+            @test SetupWizard._icdFiles("/no/such/folder") == String[]
+            # Windows: OpenCL.dll in System32 of the system folder
+            dll = joinpath("D:/Win", "System32", "OpenCL.dll")
+            env = Dict("SystemRoot" => "D:/Win")
+            @test det(:windows; exists = has(dll), env).found
+            @test !det(:windows; env).found
+            # the item applies to Linux and Windows, and a Linux manager brings the loader
+            item = only(i for i in items if i.id == "opencl")
+            @test item.level == :optional && item.hint
+            @test Set(item.oses) == Set([:linux, :windows])
+            @test haskey(item.tools, :linux)
+        end
         @testset "Terminal font on macOS" begin
             font = only(i for i in items if i.id == "font")
             mac = Dict("TERM_PROGRAM" => "Apple_Terminal")
@@ -1118,9 +1143,10 @@ winOr(win, other) = Platform.iswindows() ? win : other
             h = joinpath(d, "h")
             i = Install(; home = h, structureCache = joinpath(d, "s"), threads = 2)
             writeInstall(file, i)
+            two = filter(i -> i.id in ("latex", "sixel"), items)    # the asked items
             empty!(asks)
             # latex: Windows has no route (a note); sixel: winget route, Yes
-            run1([1])
+            run1([1]; items = two)
             @test length(asks) == 1
             @test readDepAnswers(file) == Dict("latex" => "later", "sixel" => "yes")
             @test length(ran) == 1
@@ -1129,7 +1155,7 @@ winOr(win, other) = Platform.iswindows() ? win : other
             @test occursin("\"dep.latex\": \"later\"", read(file, String))
             # asked again for a missing item after "yes" (sixel is still not detected here)
             empty!(asks)
-            run1([2])  # sixel: No
+            run1([2]; items = two)  # sixel: No
             @test length(asks) == 1
             @test readDepAnswers(file) == Dict("latex" => "later", "sixel" => "no")
             # the first run does not ask "no" again

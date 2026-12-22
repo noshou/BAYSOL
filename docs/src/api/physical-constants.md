@@ -1,6 +1,6 @@
 # Physical constants
 
-The module `BAYSOL.PhysicalConstants` (`physical-constants.jl` at the root of `src/`, next to `BAYSOL.jl` and `precompile.jl`; bound at the package root, `using BAYSOL.PhysicalConstants: AVOGADRO`). Every physical constant and unit conversion, defined once so it cannot drift between modules; other modules import by name (`using ..PhysicalConstants: AVOGADRO, WATER_MOLAR_MASS`).
+The module `BAYSOL.PhysicalConstants` (`physical-constants.jl` at the root of `src/`, next to `BAYSOL.jl`; bound at the package root, `using BAYSOL.PhysicalConstants: AVOGADRO`). Every physical constant and unit conversion, defined once so it cannot drift between modules; other modules import by name (`using ..PhysicalConstants: AVOGADRO, WATER_MOLAR_MASS`).
 
 
 | constant                                                                        | value                                                                              | used by                                     |

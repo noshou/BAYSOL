@@ -86,7 +86,7 @@ non_tex() = Dict(
     @test all(
         n -> byname(n).required,
         ["git", "node", "npm-packages", "7z", "uv", "curl",
-            "tar", "gcc", "llvm-strip", "xz", "memory", "bash",
+            "tar", "gcc", "cmake", "llvm-strip", "xz", "memory", "bash",
             "zsh", "sh", "awk", "powershell"],
     )
 end
@@ -225,7 +225,11 @@ end
         "the tools find it in C:\\Program Files\\7-Zip",
     )
     @test !occursin("sudo", text) && !occursin("brew", text)
-    @test !occursin("gcc:", text) && says(text, "fetched by juliac")
+    # the pytools stage builds oxpy and OAT with MinGW-w64 on Windows: gcc is required there
+    @test occursin("gcc:", text) && says(text, "MinGW-w64", "pacman -S --needed")
+    @test D.state(byname("gcc"), :windows; probe = () -> (false, "x"))[1] == :missing
+    @test D.state(byname("cmake"), :windows; probe = () -> (false, "x"))[1] == :missing
+    @test D.state(byname("cmake"), :linux; probe = () -> (false, "x"))[1] == :na
     @test D.state(byname("gcc"), :linux; probe = () -> (false, "x"))[1] == :missing
     # Windows never offers an install for RDKit or AmberTools
     status, text, _ = survey_text(:windows; absent = ["rdkit", "ambertools"])

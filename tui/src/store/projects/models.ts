@@ -37,8 +37,8 @@ import { lockedIn } from "./project-folders.js"
 // ========================================================================================
 
 /**
- * The models of a project: the structure files (`.cif` or `.pdb`) and the design inputs (a
- * design file or an oxDNA configuration) in its `models.7z` archive, or in the old
+ * The models of a project: the structure files (`.cif` or `.pdb`) and the scaffold inputs
+ * (a scaffold file or an oxDNA configuration) in its `models.7z` archive, or in the old
  * `models/` folder while there is no archive. An oxDNA configuration keeps its topology,
  * the `.top` file of the same name, beside it; the topology is no model of its own. A model
  * is always a COPY of the user's file. It leaves the list only by [[deleteModel]]. The old
@@ -151,7 +151,7 @@ export function extractModels(
 /** The model prompt takes only structure files. */
 const ONLY_STRUCTURES = {
     accept: accepted,
-    message: "only structure or design files",
+    message: "only structure or scaffold files",
 }
 
 /**
@@ -356,7 +356,7 @@ export function extractGenerated(projectDir: string, into: string): string {
  * `models.7z` stores nothing (Julia used its normal cache).
  *
  * @param folder - the cache folder the run used ([[extractGenerated]] made it).
- * @param onlyBuilt - store only the files of the design chain: after a run that did not
+ * @param onlyBuilt - store only the files of the scaffold chain: after a run that did not
  *     finish, so that the next run does not build them again.
  * @returns how many files were stored.
  * @throws ArchiveError, ProjectGoneError, FileInUseError, as [[addModelsAsync]].
@@ -375,7 +375,7 @@ export async function packGenerated(
             continue
         }
         if (name.includes(".tmp.") || !isSafeEntryName(generatedEntry(name))) continue
-        // the design chain moves a file to its name only when it is complete
+        // the scaffold chain moves a file to its name only when it is complete
         if (onlyBuilt && !builtName.test(name)) continue
         found.set(name, path)
     }
@@ -465,32 +465,32 @@ export async function deleteModelAsync(
 }
 
 // ========================================================================================
-// 5. The built files of the design inputs
+// 5. The built files of the scaffold inputs
 // ========================================================================================
 
-/** The `.cif` of one frame that the design chain built, with the tag of its inputs. */
+/** The `.cif` of one frame that the scaffold chain built, with the tag of its inputs. */
 const builtName = /^(.*)_[0-9a-f]{8}_(frame\d{4}\.cif|relaxed\.(top|dat))$/
 
-/** Whether a model of this name goes through the design chain. */
-const isDesign = (fileName: string): boolean =>
+/** Whether a model of this name goes through the scaffold chain. */
+const isScaffold = (fileName: string): boolean =>
     accepted(fileName) && !["cif", "pdb"].includes(extensionOf(fileName))
 
 /**
- * The files that earlier runs built from the design inputs of a project.
+ * The files that earlier runs built from the scaffold inputs of a project.
  *
  * @param projectDir - the project's folder.
  * @returns their archive entries; empty when the project has none.
  */
 export function builtModels(projectDir: string): string[] {
-    const stems = new Set(listModels(projectDir).filter(isDesign).map(stemOfModel))
+    const stems = new Set(listModels(projectDir).filter(isScaffold).map(stemOfModel))
     return [...generatedFiles(projectDir).keys()]
         .filter((file) => stems.has(builtName.exec(file)?.[1] ?? ""))
         .map(generatedEntry)
 }
 
 /**
- * Takes the built files of the design inputs out of the archive, so the next run makes new
- * ones.
+ * Takes the built files of the scaffold inputs out of the archive, so the next run makes
+ * new ones.
  *
  * @throws ArchiveError for a 7-Zip that is missing or fails.
  */

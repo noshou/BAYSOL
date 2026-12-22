@@ -31,15 +31,15 @@ const _DATA_PATH   = joinpath(_FIXTURE_DIR, "experimental_data", "SASDVN2.dat")
 # 2 s, 0.65 ml/min on a Shodex 803 column, up to 5 mg/ml. The measured protein is
 # deliberately NOT a solute (see BulkElectronDensity.Solute).
 #
-# THE ENSEMBLE IS NOT FITTED. The three SASBDB fits are MultiFoXS multi-state fits of one
-# curve: fit1 one conformer (FoXS chi² 0.814083), fit2 two (0.816708), fit3 three
-# (0.813946); the curve a depositor's fit file holds is the weighted AVERAGE of the
-# conformers' curves. BAYSOL has no mixture likelihood: every run below fits ONE conformer
-# alone against the whole curve, and the FoXS ensemble curve of its fit is drawn as the
-# reference (it is not a single-structure fit, so its chi² is not comparable with a
-# member's). All six files SASBDB serves are run; fit2_model2 and fit3_model2 are
-# byte-identical files (same md5), so those two runs fit the same structure and differ
-# only in the reference curve.
+# THE SCAFFOLD_FRAMES IS NOT FITTED. The three SASBDB fits are MultiFoXS multi-state
+# fits of one curve: fit1 one conformer (FoXS chi² 0.814083), fit2 two (0.816708),
+# fit3 three (0.813946); the curve a depositor's fit file holds is the weighted
+# AVERAGE of the conformers' curves. BAYSOL has no mixture likelihood: every run
+# below fits ONE conformer alone against the whole curve, and the FoXS ensemble
+# curve of its fit is drawn as the reference (it is not a single-structure fit, so
+# its chi² is not comparable with a member's). All six files SASBDB serves are
+# run; fit2_model2 and fit3_model2 are byte-identical files (same md5), so those
+# two runs fit the same structure and differ only in the reference curve.
 #
 # What the model files contain (read from the .pdb): each has one MODEL record, chain B,
 # residues 1-211 numbered from 1 (the deposited sequence in full, no gaps, checked

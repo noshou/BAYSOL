@@ -29,8 +29,8 @@ using Printf: @sprintf
 import BAYSOL.Pipeline: seedModel, runModel, results, compareResults, writeLog,
     printSummary, PlotStyle, Reference, InvalidSettingsError, seedKeywords,
     runKeywords, resultsKeywords, SETTING_KEYWORDS, REFERENCE_EXTENSIONS,
-    FIGURES_COMPILE, FIGURES_COMPILER, FIGURES_DIR, FIGURES_FORMATS, FIGURES_TEX,
-    TABLE_DIR, TABLE_SIGFIGS, VAL_SIGMA, N_ADAPT, N_DRAWS, PLOT_COMPARE,
+    FIGURES_COMPILE, FIGURES_COMPILER, FIGURES_DIR, FIGURES_FORMATS, FIGURES_WRITE_TEX,
+    TABLE_DIR, TABLE_SIGFIGS, INTERVAL_SIGMA, N_ADAPT, N_DRAWS, PLOT_COMPARE,
     LADDER_CLASSES,
     _SETTINGS_KEYWORD_HINT, _applyKeywords!, _bad, _checkedValue, _isNullable,
     _logCell, _logRevision, _plainText, _logStamp, _logVersion, _need, _readReference,
@@ -41,7 +41,7 @@ import BAYSOL.Pipeline: seedModel, runModel, results, compareResults, writeLog,
 # The settings files, the buffer and the references of single models: the other files of
 # this module (`settings-file.jl` first, the others read JSON with its reader).
 include("settings-file.jl")
-include("design-models.jl")
+include("scaffold-model-sources.jl")
 include("buffer.jl")
 include("model-references.jl")
 include("cli.jl")
@@ -622,7 +622,7 @@ end
 
 """
 The models of a project folder, `(name, path)` in file order: the `.cif` and `.pdb` files
-and the design inputs (`isDesignInput`) of `<project>/models/` (any case of the
+and the scaffold inputs (`isScaffoldInput`) of `<project>/models/` (any case of the
 extension), named by their file stem; a stem that is
 taken, or that the run's own folders use (`RUN_RESERVED_NAMES`), gets `-2`, `-3`, ...
 """
@@ -631,7 +631,7 @@ function _projectModels(project::AbstractString)
     isdir(folder) || return Tuple{String,String}[]
     model(f) =
         lowercase(splitext(f)[2]) in (".cif", ".pdb") ||
-        isDesignInput(joinpath(folder, f))
+        isScaffoldInput(joinpath(folder, f))
     files = sort(filter(f -> isfile(joinpath(folder, f)) && model(f), readdir(folder)))
     used = Set{String}(RUN_RESERVED_NAMES)
     out = Tuple{String,String}[]
@@ -1274,7 +1274,7 @@ the file. A model is fitted with the settings of the project (the defaults, then
 of strength is the `modelSettings` keyword, the file, the keywords of the call,
 `settings.json`, the default. Every setting that belongs to one fit may be given for a
 model (the data selection, the structure, the model, shell, bead and prior settings, the
-sampler, `LMAX`, `RNG_SEED`, `VAL_SIGMA`, `TARGET_ACCEPT`, `N_CHAINS`, `N_ADAPT`,
+sampler, `LMAX`, `RNG_SEED`, `INTERVAL_SIGMA`, `TARGET_ACCEPT`, `N_CHAINS`, `N_ADAPT`,
 `N_DRAWS`, ...), not the settings of the whole run (`PLOT_*`, `TABLE_SIGFIGS`,
 `FIGURES_*`: `RUN_LEVEL_SETTINGS`), which are refused with an
 [`InvalidSettingsError`](@ref) that names the setting and the model. An invalid or
@@ -1317,7 +1317,7 @@ that claims the folder itself, under its own lock, passes it as `runDir`.
     one.
 - `nSamples`, `nAdapt`, `sigma`, `rngSeed`, `nChains`, `retry`: for
     [`runModel`](@ref); by default the settings `N_ADAPT + N_DRAWS`, `N_ADAPT`,
-    `VAL_SIGMA`, `RNG_SEED` and `N_CHAINS` of the project's `settings.json`, and the
+    `INTERVAL_SIGMA`, `RNG_SEED` and `N_CHAINS` of the project's `settings.json`, and the
     default of `retry`. `rngSeed = :settings` (the default) takes the setting, an integer
     that value and `nothing` a fresh seed (which each model's LOG records).
 - `addHydrogens = nothing`, `lMax = :settings`: for [`seedModel`](@ref); by default the
@@ -1334,8 +1334,8 @@ that claims the folder itself, under its own lock, passes it as `runDir`.
         the data of the project, `data.json`, does not hold them yet);
     - for [`seedModel`](@ref): `thickness`, `probe`, `κ_δρ₁₂`, `κ_δρ₃`,
         `pmvFallbackUncert`, `bounds_δρ₁₂`, `mode_δρ₁₂`, `φ_max`, `exclVolCorrBounds`,
-        `exclVolCorrEps`, `shellAreaPerPoint`, `shellMinPoints`, `shellSample`,
-        `sasaNOcc`, `beadRayRange`, `beadRayDirs`, `memoryHeadroom` (percent of the
+        `exclVolCorrPad`, `shellAreaPerPoint`, `shellMinPoints`, `shellSurfaceDirs`,
+        `sasaEarlyExitDirs`, `beadRayRange`, `beadRayDirs`, `memoryHeadroom` (percent of the
         machine's memory kept free during the scattering build; the
         [`seedKeywords`](@ref));
     - for [`runModel`](@ref): `nDraws` (`N_DRAWS`; `nSamples` wins if given), `δ`,
@@ -1344,7 +1344,7 @@ that claims the folder itself, under its own lock, passes it as `runDir`.
         a JSON text of either, the path of a JSON file, `true` or `false`; see `LADDER`),
         `optimumChainCap`,
         `optimumMinChains`, `optimumChainRadius`, `optimumChainFraction`,
-        `mapMaxIter`, `mapNStarts`, `mapFSuccessive`, `mapOptimaKept`,
+        `mapMaxIter`, `mapNStarts`, `mapStopIters`, `mapOptimaKept`,
         `mapJitterRadii`, `mapJitterDirections`, `mapJitterMaxOptima`,
         `mapJitterWithinNats`, `basinRestartNats`, `harvestCover`,
         `harvestDivergent` (the [`runKeywords`](@ref));
@@ -1422,11 +1422,11 @@ function runProject(
     mode_δρ₁₂ = nothing,
     φ_max = nothing,
     exclVolCorrBounds = nothing,
-    exclVolCorrEps = nothing,
+    exclVolCorrPad = nothing,
     shellAreaPerPoint = nothing,
     shellMinPoints = nothing,
-    shellSample = nothing,
-    sasaNOcc = nothing,
+    shellSurfaceDirs = nothing,
+    sasaEarlyExitDirs = nothing,
     beadRayRange = nothing,
     beadRayDirs = nothing,
     memoryHeadroom = nothing,
@@ -1440,7 +1440,7 @@ function runProject(
     optimumChainFraction = nothing,
     mapMaxIter = nothing,
     mapNStarts = nothing,
-    mapFSuccessive = nothing,
+    mapStopIters = nothing,
     mapOptimaKept = nothing,
     mapJitterRadii = nothing,
     mapJitterDirections = nothing,
@@ -1460,9 +1460,10 @@ function runProject(
     tableDir = nothing,
     plotTuiSizes = nothing,
     modelSettings = nothing,
-    ensemble = nothing,
-    designLattice = nothing,
-    designPlatform = nothing,
+    scaffoldFrames = nothing,
+    cadnanoLattice = nothing,
+    openmmPlatform = nothing,
+    openmmCpuThreads = nothing,
     style::Union{Nothing,PlotStyle} = nothing,
     watchStdin::Bool = (ui === :tui),
     stdinIo::IO = stdin,
@@ -1484,16 +1485,16 @@ function runProject(
     # block below, with the settings file)
     given = (; addHydrogens, lMax, qMin, qMax, sigmaScale, excludeQ, chains, model,
         thickness, probe, κ_δρ₁₂, κ_δρ₃, pmvFallbackUncert, bounds_δρ₁₂,
-        mode_δρ₁₂, φ_max, exclVolCorrBounds, exclVolCorrEps, shellAreaPerPoint,
-        shellMinPoints, shellSample, sasaNOcc, beadRayRange, beadRayDirs,
+        mode_δρ₁₂, φ_max, exclVolCorrBounds, exclVolCorrPad, shellAreaPerPoint,
+        shellMinPoints, shellSurfaceDirs, sasaEarlyExitDirs, beadRayRange, beadRayDirs,
         memoryHeadroom, nDraws,
         δ, retryNAdapt, retryNDraws, chainStartRadii, ladder, optimumChainCap,
         optimumMinChains, optimumChainRadius, optimumChainFraction, mapMaxIter,
-        mapNStarts, mapFSuccessive, mapOptimaKept, mapJitterRadii,
+        mapNStarts, mapStopIters, mapOptimaKept, mapJitterRadii,
         mapJitterDirections, mapJitterMaxOptima, mapJitterWithinNats,
         basinRestartNats, harvestCover, harvestDivergent, tex, compile, formats,
         dpi, tableSigfigs, plotDir, latexCompiler, plotCompare, tableDir, plotTuiSizes,
-        ensemble, designLattice, designPlatform,
+        scaffoldFrames, cadnanoLattice, openmmPlatform, openmmCpuThreads,
     )
     # the settings of single models given as a keyword: the shape and the names are
     # checked at once, the values with the settings in the inputs block below
@@ -1615,7 +1616,8 @@ function runProject(
                 nAdaptM =
                     mine(:N_ADAPT) ? s[:N_ADAPT] : something(nAdapt, s[:N_ADAPT])
                 sigmaM =
-                    mine(:VAL_SIGMA) ? s[:VAL_SIGMA] : something(sigma, s[:VAL_SIGMA])
+                    mine(:INTERVAL_SIGMA) ? s[:INTERVAL_SIGMA] :
+                    something(sigma, s[:INTERVAL_SIGMA])
                 seedM =
                     mine(:RNG_SEED) || rngSeed === :settings ? s[:RNG_SEED] : rngSeed
                 chainsM =
@@ -1687,8 +1689,9 @@ function runProject(
                 rec.overrides = sort!(String.(collect(keys(own))))
                 mref = (; references = proj.references, refChi2 = proj.refChi2)
                 plans[rec.name] = (;
-                    ensemble = sM[:ENSEMBLE], lattice = sM[:DESIGN_LATTICE],
-                    platform = sM[:DESIGN_PLATFORM],
+                    scaffoldFrames = sM[:SCAFFOLD_FRAMES],
+                    lattice = sM[:CADNANO_LATTICE],
+                    platform = sM[:OPENMM_PLATFORM], threads = sM[:OPENMM_CPU_THREADS],
                     seedKw = seedKeywords(sM),
                     cfg = merge(
                         makeCfg(sM, keys(own)),
@@ -1700,7 +1703,7 @@ function runProject(
                 push!(st.errors, note)
                 @warn note
             end
-            _expandDesign!(st, plans)
+            _expandScaffold!(st, plans)
             # only now is the run ready: a failure above leaves no model to start
             inputs, cfg = inputsT, cfgT
         catch e

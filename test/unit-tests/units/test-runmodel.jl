@@ -6,7 +6,7 @@ include(joinpath(@__DIR__, "..", "testsetup.jl"))
 
 using Random
 using Statistics: quantile
-using BAYSOL.Pipeline: _curveBands, _sigmaSpec, _sigmaLabel, VAL_SIGMA
+using BAYSOL.Pipeline: _curveBands, _sigmaSpec, _sigmaLabel, INTERVAL_SIGMA
 
 # the straightforward version: per q, copy the row,
 # take the quantiles, filter the draws between them
@@ -50,7 +50,7 @@ end
 
 @testset "runModel: the interval from sigma" begin
     # the default is 2σ: the percentiles a Normal has at ±2σ
-    @test VAL_SIGMA == 2.0
+    @test INTERVAL_SIGMA == 2.0
     lo, hi, label = _sigmaSpec(nothing)
     @test lo ≈ 0.02275 atol = 1e-5
     @test hi ≈ 0.97725 atol = 1e-5

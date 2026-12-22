@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The warranty and the conditions of the license, opened from the main menu: the page of
-// the logs, which only scrolls and closes.
+// The warranty, the conditions and the third-party licenses, opened from the main menu: the
+// page of the logs, which only scrolls and closes.
 
 import type { ReactNode } from "react"
 import { appDir } from "../../core/environment.js"
@@ -19,7 +19,7 @@ export function LicenseScreen({ topic }: { topic: LicenseTopic }): ReactNode {
             brief
             title="license"
             subtitle={topic}
-            corner="GPL-3.0"
+            corner={topic === "licenses" ? "third party" : "GPL-3.0"}
             runDir={appDir()}
             load={() => licenseText(topic)}
         />

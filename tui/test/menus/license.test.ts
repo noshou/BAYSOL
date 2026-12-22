@@ -3,8 +3,11 @@
 // Tests of the license texts (`core/license.ts`) and of the key sequences that open them.
 
 import assert from "node:assert/strict"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { test } from "node:test"
-import { licenseText } from "../../src/core/license.js"
+import { licenseText, thirdPartyText } from "../../src/core/license.js"
 import { advanceSequence, KeyInput, keys } from "../../src/ui/interaction.js"
 
 test("warranty is sections 15 to 17, conditions are sections 0 to 14", () => {
@@ -27,7 +30,7 @@ function type(text: string) {
         const press = new KeyInput(
             letter.toLowerCase(), false, letter, letter !== letter.toLowerCase())
         const step = advanceSequence(
-            [keys.showWarranty, keys.showConditions], typed, press)
+            [keys.showWarranty, keys.showConditions, keys.showLicenses], typed, press)
         typed = step.typed
         taken.push(step.taken)
         hit ??= step.hit
@@ -47,4 +50,33 @@ test("a press outside a sequence is left to the menu", () => {
     assert.deepEqual(type("how").taken, [false, false, false], "no Shift, no start")
     assert.deepEqual(type("Shq").taken, [true, true, false])
     assert.equal(type("ShShoww").hit, keys.showWarranty, "a new start")
+})
+
+test("the third-party licenses are the notice, then every file under its name", () => {
+    const bundle = mkdtempSync(join(tmpdir(), "baysol-licenses-"))
+    try {
+        const folder = join(bundle, "lib", "pytools", "licenses")
+        mkdirSync(join(folder, "numpy-2.5.5"), { recursive: true })
+        writeFileSync(join(folder, "NOTICE.txt"), "the notice\r\n")
+        writeFileSync(join(folder, "oxDNA.txt"), "GNU GENERAL PUBLIC LICENSE\n")
+        writeFileSync(join(folder, "numpy-2.5.5", "LICENSE.txt"), "BSD\n")
+        const text = thirdPartyText({ BAYSOL_BUNDLE: bundle })
+        assert.ok(text.startsWith("======== NOTICE.txt ========\n\nthe notice"))
+        assert.ok(text.indexOf("numpy-2.5.5/LICENSE.txt") > text.indexOf("NOTICE.txt"))
+        assert.match(text, /======== oxDNA\.txt ========\n\nGNU GENERAL PUBLIC LICENSE/)
+        assert.ok(!text.includes("\r"))
+    } finally {
+        rmSync(bundle, { recursive: true, force: true })
+    }
+})
+
+test("without a package there are no third-party files, and the text says so", () => {
+    assert.match(thirdPartyText({}), /not a package/)
+    assert.match(thirdPartyText({ BAYSOL_BUNDLE: join(tmpdir(), "no-such-baysol") }),
+        /not a package/)
+})
+
+test("show l opens the third-party licenses", () => {
+    assert.equal(keys.showLicenses.label, "shift+s+h+o+w+l")
+    assert.equal(type("Showl").hit, keys.showLicenses)
 })

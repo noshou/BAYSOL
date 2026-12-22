@@ -224,7 +224,7 @@ Builds the seed for the sampler: priors, the start point, the data and the c1 ta
     `φ_max::Real = φ_max`: the δρ₁/δρ₂ support and mode and the cavity-occupancy bound,
     forwarded to [`δρ_prior`](@ref).
 - `exclVolCorrBounds::NTuple{2,<:Real} = EXCL_VOL_CORR_BOUNDS`,
-    `exclVolCorrEps::Real = EXCL_VOL_CORR_EPS`: the c1 bounds, and the padding and grid step
+    `exclVolCorrPad::Real = EXCL_VOL_CORR_PAD`: the c1 bounds, and the padding and grid step
     of the search, for the `c1tab` of the `Seed`.
 - `timing::Union{Nothing,StageLog} = nothing`: stored in the returned `Seed`.
 - `shannon::Union{Nothing,ShannonInfo} = nothing`: stored in the returned `Seed`.
@@ -248,7 +248,7 @@ function seedSampler(
     mode_δρ₁₂::Real = MODE_δρ₁₂,
     φ_max::Real = φ_max,
     exclVolCorrBounds::NTuple{2,<:Real} = EXCL_VOL_CORR_BOUNDS,
-    exclVolCorrEps::Real = EXCL_VOL_CORR_EPS,
+    exclVolCorrPad::Real = EXCL_VOL_CORR_PAD,
     timing::Union{Nothing,StageLog} = nothing,
     shannon::Union{Nothing,ShannonInfo} = nothing,
 )::Seed
@@ -264,7 +264,7 @@ function seedSampler(
     c1tab = _C1Tables(
         fw; cmin = Float64(exclVolCorrBounds[1]),
         cmax = Float64(exclVolCorrBounds[2]),
-        eps = Float64(exclVolCorrEps),
+        eps = Float64(exclVolCorrPad),
     )
     return Seed(pr, θ₀, fw, wls, timing, c1tab, shannon)
 end

@@ -16,7 +16,7 @@ Build the static c1-search tables for `fw` (see [`_C1Tables`](@ref)). g is evalu
 
 # Keywords
 - `cmin, cmax = EXCL_VOL_CORR_BOUNDS`
-- `eps = EXCL_VOL_CORR_EPS`
+- `eps = EXCL_VOL_CORR_PAD`
 
 # Returns
 - `_C1Tables`.
@@ -25,7 +25,7 @@ function _C1Tables(
     fw::ForwardCache;
     cmin::Float64 = EXCL_VOL_CORR_BOUNDS[1],
     cmax::Float64 = EXCL_VOL_CORR_BOUNDS[2],
-    eps::Float64 = EXCL_VOL_CORR_EPS,
+    eps::Float64 = EXCL_VOL_CORR_PAD,
 )::_C1Tables
     Q = length(fw.qvals)
     cs = collect(Float64, (cmin-eps):eps:(cmax+eps))

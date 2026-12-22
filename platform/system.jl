@@ -258,9 +258,11 @@ end
     tool_dirs(; env = ENV) -> Vector{String}
 
 The folders in which an installer puts a developer tool without adding the folder to the
-`PATH`, the ones that exist: on Windows the `7-Zip` and `LLVM/bin` folders of the Program
-Files folders (`ProgramFiles`, `ProgramW6432` and `ProgramFiles(x86)`), on macOS Homebrew's
-`bin` folders and its `llvm` one; none on Linux (the package managers there use the `PATH`).
+`PATH`, the ones that exist. On Windows: the `7-Zip`, `LLVM/bin`, `CMake/bin` and
+`mingw64/bin` folders of the Program Files folders (`ProgramFiles`, `ProgramW6432` and
+`ProgramFiles(x86)`), and `ucrt64/bin` of MSYS2 (`C:\\msys64`), which holds MinGW-w64.
+On macOS: Homebrew's `bin` folders and its `llvm` one. None on Linux (the package
+managers there use the `PATH`).
 """
 function tool_dirs(; env = ENV)::Vector{String}
     dirs = String[]
@@ -268,8 +270,14 @@ function tool_dirs(; env = ENV)::Vector{String}
         for var in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)")
             base = get(env, var, "")
             isempty(base) && continue
-            append!(dirs, (joinpath(base, "7-Zip"), joinpath(base, "LLVM", "bin")))
+            append!(
+                dirs,
+                (joinpath(base, "7-Zip"), joinpath(base, "LLVM", "bin"),
+                    joinpath(base, "CMake", "bin"), joinpath(base, "mingw64", "bin")),
+            )
         end
+        drive = get(env, "SystemDrive", "C:") * "\\"
+        push!(dirs, joinpath(drive, "msys64", "ucrt64", "bin"))
     elseif ismacos()
         append!(
             dirs,

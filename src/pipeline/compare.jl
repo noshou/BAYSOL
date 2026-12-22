@@ -454,7 +454,7 @@ function compareResults(
     font = style.font,
     preview::Bool = true,
     io::IO = stdout,
-    tex::Bool = FIGURES_TEX,
+    tex::Bool = FIGURES_WRITE_TEX,
     compile::Bool = FIGURES_COMPILE,
     formats = FIGURES_FORMATS,
     dpi::Integer = FIGURES_DPI,

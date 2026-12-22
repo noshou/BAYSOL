@@ -75,6 +75,79 @@ function compress_natives(node, files, dir)
     return out
 end
 
+"""
+    npm_package_folders(metafile, modules) -> Vector{String}
+
+The folders of the npm packages (below `modules`, the
+`node_modules` folder) that the esbuild `metafile` lists as inputs
+of the bundle: `modules/NAME` or `modules/@SCOPE/NAME`, sorted.
+"""
+function npm_package_folders(metafile, modules)::Vector{String}
+    found = Set{String}()
+    for input in keys(JSON3.read(read(metafile, String)).inputs)
+        parts = split("/" * replace(String(input), '\\' => '/'), "/node_modules/")
+        length(parts) >= 2 || continue
+        folder = modules
+        for (i, part) in enumerate(parts[2:end])    # a package inside a package too
+            names = split(part, '/')
+            count = startswith(names[1], "@") ? 2 : 1
+            length(names) >= count || break
+            i > 1 && (folder = joinpath(folder, "node_modules"))
+            folder = joinpath(folder, names[1:count]...)
+            i == length(parts) - 1 && push!(found, folder)
+        end
+    end
+    return sort!(collect(found))
+end
+
+"""
+    write_tui_licenses(dir, node_dir, metafile, modules) -> String
+
+Writes the license files of Node and of the npm packages in the bundle of
+the terminal interface into `<dir>/licenses`: `node/LICENSE`, and
+`npm/NAME/` with the license files of each package (`LICENSE*`, `COPYING*`,
+`NOTICE*`), or, when a package has none, a file that names the license of
+its `package.json`. The bundle stage copies the folder to `lib/licenses`.
+
+# Returns
+The folder.
+
+# Exceptions
+`ToolError` when Node has no `LICENSE` file or the bundle lists no package.
+"""
+function write_tui_licenses(dir, node_dir, metafile, modules)::String
+    folder = joinpath(dir, "licenses")
+    rm(folder; recursive = true, force = true)
+    node_license = joinpath(node_dir, "LICENSE")
+    need(isfile(node_license), "the license of Node is missing: $node_license")
+    mkpath(joinpath(folder, "node"))
+    cp(node_license, joinpath(folder, "node", "LICENSE"))
+    packages = npm_package_folders(metafile, modules)
+    need(!isempty(packages), "the bundle of the terminal interface lists no npm package")
+    for package in packages
+        target = joinpath(folder, "npm", relpath(package, modules))
+        mkpath(target)
+        files = filter(
+            f ->
+                occursin(r"^(licen[cs]e|copying|notice)"i, f) &&
+                isfile(joinpath(package, f)),
+            readdir(package),
+        )
+        for f in files
+            cp(joinpath(package, f), joinpath(target, f))
+        end
+        if isempty(files)
+            info = JSON3.read(read(joinpath(package, "package.json"), String))
+            text =
+                "$(get(info, :name, basename(package))): license " *
+                "$(get(info, :license, "not stated"))\n" *
+                "(the package holds no license file)\n"
+            write(joinpath(target, "LICENSE"), text)
+        end
+    end
+    return folder
+end
+
 "Stage `tui`: the esbuild bundle in the Node single executable (the natives are assets)."
 function stage_tui(work)
     tui = joinpath(Common.root(), "tui")
@@ -97,6 +170,7 @@ function stage_tui(work)
         "import{createRequire as __cr}from'node:module';" *
         "const require=__cr(import.meta.url);"
     bundle = joinpath(dir, "baysol-tui.mjs")
+    metafile = joinpath(dir, "esbuild-meta.json")
     esbuild = node_tool("esbuild")
     aliases = [
         "--alias:$m=$stub" for
@@ -106,9 +180,11 @@ function stage_tui(work)
         `$esbuild $(joinpath(tui, "src", "main.tsx")) --bundle --platform=node
         --main-fields=module,main --format=esm --target=node24 --minify
         --log-level=warning --outfile=$bundle --banner:js=$banner
+        --metafile=$metafile
         $aliases`,
     )
     need(ok, "esbuild failed")
+    write_tui_licenses(dir, node_dir, metafile, joinpath(Common.root(), "node_modules"))
     version_file = joinpath(dir, "VERSION")
     write(version_file, version_line() * "\n")
     notice_file = joinpath(dir, "NOTICE")

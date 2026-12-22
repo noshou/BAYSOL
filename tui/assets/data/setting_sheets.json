@@ -83,7 +83,7 @@
        "description": "Number of L-BFGS starts of the MAP search (default 64): the initial point plus prior draws. More starts miss fewer small basins, at a cost of milliseconds each."
       },
       {
-       "name": "MAP_F_SUCCESSIVE",
+       "name": "MAP_STOP_ITERS",
        "description": "A start ends when the negative log posterior improves by under 1e-6 for this many iterations in a row (default 3). Higher is stricter and slower."
       },
       {
@@ -161,11 +161,11 @@
      "title": "structure",
      "settings": [
       {
-       "name": "CHAINS",
+       "name": "STRUCTURE_CHAINS",
        "description": "The chains of the structure that are kept, one character each, as in the file (case counts), such as A B. all keeps every chain."
       },
       {
-       "name": "MODEL",
+       "name": "STRUCTURE_MODEL",
        "description": "Which model of a multi-model structure (an NMR ensemble) is used, counting from 1."
       },
       {
@@ -173,16 +173,20 @@
        "description": "Whether hydrogens are added (PROPKA and pdb2pqr); no fits the structure as it is, with the hydrogens it carries."
       },
       {
-       "name": "ENSEMBLE",
+       "name": "SCAFFOLD_FRAMES",
        "description": "How the frames of an oxDNA trajectory are fitted: average fits one curve, the mean intensity of the frames; individual fits each frame."
       },
       {
-       "name": "DESIGN_LATTICE",
-       "description": "Lattice of a cadnano design: sq (square) or he (honeycomb). auto reads it from the helix length."
+       "name": "CADNANO_LATTICE",
+       "description": "Lattice of a cadnano scaffold: sq (square) or he (honeycomb). auto reads it from the helix length."
       },
       {
-       "name": "DESIGN_PLATFORM",
-       "description": "OpenMM platform that minimizes a design: CPU, or a GPU with OpenCL or CUDA."
+       "name": "OPENMM_PLATFORM",
+       "description": "OpenMM platform that minimizes a scaffold. auto tries OpenCL (a GPU of any maker; needs an OpenCL driver) and falls back to CPU. OpenCL alone stops when it is not usable. CPU always works."
+      },
+      {
+       "name": "OPENMM_CPU_THREADS",
+       "description": "CPU threads of OpenMM for a scaffold. 0 is automatic: the CPU threads minus one. 1 gives the same structure on every run but is several times slower. A GPU platform ignores it."
       }
      ]
     },
@@ -219,7 +223,7 @@
        "description": "Hard limits (low, high) on the excluded-volume correction c1. Hitting a bound is intended: c1 cannot absorb model misspecification."
       },
       {
-       "name": "EXCL_VOL_CORR_EPS",
+       "name": "EXCL_VOL_CORR_PAD",
        "description": "Padding of the search range of the excluded-volume correction c1, and step of the coarse scan. Not recommended to change."
       },
       {
@@ -248,11 +252,11 @@
        "description": "Floor on the number of shell points (CRYSOL's smallest grid, F(10)). Not recommended to change."
       },
       {
-       "name": "SHELL_SAMPLE",
+       "name": "SHELL_SURFACE_DIRS",
        "description": "Sample directions per atom for the surface. More is slower and more accurate. Not recommended to change."
       },
       {
-       "name": "SASA_N_OCC",
+       "name": "SASA_EARLY_EXIT_DIRS",
        "description": "Early-exit prefix of the surface directions; smaller is faster but loses solvent-accessible area (0.3 to 0.6 % at 104). Not recommended to change."
       }
      ]
@@ -301,7 +305,7 @@
        "description": "Data dir: where data is moved to (the workbooks and the comparison table), one folder for all projects. Empty: the data folder of the BAYSOL data folder. A run also copies its data there when this is set. A taken name gets -2, -3 and is never replaced."
       },
       {
-       "name": "VAL_SIGMA",
+       "name": "INTERVAL_SIGMA",
        "description": "Half-width, in standard deviations, of the reported interval (2 gives 2.28 % to 97.72 %). Not advised above 3: too few draws."
       }
      ]
@@ -310,7 +314,7 @@
      "title": "figures",
      "settings": [
       {
-       "name": "FIGURES_TEX",
+       "name": "FIGURES_WRITE_TEX",
        "description": "Write each figure as a pgfplots .tex file in the plots folder. No LaTeX installation is needed."
       },
       {
@@ -377,15 +381,15 @@
        "description": "Colour of the axes."
       },
       {
-       "name": "PLOT_TICK_COLOUR",
+       "name": "PLOT_COLOUR_TICK",
        "description": "Colour of the ticks."
       },
       {
-       "name": "PLOT_BG_COLOUR",
+       "name": "PLOT_COLOUR_BG",
        "description": "Colour of the plot background."
       },
       {
-       "name": "PLOT_TEXT_COLOUR",
+       "name": "PLOT_COLOUR_TEXT",
        "description": "Colour of the plot text: labels, tick labels and legends."
       }
      ]
@@ -418,7 +422,7 @@
        "description": "Width, in points, of the error bars."
       },
       {
-       "name": "PLOT_AXIS_LW",
+       "name": "PLOT_LW_AXIS",
        "description": "Line width, in points, of the axes."
       },
       {
@@ -435,11 +439,11 @@
      "title": "markers",
      "settings": [
       {
-       "name": "PLOT_MARKERSIZE",
+       "name": "PLOT_MARKER_SIZE",
        "description": "Radius, in points, of the data markers."
       },
       {
-       "name": "PLOT_WHISKERWIDTH",
+       "name": "PLOT_WHISKER_WIDTH",
        "description": "Length, in points, of the end caps (whiskers) of the error bars."
       }
      ]
@@ -519,7 +523,7 @@
        "description": "Length, in centimetres, of the major ticks; minor ticks are half as long."
       },
       {
-       "name": "PLOT_LINMIN_TICKS",
+       "name": "PLOT_MINOR_TICKS_LINEAR",
        "description": "Number of minor ticks between major ticks on linear axes."
       },
       {

@@ -664,7 +664,7 @@ export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
 
     /**
      * `run: shift+r`: refuse a live run, else start at once (buffer's temperature). A
-     * project whose design models were built before is asked first what to fit.
+     * project whose scaffold models were built before is asked first what to fit.
      */
     const startNow = useCallback(() => {
         const live = liveRun(project.dir)
@@ -787,8 +787,8 @@ export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
 // 3. The main menu
 // ========================================================================================
 
-/** What shift+r asks when the design models of the project were built before. */
-const REUSE_QUESTION = "saved all-atom models: ⏎ use · shift+x make new · esc cancel"
+/** What shift+r asks when the scaffold models of the project were built before. */
+const REUSE_QUESTION = "saved atomistic models: ⏎ use · shift+x make new · esc cancel"
 
 /** The options of the main menu; exported so a test can check their hotkeys. */
 export const mainMenuSpec = new MenuSpec(
@@ -965,12 +965,13 @@ export function MainMenu(): ReactNode {
             ]}
             intercept={(press) => {
                 const step = advanceSequence(
-                    [keys.showWarranty, keys.showConditions], typed.current, press,
+                    [keys.showWarranty, keys.showConditions, keys.showLicenses],
+                    typed.current, press,
                 )
                 typed.current = step.typed
                 if (step.hit) {
-                    const topic = step.hit === keys.showWarranty
-                        ? "warranty" : "conditions"
+                    const topic = step.hit === keys.showWarranty ? "warranty"
+                        : step.hit === keys.showConditions ? "conditions" : "licenses"
                     nav.push(<LicenseScreen topic={topic} />)
                 }
                 return step.taken

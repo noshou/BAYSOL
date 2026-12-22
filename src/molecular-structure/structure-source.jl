@@ -68,8 +68,9 @@ struct URLSource <: StructureSource
 end
 
 """
-The frames that the design chain built, as `.cif` files that hold their hydrogens, so a fit
-adds none. More than one path is an ensemble: the fit takes the mean of their intensities.
+The frames that the scaffold chain built, as `.cif` files that
+hold their hydrogens, so a fit adds none. More than one path
+is an ensemble: the fit takes the mean of their intensities.
 """
 struct _FrameSource <: StructureSource
     paths::Vector{String}

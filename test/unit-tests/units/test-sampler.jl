@@ -323,7 +323,7 @@ end
             FIT.Options(g_abstol = 1e-9, iterations = 5000))
         # nats left on the table by the f-stop
         @test f(sp.ẑ) - FIT.Optim.minimum(res) < 1e-4
-        @test FIT.MAP_F_ABSTOL == 1e-6 && FIT.MAP_F_SUCCESSIVE == 3
+        @test FIT.MAP_F_ABSTOL == 1e-6 && FIT.MAP_STOP_ITERS == 3
         # and it costs fewer evaluations than the gradient test alone, for the same optimum
         Random.seed!(11)
         spG =
@@ -662,7 +662,7 @@ end
         @test o.optimumChainRadius == FIT.OPTIMUM_CHAIN_RADIUS &&
               o.optimumChainFraction == FIT.OPTIMUM_CHAIN_FRACTION
         @test o.mapMaxIter == FIT.MAP_MAX_ITER && o.mapNStarts == FIT.MAP_N_STARTS &&
-              o.mapFSuccessive == FIT.MAP_F_SUCCESSIVE &&
+              o.mapStopIters == FIT.MAP_STOP_ITERS &&
               o.mapOptimaKept == FIT.MAP_OPTIMA_KEPT
         @test o.mapJitterRadii == collect(FIT.MAP_JITTER_RADII) &&
               o.mapJitterDirections == FIT.MAP_JITTER_DIRECTIONS &&
@@ -718,7 +718,7 @@ end
         @test capped.nEvals < sp0.nEvals
         # the successive-decrease count is a keyword of the options too
         @test FIT._samplingSpace(
-            seed; base = base, options = so(; mapFSuccessive = 1),
+            seed; base = base, options = so(; mapStopIters = 1),
         ).nEvals ≤ sp0.nEvals
         # harvest: one draw to start from instead of the cover
         rng = Xoshiro(2)
@@ -776,7 +776,7 @@ end
         sd = FIT.seedSampler(
             args...; bounds_δρ₁₂ = FIT.BOUNDS_δρ₁₂, mode_δρ₁₂ = FIT.MODE_δρ₁₂,
             φ_max = FIT.φ_max, exclVolCorrBounds = FIT.EXCL_VOL_CORR_BOUNDS,
-            exclVolCorrEps = FIT.EXCL_VOL_CORR_EPS,
+            exclVolCorrPad = FIT.EXCL_VOL_CORR_PAD,
         )
         @test sd.θ₀ == s0.θ₀ && sd.pr == s0.pr && sd.c1tab.cs == s0.c1tab.cs
         @test (s0.pr.δρ₁Prior.μ, s0.pr.δρ₁Prior.σ) == (-10.0, 12.0)
@@ -784,7 +784,7 @@ end
         # changed: the supports, the mode, φ_max and the c1 window
         s1 = FIT.seedSampler(
             args...; bounds_δρ₁₂ = (-6.0, 3.0), mode_δρ₁₂ = 0.5, φ_max = 1.1,
-            exclVolCorrBounds = (0.9, 1.2), exclVolCorrEps = 0.025,
+            exclVolCorrBounds = (0.9, 1.2), exclVolCorrPad = 0.025,
         )
         pr = s1.pr
         @test (pr.δρ₁Prior.μ, pr.δρ₁Prior.σ) == (-6.0, 9.0) &&

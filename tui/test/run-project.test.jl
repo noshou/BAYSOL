@@ -433,7 +433,8 @@ end
 
         # a keyword of every kind of entry point overrides the default
         r = quick(
-            dir; fit = grab, thickness = 2.5, sasaNOcc = 100, shellSample = 200,
+            dir; fit = grab, thickness = 2.5, sasaEarlyExitDirs = 100,
+            shellSurfaceDirs = 200,
             memoryHeadroom = 25,
             bounds_δρ₁₂ = (-8, 3), φ_max = 1.5, mapNStarts = 9,
             chainStartRadii = (1, 2, 3), harvestCover = 4, δ = 90, nDraws = 5,
@@ -442,10 +443,10 @@ end
         )
         @test r.status == :done
         inputs, cfg = seen[]
-        @test inputs.seedKw.thickness == 2.5 && inputs.seedKw.sasaNOcc == 100
+        @test inputs.seedKw.thickness == 2.5 && inputs.seedKw.sasaEarlyExitDirs == 100
         # the CLI/TUI keyword reaches seedModel
         @test inputs.seedKw.memoryHeadroom == 25
-        @test inputs.seedKw.shellSample == 200 && inputs.seedKw.φ_max == 1.5
+        @test inputs.seedKw.shellSurfaceDirs == 200 && inputs.seedKw.φ_max == 1.5
         @test inputs.seedKw.bounds_δρ₁₂ == (-8.0, 3.0)
         @test inputs.seedKw.probe == defaults[:PROBE_RADIUS]      # the rest is as it was
         @test cfg.runKw.mapNStarts == 9 && cfg.runKw.harvestCover == 4
@@ -460,18 +461,18 @@ end
         write(
             joinpath(dir, "settings.json"),
             "{\"sampler\": {\"MAP_N_STARTS\": {\"value\": 12}, " *
-            "\"SASA_N_OCC\": {\"value\": 90}}}",
+            "\"SASA_EARLY_EXIT_DIRS\": {\"value\": 90}}}",
         )
         quick(dir; fit = grab)
-        @test seen[][1].seedKw.sasaNOcc == 90 && seen[][2].runKw.mapNStarts == 12
+        @test seen[][1].seedKw.sasaEarlyExitDirs == 90 && seen[][2].runKw.mapNStarts == 12
         quick(dir; fit = grab, mapNStarts = 9)
-        @test seen[][2].runKw.mapNStarts == 9 && seen[][1].seedKw.sasaNOcc == 90
+        @test seen[][2].runKw.mapNStarts == 9 && seen[][1].seedKw.sasaEarlyExitDirs == 90
 
         # the settings the caller set reach the retry ladder as `callerSet`, also when the
         # value is the default; a model's own settings are added for that model only
         quick(dir; fit = grab, chainStartRadii = (4, 10, 20), retryNDraws = 8000)
         @test issubset(
-            Set([:CHAIN_START_RADII, :RETRY_N_DRAWS, :MAP_N_STARTS, :SASA_N_OCC]),
+            Set([:CHAIN_START_RADII, :RETRY_N_DRAWS, :MAP_N_STARTS, :SASA_EARLY_EXIT_DIRS]),
             seen[][2].runKw.callerSet,
         )
         write(
@@ -486,7 +487,7 @@ end
         write(
             joinpath(dir, "settings.json"),
             "{\"sampler\": {\"MAP_N_STARTS\": {\"value\": 12}, " *
-            "\"SASA_N_OCC\": {\"value\": 90}}}",
+            "\"SASA_EARLY_EXIT_DIRS\": {\"value\": 90}}}",
         )
 
         # a bad keyword value, or one that breaks a rule with the file's settings, fails
@@ -496,9 +497,13 @@ end
         text = read(joinpath(r.dir, "run.LOG"), String)
         @test occursin("MAP_N_STARTS = 0", text) && occursin("at least 1", text)
         @test runjson(r).models[1].status == "skipped"
-        r = quick(dir; fit = grab, shellSample = 80)      # the file's SASA_N_OCC is 90
+        # the file's SASA_EARLY_EXIT_DIRS is 90
+        r = quick(dir; fit = grab, shellSurfaceDirs = 80)
         @test r.status == :failed &&
-              occursin("SASA_N_OCC = 90", read(joinpath(r.dir, "run.LOG"), String))
+              occursin(
+            "SASA_EARLY_EXIT_DIRS = 90",
+            read(joinpath(r.dir, "run.LOG"), String),
+        )
         # the two ways to say how many draws are not both allowed; a name that is no
         # keyword is not accepted
         @test_throws ArgumentError quick(dir; fit = grab, nSamples = 10, nDraws = 5)
@@ -509,7 +514,7 @@ end
         write(
             joinpath(dir, "settings.json"),
             "{\"data\": {\"Q_MAX\": {\"value\": 0.25}, \"LMAX\": {\"value\": 9}," *
-            " \"CHAINS\": {\"value\": [\"A\"]}}}",
+            " \"STRUCTURE_CHAINS\": {\"value\": [\"A\"]}}}",
         )
         quick(dir; fit = grab)
         kw = seen[][1].seedKw
@@ -1133,7 +1138,7 @@ const _MS_FILE = """{
   "data": "ignored",
   "B": {
     "data": {"Q_MAX": {"value": 0.2}, "EXCLUDE_Q": {"value": [[0.1, 0.12]]}},
-    "sampler": {"N_CHAINS": {"value": 3}, "VAL_SIGMA": {"value": 3}}
+    "sampler": {"N_CHAINS": {"value": 3}, "INTERVAL_SIGMA": {"value": 3}}
   }
 }"""
 
@@ -1155,16 +1160,16 @@ const _MS_FILE = """{
         @test b.seedKw.qMax == 0.2 && b.seedKw.excludeQ == ((0.1, 0.12),)
         @test a.cfg.nChains == defaults[:N_CHAINS] && b.cfg.nChains == 3
         @test b.cfg.runKw.nChains == 3 && b.cfg.sigma == 3 && b.cfg.runKw.sigma == 3
-        @test a.cfg.sigma == defaults[:VAL_SIGMA]
+        @test a.cfg.sigma == defaults[:INTERVAL_SIGMA]
         # nothing else of B is changed
         @test merge(b.seedKw, (; qMax = nothing, excludeQ = ())) == a.seedKw
         @test isempty(a.cfg.overrides)
-        @test b.cfg.overrides == [:EXCLUDE_Q => ((0.1, 0.12),), :N_CHAINS => 3,
-            :Q_MAX => 0.2, :VAL_SIGMA => 3.0]
+        @test b.cfg.overrides == [:EXCLUDE_Q => ((0.1, 0.12),), :INTERVAL_SIGMA => 3.0,
+            :N_CHAINS => 3, :Q_MAX => 0.2]
         j = runjson(r)
         @test isempty(j.models[1].overrides)
         @test collect(j.models[2].overrides) ==
-              ["EXCLUDE_Q", "N_CHAINS", "Q_MAX", "VAL_SIGMA"]
+              ["EXCLUDE_Q", "INTERVAL_SIGMA", "N_CHAINS", "Q_MAX"]
         # the file is part of the snapshot
         @test read(joinpath(r.dir, "model-settings.json"), String) ==
               read(joinpath(dir, "model-settings.json"), String)
@@ -1189,7 +1194,7 @@ const _MS_FILE = """{
         # file: N_CHAINS
         @test seen["B"].seedKw.qMax == 0.15 && seen["B"].cfg.nChains == 3
         @test seen["A"].cfg.nChains == 2 && seen["A"].seedKw.qMax == 0.3
-        @test seen["B"].cfg.overrides[3] == (:Q_MAX => 0.15)
+        @test (:Q_MAX => 0.15) in seen["B"].cfg.overrides
         # `nothing` clears a setting that may be `nothing`, here the project's Q_MAX
         quick(dir; fit = recorder(seen), modelSettings = Dict("A" => (; qMax = nothing)))
         @test seen["A"].seedKw.qMax === nothing && seen["B"].seedKw.qMax == 0.2
@@ -1223,7 +1228,7 @@ const _MS_FILE = """{
             @test occursin("model-settings.json, model B", text)
             @test occursin("a setting of the whole run, not of one model", text)
             for name in
-                ("PLOT_TUI_SIZES", "TABLE_SIGFIGS", "FIGURES_TEX", "PLOT_COLOUR_MAP",
+                ("PLOT_TUI_SIZES", "TABLE_SIGFIGS", "FIGURES_WRITE_TEX", "PLOT_COLOUR_MAP",
                 "PLOT_LW_COMPARE")
                 write(
                     joinpath(dir, "model-settings.json"),
@@ -1339,7 +1344,7 @@ const _MS_FILE = """{
             @test [m.status for m in r.models] == [:done, :failed]
             rows = logRows(joinpath(r.dir, "B.LOG"))
             @test rows["overrideQMax"] == "0.2" && rows["overrideNChains"] == "3"
-            @test rows["overrideValSigma"] == "3.0" && haskey(rows, "overrideExcludeQ")
+            @test rows["overrideIntervalSigma"] == "3.0" && haskey(rows, "overrideExcludeQ")
         end
     end
 

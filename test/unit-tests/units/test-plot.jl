@@ -690,12 +690,12 @@ end
         P = BAYSOL.Pipeline
         @test PlotStyle().xtickAngle == P.PLOT_XTICK_ANGLE == 45.0
         @test PlotStyle().lwTick == P.PLOT_LW_MAJOR_TICK
-        @test PlotStyle().minorTicks == P.PLOT_LINMIN_TICKS
+        @test PlotStyle().minorTicks == P.PLOT_MINOR_TICKS_LINEAR
         @test PlotStyle().lwMinorTick == P.PLOT_LW_MINOR_TICK
-        @test PlotStyle().colorTick == P.PLOT_TICK_COLOUR
+        @test PlotStyle().colorTick == P.PLOT_COLOUR_TICK
         @test PlotStyle().colorAxis == P.PLOT_COLOUR_AXIS
-        @test PlotStyle().colorBg == P.PLOT_BG_COLOUR
-        @test PlotStyle().colorText == P.PLOT_TEXT_COLOUR
+        @test PlotStyle().colorBg == P.PLOT_COLOUR_BG
+        @test PlotStyle().colorText == P.PLOT_COLOUR_TEXT
         @test PlotStyle().xtickLabelPadPt == P.PLOT_XTICK_LABEL_PAD_PT
         @test PlotStyle().sizeCm == P.PLOT_WIDTH_HEIGHT_CM == (16.0, 11.0)
         result, data, iTrue = syntheticResult()

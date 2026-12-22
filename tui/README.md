@@ -163,6 +163,10 @@ A project name uses letters, digits, `.`, `_` and `-`, starts with a letter or a
 characters, and is unique without regard to case. A new project gets an exact copy of the global settings; its
 own settings can then differ. A name that is taken, or a folder that cannot be made, is told under the prompt.
 
+### The licenses
+
+BAYSOL is free software (GPL-3.0-or-later). On the main menu, type `shift+s` and then `h`, `o`, `w` and a last letter: `w` shows the warranty (sections 15 to 17 of the license), `c` the conditions (sections 0 to 14) and `l` the licenses of the third-party programs in the package. The last one reads `lib/pytools/licenses` of the package: `NOTICE.txt` first (what each part is and where the source of its GPL parts is), then the license files of oxDNA, tacoxDNA, OAT, propka, pdb2pqr, OpenMM and the Python packages. The build refuses a package that lacks the files of a part. A source checkout has no such folder, and the screen says so. The pager scrolls, finds with `/` and closes with `^x`.
+
 ### The update notice
 
 At start the main menu asks the GitHub releases API for the newest release. The code is `src/core/update-check.ts`. When a newer version exists, one line shows on the menu: `update ready: 0.7.0 (open setup to update)`. The request has a timeout of 4 seconds. It runs at most once every 24 hours. It sends no user or project data. An error shows nothing, and the menu never waits for the check.
@@ -206,14 +210,14 @@ The archive is written in the background: the note says `adding <name>...` (a li
 7-Zip works, the screen stays usable, and the list is read again when the write ends. Leaving the screen or quitting
 (`^c`, `^d`) first lets the write finish, and the archive is replaced only as a whole, so it is never left half written.
 
-A model can also be a design file (cadnano `.json`, scadnano, Tiamat `.dnajson`, CanDo `.cndo`, `.rpoly`,
+A model can also be a scaffold file (cadnano `.json`, scadnano, Tiamat `.dnajson`, CanDo `.cndo`, `.rpoly`,
 vHelix `.ma`, `.lammps`/`.lmp`, `.xyz`) or an oxDNA configuration (`.dat`, `.oxdna`, `.conf`). A configuration
-needs its `.top` file with the same name beside it; BAYSOL copies the two files. The first run makes all-atom
+needs its `.top` file with the same name beside it; BAYSOL copies the two files. The first run makes atomistic
 models with oxDNA and OpenMM and keeps them in `models.7z`. A later run asks: `⏎` uses them, `shift+x` makes
-new ones, `esc` cancels. The setting `ENSEMBLE` gives one fit for the mean of the frames (`average`) or one
+new ones, `esc` cancels. The setting `SCAFFOLD_FRAMES` gives one fit for the mean of the frames (`average`) or one
 fit for each frame (`individual`). While a run builds them, a line on the run screen shows the stages: `convert` and `relax`
-(design files only), `hydrogens`, `minimize`, `fit`. This needs the design tools (in development). A packaged BAYSOL has no
-CUDA platform for OpenMM, so `DESIGN_PLATFORM` there can be `CPU` or `OpenCL`.
+(scaffold files only), `hydrogens`, `minimize`, `fit`. This needs the scaffold tools (in development). A packaged BAYSOL has no
+CUDA platform for OpenMM, so `OPENMM_PLATFORM` there can be `auto` (the default: it tries `OpenCL`, which needs an OpenCL driver, and falls back to `CPU`), `OpenCL` or `CPU`.
 
 | Key | Does |
 | :-- | :-- |
@@ -223,7 +227,7 @@ CUDA platform for OpenMM, so `DESIGN_PLATFORM` there can be `CPU` or `OpenCL`.
 | `^o` (on the list) | the **settings of the highlighted model** (below) |
 
 **Settings of one model.** On the list, `^o` opens the settings of the highlighted model. These are the
-project's sheets, but only the settings that can differ from model to model (`output` has only `VAL_SIGMA` and `plots` is
+project's sheets, but only the settings that can differ from model to model (`output` has only `INTERVAL_SIGMA` and `plots` is
 not offered: the figures' look, `TABLE_SIGFIGS` and `FIGURES_*` are settings of the whole run, so a model cannot
 have them). The title says `model: <name>`. Every setting shows its value and, in the last column (headed `here`), `overridden`
 (the model's own, in the full colour) or `inherited` (the project's value, muted). Edit as on any sheet: a value
@@ -580,12 +584,12 @@ the highlighted setting under it:
 
 | Sheet | Groups and settings |
 | :-- | :-- |
-| sampler | sampling: `N_ADAPT`, `N_DRAWS`, `RETRY_N_ADAPT`, `RETRY_N_DRAWS`, `RNG_SEED`, `TARGET_ACCEPT`; chains: `N_CHAINS`, `CHAIN_START_RADII`, `OPTIMUM_CHAIN_CAP`, `OPTIMUM_MIN_CHAINS`, `OPTIMUM_CHAIN_RADIUS`, `OPTIMUM_CHAIN_FRACTION`; MAP search: `MAP_MAX_ITER`, `MAP_N_STARTS`, `MAP_F_SUCCESSIVE`, `MAP_OPTIMA_KEPT`; MAP jitter: `MAP_JITTER_RADII`, `MAP_JITTER_DIRECTIONS`, `MAP_JITTER_MAX_OPTIMA`, `MAP_JITTER_WITHIN_NATS`; basins and harvest: `BASIN_RESTART_NATS`, `HARVEST_COVER`, `HARVEST_DIVERGENT` |
-| model | data selection: `Q_MIN`, `Q_MAX`, `SIGMA_SCALE`, `EXCLUDE_Q`; structure: `CHAINS`, `MODEL`, `ADD_HYDROGENS`, `ENSEMBLE`, `DESIGN_LATTICE`, `DESIGN_PLATFORM`; contrast priors: `BOUNDS_δρ₁₂`, `MODE_δρ₁₂`, `κ_δρ₁₂`, `κ_δρ₃`, `φ_max`; excluded volume: `EXCL_VOL_CORR_BOUNDS`, `EXCL_VOL_CORR_EPS`, `PMV_FALLBACK_UNCERT`; hydration shell: `SHELL_THICKNESS`, `PROBE_RADIUS`, `SHELL_AREA_PER_POINT`, `SHELL_MIN_POINTS`, `SHELL_SAMPLE`, `SASA_N_OCC`; bead model: `BEAD_RAY_RANGE`, `BEAD_RAY_DIRS`, `LMAX` |
-| output | tables: `TABLE_SIGFIGS`, `VAL_SIGMA` (2), `TABLE_DIR` (the data dir; empty: `<BAYSOL data folder>/data`); figures: `FIGURES_TEX`, `FIGURES_FORMATS`, `FIGURES_DPI` (the resolution of the PNG figures, 36 to 1200, default 600), `FIGURES_DIR` (the plot dir; empty: `<BAYSOL data folder>/plots`), `FIGURES_COMPILER` (the LaTeX compiler path; empty: `lualatex`, then `xelatex`, on the `PATH`). The three are typed as one line of text and are settings of the whole run |
+| sampler | sampling: `N_ADAPT`, `N_DRAWS`, `RETRY_N_ADAPT`, `RETRY_N_DRAWS`, `RNG_SEED`, `TARGET_ACCEPT`; chains: `N_CHAINS`, `CHAIN_START_RADII`, `OPTIMUM_CHAIN_CAP`, `OPTIMUM_MIN_CHAINS`, `OPTIMUM_CHAIN_RADIUS`, `OPTIMUM_CHAIN_FRACTION`; MAP search: `MAP_MAX_ITER`, `MAP_N_STARTS`, `MAP_STOP_ITERS`, `MAP_OPTIMA_KEPT`; MAP jitter: `MAP_JITTER_RADII`, `MAP_JITTER_DIRECTIONS`, `MAP_JITTER_MAX_OPTIMA`, `MAP_JITTER_WITHIN_NATS`; basins and harvest: `BASIN_RESTART_NATS`, `HARVEST_COVER`, `HARVEST_DIVERGENT` |
+| model | data selection: `Q_MIN`, `Q_MAX`, `SIGMA_SCALE`, `EXCLUDE_Q`; structure: `STRUCTURE_CHAINS`, `STRUCTURE_MODEL`, `ADD_HYDROGENS`, `SCAFFOLD_FRAMES`, `CADNANO_LATTICE`, `OPENMM_PLATFORM`, `OPENMM_CPU_THREADS`; contrast priors: `BOUNDS_δρ₁₂`, `MODE_δρ₁₂`, `κ_δρ₁₂`, `κ_δρ₃`, `φ_max`; excluded volume: `EXCL_VOL_CORR_BOUNDS`, `EXCL_VOL_CORR_PAD`, `PMV_FALLBACK_UNCERT`; hydration shell: `SHELL_THICKNESS`, `PROBE_RADIUS`, `SHELL_AREA_PER_POINT`, `SHELL_MIN_POINTS`, `SHELL_SURFACE_DIRS`, `SASA_EARLY_EXIT_DIRS`; bead model: `BEAD_RAY_RANGE`, `BEAD_RAY_DIRS`, `LMAX` |
+| output | tables: `TABLE_SIGFIGS`, `INTERVAL_SIGMA` (2), `TABLE_DIR` (the data dir; empty: `<BAYSOL data folder>/data`); figures: `FIGURES_WRITE_TEX`, `FIGURES_FORMATS`, `FIGURES_DPI` (the resolution of the PNG figures, 36 to 1200, default 600), `FIGURES_DIR` (the plot dir; empty: `<BAYSOL data folder>/plots`), `FIGURES_COMPILER` (the LaTeX compiler path; empty: `lualatex`, then `xelatex`, on the `PATH`). The three are typed as one line of text and are settings of the whole run |
 | plots | colours, line widths, markers, comparison (`PLOT_COMPARE`, `PLOT_COMPARE_COLOURS`, `PLOT_COMPARE_MARKERS`, `PLOT_LW_COMPARE`), size and text (fonts, `PLOT_PREVIEW_SIZE`, `PLOT_TUI_SIZES`), histogram and ranges, ticks: the `PLOT_*` settings |
 
-Every setting is on a sheet. A run that does not converge at the first pass is rerun once with `RETRY_N_ADAPT` and `RETRY_N_DRAWS` (2000 each by default), so a small `N_ADAPT`/`N_DRAWS` can end as a longer run; extra chains are also started at other optima (`OPTIMUM_MIN_CHAINS`), so a run can have more chains than `N_CHAINS`. `RNG_SEED` makes a run reproducible; `VAL_SIGMA` is the
+Every setting is on a sheet. A run that does not converge at the first pass is rerun once with `RETRY_N_ADAPT` and `RETRY_N_DRAWS` (2000 each by default), so a small `N_ADAPT`/`N_DRAWS` can end as a longer run; extra chains are also started at other optima (`OPTIMUM_MIN_CHAINS`), so a run can have more chains than `N_CHAINS`. `RNG_SEED` makes a run reproducible; `INTERVAL_SIGMA` is the
 half-width of the reported interval in standard deviations; `FIGURES_FORMATS` (`pdf png svg`) sets the file types of compiled figures (`shift+c` in `open runs`; the
 setting `FIGURES_COMPILE` is off the sheets, it stays a keyword of `results` for the command line).
 
@@ -638,7 +642,7 @@ setting `FIGURES_COMPILE` is off the sheets, it stays a keyword of `results` for
   ladder (a wrong one stays as an error), ^x goes back
   without it. In a rung, the condition and name rows open a picker or a prompt, and the overrides are listed below them: ^n adds one (a picker over the settings a rung may change, each with its description, the ones already set left out), Enter edits its value with the setting's own editor, ^r removes it, shift+up and shift+down move it, ^u reverts the rung to how it was opened, Esc closes the rung (one without overrides is dropped). There is no limit on rungs or overrides, but a fit is rerun 3 times at most, whatever the number of rungs (a sampler rule). A rung may override only fitting settings (`TARGET_ACCEPT`, `CHAIN_START_RADII`, `RETRY_N_ADAPT`,
   `RETRY_N_DRAWS`, `SAMPLE_C1` (sample c1 as a fifth parameter), `RNG_SEED_STEP` (added to the seed); `N_ADAPT`, `N_DRAWS`,
-  `VAL_SIGMA`, `N_CHAINS`, the `OPTIMUM_*`, `MAP_*`, `BASIN_RESTART_NATS` and `HARVEST_*` settings are unvalidated); a plot or
+  `INTERVAL_SIGMA`, `N_CHAINS`, the `OPTIMUM_*`, `MAP_*`, `BASIN_RESTART_NATS` and `HARVEST_*` settings are unvalidated); a plot or
   file setting is refused with the list of allowed names. In `settings.json` and `model-settings.json` it is an object
   from class to a list of `{"name": ..., "overrides": {...}}` (a class left out keeps its default rungs, `[]` switches it
   off, `false` or `"off"` switches every class off). On the command line see "The command line of a run" below.
@@ -646,7 +650,7 @@ setting `FIGURES_COMPILE` is off the sheets, it stays a keyword of `results` for
   optional q limits in Å⁻¹ (blank, `none` or `auto` clears one; `Q_MIN` must be below `Q_MAX`, an error on both
   rows at save), `SIGMA_SCALE` multiplies the standard errors, `LMAX` is an optional whole number (blank or
   `auto`: automatic). `EXCLUDE_Q` is one line of `lo-hi` pairs separated by commas, `0.1-0.2, 0.5-0.6` (blank or
-  `none`: no range; `0 <= lo < hi`). `CHAINS` is the chain ids to keep as letters or digits separated by
+  `none`: no range; `0 <= lo < hi`). `STRUCTURE_CHAINS` is the chain ids to keep as letters or digits separated by
   commas or blanks or written together (`A B`, `A,B` and `AB` are alike; case counts; a repeat is refused; blank
   or `all`: every chain). In `settings.json` they are `null`, `[[0.1, 0.2], [0.5, 0.6]]` and `["A", "B"]`.
 - `*` marks a change not saved, `!` a setting that cannot be saved (its message stays until the next key).

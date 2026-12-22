@@ -76,7 +76,7 @@ Every check before a commit.
 
 Steps, in order; all run, and the exit status is 1 if any failed:
     ci-builds, tool-tests, pmv-mean, solute-index, residue-table, unit-tests,
-    concurrency-tests, whitespace, default-settings, ts-format, ts-unused,
+    concurrency-tests, whitespace, license-headers, default-settings, ts-format, ts-unused,
     julia-format, line-length,
     results-table, q-units, docs-build
 
@@ -174,6 +174,43 @@ function whitespace()::Bool
     return isempty(problems)
 end
 
+# --- the license-headers step
+
+# File types of the repository's own code: each starts with an SPDX line.
+const HEADER_EXTENSIONS = ("jl", "ts", "tsx", "scss")
+const SPDX_LINE = "SPDX-License-Identifier: GPL-3.0-or-later"
+
+"""
+    license_headers() -> Bool
+
+Fails when a tracked or untracked (not ignored) `.jl`, `.ts`, `.tsx` or `.scss` file has
+no `SPDX-License-Identifier: GPL-3.0-or-later` line in its first three lines, and
+lists the files.
+"""
+function license_headers()::Bool
+    listed = vcat(
+        split_lines(git("-c", "core.quotepath=false", "ls-files")),
+        split_lines(
+            git("-c", "core.quotepath=false", "ls-files", "-o", "--exclude-standard"),
+        ),
+    )
+    files = sort!(
+        unique(
+            [
+            f for f in listed if !isempty(f) &&
+                lstrip(splitext(f)[2], '.') in HEADER_EXTENSIONS && isfile(in_root(f))
+        ],
+        ),
+    )
+    lacking = [
+        f for f in files if
+        !any(occursin(SPDX_LINE, l) for l in first(split_lines(slurp8(in_root(f))), 3))
+    ]
+    foreach(f -> println("  no license header: ", f), lacking[1:min(12, end)])
+    length(lacking) > 12 && println("  ... and $(length(lacking) - 12) more")
+    return isempty(lacking)
+end
+
 # --- the steps
 
 """
@@ -195,6 +232,7 @@ function steps(julia)
                 "gcpause",
                 "cache"]),
         ("whitespace", true, :whitespace),
+        ("license-headers", true, :license_headers),
         ("manifests", true, :manifests),
         ("default-settings", false, ["bysl", "harvest", "defaults"]),
         ("ts-format", true, ["bysl", "fmt", "--check", "--ts"]),
@@ -213,6 +251,7 @@ function run_one(action)
     t0 = time()
     ok =
         action === :whitespace ? whitespace() :
+        action === :license_headers ? license_headers() :
         action === :ci_builds ? CiBuilds.check() :
         action === :manifests ? Manifests.check() : run_step(false, action)
     return (ok ? "ok" : "FAILED", time() - t0)
@@ -257,6 +296,8 @@ function run(argv::Vector{String}; absent = Deps.missing_test_tools)::Int
                 action === :ci_builds ? "(fail while a CI build of this session runs)" :
                 action === :manifests ?
                 "(fail when a Manifest.toml disagrees with a Project.toml it lists)" :
+                action === :license_headers ?
+                "(fail when a source file has no SPDX license line)" :
                 action === :whitespace ?
                 "(strip trailing whitespace from the changed lines; fail on conflict " *
                 "markers)" :

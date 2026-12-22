@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Trial for the design chain: does oxDNA compile, and does each step run, on the five
-# systems? A push of the branch `v0.7.0-wip` starts it.
-name: oxDNA build
+# Trial for the scaffold chain: does the stage `pytools` build `baysol-pytools` (oxpy,
+# OpenMM, OAT, tacoxDNA, propka, pdb2pqr), and does the strip check pass, on the five
+# systems? A push of the branch `v0.7.0-wip` starts it. The stage builds no archives.
+name: pytools stage
 on:
   push:
     branches:
@@ -16,111 +17,14 @@ jobs:
         os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, macos-15, macos-15-intel]
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
     env:
-      OXDNA_REV: d8885ba8a6058332d5d64b36d271b3c2dae3b1e1
-      DLFCN_TAG: v1.4.1
-      TACOXDNA_REV: d1a7488ecf07478a86248c99db9906c5ddef4721
-      OPENMM_DEFAULT_PLATFORM: CPU
+      BYSL: julia --startup-file=no -O0 --compile=min dev/bysl.jl
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Sources at fixed revisions
-        run: |
-          for pair in "oxDNA $OXDNA_REV" "tacoxDNA $TACOXDNA_REV"; do
-              set -- $pair
-              git init -q "../$1"
-              git -C "../$1" fetch -q --depth 1 \
-                  "https://github.com/lorenzo-rovigatti/$1.git" "$2"
-              git -C "../$1" checkout -q FETCH_HEAD
-          done
-      # Windows has no `dlfcn.h`: dlfcn-win32 (MIT) supplies it, linked statically.
-      # NATIVE_COMPILATION is always OFF: the binary must run on other processors.
-      - name: Compile oxDNA
-        run: |
-          options=(-DCMAKE_BUILD_TYPE=Release -DNATIVE_COMPILATION=OFF)
-          if [ "$RUNNER_OS" = Windows ]; then
-              git clone -q --depth 1 --branch "$DLFCN_TAG" \
-                  https://github.com/dlfcn-win32/dlfcn-win32.git ../dlfcn
-              prefix="$(cygpath -m "$PWD/../dlfcn-install")"
-              cmake -S ../dlfcn -B ../dlfcn-build -G "MinGW Makefiles" \
-                  -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release \
-                  -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-                  -DCMAKE_INSTALL_PREFIX="$prefix"
-              cmake --build ../dlfcn-build --target install
-              # the source changes of `dev/src/pkg/stages/design.jl` for MinGW
-              python -c 'import re, sys
-          text = open("dev/src/pkg/stages/design.jl").read()
-          def raw(name):
-              return re.search(name + r" = raw\"\"\"\n(.*?)\"\"\"", text, re.S).group(1)
-          lists = open("../oxDNA/CMakeLists.txt").read()
-          old = raw("DESIGN_CMAKE_LINE")
-          assert old in lists
-          new = lists.replace(old, raw("DESIGN_CMAKE_WINDOWS"))
-          open("../oxDNA/CMakeLists.txt", "w").write(new)
-          open("../oxDNA/baysol-posix48.h", "w").write(raw("DESIGN_POSIX48"))
-          for kind, const in (("h", "DESIGN_SIGNAL_H"), ("cpp", "DESIGN_SIGNAL_CPP")):
-              path = "../oxDNA/src/Utilities/SignalManager." + kind
-              open(path, "w").write(raw(const))'
-              header="$(cygpath -m "$PWD/../oxDNA/baysol-posix48.h")"
-              options+=(-G "MinGW Makefiles"
-                  "-DCMAKE_CXX_FLAGS=-I$prefix/include -include $header -DSIGUSR2=SIGBREAK"
-                  "-DCMAKE_EXE_LINKER_FLAGS=-static"
-                  "-DCMAKE_CXX_STANDARD_LIBRARIES=$prefix/lib/libdl.a -lpsapi")
-          fi
-          cmake -S ../oxDNA -B ../oxdna-build "${options[@]}"
-          cmake --build ../oxdna-build --target oxDNA --parallel 3
-      - name: Python packages
-        run: |
-          repo="git+https://github.com/lorenzo-rovigatti/oxDNA.git@$OXDNA_REV"
-          # the Intel Mac wheel of 8.6.1 does not load (a symbol is missing)
-          openmm=8.6.1
-          [ "${{ matrix.os }}" = macos-15-intel ] && openmm=8.6.0
-          python -m pip install "openmm==$openmm" numpy zstandard \
-              "$repo#subdirectory=analysis"
-      - name: Run each step on the cadnano sample
-        run: |
-          work="$PWD/../work"
-          mkdir -p "$work"
-          cp ../tacoxDNA/tests/cadnano_oxDNA/init.json "$work/design.json"
-          oxdna="$PWD/../oxdna-build/bin/oxDNA"
-          converter="$PWD/../tacoxDNA/src/cadnano_oxDNA.py"
-          python -c 'import re, sys
-          text = open("src/hydrogenator/all-atom-py.jl").read()
-          code = re.search(r"const _ALL_ATOM_PY = raw\"\"\"\n(.*?)\"\"\"", text, re.S)
-          open(sys.argv[1], "w").write(code.group(1))' "$work/all-atom.py"
-          cd "$work"
-          python "$converter" design.json sq -e 1
-          cat > input_min <<'INPUT'
-          backend = CPU
-          sim_type = min
-          interaction_type = DNA2
-          salt_concentration = 0.5
-          T = 27C
-          steps = 2000
-          dt = 0.005
-          verlet_skin = 0.15
-          max_backbone_force = 5
-          topology = design.json.top
-          conf_file = design.json.oxdna
-          lastconf_file = relaxed.dat
-          trajectory_file = trajectory.dat
-          energy_file = energy.dat
-          print_conf_interval = 2000
-          print_energy_every = 100
-          time_scale = linear
-          restart_step_counter = 1
-          refresh_vel = 1
-          INPUT
-          "$oxdna" input_min || {
-              [ "$RUNNER_OS" = Windows ] &&
-                  gdb -batch -ex run -ex bt --args "$oxdna" input_min
-              exit 1
-          }
-          python all-atom.py design.json.top relaxed.dat out.cif 10 200 CPU
-          test -s out.cif
+      - uses: ./.github/actions/setup-build
+      - name: Stage pytools
+        run: $BYSL pkg --stage pytools

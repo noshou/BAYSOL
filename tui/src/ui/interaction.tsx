@@ -404,6 +404,9 @@ export const keys = {
     /** The conditions to redistribute the program (main menu). */
     showConditions: sequenceKey("s", "howc"),
 
+    /** The licenses of the third-party programs in the package (main menu). */
+    showLicenses:   sequenceKey("s", "howl"),
+
     /** Back one screen, from any mode; never quits. */
     back:   ctrlKey("x"),
 

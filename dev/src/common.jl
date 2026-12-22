@@ -8,7 +8,7 @@ using Printf: Printf
 using ..Platform: Platform
 using Base.ScopedValues: ScopedValue, with
 
-export license_label, project_license, rm_tree, split_lines, run_step, fit_flags, fit_env,
+export license_label, project_license, split_lines, run_step, fit_flags, fit_env,
     git_output, dispatch, cache_root,
     clear_cache!,
     manifest_entries, track_cache, register_cache,
@@ -18,7 +18,7 @@ export license_label, project_license, rm_tree, split_lines, run_step, fit_flags
     split_args, take_threads, sh, run_cmd, find_julia, git, num_str, fmt, FIT_DIR,
     SYNTHETIC_DIR, synthetic_ids,
     check_folders, check_specs, ids, tags_of, script_of, specs_of, single_run,
-    list_fits, resolve_rev, latest_release, baseline_for, git_bytes, as_number
+    list_fits, resolve_rev, latest_release, git_bytes, as_number
 
 """
 An error a tool reports as a plain message with an exit `status` (1 for a failed run, 2
@@ -534,34 +534,7 @@ function latest_release()
     return i === nothing ? nothing : String(tags[i])
 end
 
-"""
-    baseline_for(tag) -> Union{Nothing,String}
-
-The newest benchmark baseline recorded for release `tag`: the last (by name) of
-`test/baselines/<tag>*.json`, or `nothing`.
-"""
-function baseline_for(tag)
-    dir = in_root("test", "baselines")
-    isdir(dir) || return nothing
-    found = sort(filter(f -> startswith(f, tag) && endswith(f, ".json"), readdir(dir)))
-    return isempty(found) ? nothing : joinpath(dir, last(found))
-end
-
 # --- files
-
-"""
-    rm_tree(dir)
-
-Removes the benchmark's throwaway directory `dir` and everything in it, never following a
-symbolic link: a link is unlinked and its target left alone (the cold state's depot is
-made of links into the real one).
-"""
-function rm_tree(dir::AbstractString)
-    startswith(basename(rstrip(dir, '/')), "baysol-bench-") ||
-        throw(ToolError("rm_tree: refusing to delete $dir", 1))
-    isdir(dir) && rm(dir; recursive = true, force = true)
-    return nothing
-end
 
 # --- the fitting tests under test/fitting_tests/
 

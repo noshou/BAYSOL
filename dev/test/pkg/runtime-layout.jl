@@ -75,9 +75,12 @@ end
     @test !("patchelf" in P.py_packages(:windows)) && !("patchelf" in P.py_packages(:macos))
     @test all(p -> p in P.py_packages(:linux), P.py_packages(:windows))
     @test "nuitka==4.3.5" in P.py_packages(:windows)
-    # a C compiler is a Linux and macOS requirement: juliac downloads MinGW-w64 on Windows
-    @test !("gcc" in P.preflight_programs(:windows))
+    # the pytools stage builds oxpy (the oxDNA binding) and
+    # OAT with MinGW-w64 and cmake on Windows, cmake on macOS
+    @test all(in(P.preflight_programs(:windows)), ("gcc", "g++", "cmake", "mingw32-make"))
     @test "gcc" in P.preflight_programs(:linux) && "gcc" in P.preflight_programs(:macos)
+    @test "cmake" in P.preflight_programs(:macos)
+    @test !("cmake" in P.preflight_programs(:linux))
     mktempdir() do d
         bin = mkpath(joinpath(d, ".bin"))
         write(joinpath(bin, "esbuild"), "#!/bin/sh")

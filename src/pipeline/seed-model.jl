@@ -58,7 +58,7 @@ function _recordChoices!(info, sel, ck; lMax, addHydrogens)
         info["nQCropped"] = sel.nCropped
         info["nQExcluded"] = sel.nExcluded
     end
-    ck.model == MODEL || (info["structureModel"] = ck.model)
+    ck.model == STRUCTURE_MODEL || (info["structureModel"] = ck.model)
     isempty(ck.chains) || (info["structureChains"] = join(ck.chains, ","))
     addHydrogens || (info["addHydrogens"] = 0)
     lMax === nothing || (info["lmaxPinned"] = 1)
@@ -144,15 +144,15 @@ Computes a NUTS seed from the data and the structure:
     strictly inside the bounds.
 -   `φ_max = φ_max`: the upper bound of the cavity occupancy (1.25), which sets the support
     of the δρ₃ prior.
--   `exclVolCorrBounds = EXCL_VOL_CORR_BOUNDS`, `exclVolCorrEps = EXCL_VOL_CORR_EPS`:
+-   `exclVolCorrBounds = EXCL_VOL_CORR_BOUNDS`, `exclVolCorrPad = EXCL_VOL_CORR_PAD`:
     the hard bounds of the profiled excluded-volume correction c1 ((0.8, 1.3)) and the
     padding and grid step of its search (0.02, at most the width of the bounds).
 -   `shellAreaPerPoint = SHELL_AREA_PER_POINT`, `shellMinPoints = SHELL_MIN_POINTS`: Å²
     of accessible surface each shell bead stands for (4) and the least number of beads (55),
     forwarded to [`sasa`](@ref BAYSOL.Geometry.sasa) (`nTarget` pins the number instead).
--   `shellSample = SHELL_SAMPLE`, `sasaNOcc = SASA_N_OCC`: directions sampled per atom
-    (256) and the witness-pass prefix (104, at most `shellSample`), forwarded to
-    [`sasa`](@ref BAYSOL.Geometry.sasa).
+-   `shellSurfaceDirs = SHELL_SURFACE_DIRS`, `sasaEarlyExitDirs = SASA_EARLY_EXIT_DIRS`:
+    directions sampled per atom (256) and the witness-pass prefix (104, at most
+    `shellSurfaceDirs`), forwarded to [`sasa`](@ref BAYSOL.Geometry.sasa).
 -   `beadRayRange = BEAD_RAY_RANGE`, `beadRayDirs = BEAD_RAY_DIRS`: range in Å (12) and
     number of directions (64) of the cavity classification of the beads, forwarded to
     [`sasa`](@ref BAYSOL.Geometry.sasa).
@@ -171,9 +171,9 @@ Computes a NUTS seed from the data and the structure:
     multiplied by, before the binning.
 -   `excludeQ = EXCLUDE_Q`: ranges `((q_lo, q_hi), ...)` of q, Å⁻¹, whose points are left
     out, both ends included. `()` by default. Each needs `0 ≤ q_lo < q_hi`.
--   `chains = CHAINS`: the chain ids to keep, e.g. `("A", "B")`. `()`, the default, keeps
-    all. The others are removed before the hydrogens are added
-    ([`MolecularStructure.keepChains`](@ref)).
+-   `chains = STRUCTURE_CHAINS`: the chain ids to keep, e.g. `("A", "B")`.
+    `()`, the default, keeps all. The others are removed before the
+    hydrogens are added ([`MolecularStructure.keepChains`](@ref)).
 -   `model::Integer = MODEL`: which model of a multi-model structure to use, counted from 1
     in file order. 1, the default, is the first model whatever its number, and what was
     always read ([`MolecularStructure.resolveStruct`](@ref)).
@@ -205,13 +205,13 @@ and workbook.
 - `DomainError`: qvals, `iExp`, and `σ_exp` have mismatched lengths, or
     `pmvFallbackUncert` is not finite and above 0.
 - [`InvalidSettingsError`](@ref): `bounds_δρ₁₂`, `mode_δρ₁₂`, `φ_max`,
-    `exclVolCorrBounds`, `exclVolCorrEps`, `shellAreaPerPoint`, `shellMinPoints`,
-    `shellSample`, `sasaNOcc`, `beadRayRange` or `beadRayDirs`, `memoryHeadroom`,
-    `qMin`, `qMax`, `sigmaScale`, `excludeQ`, `chains` or `model` is outside its
-    limits or breaks a rule between them (`mode_δρ₁₂` not strictly inside
-    `bounds_δρ₁₂`, `exclVolCorrEps` above the width of `exclVolCorrBounds`,
-    `sasaNOcc` above `shellSample`, `qMin` not below `qMax`, a range of
-    `excludeQ` with `q_lo` not below `q_hi`), with the line `loadSettings` gives.
+    `exclVolCorrBounds`, `exclVolCorrPad`, `shellAreaPerPoint`, `shellMinPoints`,
+    `shellSurfaceDirs`, `sasaEarlyExitDirs`, `beadRayRange` or `beadRayDirs`,
+    `memoryHeadroom`, `qMin`, `qMax`, `sigmaScale`, `excludeQ`, `chains` or `model`
+    is outside its limits or breaks a rule between them (`mode_δρ₁₂` not strictly
+    inside `bounds_δρ₁₂`, `exclVolCorrPad` above the width of `exclVolCorrBounds`,
+    `sasaEarlyExitDirs` above `shellSurfaceDirs`, `qMin` not below `qMax`, a range
+    of `excludeQ` with `q_lo` not below `q_hi`), with the line `loadSettings` gives.
 - [`Scattering.MemoryBudgetError`](@ref): not even one q value of the scattering build
     fits in the free memory minus the headroom (the message names the atoms, `lMax`, the
     number of q values and the memory needed).
@@ -252,11 +252,11 @@ function seedModel(
     mode_δρ₁₂ = Inference.MODE_δρ₁₂,
     φ_max = Inference.φ_max,
     exclVolCorrBounds = Inference.EXCL_VOL_CORR_BOUNDS,
-    exclVolCorrEps = Inference.EXCL_VOL_CORR_EPS,
+    exclVolCorrPad = Inference.EXCL_VOL_CORR_PAD,
     shellAreaPerPoint = Geometry.SHELL_AREA_PER_POINT,
     shellMinPoints = Geometry.SHELL_MIN_POINTS,
-    shellSample = Geometry.SHELL_SAMPLE,
-    sasaNOcc = Geometry.SASA_N_OCC,
+    shellSurfaceDirs = Geometry.SHELL_SURFACE_DIRS,
+    sasaEarlyExitDirs = Geometry.SASA_EARLY_EXIT_DIRS,
     beadRayRange = Geometry.BEAD_RAY_RANGE,
     beadRayDirs = Geometry.BEAD_RAY_DIRS,
     memoryHeadroom = Scattering.MEMORY_HEADROOM,
@@ -264,15 +264,15 @@ function seedModel(
     qMax = Q_MAX,
     sigmaScale = SIGMA_SCALE,
     excludeQ = EXCLUDE_Q,
-    chains = CHAINS,
-    model = MODEL,
+    chains = STRUCTURE_CHAINS,
+    model = STRUCTURE_MODEL,
 )::Inference.Seed
     # the checks of loadSettings, on the keywords that are settings (and the rules
     # between them); the values come back in the types the code below wants
     ck = _checkedKeywords(
         :seedModel,
-        (; bounds_δρ₁₂, mode_δρ₁₂, φ_max, exclVolCorrBounds, exclVolCorrEps,
-            shellAreaPerPoint, shellMinPoints, shellSample, sasaNOcc,
+        (; bounds_δρ₁₂, mode_δρ₁₂, φ_max, exclVolCorrBounds, exclVolCorrPad,
+            shellAreaPerPoint, shellMinPoints, shellSurfaceDirs, sasaEarlyExitDirs,
             beadRayRange, beadRayDirs, memoryHeadroom, qMin, qMax, sigmaScale, excludeQ,
             chains, model),
     )
@@ -445,7 +445,7 @@ function seedModel(
                        ) * "]",
             )
         end
-        # The frames of an ensemble after the first are loaded as they are: the design
+        # The frames of an ensemble after the first are loaded as they are: the scaffold
         # chain built them with their hydrogens.
         paths =
             molSrc isa MolecularStructure._FrameSource ?
@@ -453,7 +453,7 @@ function seedModel(
         mols = timed!(log, :static, 1, "loadMolecule") do
             # Without added hydrogens, the hydrogens of the file stay only for a local
             # .pdb: this is how every fit was made before the .cif became canonical.
-            # The frames of the design chain keep theirs.
+            # The frames of the scaffold chain keep theirs.
             keep = addHydrogens ||
                 MolecularStructure._keepsFileHydrogens(molSrc, ck.model)
             [MolecularStructure.loadMolecule(p; hydrogens = keep) for p in paths]
@@ -466,8 +466,10 @@ function seedModel(
                 sasa(
                     mol; probe = probe, nTarget = nTarget,
                     shellAreaPerPoint = ck.shellAreaPerPoint,
-                    shellMinPoints = ck.shellMinPoints, shellSample = ck.shellSample,
-                    sasaNOcc = ck.sasaNOcc, beadRayRange = ck.beadRayRange,
+                    shellMinPoints = ck.shellMinPoints,
+                    shellSurfaceDirs = ck.shellSurfaceDirs,
+                    sasaEarlyExitDirs = ck.sasaEarlyExitDirs,
+                    beadRayRange = ck.beadRayRange,
                     beadRayDirs = ck.beadRayDirs,
                 ) for mol in mols
             ]
@@ -553,7 +555,7 @@ function seedModel(
                 mode_δρ₁₂ = ck.mode_δρ₁₂,
                 φ_max = ck.φ_max,
                 exclVolCorrBounds = ck.exclVolCorrBounds,
-                exclVolCorrEps = ck.exclVolCorrEps,
+                exclVolCorrPad = ck.exclVolCorrPad,
                 timing = log,
                 shannon = info,
             )

@@ -101,17 +101,16 @@ DWARF and survives; 12 fit runs of each variant passed; llvm's `--strip-all` rem
 17 KB more than `--strip-unneeded`, which is free). Pure: nothing is run.
 
 # Returns
-Argument vectors, `tool` first.
+Argument vectors, `tool` first. With `mode = :mild` the flag is `--strip-unneeded`, which
+keeps the symbols a relocation needs (the second try of [`strip_pytools`](@ref)).
 
 # Exceptions
 None.
 """
-function strip_linux(tool::AbstractString, libs, exes)
+function strip_linux(tool::AbstractString, libs, exes; mode::Symbol = :all)
     tool = String(tool)
-    return vcat(
-        strip_lines([tool, "--strip-all"], libs),
-        strip_lines([tool, "--strip-all"], exes),
-    )
+    flag = mode === :mild ? "--strip-unneeded" : "--strip-all"
+    return vcat(strip_lines([tool, flag], libs), strip_lines([tool, flag], exes))
 end
 
 """
@@ -144,19 +143,18 @@ Argument vectors, `tool` first.
 # Exceptions
 None.
 """
-function strip_windows(tool::AbstractString, libs, exes)
+function strip_windows(tool::AbstractString, libs, exes; mode::Symbol = :all)
     tool = String(tool)
-    return vcat(
-        strip_lines([tool, "--strip-all"], libs),
-        strip_lines([tool, "--strip-all"], exes),
-    )
+    flag = mode === :mild ? "--strip-debug" : "--strip-all"
+    return vcat(strip_lines([tool, flag], libs), strip_lines([tool, flag], exes))
 end
 
 """
-    strip_command_lines(os, tool, libs, exes) -> Vector{Vector{String}}
+    strip_command_lines(os, tool, libs, exes; mode = :all) -> Vector{Vector{String}}
 
-The command lines for `os` (`:linux`, `:macos` or `:windows`); each platform has its own
-function ([`strip_linux`](@ref), [`strip_macos`](@ref), [`strip_windows`](@ref)).
+The command lines for `os` (`:linux`, `:macos` or `:windows`) in `mode` (`:all`, or `:mild`
+for the safer strip; macOS has one mode); each platform has its own function
+([`strip_linux`](@ref), [`strip_macos`](@ref), [`strip_windows`](@ref)).
 
 # Returns
 Argument vectors.
@@ -164,10 +162,10 @@ Argument vectors.
 # Exceptions
 A `ToolError` for an unknown `os`.
 """
-function strip_command_lines(os::Symbol, tool, libs, exes)
-    os === :linux && return strip_linux(tool, libs, exes)
+function strip_command_lines(os::Symbol, tool, libs, exes; mode::Symbol = :all)
+    os === :linux && return strip_linux(tool, libs, exes; mode)
     os === :macos && return strip_macos(tool, libs, exes)
-    os === :windows && return strip_windows(tool, libs, exes)
+    os === :windows && return strip_windows(tool, libs, exes; mode)
     throw(ToolError("$WHO: no strip for the system $os", 1))
 end
 
@@ -306,7 +304,8 @@ function strip_checked(
     # The copies of JLL artifacts keep the artifact's read-only attribute, and the strip
     # tool answers "permission denied" on them (Windows).
     for f in files
-        isfile(f) && !islink(f) && chmod(f, filemode(f) | 0o200)
+        isfile(f) && !islink(f) && filemode(f) & 0o200 == 0 &&
+            chmod(f, filemode(f) | 0o200)
     end
     check && for f in files
         isfile(f) && !islink(f) && cp(f, backup(f); force = true)
@@ -407,11 +406,12 @@ function pe_drop_debug(path::AbstractString)::Bool
 end
 
 """
-    strip_bundle(out, exes; os = this_os(), tool = nothing) -> Bool
+    strip_bundle(out, exes; os, tool, mode = :all, skip = []) -> Bool
 
 Strips the copies in the bundle folder `out` (never the Julia installation they came
-from): every shared library and the executables `exes`, and adds the size before and
-after to the report. Without a `strip` program, or on a system with none, it warns in the
+from): every shared library and the executables `exes`, except the files below the folders
+`skip`, and adds the size before and after to the report. Without a `strip` program, or
+on a system with none, it warns in the
 report and on the terminal and leaves the files as they are.
 
 # Returns
@@ -420,9 +420,20 @@ report and on the terminal and leaves the files as they are.
 # Exceptions
 None: a file the strip tool refuses is reported (see [`run_strip`](@ref)) and left as it is.
 """
-function strip_bundle(out::AbstractString, exes; os::Symbol = this_os(), tool = nothing)
+function strip_bundle(
+    out::AbstractString,
+    exes;
+    os::Symbol = this_os(),
+    tool = nothing,
+    mode::Symbol = :all,
+    skip = String[],
+)
     before = tree_bytes(out)
     libs, bins = strip_targets(out, exes)
+    inside(f) = any(
+        d -> startswith(normpath(f), normpath(d) * Base.Filesystem.path_separator), skip,
+    )
+    libs, bins = filter(!inside, libs), filter(!inside, bins)
     lines = try
         tool === nothing && (tool = Platform.find_tool(STRIP_TOOL))
         tool === nothing &&
@@ -433,7 +444,7 @@ function strip_bundle(out::AbstractString, exes; os::Symbol = this_os(), tool = 
                     1,
                 ),
             )
-        strip_command_lines(os, tool, libs, bins)
+        strip_command_lines(os, tool, libs, bins; mode)
     catch e
         e isa ToolError || rethrow()
         note(
@@ -455,10 +466,10 @@ function strip_bundle(out::AbstractString, exes; os::Symbol = this_os(), tool = 
     )
     if os === :windows
         # A DLL that llvm-strip refuses can still lose its trailing DWARF sections.
-        trimmed = [f for f in failed if endswith(lowercase(f), ".dll") && pe_drop_debug(f)]
+        trimmed = [f for f in failed if pe_drop_debug(f)]
         failed = setdiff(failed, trimmed)
         isempty(trimmed) || note(
-            "  strip: $(length(trimmed)) DLLs the tool refused lost their debug " *
+            "  strip: $(length(trimmed)) PE files the tool refused lost their debug " *
             "sections: " * join(basename.(first(trimmed, 8)), ", ");
             terminal = true,
         )
@@ -476,6 +487,92 @@ function strip_bundle(out::AbstractString, exes; os::Symbol = this_os(), tool = 
         "(saved $(mib_text(before - after)) MiB)",
     )
     return true
+end
+
+"""
+    pytools_binaries(dir) -> Vector{String}
+
+The binaries of the frozen tools in `dir` that no library name finds: the program, and the
+files of the oxpy package (`core.pyd` of Windows, built with MinGW, has the extension of no
+shared library). They are stripped and scrubbed by name.
+"""
+function pytools_binaries(dir::AbstractString)::Vector{String}
+    own = [joinpath(dir, exe("baysol-pytools"))]
+    package = joinpath(dir, "oxpy")
+    isdir(package) && append!(own, joinpath.(package, readdir(package)))
+    return sort!(String[f for f in own if binary_file(f)])
+end
+
+# Windows holds the files of a program that has just ended for a short time.
+function remove_folder(path; tries = 10)
+    for i in 1:tries
+        try
+            return rm(path; recursive = true, force = true)
+        catch
+            i == tries && rethrow()
+            sleep(1)
+        end
+    end
+end
+
+"""
+    strip_pytools(out, work; os, tool, check) -> Symbol
+
+Puts the frozen tools in `out/lib/pytools` and strips them, in the safest way that works:
+a copy of `work/pytools/baysol-pytools.dist` with its build paths scrubbed, stripped in mode
+`:all`, then `check` runs the scaffold chain on it (`start_pytools`: propka, pdb2pqr, every
+import, oxDNA through oxpy, OAT and OpenMM). When the check fails, the copy is made again
+and stripped in mode `:mild`, and the check runs again; then once more without any strip.
+The tools hold many compiled programs (numpy, OpenMM and its plugins, oxpy, OAT), and a
+strip tool that breaks one of them breaks it only at run time.
+
+# Returns
+`:all`, `:mild` or `:none`: the mode that passed. A mode other than `:all` is a warning on
+the terminal and in the report.
+
+# Exceptions
+`ToolError` when the check fails on the copy that was not stripped at all (the strip is
+not the cause).
+"""
+function strip_pytools(
+    out::AbstractString,
+    work::AbstractString;
+    os::Symbol = this_os(),
+    tool = nothing,
+    check = start_pytools,
+)::Symbol
+    target = joinpath(out, "lib", "pytools")
+    program = joinpath(target, exe("baysol-pytools"))
+    source = joinpath(work, "pytools", "baysol-pytools.dist")
+    for mode in (:all, :mild, :none)
+        remove_folder(target)
+        mkpath(dirname(target))
+        cp(source, target)
+        path_scrub_step(
+            unique(vcat(pytools_binaries(target), frozen_tool_binaries(target, program)));
+            work,
+        )
+        mode === :none ||
+            strip_bundle(target, pytools_binaries(target); os, tool, mode)
+        os === :macos && sign_macos(macho_files(target))
+        ok = try
+            check(program)
+        catch e
+            e isa ToolError || rethrow()
+            mode === :none && rethrow()
+            note(
+                "  strip: the frozen tools failed their check after strip mode $mode: " *
+                join(last(split(strip(e.message), '\n'), 4), " | "); terminal = true)
+            false
+        end
+        ok || continue
+        mode === :all || note(
+            "  strip: WARNING, the frozen tools are stripped in mode $mode, not :all " *
+            "(the check failed after the full strip)"; terminal = true,
+        )
+        return mode
+    end
+    return :none
 end
 
 """
@@ -512,6 +609,71 @@ function sign_macos(files; runner = rc)
     return nothing
 end
 
+"""
+    runtime_license_folders(libraries) -> Vector{String}
+
+The `share/licenses` folders of the artifacts that the library files come from: the
+folder above a library file that holds `share/licenses`. A library that is not in an
+artifact (a library of Julia itself) has none; the license of Julia covers it.
+"""
+function runtime_license_folders(libraries)
+    found = String[]
+    for path in libraries
+        dir = dirname(realpath(path))
+        while dirname(dir) != dir
+            folder = joinpath(dir, "share", "licenses")
+            if isdir(folder)
+                folder in found || push!(found, folder)
+                break
+            end
+            dir = dirname(dir)
+        end
+    end
+    return found
+end
+
+"""
+    install_runtime_licenses(out, libraries; julia_license)
+
+Writes the license files of Julia and of its libraries into `<out>/lib/licenses`, where
+the terminal interface reads them (`show l`).
+
+A `ToolError` when the license file of Julia is missing.
+"""
+function install_runtime_licenses(
+    out,
+    libraries;
+    julia_license = normpath(joinpath(Sys.BINDIR, "..", "LICENSE.md")),
+)
+    isfile(julia_license) ||
+        throw(ToolError("$WHO: the license of Julia is missing: $julia_license", 1))
+    folder = mkpath(joinpath(out, "lib", "licenses"))
+    cp(julia_license, joinpath(folder, "julia-LICENSE.md"); force = true)
+    for source in runtime_license_folders(libraries)
+        mkpath(joinpath(folder, "libraries"))
+        for name in readdir(source)    # one folder for each package: no overwrite
+            cp(joinpath(source, name), joinpath(folder, "libraries", name); force = true)
+        end
+    end
+    return folder
+end
+
+"""
+    install_bundle_licenses(out, tui_licenses, libraries; julia_license)
+
+Writes every license file of the bundle into `<out>/lib/licenses`: those of Julia and of its
+libraries ([`install_runtime_licenses`](@ref)) and those of the terminal interface, the
+folder `tui_licenses` that the `tui` stage wrote. The two sets do not share a name, and the
+second is merged entry by entry: a copy of the whole folder would remove the first.
+"""
+function install_bundle_licenses(out, tui_licenses, libraries; kwargs...)
+    folder = install_runtime_licenses(out, libraries; kwargs...)
+    for name in readdir(tui_licenses)
+        cp(joinpath(tui_licenses, name), joinpath(folder, name); force = true)
+    end
+    return folder
+end
+
 "Stage `bundle`: puts the parts together in `<work>/bundle/baysol`."
 function stage_bundle(work)
     root = Common.root()
@@ -531,10 +693,6 @@ function stage_bundle(work)
     install_jll_libraries(Platform.program(out), libs, out)
     mkpath(joinpath(out, "lib"))
     cp(joinpath(work, "tui", exe("baysol-tui")), joinpath(out, exe("baysol-tui")))
-    cp(joinpath(work, "pytools", "baysol-pytools.dist"), joinpath(out, "lib", "pytools"))
-    freed = prune_pytools(joinpath(out, "lib", "pytools"))
-    cp(joinpath(work, "design"), joinpath(out, "lib", "design"))
-    note("  pytools: $(round(freed / 2^20; digits = 1)) MiB of unused numpy files left out")
     copy_runtime(runtime_layout(out).libjulia)
     if Platform.ismacos()
         layout = runtime_layout(out)
@@ -547,26 +705,18 @@ function stage_bundle(work)
     write(joinpath(out, name), text)
     Platform.iswindows() || chmod(joinpath(out, name), 0o755)
     cp(joinpath(root, "LICENSE"), joinpath(out, "LICENSE"))
+    install_bundle_licenses(out, joinpath(work, "tui", "licenses"), [l[4] for l in libs])
     julia_files(dir) = filter(!startswith(joinpath(dir, "lib")), macho_files(dir))
     Platform.ismacos() && relink_macos(
         filter(f -> basename(f) != exe("baysol-tui"), julia_files(out)),
     )
-    # The frozen tools hold a build path of their own (the build's Python, in the executable
-    # and in the libpython beside it on macOS). The image was scrubbed after juliac, always.
-    pytools = joinpath(out, "lib", "pytools")
-    path_scrub_step(frozen_tool_binaries(pytools, joinpath(pytools, exe("baysol-pytools")));
-        work)
-    design = joinpath(out, "lib", "design")
-    path_scrub_step(frozen_tool_binaries(design, joinpath(design, exe("baysol-design")));
-        work)
     # Last: every file is in place and patchelf is done. Only the bundle's copies are
-    # touched, never the Julia installation they came from.
-    strip_bundle(out,
-        [
-            Platform.program(out),
-            joinpath(out, "lib", "pytools", exe("baysol-pytools")),
-            joinpath(out, "lib", "design", exe("baysol-design")),
-        ])
+    # touched, never the Julia installation they came from. The frozen tools have a strip
+    # of their own: it holds a build path of their own (the build's Python, in the
+    # executable and in the libpython beside it on macOS), which is scrubbed first, and a
+    # check of the whole scaffold chain runs on the stripped copy ([`strip_pytools`](@ref)).
+    strip_bundle(out, [Platform.program(out)]; skip = [joinpath(out, "lib", "pytools")])
+    strip_pytools(out, work)
     # after everything that changes a binary
     Platform.ismacos() && sign_macos(macho_files(out))
     finish(work, "bundle")

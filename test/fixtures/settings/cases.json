@@ -97,19 +97,19 @@
       "expect": 10
     },
     {
-      "setting": "VAL_SIGMA",
+      "setting": "INTERVAL_SIGMA",
       "value": 3,
       "valid": true,
       "expect": 3
     },
     {
-      "setting": "VAL_SIGMA",
+      "setting": "INTERVAL_SIGMA",
       "value": 2.5,
       "valid": true,
       "expect": 2.5
     },
     {
-      "setting": "VAL_SIGMA",
+      "setting": "INTERVAL_SIGMA",
       "value": 0.001,
       "valid": true,
       "expect": 0.001
@@ -151,7 +151,7 @@
       "expect": 0
     },
     {
-      "setting": "PLOT_LINMIN_TICKS",
+      "setting": "PLOT_MINOR_TICKS_LINEAR",
       "value": 0,
       "valid": true,
       "expect": 0
@@ -193,7 +193,7 @@
       "expect": 2
     },
     {
-      "setting": "FIGURES_TEX",
+      "setting": "FIGURES_WRITE_TEX",
       "value": false,
       "valid": true,
       "expect": false
@@ -229,7 +229,7 @@
       "expect": "#A0b1C2"
     },
     {
-      "setting": "PLOT_TICK_COLOUR",
+      "setting": "PLOT_COLOUR_TICK",
       "value": "gray20",
       "valid": true,
       "expect": "gray20"
@@ -241,19 +241,19 @@
       "expect": "black"
     },
     {
-      "setting": "PLOT_BG_COLOUR",
+      "setting": "PLOT_COLOUR_BG",
       "value": "#101010",
       "valid": true,
       "expect": "#101010"
     },
     {
-      "setting": "PLOT_TEXT_COLOUR",
+      "setting": "PLOT_COLOUR_TEXT",
       "value": "white",
       "valid": true,
       "expect": "white"
     },
     {
-      "setting": "PLOT_TEXT_COLOUR",
+      "setting": "PLOT_COLOUR_TEXT",
       "value": "notacolour",
       "valid": false,
       "mention": "colour"
@@ -277,40 +277,58 @@
       "mention": "one of"
     },
     {
-      "setting": "ENSEMBLE",
+      "setting": "SCAFFOLD_FRAMES",
       "value": "individual",
       "valid": true,
       "expect": "individual"
     },
     {
-      "setting": "ENSEMBLE",
+      "setting": "SCAFFOLD_FRAMES",
       "value": "mean",
       "valid": false,
       "mention": "one of"
     },
     {
-      "setting": "DESIGN_LATTICE",
+      "setting": "CADNANO_LATTICE",
       "value": "he",
       "valid": true,
       "expect": "he"
     },
     {
-      "setting": "DESIGN_LATTICE",
+      "setting": "CADNANO_LATTICE",
       "value": "hex",
       "valid": false,
       "mention": "one of"
     },
     {
-      "setting": "DESIGN_PLATFORM",
+      "setting": "OPENMM_PLATFORM",
       "value": "CUDA",
       "valid": true,
       "expect": "CUDA"
     },
     {
-      "setting": "DESIGN_PLATFORM",
+      "setting": "OPENMM_PLATFORM",
+      "value": "auto",
+      "valid": true,
+      "expect": "auto"
+    },
+    {
+      "setting": "OPENMM_PLATFORM",
       "value": "GPU",
       "valid": false,
       "mention": "one of"
+    },
+    {
+      "setting": "OPENMM_CPU_THREADS",
+      "value": 0,
+      "valid": true,
+      "expect": 0
+    },
+    {
+      "setting": "OPENMM_CPU_THREADS",
+      "value": -1,
+      "valid": false,
+      "mention": "at least 0"
     },
     {
       "setting": "PLOT_TEXT_FONT",
@@ -565,7 +583,7 @@
       ]
     },
     {
-      "setting": "EXCL_VOL_CORR_EPS",
+      "setting": "EXCL_VOL_CORR_PAD",
       "value": 0.1,
       "valid": true,
       "expect": 0.1
@@ -577,54 +595,54 @@
       "expect": 0.5
     },
     {
-      "setting": "SASA_N_OCC",
+      "setting": "SASA_EARLY_EXIT_DIRS",
       "value": 256,
       "valid": true,
       "expect": 256
     },
     {
-      "setting": "SASA_N_OCC",
+      "setting": "SASA_EARLY_EXIT_DIRS",
       "value": 1,
       "valid": true,
       "expect": 1
     },
     {
-      "setting": "SHELL_SAMPLE",
+      "setting": "SHELL_SURFACE_DIRS",
       "value": 104,
       "valid": true,
       "expect": 104
     },
     {
-      "setting": "SHELL_SAMPLE",
+      "setting": "SHELL_SURFACE_DIRS",
       "value": 1000,
       "valid": true,
       "expect": 1000
     },
     {
-      "setting": "SASA_N_OCC",
+      "setting": "SASA_EARLY_EXIT_DIRS",
       "value": 300,
       "valid": true,
       "expect": 300,
       "with": {
-        "SHELL_SAMPLE": 400
+        "SHELL_SURFACE_DIRS": 400
       }
     },
     {
-      "setting": "SASA_N_OCC",
+      "setting": "SASA_EARLY_EXIT_DIRS",
       "value": 300,
       "valid": true,
       "expect": 300,
       "with": {
-        "SHELL_SAMPLE": 300
+        "SHELL_SURFACE_DIRS": 300
       }
     },
     {
-      "setting": "SHELL_SAMPLE",
+      "setting": "SHELL_SURFACE_DIRS",
       "value": 300,
       "valid": true,
       "expect": 300,
       "with": {
-        "SASA_N_OCC": 200
+        "SASA_EARLY_EXIT_DIRS": 200
       }
     },
     {
@@ -640,7 +658,7 @@
       }
     },
     {
-      "setting": "EXCL_VOL_CORR_EPS",
+      "setting": "EXCL_VOL_CORR_PAD",
       "value": 1.5,
       "valid": true,
       "expect": 1.5,
@@ -652,7 +670,7 @@
       }
     },
     {
-      "setting": "EXCL_VOL_CORR_EPS",
+      "setting": "EXCL_VOL_CORR_PAD",
       "value": 1.5,
       "valid": true,
       "expect": 1.5,
@@ -780,7 +798,7 @@
       "mention": "at least 1"
     },
     {
-      "setting": "MAP_F_SUCCESSIVE",
+      "setting": "MAP_STOP_ITERS",
       "value": 0,
       "valid": false,
       "mention": "at least 1"
@@ -810,7 +828,7 @@
       "mention": "at least 1"
     },
     {
-      "setting": "SHELL_SAMPLE",
+      "setting": "SHELL_SURFACE_DIRS",
       "value": 0,
       "valid": false,
       "mention": "at least 1"
@@ -936,37 +954,37 @@
       "mention": "whole number"
     },
     {
-      "setting": "VAL_SIGMA",
+      "setting": "INTERVAL_SIGMA",
       "value": 0,
       "valid": false,
       "mention": "above 0"
     },
     {
-      "setting": "VAL_SIGMA",
+      "setting": "INTERVAL_SIGMA",
       "value": -1,
       "valid": false,
       "mention": "above 0"
     },
     {
-      "setting": "VAL_SIGMA",
+      "setting": "INTERVAL_SIGMA",
       "value": "2",
       "valid": false,
       "mention": "number"
     },
     {
-      "setting": "VAL_SIGMA",
+      "setting": "INTERVAL_SIGMA",
       "value": true,
       "valid": false,
       "mention": "number"
     },
     {
-      "setting": "VAL_SIGMA",
+      "setting": "INTERVAL_SIGMA",
       "value": null,
       "valid": false,
       "mention": "number"
     },
     {
-      "setting": "VAL_SIGMA",
+      "setting": "INTERVAL_SIGMA",
       "value": [
         2
       ],
@@ -1034,7 +1052,7 @@
       "mention": "above 0"
     },
     {
-      "setting": "EXCL_VOL_CORR_EPS",
+      "setting": "EXCL_VOL_CORR_PAD",
       "value": 0,
       "valid": false,
       "mention": "above 0"
@@ -1058,7 +1076,7 @@
       "mention": "above 0"
     },
     {
-      "setting": "SASA_N_OCC",
+      "setting": "SASA_EARLY_EXIT_DIRS",
       "value": 0,
       "valid": false,
       "mention": "above 0"
@@ -1076,7 +1094,7 @@
       "mention": "at least 0"
     },
     {
-      "setting": "PLOT_MARKERSIZE",
+      "setting": "PLOT_MARKER_SIZE",
       "value": -1,
       "valid": false,
       "mention": "at least 0"
@@ -1112,19 +1130,19 @@
       "mention": "whole number"
     },
     {
-      "setting": "PLOT_LINMIN_TICKS",
+      "setting": "PLOT_MINOR_TICKS_LINEAR",
       "value": -1,
       "valid": false,
       "mention": "at least 0"
     },
     {
-      "setting": "FIGURES_TEX",
+      "setting": "FIGURES_WRITE_TEX",
       "value": "true",
       "valid": false,
       "mention": "true or false"
     },
     {
-      "setting": "FIGURES_TEX",
+      "setting": "FIGURES_WRITE_TEX",
       "value": 1,
       "valid": false,
       "mention": "true or false"
@@ -1483,13 +1501,13 @@
       "mention": "2 parts"
     },
     {
-      "setting": "EXCL_VOL_CORR_EPS",
+      "setting": "EXCL_VOL_CORR_PAD",
       "value": 1,
       "valid": false,
       "mention": "width"
     },
     {
-      "setting": "EXCL_VOL_CORR_EPS",
+      "setting": "EXCL_VOL_CORR_PAD",
       "value": 0.6,
       "valid": false,
       "mention": "width"
@@ -1724,33 +1742,33 @@
       "mention": "opacity"
     },
     {
-      "setting": "SASA_N_OCC",
+      "setting": "SASA_EARLY_EXIT_DIRS",
       "value": 500,
       "valid": false,
-      "mention": "at most SHELL_SAMPLE"
+      "mention": "at most SHELL_SURFACE_DIRS"
     },
     {
-      "setting": "SHELL_SAMPLE",
+      "setting": "SHELL_SURFACE_DIRS",
       "value": 50,
       "valid": false,
-      "mention": "SASA_N_OCC"
+      "mention": "SASA_EARLY_EXIT_DIRS"
     },
     {
-      "setting": "SASA_N_OCC",
+      "setting": "SASA_EARLY_EXIT_DIRS",
       "value": 300,
       "valid": false,
-      "mention": "at most SHELL_SAMPLE",
+      "mention": "at most SHELL_SURFACE_DIRS",
       "with": {
-        "SHELL_SAMPLE": 200
+        "SHELL_SURFACE_DIRS": 200
       }
     },
     {
-      "setting": "SHELL_SAMPLE",
+      "setting": "SHELL_SURFACE_DIRS",
       "value": 100,
       "valid": false,
-      "mention": "SHELL_SAMPLE",
+      "mention": "SHELL_SURFACE_DIRS",
       "with": {
-        "SASA_N_OCC": 200
+        "SASA_EARLY_EXIT_DIRS": 200
       }
     },
     {
@@ -1778,7 +1796,7 @@
       }
     },
     {
-      "setting": "EXCL_VOL_CORR_EPS",
+      "setting": "EXCL_VOL_CORR_PAD",
       "value": 0.3,
       "valid": false,
       "mention": "width",
@@ -1798,7 +1816,7 @@
       "valid": false,
       "mention": "width",
       "with": {
-        "EXCL_VOL_CORR_EPS": 0.5
+        "EXCL_VOL_CORR_PAD": 0.5
       }
     },
     {
@@ -2018,73 +2036,73 @@
       "mention": "number"
     },
     {
-      "setting": "PLOT_WHISKERWIDTH",
+      "setting": "PLOT_WHISKER_WIDTH",
       "value": 2,
       "valid": true,
       "expect": 2
     },
     {
-      "setting": "PLOT_WHISKERWIDTH",
+      "setting": "PLOT_WHISKER_WIDTH",
       "value": 0.25,
       "valid": true,
       "expect": 0.25
     },
     {
-      "setting": "PLOT_WHISKERWIDTH",
+      "setting": "PLOT_WHISKER_WIDTH",
       "value": 0,
       "valid": true,
       "expect": 0
     },
     {
-      "setting": "PLOT_WHISKERWIDTH",
+      "setting": "PLOT_WHISKER_WIDTH",
       "value": -0.5,
       "valid": false,
       "mention": "at least 0"
     },
     {
-      "setting": "PLOT_WHISKERWIDTH",
+      "setting": "PLOT_WHISKER_WIDTH",
       "value": "wide",
       "valid": false,
       "mention": "number"
     },
     {
-      "setting": "PLOT_WHISKERWIDTH",
+      "setting": "PLOT_WHISKER_WIDTH",
       "value": null,
       "valid": false,
       "mention": "number"
     },
     {
-      "setting": "PLOT_AXIS_LW",
+      "setting": "PLOT_LW_AXIS",
       "value": 2,
       "valid": true,
       "expect": 2
     },
     {
-      "setting": "PLOT_AXIS_LW",
+      "setting": "PLOT_LW_AXIS",
       "value": 0.25,
       "valid": true,
       "expect": 0.25
     },
     {
-      "setting": "PLOT_AXIS_LW",
+      "setting": "PLOT_LW_AXIS",
       "value": 0,
       "valid": true,
       "expect": 0
     },
     {
-      "setting": "PLOT_AXIS_LW",
+      "setting": "PLOT_LW_AXIS",
       "value": -0.5,
       "valid": false,
       "mention": "at least 0"
     },
     {
-      "setting": "PLOT_AXIS_LW",
+      "setting": "PLOT_LW_AXIS",
       "value": "wide",
       "valid": false,
       "mention": "number"
     },
     {
-      "setting": "PLOT_AXIS_LW",
+      "setting": "PLOT_LW_AXIS",
       "value": null,
       "valid": false,
       "mention": "number"
@@ -2674,13 +2692,13 @@
       "mention": "must be a whole number"
     },
     {
-      "setting": "CHAINS",
+      "setting": "STRUCTURE_CHAINS",
       "value": [],
       "valid": true,
       "expect": []
     },
     {
-      "setting": "CHAINS",
+      "setting": "STRUCTURE_CHAINS",
       "value": [
         "A"
       ],
@@ -2690,7 +2708,7 @@
       ]
     },
     {
-      "setting": "CHAINS",
+      "setting": "STRUCTURE_CHAINS",
       "value": [
         "A",
         "b",
@@ -2704,7 +2722,7 @@
       ]
     },
     {
-      "setting": "CHAINS",
+      "setting": "STRUCTURE_CHAINS",
       "value": [
         "A",
         "A"
@@ -2713,7 +2731,7 @@
       "mention": "must not repeat"
     },
     {
-      "setting": "CHAINS",
+      "setting": "STRUCTURE_CHAINS",
       "value": [
         "AB"
       ],
@@ -2721,7 +2739,7 @@
       "mention": "each chain must be one character"
     },
     {
-      "setting": "CHAINS",
+      "setting": "STRUCTURE_CHAINS",
       "value": [
         ""
       ],
@@ -2729,7 +2747,7 @@
       "mention": "each chain must be one character"
     },
     {
-      "setting": "CHAINS",
+      "setting": "STRUCTURE_CHAINS",
       "value": [
         " "
       ],
@@ -2737,7 +2755,7 @@
       "mention": "each chain must be one character"
     },
     {
-      "setting": "CHAINS",
+      "setting": "STRUCTURE_CHAINS",
       "value": [
         "A",
         1
@@ -2746,37 +2764,37 @@
       "mention": "each chain must be one character"
     },
     {
-      "setting": "CHAINS",
+      "setting": "STRUCTURE_CHAINS",
       "value": "A",
       "valid": false,
       "mention": "must be a list of chain ids"
     },
     {
-      "setting": "MODEL",
+      "setting": "STRUCTURE_MODEL",
       "value": 1,
       "valid": true,
       "expect": 1
     },
     {
-      "setting": "MODEL",
+      "setting": "STRUCTURE_MODEL",
       "value": 3,
       "valid": true,
       "expect": 3
     },
     {
-      "setting": "MODEL",
+      "setting": "STRUCTURE_MODEL",
       "value": 0,
       "valid": false,
       "mention": "must be at least 1"
     },
     {
-      "setting": "MODEL",
+      "setting": "STRUCTURE_MODEL",
       "value": 1.5,
       "valid": false,
       "mention": "must be a whole number"
     },
     {
-      "setting": "MODEL",
+      "setting": "STRUCTURE_MODEL",
       "value": "1",
       "valid": false,
       "mention": "must be a whole number"

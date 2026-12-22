@@ -233,11 +233,14 @@ test("a file that cannot be read is kept aside and replaced", () => {
 
 test("values that break a rule together are wiped together, with a default alone", () => {
     const dir = tempDir()
-    writeFileSync(settingsFile(dir), fileWith(["SASA_N_OCC", 200], ["SHELL_SAMPLE", 100]))
+    writeFileSync(
+        settingsFile(dir),
+        fileWith(["SASA_EARLY_EXIT_DIRS", 200], ["SHELL_SURFACE_DIRS", 100]),
+    )
     const r = loadGlobal(dir)
-    assert.equal(r.settings.get("SASA_N_OCC"), 104)
-    assert.equal(r.settings.get("SHELL_SAMPLE"), 256)
-    assert.deepEqual(wipedSettings(r), ["SASA_N_OCC", "SHELL_SAMPLE"])
+    assert.equal(r.settings.get("SASA_EARLY_EXIT_DIRS"), 104)
+    assert.equal(r.settings.get("SHELL_SURFACE_DIRS"), 256)
+    assert.deepEqual(wipedSettings(r), ["SASA_EARLY_EXIT_DIRS", "SHELL_SURFACE_DIRS"])
     assert.deepEqual(savedValues(dir), {})
     writeFileSync(settingsFile(dir), fileWith(["BOUNDS_δρ₁₂", [-3, 0.5]], ["κ_δρ₁₂", 20]))
     const alone = loadGlobal(dir)
@@ -253,8 +256,8 @@ test("a file of many bad values is cleaned in one load", () => {
         ["N_DRAWS", "x"],
         ["N_CHAINS", -3],
         ["TARGET_ACCEPT", 100],
-        ["VAL_SIGMA", 0],
-        ["FIGURES_TEX", 1],
+        ["INTERVAL_SIGMA", 0],
+        ["FIGURES_WRITE_TEX", 1],
         ["FIGURES_FORMATS", []],
         ["PLOT_COLOUR_MAP", "not-a-colour"],
         ["PLOT_TEXT_FONT", ""],
@@ -294,7 +297,7 @@ test("a change is checked before it is made", () => {
         { FIGURES_FORMATS: [] },
         { FIGURES_FORMATS: ["gif"] },
         { PLOT_COLOUR_BAND: ["red", 2] },
-        { SASA_N_OCC: 9999 },
+        { SASA_EARLY_EXIT_DIRS: 9999 },
         { "MODE_δρ₁₂": 50 },
         { NOT_A_SETTING: 1 },
     ]
@@ -310,15 +313,18 @@ test("a change is checked before it is made", () => {
 
 test("rules that tie settings together hold across a change, also among several", () => {
     const { settings } = loadGlobal(tempDir())
-    assert.equal(settings.set({ SHELL_SAMPLE: 300 }).ok, true)
-    assert.equal(settings.set({ SASA_N_OCC: 250 }).ok, true)
-    const low = settings.set({ SHELL_SAMPLE: 200 })
+    assert.equal(settings.set({ SHELL_SURFACE_DIRS: 300 }).ok, true)
+    assert.equal(settings.set({ SASA_EARLY_EXIT_DIRS: 250 }).ok, true)
+    const low = settings.set({ SHELL_SURFACE_DIRS: 200 })
     assert.equal(low.ok, false)
-    assert.match(low.errors.get("SHELL_SAMPLE") ?? "", /SASA_N_OCC|SHELL_SAMPLE/)
-    assert.equal(settings.get("SHELL_SAMPLE"), 300)
-    assert.ok(settings.set({ SASA_N_OCC: 301 }).errors.has("SASA_N_OCC"))
-    assert.equal(settings.set({ SASA_N_OCC: 300 }).ok, true, "at the edge is fine")
-    const both = settings.set({ SHELL_SAMPLE: 100, SASA_N_OCC: 90 })
+    const message = low.errors.get("SHELL_SURFACE_DIRS") ?? ""
+    assert.match(message, /SASA_EARLY_EXIT_DIRS|SHELL_SURFACE_DIRS/)
+    assert.equal(settings.get("SHELL_SURFACE_DIRS"), 300)
+    const over = settings.set({ SASA_EARLY_EXIT_DIRS: 301 })
+    assert.ok(over.errors.has("SASA_EARLY_EXIT_DIRS"))
+    const edge = settings.set({ SASA_EARLY_EXIT_DIRS: 300 })
+    assert.equal(edge.ok, true, "at the edge is fine")
+    const both = settings.set({ SHELL_SURFACE_DIRS: 100, SASA_EARLY_EXIT_DIRS: 90 })
     assert.equal(both.ok, true, "two settings of a rule can change together")
     assert.deepEqual(checkRelations(catalog.relations, settings.values()), [])
 })
@@ -337,9 +343,9 @@ test("q limits: Q_MIN below Q_MAX when both are given; null is saved as null", (
     assert.equal(settings.set({ Q_MIN: null }).ok, true)
     settings.set({
         EXCLUDE_Q: [[0.1, 0.2]],
-        CHAINS: ["A", "B"],
+        STRUCTURE_CHAINS: ["A", "B"],
         LMAX: null,
-        MODEL: 2,
+        STRUCTURE_MODEL: 2,
         ADD_HYDROGENS: false,
     })
     settings.save()
@@ -347,13 +353,13 @@ test("q limits: Q_MIN below Q_MAX when both are given; null is saved as null", (
     assert.deepEqual(saved.Q_MIN, null)
     assert.deepEqual(saved.Q_MAX, null)
     assert.deepEqual(saved.EXCLUDE_Q, [[0.1, 0.2]])
-    assert.deepEqual(saved.CHAINS, ["A", "B"])
+    assert.deepEqual(saved.STRUCTURE_CHAINS, ["A", "B"])
     assert.deepEqual(saved.LMAX, null)
     assert.equal(saved.ADD_HYDROGENS, false)
     const again = loadGlobal(dir)
     assert.deepEqual(again.wiped, [])
     assert.equal(again.settings.get("Q_MAX"), null)
-    assert.deepEqual(again.settings.get("CHAINS"), ["A", "B"])
+    assert.deepEqual(again.settings.get("STRUCTURE_CHAINS"), ["A", "B"])
     const crossed = loadGlobal(
         (() => {
             const d = tempDir()
@@ -375,14 +381,14 @@ test("reset goes back to the default, and the file follows", () => {
     assert.equal(settings.isSaved("N_ADAPT"), false)
     settings.save()
     assert.deepEqual(savedValues(dir), { N_DRAWS: 900 })
-    settings.set({ SHELL_SAMPLE: 400, SASA_N_OCC: 300 })
+    settings.set({ SHELL_SURFACE_DIRS: 400, SASA_EARLY_EXIT_DIRS: 300 })
     assert.equal(
-        settings.reset(["SHELL_SAMPLE"]).ok,
+        settings.reset(["SHELL_SURFACE_DIRS"]).ok,
         false,
-        "it would break the rule with SASA_N_OCC",
+        "it would break the rule with SASA_EARLY_EXIT_DIRS",
     )
-    assert.equal(settings.get("SHELL_SAMPLE"), 400)
-    assert.equal(settings.reset(["SHELL_SAMPLE", "SASA_N_OCC"]).ok, true)
+    assert.equal(settings.get("SHELL_SURFACE_DIRS"), 400)
+    assert.equal(settings.reset(["SHELL_SURFACE_DIRS", "SASA_EARLY_EXIT_DIRS"]).ok, true)
 })
 
 // ========================================================================================
@@ -560,13 +566,19 @@ test("a wiped value at the global default goes to that default", () => {
 })
 
 test("values that break a rule together go back to the global ones", () => {
-    const g = globalWith({ SHELL_SAMPLE: 300 })
+    const g = globalWith({ SHELL_SURFACE_DIRS: 300 })
     const p = projectIn(g, "p")
-    writeFileSync(settingsFile(p), fileWith(["SASA_N_OCC", 250], ["SHELL_SAMPLE", 100]))
+    writeFileSync(
+        settingsFile(p),
+        fileWith(["SASA_EARLY_EXIT_DIRS", 250], ["SHELL_SURFACE_DIRS", 100]),
+    )
     const r = loadProject(p, g)
-    assert.equal(r.settings.get("SHELL_SAMPLE"), 300)
-    assert.equal(r.settings.get("SASA_N_OCC"), 104)
-    assert.deepEqual(r.wiped.map((w) => w.setting).sort(), ["SASA_N_OCC", "SHELL_SAMPLE"])
+    assert.equal(r.settings.get("SHELL_SURFACE_DIRS"), 300)
+    assert.equal(r.settings.get("SASA_EARLY_EXIT_DIRS"), 104)
+    assert.deepEqual(
+        r.wiped.map((w) => w.setting).sort(),
+        ["SASA_EARLY_EXIT_DIRS", "SHELL_SURFACE_DIRS"],
+    )
 })
 
 test("a project file that cannot be read is replaced by the global settings", () => {
@@ -598,7 +610,7 @@ test("a save in a project stays in the project", () => {
     for (const changes of [
         { N_ADAPT: 0 },
         { PLOT_COLOUR_MAP: "nope" },
-        { SASA_N_OCC: 9999 },
+        { SASA_EARLY_EXIT_DIRS: 9999 },
         { "MODE_δρ₁₂": 50 },
     ])
         assert.equal(settings.set(changes).ok, false)

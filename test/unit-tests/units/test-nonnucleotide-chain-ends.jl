@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Exercises src/hydrogenator/chain-ends.jl: a nucleic chain that starts or ends with a
-# non-nucleotide (the 5' GTP of SASDWJ4, the aminoacyl MET of the tRNA in SASDNP7) runs
-# those ends under chain ids of their own, because pdb2pqr patches the 5' end only if the
-# first residue is nucleic and the 3' end only if the last is, and a lone patch aborts its
-# charge check. First the text work (`isolateChainEnds`, `restoreChainEnds!`) on
-# small files made of the lines of 1EHZ and 7RSA, then pdb2pqr runs (they need the
-# CondaPkg tools, like test-pdb2pqr.jl; no network): the tRNA 1EHZ with a trailing MET
-# (PARSE, as a mixed structure is run) and with a leading GTP (AMBER, as a nucleic acid
-# alone is run). The files that are run are copied under their own names (`nt-ends-*`)
-# because the hydrogenated files are cached by file stem.
+# Exercises src/hydrogenator/nonnucleotide-chain-ends.jl: a nucleic chain that starts
+# or ends with a non-nucleotide (the 5' GTP of SASDWJ4, the aminoacyl MET of the tRNA
+# in SASDNP7) runs those ends under chain ids of their own, because pdb2pqr patches the
+# 5' end only if the first residue is nucleic and the 3' end only if the last is, and a
+# lone patch aborts its charge check. First the text work (`isolateChainEnds`,
+# `restoreChainEnds!`) on small files made of the lines of 1EHZ and 7RSA, then pdb2pqr
+# runs (they need the CondaPkg tools, like test-pdb2pqr.jl; no network): the tRNA 1EHZ
+# with a trailing MET (PARSE, as a mixed structure is run) and with a leading GTP
+# (AMBER, as a nucleic acid alone is run). The files that are run are copied under
+# their own names (`nt-ends-*`) because the hydrogenated files are cached by file stem.
 include(joinpath(@__DIR__, "..", "testsetup.jl"))
 
 module NtTest_chain_ends

@@ -59,9 +59,9 @@ quiet(f) = redirect_stdout(f, devnull)
     @testset "seedModel: changed settings reach the code that reads them" begin
         s1 = BAYSOL.seedModel(
             args...; addHydrogens = false, bounds_δρ₁₂ = (-6, 3), mode_δρ₁₂ = 0.5,
-            φ_max = 1.1, exclVolCorrBounds = (0.9, 1.2), exclVolCorrEps = 0.025,
-            shellAreaPerPoint = 8.0, shellMinPoints = 60, shellSample = 128,
-            sasaNOcc = 64, beadRayRange = 10.0, beadRayDirs = 32,
+            φ_max = 1.1, exclVolCorrBounds = (0.9, 1.2), exclVolCorrPad = 0.025,
+            shellAreaPerPoint = 8.0, shellMinPoints = 60, shellSurfaceDirs = 128,
+            sasaEarlyExitDirs = 64, beadRayRange = 10.0, beadRayDirs = 32,
         )
         @test (s1.pr.δρ₁Prior.μ, s1.pr.δρ₁Prior.σ) == (-6.0, 9.0)
         α, β = params(s1.pr.δρ₁Prior.ρ)
@@ -88,13 +88,13 @@ quiet(f) = redirect_stdout(f, devnull)
     @testset "seedModel: bad values are the errors of loadSettings" begin
         InvalidSettingsError = BAYSOL.InvalidSettingsError
         e = try
-            BAYSOL.seedModel(args...; addHydrogens = false, sasaNOcc = 300)
+            BAYSOL.seedModel(args...; addHydrogens = false, sasaEarlyExitDirs = 300)
         catch err
             err
         end
         @test e isa InvalidSettingsError &&
               occursin(
-            "SASA_N_OCC = 300: must be at most SHELL_SAMPLE = 256",
+            "SASA_EARLY_EXIT_DIRS = 300: must be at most SHELL_SURFACE_DIRS = 256",
             e.problems[1],
         )
         @test_throws InvalidSettingsError BAYSOL.seedModel(
@@ -108,7 +108,7 @@ quiet(f) = redirect_stdout(f, devnull)
         )
         # nothing was built for a bad value: the check comes first
         t = @elapsed try
-            BAYSOL.seedModel(args...; shellSample = 0)
+            BAYSOL.seedModel(args...; shellSurfaceDirs = 0)
         catch
         end
         @test t < 5
@@ -337,7 +337,7 @@ end
     @testset "the table covers the catalog exactly" begin
         @test allunique(r.setting for r in rows)
         @test Set(r.setting for r in rows) == Set(_settingNames())
-        @test length(rows) == 105
+        @test length(rows) == 106
     end
 
     @testset "the keyword exists where the table says" begin
@@ -348,8 +348,8 @@ end
                 @test r.keyword in kws(BAYSOL.runModel)
             elseif r.entry === :results
                 @test r.keyword in kws(BAYSOL.results)
-            elseif r.entry === :design
-                # the design input of a model: a keyword of runProject alone
+            elseif r.entry === :scaffold
+                # the scaffold input of a model: a keyword of runProject alone
                 @test !(r.keyword in kws(BAYSOL.results))
             elseif r.entry === :runProject
                 # a switch of the run alone (checked through runProject's overrides, in
@@ -369,12 +369,12 @@ end
         @test :font in kws(BAYSOL.results)
         # checked keywords (the new ones) are exactly the ones validated at the entry
         @test all(
-            r -> r.entry in (:seedModel, :runModel, :results, :design),
+            r -> r.entry in (:seedModel, :runModel, :results, :scaffold),
             filter(r -> r.check, rows),
         )
         # the 30 that had no keyword, 6 data ones, the memory headroom, the terminal plot
-        # sizes, the plot dir, the compiler, the dpi, the three of a design input
-        @test count(r -> r.check, rows) == 44
+        # sizes, the plot dir, the compiler, the dpi, the three of a scaffold input
+        @test count(r -> r.check, rows) == 45
     end
 
     defaults = defaultSettings()
@@ -400,12 +400,12 @@ end
         # a changed setting is the keyword
         s = copy(defaults)
         s[:MAP_N_STARTS] = 9
-        s[:SASA_N_OCC] = 100
+        s[:SASA_EARLY_EXIT_DIRS] = 100
         s[:N_ADAPT] = 50
         s[:N_DRAWS] = 70
         s[:PLOT_LW_MAP] = 3.5
         @test BAYSOL.runKeywords(s).mapNStarts == 9
-        @test BAYSOL.seedKeywords(s).sasaNOcc == 100
+        @test BAYSOL.seedKeywords(s).sasaEarlyExitDirs == 100
         @test BAYSOL.runArguments(s) == (nSamples = 120, nAdapt = 50)
         @test BAYSOL.resultsKeywords(s).style.lwMap == 3.5
         # the run keywords build the sampler options the defaults build
@@ -426,10 +426,10 @@ end
         # the defaults pass and come back unchanged, in the types of the defaults
         ok = chk(
             :seedModel,
-            (; shellSample = 256, sasaNOcc = 104, φ_max = 2,
+            (; shellSurfaceDirs = 256, sasaEarlyExitDirs = 104, φ_max = 2,
                 bounds_δρ₁₂ = (-10, 2), mode_δρ₁₂ = 1, exclVolCorrBounds = [0.8, 1.3]),
         )
-        @test ok.shellSample === 256 && ok.φ_max === 2.0
+        @test ok.shellSurfaceDirs === 256 && ok.φ_max === 2.0
         @test ok.bounds_δρ₁₂ === (-10.0, 2.0) && ok.exclVolCorrBounds === (0.8, 1.3)
         # one bad value, the line is the one loadSettings gives
         for (entry, kw, setting, words) in (
@@ -479,10 +479,10 @@ end
                 "strictly inside BOUNDS_δρ₁₂"),
             ((; bounds_δρ₁₂ = (2.0, -10.0), mode_δρ₁₂ = 1.0), "BOUNDS_δρ₁₂",
                 "first part below its second"),
-            ((; exclVolCorrBounds = (0.8, 0.82), exclVolCorrEps = 0.05),
-                "EXCL_VOL_CORR_EPS", "at most the width"),
-            ((; shellSample = 64, sasaNOcc = 100), "SASA_N_OCC",
-                "at most SHELL_SAMPLE"),
+            ((; exclVolCorrBounds = (0.8, 0.82), exclVolCorrPad = 0.05),
+                "EXCL_VOL_CORR_PAD", "at most the width"),
+            ((; shellSurfaceDirs = 64, sasaEarlyExitDirs = 100), "SASA_EARLY_EXIT_DIRS",
+                "at most SHELL_SURFACE_DIRS"),
         )
             e = try
                 chk(:seedModel, kw)
@@ -503,7 +503,8 @@ end
         # the settings-file error keeps its hint
         @test occursin("terminal interface", sprint(showerror, InvalidSettingsError(["x"])))
         # a valid pair is fine where each alone would not be
-        @test chk(:seedModel, (; shellSample = 64, sasaNOcc = 64)).sasaNOcc == 64
+        pair = chk(:seedModel, (; shellSurfaceDirs = 64, sasaEarlyExitDirs = 64))
+        @test pair.sasaEarlyExitDirs == 64
         @test chk(:seedModel, (; bounds_δρ₁₂ = (-4, 6), mode_δρ₁₂ = 5)).mode_δρ₁₂ === 5.0
     end
 
@@ -518,9 +519,9 @@ end
         @test s[:FIGURES_FORMATS] == (:pdf, :svg)
         # a rule against a value of the file is caught too
         t = copy(defaults)
-        t[:SHELL_SAMPLE] = 100
-        @test_throws InvalidSettingsError P._applyKeywords!(t, (; sasaNOcc = 104))
-        @test t[:SASA_N_OCC] == 104                       # unchanged on failure
+        t[:SHELL_SURFACE_DIRS] = 100
+        @test_throws InvalidSettingsError P._applyKeywords!(t, (; sasaEarlyExitDirs = 104))
+        @test t[:SASA_EARLY_EXIT_DIRS] == 104                       # unchanged on failure
         u = copy(defaults)
         @test_throws InvalidSettingsError P._applyKeywords!(u, (; thickness = -1.0))
         @test u[:SHELL_THICKNESS] == 3.0

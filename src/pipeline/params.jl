@@ -7,11 +7,11 @@
 """
 Half-width, in σ, of the default posterior interval of [`runModel`](@ref). The
 "quantiles" and "bounds" entries come from the empirical quantiles that bound the central
-interval a Normal distribution would have at ±`VAL_SIGMA` σ (2σ: the 2.28th and 97.72nd
+interval a Normal distribution would have at ±`INTERVAL_SIGMA` σ (2σ: the 2.28th and 97.72nd
 percentiles). The quantiles are those of the draws, so the interval assumes no Normal
 posterior; σ only sets the percentiles. The run sheet records them.
 """
-const VAL_SIGMA = 2.0
+const INTERVAL_SIGMA = 2.0
 
 """
 Default warm-up of [`runModel`](@ref): NUTS iterations of step-size and mass-matrix
@@ -35,7 +35,7 @@ const TABLE_SIGFIGS = 17
 Default `tex` of [`results`](@ref): write each figure as a standalone pgfplots `.tex`
 file in the output folder's `plots/`. LaTeX is not needed for this.
 """
-const FIGURES_TEX = true
+const FIGURES_WRITE_TEX = true
 
 """
 Default `compile` of [`results`](@ref): run a LaTeX engine on the `.tex` figures (about a
@@ -171,13 +171,13 @@ const PLOT_LW_QUANTILE_RESID = 1.4
 const PLOT_LW_ZERO_LINE = 0.8
 
 "Radius (pt) of the data markers."
-const PLOT_MARKERSIZE = 0.55
+const PLOT_MARKER_SIZE = 0.55
 
 "Line width (pt) of the error bars."
 const PLOT_LW_ERRORBAR = 0.3
 
 "Length (pt) of an error bar's whisker."
-const PLOT_WHISKERWIDTH = 1.5
+const PLOT_WHISKER_WIDTH = 1.5
 
 "Bins of each posterior histogram."
 const PLOT_HIST_BINS = 40
@@ -254,22 +254,22 @@ const PLOT_LW_MINOR_TICK = 0.8
 The colour of the axis ticks, major and minor, and of the stubs that carry the x tick
 labels. A [`ColorSpec`](@ref BAYSOL.Pipeline.ColorSpec), like the other colours.
 """
-const PLOT_TICK_COLOUR = :black
+const PLOT_COLOUR_TICK = :black
 
 """
 The background colour of every figure: the page of the standalone document and the plot
 area. A [`ColorSpec`](@ref BAYSOL.Pipeline.ColorSpec), like the other colours.
 """
-const PLOT_BG_COLOUR = :white
+const PLOT_COLOUR_BG = :white
 
 """
 The colour of all the text in every figure (tick labels, axis labels, legends, titles). A
 [`ColorSpec`](@ref BAYSOL.Pipeline.ColorSpec), like the other colours.
 """
-const PLOT_TEXT_COLOUR = :black
+const PLOT_COLOUR_TEXT = :black
 
 "The line width (pt) of the axis lines (the box round each figure)."
-const PLOT_AXIS_LW = 1.2
+const PLOT_LW_AXIS = 1.2
 
 "The colour of the axis lines (the box round each figure)."
 const PLOT_COLOUR_AXIS = :black
@@ -283,7 +283,7 @@ const PLOT_TICK_LENGTH_CM = 0.22
 """
 The number of minor ticks between two major ones on a linear axis (a log axis has its own).
 """
-const PLOT_LINMIN_TICKS = 4
+const PLOT_MINOR_TICKS_LINEAR = 4
 
 "The gap (pt) between the y axis and its tick labels."
 const PLOT_YTICK_LABEL_PAD_PT = 4.0
@@ -358,14 +358,14 @@ The chains of the structure that [`seedModel`](@ref) keeps, e.g. `("A", "B")`: o
 each, as written in the file (case counts). Every other chain is removed before the
 hydrogens are added. The default, `()`, keeps every chain.
 """
-const CHAINS = ()
+const STRUCTURE_CHAINS = ()
 
 """
-Which model of a multi-model structure (an NMR ensemble) [`seedModel`](@ref) uses: the
-`MODEL`-th in the file, counting from 1. The default, 1, is the first model whatever its
-number, which is what was always read.
+Which model of a multi-model structure (an NMR ensemble) [`seedModel`](@ref)
+uses: the `STRUCTURE_MODEL`-th in the file, counting from 1. The default, 1,
+is the first model whatever its number, which is what was always read.
 """
-const MODEL = 1
+const STRUCTURE_MODEL = 1
 
 """
 Whether [`seedModel`](@ref) adds hydrogens (PROPKA and pdb2pqr). `false` fits the structure
@@ -377,18 +377,30 @@ const ADD_HYDROGENS = true
 How the frames of an ensemble (an oxDNA trajectory) are fitted: `average` fits one curve,
 the mean of the intensities of the frames; `individual` fits each frame on its own.
 """
-const ENSEMBLE = "average"
+const SCAFFOLD_FRAMES = "average"
 
 """
-The lattice of a cadnano design, `sq` (square) or `he` (honeycomb). `auto` reads it from
+The lattice of a cadnano scaffold, `sq` (square) or `he` (honeycomb). `auto` reads it from
 the length of the virtual helices.
 """
-const DESIGN_LATTICE = "auto"
+const CADNANO_LATTICE = "auto"
 
 """
-The OpenMM platform of the all-atom minimization of a design: `CPU`, `OpenCL` or `CUDA`.
+The OpenMM platform of the ox2cif minimization of a scaffold. `auto` tries `OpenCL` first
+(a GPU of any maker, with an OpenCL driver) and uses `CPU` when no context opens on it; it
+prints which one it took. `OpenCL` alone stops when it is not usable. `CPU` always works.
+`CUDA` needs the OpenMM CUDA plugin, which the packaged program does not hold.
 """
-const DESIGN_PLATFORM = "CPU"
+const OPENMM_PLATFORM = "auto"
+
+"""
+The CPU threads of the ox2cif step of a scaffold. 0 is automatic: the number of CPU
+threads minus one (at least 1), so one core stays free; two runs then differ a little.
+With 1 the same input gives the same structure on every run (the CPU platform of OpenMM
+adds its forces in a fixed order), but it is several times slower. A GPU platform is not
+repeatable, whatever this is, and it ignores this.
+"""
+const OPENMM_CPU_THREADS = 0
 
 """
 The failure classes of the ladder: the keys of `LADDER`, in the order the classifier tries
@@ -503,7 +515,7 @@ const LADDER_OVERRIDABLE = (
     :TARGET_ACCEPT, :CHAIN_START_RADII, :RETRY_N_ADAPT, :RETRY_N_DRAWS, :N_ADAPT,
     :N_DRAWS, :N_CHAINS, :OPTIMUM_CHAIN_CAP, :OPTIMUM_MIN_CHAINS,
     :OPTIMUM_CHAIN_RADIUS, :OPTIMUM_CHAIN_FRACTION, :MAP_MAX_ITER, :MAP_N_STARTS,
-    :MAP_F_SUCCESSIVE, :MAP_OPTIMA_KEPT, :MAP_JITTER_RADII, :MAP_JITTER_DIRECTIONS,
+    :MAP_STOP_ITERS, :MAP_OPTIMA_KEPT, :MAP_JITTER_RADII, :MAP_JITTER_DIRECTIONS,
     :MAP_JITTER_MAX_OPTIMA, :MAP_JITTER_WITHIN_NATS, :BASIN_RESTART_NATS,
     :HARVEST_COVER,
     :HARVEST_DIVERGENT, :RNG_SEED_STEP, :SAMPLE_C1,
@@ -515,7 +527,10 @@ const LADDER_VALIDATED = (
 )
 
 # Sanity limits: positive, inside their range, and never a zero where the code divides.
-@assert(isfinite(VAL_SIGMA) && VAL_SIGMA > 0, "VAL_SIGMA must be a finite number above 0")
+@assert(
+    isfinite(INTERVAL_SIGMA) && INTERVAL_SIGMA > 0,
+    "INTERVAL_SIGMA must be a finite number above 0"
+)
 @assert(N_ADAPT ≥ 1 && N_DRAWS ≥ 1, "N_ADAPT and N_DRAWS must be at least 1")
 @assert(1 ≤ TABLE_SIGFIGS ≤ 17, "TABLE_SIGFIGS must be between 1 and 17")
 @assert(
@@ -533,7 +548,7 @@ const LADDER_VALIDATED = (
     "markers must be in PLOT_MARKER_NAMES"
 )
 @assert(
-    all(>(0), PLOT_WIDTH_HEIGHT_CM) && PLOT_HIST_BINS ≥ 1 && PLOT_LINMIN_TICKS ≥ 1 &&
+    all(>(0), PLOT_WIDTH_HEIGHT_CM) && PLOT_HIST_BINS ≥ 1 && PLOT_MINOR_TICKS_LINEAR ≥ 1 &&
     PLOT_PREVIEW_SIZE.width > 0 && PLOT_PREVIEW_SIZE.height > 0,
     "the figure size, preview size, histogram bins and tick count must be positive"
 )
@@ -550,14 +565,15 @@ const SETTING_LIMITS = (
     N_DRAWS = (atLeast = 1,),
     TABLE_SIGFIGS = (atLeast = 1, atMost = 17),
     FIGURES_DPI = (atLeast = FIGURES_DPI_RANGE.min, atMost = FIGURES_DPI_RANGE.max),
-    VAL_SIGMA = (above = 0,),
+    INTERVAL_SIGMA = (above = 0,),
     Q_MIN = (above = 0,),
     Q_MAX = (above = 0,),
     SIGMA_SCALE = (above = 0,),
     LMAX = (atLeast = 1,),
-    MODEL = (atLeast = 1,),
+    STRUCTURE_MODEL = (atLeast = 1,),
+    OPENMM_CPU_THREADS = (atLeast = 0,),
     PLOT_HIST_BINS = (atLeast = 1,),
-    PLOT_LINMIN_TICKS = (atLeast = 0,),
+    PLOT_MINOR_TICKS_LINEAR = (atLeast = 0,),
     PLOT_YLIM_LIN_PAD_FRAC = (atLeast = 0,),
     PLOT_LW_MAP = (atLeast = 0,),
     PLOT_LW_REFERENCE = (atLeast = 0,),
@@ -565,10 +581,10 @@ const SETTING_LIMITS = (
     PLOT_LW_QUANTILE = (atLeast = 0,),
     PLOT_LW_QUANTILE_RESID = (atLeast = 0,),
     PLOT_LW_ZERO_LINE = (atLeast = 0,),
-    PLOT_MARKERSIZE = (atLeast = 0,),
+    PLOT_MARKER_SIZE = (atLeast = 0,),
     PLOT_LW_ERRORBAR = (atLeast = 0,),
-    PLOT_WHISKERWIDTH = (atLeast = 0,),
-    PLOT_AXIS_LW = (atLeast = 0,),
+    PLOT_WHISKER_WIDTH = (atLeast = 0,),
+    PLOT_LW_AXIS = (atLeast = 0,),
     PLOT_BORDER_PT = (atLeast = 0,),
     PLOT_TICK_LENGTH_CM = (atLeast = 0,),
     PLOT_LW_MAJOR_TICK = (atLeast = 0,),
@@ -589,8 +605,8 @@ a marker may have, and it is an ordered list, not a subset (see `SETTING_KINDS`)
 const SETTING_CHOICES = (
     FIGURES_FORMATS = (:pdf, :png, :svg), PLOT_COMPARE_MARKERS = PLOT_MARKER_NAMES,
     PLOT_Q_UNIT = (Symbol("Å⁻¹"), Symbol("nm⁻¹")),
-    ENSEMBLE = (:average, :individual), DESIGN_LATTICE = (:auto, :sq, :he),
-    DESIGN_PLATFORM = (:CPU, :OpenCL, :CUDA),
+    SCAFFOLD_FRAMES = (:average, :individual), CADNANO_LATTICE = (:auto, :sq, :he),
+    OPENMM_PLATFORM = (:auto, :OpenCL, :CPU, :CUDA),
 )
 
 """
@@ -619,23 +635,27 @@ shows each on a page of its own, and `loadSettings` accepts a saved value for th
 other name.
 """
 const SETTING_NAMES = (
-    :N_ADAPT, :N_DRAWS, :TABLE_SIGFIGS, :VAL_SIGMA, :FIGURES_TEX, :FIGURES_COMPILE,
+    :N_ADAPT, :N_DRAWS, :TABLE_SIGFIGS, :INTERVAL_SIGMA, :FIGURES_WRITE_TEX,
+    :FIGURES_COMPILE,
     :FIGURES_FORMATS, :FIGURES_DPI, :FIGURES_DIR, :FIGURES_COMPILER, :TABLE_DIR,
     :PLOT_COLOUR_MAP,
     :PLOT_COLOUR_POSTERIOR, :PLOT_COLOUR_DATA,
     :PLOT_COLOUR_ERRORBAR, :PLOT_COLOUR_REFERENCE, :PLOT_COLOUR_BAND,
     :PLOT_COLOUR_BAND_RESID, :PLOT_COLOUR_HIST, :PLOT_COLOUR_AXIS, :PLOT_LW_MAP,
     :PLOT_LW_REFERENCE, :PLOT_LW_QUANTILE, :PLOT_LW_QUANTILE_RESID,
-    :PLOT_LW_ZERO_LINE, :PLOT_MARKERSIZE, :PLOT_LW_ERRORBAR, :PLOT_WHISKERWIDTH,
-    :PLOT_AXIS_LW, :PLOT_WIDTH_HEIGHT_CM, :PLOT_PREVIEW_SIZE, :PLOT_TEXT_FONT,
+    :PLOT_LW_ZERO_LINE, :PLOT_MARKER_SIZE, :PLOT_LW_ERRORBAR, :PLOT_WHISKER_WIDTH,
+    :PLOT_LW_AXIS, :PLOT_WIDTH_HEIGHT_CM, :PLOT_PREVIEW_SIZE, :PLOT_TEXT_FONT,
     :PLOT_MATH_FONT, :PLOT_HIST_BINS, :PLOT_YLIM_LOG, :PLOT_YLIM_LIN_PAD_FRAC,
-    :PLOT_BORDER_PT, :PLOT_TICK_LENGTH_CM, :PLOT_LINMIN_TICKS, :PLOT_LW_MAJOR_TICK,
-    :PLOT_LW_MINOR_TICK, :PLOT_TICK_COLOUR, :PLOT_BG_COLOUR,
-    :PLOT_TEXT_COLOUR, :PLOT_XTICK_ANGLE, :PLOT_Q_UNIT, :PLOT_XTICK_STUB_PT,
+    :PLOT_BORDER_PT, :PLOT_TICK_LENGTH_CM, :PLOT_MINOR_TICKS_LINEAR,
+    :PLOT_LW_MAJOR_TICK,
+    :PLOT_LW_MINOR_TICK, :PLOT_COLOUR_TICK, :PLOT_COLOUR_BG,
+    :PLOT_COLOUR_TEXT, :PLOT_XTICK_ANGLE, :PLOT_Q_UNIT, :PLOT_XTICK_STUB_PT,
     :PLOT_XTICK_ELBOW_PT, :PLOT_XTICK_LABEL_PAD_PT, :PLOT_YTICK_LABEL_PAD_PT,
-    :Q_MIN, :Q_MAX, :SIGMA_SCALE, :EXCLUDE_Q, :LMAX, :CHAINS, :MODEL, :ADD_HYDROGENS,
+    :Q_MIN, :Q_MAX, :SIGMA_SCALE, :EXCLUDE_Q, :LMAX, :STRUCTURE_CHAINS,
+    :STRUCTURE_MODEL, :ADD_HYDROGENS,
     :PLOT_COMPARE, :PLOT_COMPARE_COLOURS, :PLOT_COMPARE_MARKERS, :PLOT_LW_COMPARE,
-    :PLOT_TUI_SIZES, :LADDER, :ENSEMBLE, :DESIGN_LATTICE, :DESIGN_PLATFORM,
+    :PLOT_TUI_SIZES, :LADDER, :SCAFFOLD_FRAMES, :CADNANO_LATTICE, :OPENMM_PLATFORM,
+    :OPENMM_CPU_THREADS,
 )
 
 """
@@ -652,11 +672,11 @@ kind of its default (`settingKind`).
 """
 const SETTING_KINDS = (
     Q_MIN = :optionalFloat, Q_MAX = :optionalFloat, LMAX = :optionalInt,
-    EXCLUDE_Q = :ranges, CHAINS = :strings, PLOT_COMPARE_COLOURS = :colours,
+    EXCLUDE_Q = :ranges, STRUCTURE_CHAINS = :strings, PLOT_COMPARE_COLOURS = :colours,
     PLOT_COMPARE_MARKERS = :markers, PLOT_TUI_SIZES = :sizes, FIGURES_DIR = :path,
     FIGURES_COMPILER = :path, TABLE_DIR = :path, PLOT_Q_UNIT = :choice,
     LADDER = :ladder,
-    ENSEMBLE = :choice, DESIGN_LATTICE = :choice, DESIGN_PLATFORM = :choice,
+    SCAFFOLD_FRAMES = :choice, CADNANO_LATTICE = :choice, OPENMM_PLATFORM = :choice,
 )
 
 """

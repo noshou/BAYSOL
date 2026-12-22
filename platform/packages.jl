@@ -265,6 +265,10 @@ const PACKAGE_ROWS = [
     "zsh" => "linux=zsh; emerge=app-shells/zsh; brew=zsh; port=zsh",
     "awk" => "linux=gawk; emerge=sys-apps/gawk; brew=gawk; port=gawk",
     "bash" => "linux=bash; emerge=app-shells/bash; brew=bash; port=bash",
+    "cmake" => "winget=Kitware.CMake; choco=cmake; scoop=cmake; brew=cmake; port=cmake",
+    "opencl" =>
+        "apt=ocl-icd-libopencl1 mesa-opencl-icd; dnf=ocl-icd mesa-libOpenCL; " *
+        "pacman=ocl-icd opencl-mesa",
     "latex" =>
         "apt=texlive-latex-recommended texlive-latex-extra texlive-pictures " *
         "texlive-luatex texlive-xetex; " *
@@ -301,7 +305,7 @@ const RHEL_NONE = ("foot",)
 The tools that RHEL-likes have only in EPEL 10 (`dnf install epel-release`): `7z`, `uv` and
 the LaTeX packages.
 """
-const RHEL_EPEL = ("7z", "uv", "latex")
+const RHEL_EPEL = ("7z", "uv", "latex", "opencl")
 
 const NATIVE_LINUX = (:apt, :dnf, :pacman, :zypper, :apk, :xbps, :emerge, :guix, :nix)
 

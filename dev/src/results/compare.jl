@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# compare subcommand: revision and benchmark comparison, CSV files (module Compare)
+# compare subcommand: revision comparison, CSV files (module Compare)
 
 module Compare
 
@@ -16,14 +16,11 @@ const USAGE = """
 Compares fitting-test results between git revisions and the working tree.
 
     bysl results compare [REV ...] [--no-tree] [--csv FILE] [--csv-all FILE]
-    bysl results compare --bench [OLD.json] NEW.json
 
     REV         a git revision; with none, the latest release (a v<digit> tag)
     --no-tree   leave out the working tree (the last REV is then judged)
     --csv       per-fit numbers to FILE
     --csv-all   every parsed key to FILE
-    --bench     compare `bysl fits bench` results; one file is compared with the
-                latest release's baseline in test/baselines/
 """
 
 # --- the result sets
@@ -403,124 +400,6 @@ function detail_tables(agg, sets, names)
         :rhatMax, cell_rhat)
 end
 
-# --- the benchmark comparison (--bench)
-
-# Stage rows of the benchmark tables: (label, prefix of the stage names summed into that
-# row).
-const STAGES = [("forwardCache", "forwardCache"), ("MAP search", "MAP search"),
-    ("NUTS", "NUTS  ("), ("c1 re-profile", "per-draw c1 re-profile"),
-    ("propka", "propka"),
-    ("pdb2pqr", "pdb2pqr"), ("components", "components"), ("classify", "classify"),
-    ("structure checks", "structure checks"), ("heavy atoms", "heavy atoms"),
-    ("modified nucleotide hydrogens", "modified nucleotide hydrogens"),
-    ("modified amino acid hydrogens", "modified amino acid hydrogens")]
-
-# Seconds of `field` (:stageSeconds, :stageCompile or :stageGc) summed over the stages
-# named `prefix`*, `nothing` when the fit has no such stage (a stage that
-# did not apply to that structure).
-function stage_total(fit, field, prefix)
-    vs = [
-        v for (stage, v) in zip(get(fit, :stageName, []), get(fit, field, []))
-        if startswith(stage, prefix)
-    ]
-    return isempty(vs) ? nothing : foldl(+, vs; init = 0.0)
-end
-
-# Seconds of compile time inside the timed stages (those at depth 1) of a fit.
-compile_in_stages(fit) = foldl(+,
-    [cmp for (depth, cmp) in zip(fit[:stageDepth],
-        fit[:stageCompile]) if depth == 1]; init = 0.0)
-
-# Prints one table row of the benchmark report: `getter` is given the fit of a run and
-# returns a number; a run lacking the fit shows "-".
-function bench_row(runs, names, spec, label, getter)
-    cells = Any[]
-    for n in names
-        fits = get(runs[n], :fit, nothing)
-        fit = fits === nothing ? nothing : get(fits, Symbol(spec), nothing)
-        push!(cells, fit === nothing ? nothing : getter(fit))
-    end
-    row(label, join((dash("%.2f", c) for c in cells), " | "),
-        join((ratio(c, last(cells)) for c in cells[1:(end-1)]), " | "))
-end
-
-# Side-by-side report of benchmark JSON files from `bysl fits bench` (the last file is the
-# one judged).
-function bench_main(files)::Int
-    if length(files) == 1
-        tag = latest_release()
-        base = tag === nothing ? nothing : baseline_for(tag)
-        if base === nothing
-            println(stderr, "no benchmark baseline for the latest release (",
-                something(tag, "none found"), ") in test/baselines/; name the file to ",
-                "compare with, as: bysl results compare --bench OLD.json NEW.json ",
-                "(test/baselines/README.md)")
-            return 1
-        end
-        println("baseline: ", basename(base), " (the latest release, ", tag, ")")
-        files = vcat([base], files)
-    end
-    # a run is named after its file
-    names = [first(splitext(basename(f))) for f in files]
-    runs = Dict(n => JSON3.read(slurp8(f)) for (n, f) in zip(names, files))
-    cur = last(names)
-    for n in names
-        m = runs[n][:meta]
-        println(n, ": ", m[:state], " state, ", m[:gitRev], ", ", m[:host], ", Julia ",
-            m[:julia], ", ", m[:cpu])
-    end
-    # results from different machines or cold vs warm state are not comparable
-    for (field, warning) in [(:host, "results from different hosts are not comparable"),
-        (:state, "mixing cold and warm results; compare like with like")]
-        length(unique([get(runs[n][:meta], field, nothing) for n in names])) > 1 &&
-            println("WARNING: ", warning)
-    end
-    println(
-        "\ninstall (instantiate + precompile): ",
-        join(
-            [
-                n * ": " *
-                fmt("%.1f", as_number(runs[n][:install][:precompileS]))[1:end] * " s" for
-                n in names
-            ], ", "),
-    )
-    fit_keys(n) = String[string(k) for k in keys(runs[n][:fit])]
-    specs = sort(unique(reduce(vcat, [fit_keys(n) for n in names])))
-    for spec in specs
-        r(label, getter) = bench_row(runs, names, spec, label, getter)
-        top(k) = f -> as_number(f[k])
-        total_of(which) = f -> as_number(f[which][:totalS])
-        println("\n== ", spec)
-        row(
-            "seconds",
-            join(names, " | "),
-            join(("$cur vs $n" for n in names[1:(end-1)]), " | "),
-        )
-        println("|---|", repeat("---|", 2 * length(names) - 1))
-        r("process wall", top(:processWallS))
-        r("using BAYSOL", top(:usingBaysolS))
-        r("tooling load (not product)", top(:toolingLoadS))
-        # first fit = includes JIT compilation
-        r("FIRST FIT total (seed + run)", total_of(:first))
-        r("  first - steady (JIT and first-use cost)",
-            f -> as_number(f[:first][:totalS]) - as_number(f[:second][:totalS]))
-        r("  compile inside the timed stages", f -> compile_in_stages(f[:first]))
-        for (label, prefix) in STAGES
-            r("  first: " * label, f -> stage_total(f[:first], :stageSeconds, prefix))
-        end
-        # steady fit = second fit in the same process, everything compiled
-        r("STEADY FIT total (seed + run)", total_of(:second))
-        for (label, prefix) in STAGES[1:4]
-            r("  steady: " * label, f -> stage_total(f[:second], :stageSeconds, prefix))
-            r("  steady: " * label * " GC", f -> stage_total(f[:second], :stageGc, prefix))
-        end
-    end
-    println(
-        "\n(ratio > 1: the last file is faster; first fit includes JIT, steady fit does ",
-        "not; compare cold with cold only)")
-    return 0
-end
-
 # --- the stage notes
 
 # The stages whose notes the notes table shows, in the order of the report.
@@ -587,18 +466,16 @@ end
 
 # --- the main program
 
-# The command line: `(; revs, no_tree, bench, csv, csv_all)`.
+# The command line: `(; revs, no_tree, csv, csv_all)`.
 function parse_args(argv)
     revs = String[]
-    no_tree = bench = false
+    no_tree = false
     csv = csv_all = nothing
     i = 1
     while i <= length(argv)
         a = argv[i]
         if a == "--no-tree"
             no_tree = true
-        elseif a == "--bench"
-            bench = true
         elseif a == "--csv"
             csv = i < length(argv) ? argv[i+1] : nothing
             i += 1
@@ -607,14 +484,14 @@ function parse_args(argv)
             i += 1
         elseif startswith(a, "--")
             println(stderr, "usage: ", WHO, " [REV ...] [--no-tree] [--csv FILE] ",
-                "[--csv-all FILE] | --bench FILE.json ...")
+                "[--csv-all FILE]")
             throw(ToolError("", 2))
         else
             push!(revs, a)
         end
         i += 1
     end
-    return (; revs, no_tree, bench, csv, csv_all)
+    return (; revs, no_tree, csv, csv_all)
 end
 
 # The result sets to compare: `(names, sets)`, one per revision then the working tree.
@@ -649,8 +526,7 @@ function run(argv::Vector{String})::Int
         usage(USAGE)
         return 0
     end
-    (; revs, no_tree, bench, csv, csv_all) = parse_args(argv)
-    bench && return bench_main(revs)
+    (; revs, no_tree, csv, csv_all) = parse_args(argv)
     if isempty(revs)
         tag = latest_release()
         if tag === nothing

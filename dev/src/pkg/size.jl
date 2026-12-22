@@ -75,7 +75,6 @@ function size_component(rel::AbstractString)::String
     base = basename(rel)
     startswith(base, "libLLVM") && return "libLLVM"
     startswith(rel, "lib/pytools/") && return "Python tools (lib/pytools)"
-    startswith(rel, "lib/design/") && return "design tools (lib/design)"
     base == exe("baysol") && return "baysol (Julia code, compiled in)"
     base == exe("baysol-tui") && return "Node and TUI (baysol-tui)"
     top = first(split(rel, '/'))
@@ -402,20 +401,54 @@ const SIZE_REPORT = Ref{Union{Nothing,SizeReport}}(nothing)
 """
     smoke_pytools(bundle; timeout = 60) -> Bool
 
-Starts the frozen tools of the bundle with `propka3 --help` and `pdb2pqr --help`: the
-check that what the build left out of them was not needed (the entry point imports each
-tool's package only when asked for it).
+Starts the frozen tools of the bundle ([`start_pytools`](@ref)): the check that what the
+build left out of them, and what the strip took from them, was not needed.
 
 # Returns
-True when both answered with status 0 and some text.
+True when every step answered.
 
 # Exceptions
-A `ToolError` naming the tool and what it printed when one does not.
+A `ToolError` naming the step and what it printed when one does not.
 """
 smoke_pytools(bundle::AbstractString; timeout::Real = 60)::Bool = start_pytools(
     joinpath(bundle, "lib", "pytools", exe("baysol-pytools")); timeout)
 
-"The same check of the frozen tools program at `program`; see [`smoke_pytools`](@ref)."
+"""
+The text of the oxDNA input file of the smoke test: a short
+minimization of the sample (`test/fixtures/scaffold/ring`, a
+circular DNA strand) with the settings of the scaffold chain.
+"""
+smoke_oxdna_input(top, conf, last) =
+    join(
+        [
+            "backend = CPU", "sim_type = min", "interaction_type = DNA2",
+            "salt_concentration = 0.5", "T = 27.0C", "steps = 200", "dt = 0.005",
+            "verlet_skin = 0.15", "max_backbone_force = 5.0", "topology = $top",
+            "conf_file = $conf", "lastconf_file = $last",
+            "trajectory_file = trajectory.dat",
+            "energy_file = energy.dat", "print_conf_interval = 200",
+            "print_energy_every = 100",
+            "time_scale = linear", "restart_step_counter = 1", "refresh_vel = 1",
+        ],
+        "\n",
+    ) * "\n"
+
+"""
+    start_pytools(program; timeout = 60) -> Bool
+
+Runs the frozen tools program at `program`: `propka3 --help` and `pdb2pqr --help` (each
+tool's package is imported only when asked for), `check` (every part loads), then the
+scaffold chain on the ring sample with one CPU thread: oxDNA minimization through oxpy,
+then OAT and OpenMM to a `.cif`. The chain is the check that a strip or a prune did not
+break a compiled part (numpy, OpenMM and its plugins, oxpy): such a break shows only
+when the part runs.
+
+# Returns
+True when every step answered.
+
+# Exceptions
+A `ToolError` naming the step and what it printed when one does not.
+"""
 function start_pytools(program::AbstractString; timeout::Real = 60)::Bool
     need(isfile(program), "the frozen tools are missing: $program")
     for tool in ("propka3", "pdb2pqr")
@@ -423,6 +456,28 @@ function start_pytools(program::AbstractString; timeout::Real = 60)::Bool
         need(ok && !isempty(strip(text)),
             "the frozen tool $tool does not start (`$tool --help`): $(strip(text))",
         )
+    end
+    ok, text = smoke_run(`$program check`; timeout = 4timeout)
+    need(ok, "the frozen tools fail `check`: $(strip(text))")
+    sample = joinpath(Common.root(), "test", "fixtures", "scaffold")
+    dir = mktempdir()
+    try
+        top, conf = joinpath(dir, "ring.top"), joinpath(dir, "ring.dat")
+        cp(joinpath(sample, "ring.top"), top)
+        cp(joinpath(sample, "ring.dat"), conf)
+        input, last = joinpath(dir, "input_min"), joinpath(dir, "relaxed.dat")
+        write(input, smoke_oxdna_input("ring.top", "ring.dat", "relaxed.dat"))
+        ok, text = smoke_run(Cmd(`$program oxdna input_min`; dir); timeout = 4timeout)
+        need(ok && isfile(last), "the frozen oxDNA step fails: $(strip(text))")
+        cif = joinpath(dir, "ring.cif")
+        cmd = addenv(
+            `$program ox2cif $top $last $cif 10 100 CPU`, "OPENMM_CPU_THREADS" => "1",
+        )
+        ok, text = smoke_run(cmd; timeout = 20timeout)
+        need(ok && isfile(cif) && occursin("_atom_site", read(cif, String)),
+            "the frozen ox2cif step fails: $(strip(text))")
+    finally
+        rm(dir; recursive = true, force = true)
     end
     return true
 end

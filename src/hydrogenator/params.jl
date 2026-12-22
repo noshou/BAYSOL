@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Tunable values of the design chain (`design.jl`).
+# Tunable values of the scaffold chain (`scaffold-to-atomistic.jl`).
 
 "Temperature of the oxDNA relaxation, in °C."
 const RELAX_TEMPERATURE = 27.0

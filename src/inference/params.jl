@@ -56,9 +56,9 @@ const EXCL_VOL_CORR_BOUNDS = (0.8, 1.3)
 
 """
 How far past a bound of [`EXCL_VOL_CORR_BOUNDS`](@ref) c1 may sit before the run fails
-(`C1SaturatedError`), in the units of c1: 0.01, half of [`EXCL_VOL_CORR_EPS`](@ref). It is
+(`C1SaturatedError`), in the units of c1: 0.01, half of [`EXCL_VOL_CORR_PAD`](@ref). It is
 the same on both sides and for a profiled and a sampled c1, which both search the range
-padded by `EXCL_VOL_CORR_EPS`. A c1 between the bound and the bound ± 0.01 is a small
+padded by `EXCL_VOL_CORR_PAD`. A c1 between the bound and the bound ± 0.01 is a small
 miss: it only warns. Cross-CPU differences of the best c1 were at most 0.001.
 """
 const EXCL_VOL_SAT_TOL = 0.01
@@ -73,11 +73,11 @@ const EXCL_VOL_PILE_SHARE = 0.30
 
 """
 Padding and scan step of the c1 search in [`Inference.profiledCorrs`](@ref
-BAYSOL.Inference.profiledCorrs). The search runs on `(cmin - EXCL_VOL_CORR_EPS, cmax +
-EXCL_VOL_CORR_EPS)`, so a best point at `cmin` or `cmax` can be told apart from real
+BAYSOL.Inference.profiledCorrs). The search runs on `(cmin - EXCL_VOL_CORR_PAD, cmax +
+EXCL_VOL_CORR_PAD)`, so a best point at `cmin` or `cmax` can be told apart from real
 saturation.
 """
-const EXCL_VOL_CORR_EPS = 0.02
+const EXCL_VOL_CORR_PAD = 0.02
 
 """
 NUTS target acceptance rate in percent, for [`runModel`](@ref BAYSOL.Pipeline.runModel) and
@@ -105,7 +105,7 @@ const MAP_MAX_ITER = 500
 """
 Successive iterations with a decrease below [`MAP_F_ABSTOL`](@ref) that end an L-BFGS start.
 """
-const MAP_F_SUCCESSIVE = 3
+const MAP_STOP_ITERS = 3
 
 # More optima: jitter, harvest, chains started at optima without chains
 
@@ -206,8 +206,8 @@ const RETRY_N_DRAWS = 2000
 )
 
 @assert(
-    0 < EXCL_VOL_CORR_EPS <= (EXCL_VOL_CORR_BOUNDS[2] - EXCL_VOL_CORR_BOUNDS[1]),
-    "EXCL_VOL_CORR_EPS must be in (0, cmax-cmin]"
+    0 < EXCL_VOL_CORR_PAD <= (EXCL_VOL_CORR_BOUNDS[2] - EXCL_VOL_CORR_BOUNDS[1]),
+    "EXCL_VOL_CORR_PAD must be in (0, cmax-cmin]"
 )
 
 # Sanity limits: settings must be positive, in range, and never zero where the code divides.
@@ -223,8 +223,8 @@ const RETRY_N_DRAWS = 2000
 @assert(N_CHAINS ≥ 1, "N_CHAINS must be at least 1")
 @assert(RNG_SEED isa Integer, "RNG_SEED must be an integer")
 @assert(
-    MAP_N_STARTS ≥ 1 && MAP_OPTIMA_KEPT ≥ 1 && MAP_MAX_ITER ≥ 1 && MAP_F_SUCCESSIVE ≥ 1,
-    "MAP_N_STARTS, MAP_OPTIMA_KEPT, MAP_MAX_ITER and MAP_F_SUCCESSIVE must be at least 1"
+    MAP_N_STARTS ≥ 1 && MAP_OPTIMA_KEPT ≥ 1 && MAP_MAX_ITER ≥ 1 && MAP_STOP_ITERS ≥ 1,
+    "MAP_N_STARTS, MAP_OPTIMA_KEPT, MAP_MAX_ITER and MAP_STOP_ITERS must be at least 1"
 )
 @assert(
     all(>(0), MAP_JITTER_RADII) && MAP_JITTER_DIRECTIONS ≥ 1 && MAP_JITTER_MAX_OPTIMA ≥ 1 &&
@@ -257,7 +257,7 @@ const SETTING_LIMITS = (
     MAP_N_STARTS = (atLeast = 1,),
     MAP_OPTIMA_KEPT = (atLeast = 1,),
     MAP_MAX_ITER = (atLeast = 1,),
-    MAP_F_SUCCESSIVE = (atLeast = 1,),
+    MAP_STOP_ITERS = (atLeast = 1,),
     MAP_JITTER_DIRECTIONS = (atLeast = 1,),
     MAP_JITTER_MAX_OPTIMA = (atLeast = 1,),
     MAP_JITTER_WITHIN_NATS = (above = 0,),
@@ -274,7 +274,7 @@ const SETTING_LIMITS = (
     κ_δρ₃ = (above = 0,),
     φ_max = (above = 0,),
     PMV_FALLBACK_UNCERT = (above = 0,),
-    EXCL_VOL_CORR_EPS = (above = 0,),
+    EXCL_VOL_CORR_PAD = (above = 0,),
 )
 
 """
@@ -287,7 +287,7 @@ const SETTING_RELATIONS = (
     (rule = :ordered, setting = :BOUNDS_δρ₁₂, above = nothing),
     (rule = :inside, setting = :MODE_δρ₁₂, of = :BOUNDS_δρ₁₂),
     (rule = :ordered, setting = :EXCL_VOL_CORR_BOUNDS, above = 0),
-    (rule = :withinWidth, setting = :EXCL_VOL_CORR_EPS, of = :EXCL_VOL_CORR_BOUNDS),
+    (rule = :withinWidth, setting = :EXCL_VOL_CORR_PAD, of = :EXCL_VOL_CORR_BOUNDS),
     (rule = :allAbove, setting = :CHAIN_START_RADII, bound = 0),
     (rule = :allAbove, setting = :MAP_JITTER_RADII, bound = 0),
 )
@@ -299,11 +299,11 @@ names and no others.
 const SETTING_NAMES = (
     :RETRY_N_ADAPT, :RETRY_N_DRAWS, :N_CHAINS, :CHAIN_START_RADII,
     :OPTIMUM_CHAIN_CAP, :RNG_SEED, :TARGET_ACCEPT, :MAP_MAX_ITER, :MAP_N_STARTS,
-    :MAP_F_SUCCESSIVE, :MAP_OPTIMA_KEPT, :OPTIMUM_MIN_CHAINS, :MAP_JITTER_RADII,
+    :MAP_STOP_ITERS, :MAP_OPTIMA_KEPT, :OPTIMUM_MIN_CHAINS, :MAP_JITTER_RADII,
     :MAP_JITTER_DIRECTIONS, :MAP_JITTER_MAX_OPTIMA, :MAP_JITTER_WITHIN_NATS,
     :BASIN_RESTART_NATS, :HARVEST_COVER, :HARVEST_DIVERGENT, :OPTIMUM_CHAIN_RADIUS,
     :OPTIMUM_CHAIN_FRACTION, :BOUNDS_δρ₁₂, :MODE_δρ₁₂, :κ_δρ₁₂, :κ_δρ₃, :φ_max,
-    :EXCL_VOL_CORR_BOUNDS, :EXCL_VOL_CORR_EPS, :PMV_FALLBACK_UNCERT,
+    :EXCL_VOL_CORR_BOUNDS, :EXCL_VOL_CORR_PAD, :PMV_FALLBACK_UNCERT,
 )
 
 """

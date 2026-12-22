@@ -497,7 +497,7 @@ export const CONFIGURATION_EXTENSIONS: readonly string[] = ["dat", "oxdna", "con
 
 /**
  * The extensions a model file may have (lower case, no dot; Julia's rule): a structure
- * (`.cif`, `.pdb`), a design file, or an oxDNA configuration, whose `.top` file is taken
+ * (`.cif`, `.pdb`), a scaffold file, or an oxDNA configuration, whose `.top` file is taken
  * from beside it.
  */
 export const MODEL_EXTENSIONS: readonly string[] = [
@@ -521,7 +521,7 @@ export const MODEL_EXTENSIONS: readonly string[] = [
 const pickerSpecs = {
     structure: {
         title: "Choose models",
-        label: "Structure and design files",
+        label: "Structure and scaffold files",
         exts: [...MODEL_EXTENSIONS],
         multiple: true,
     },

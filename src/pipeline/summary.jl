@@ -306,7 +306,7 @@ function _summarySheets(
     nAtoms === nothing || (info["nAtoms"] = nAtoms)
     mapParams = mapResult === nothing ? nothing : first(mapResult)
     sheets = Any[_runSheet(fit, divergenceRate, mapParams, info)]
-    label = something(get(info, "quantileLabel", nothing), _sigmaLabel(VAL_SIGMA))
+    label = something(get(info, "quantileLabel", nothing), _sigmaLabel(INTERVAL_SIGMA))
     append!(sheets, _resultSheets(result, label))
     for sh in (_modesSheet(fit.diagnostics), _optimaSheet(fit.diagnostics))
         sh === nothing || push!(sheets, sh)

@@ -223,7 +223,7 @@ test("ranges are lo-hi pairs separated by commas; none or blank is no range", ()
 })
 
 test("chains are letters or digits, split by commas, spaces or nothing", () => {
-    const c = def("CHAINS")
+    const c = def("STRUCTURE_CHAINS")
     for (const text of ["A B", "A,B", "AB", " A , B ", "A, B"])
         assert.deepEqual(parseSetting(c, text), { value: ["A", "B"] }, text)
     assert.deepEqual(parseSetting(c, "Ab"), { value: ["A", "b"] })

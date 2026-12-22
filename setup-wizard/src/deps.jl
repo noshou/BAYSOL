@@ -149,10 +149,25 @@ function defaultItems()::Vector{DepItem}
                 "then Text: " *
                 "set character spacing and line spacing to 1.0.",
         ])
+    opencl = DepItem("opencl", "OpenCL driver (GPU for the scaffold step)", :optional,
+        [:windows, :linux],
+        "Only for the ox2cif step of a scaffold on a GPU; without it BAYSOL uses the CPU " *
+        "(a slower run). The driver of the GPU maker holds OpenCL; BAYSOL cannot pick " *
+        "that driver for you.",
+        true, Route[],
+        [
+            :windows =>
+                "Install the current driver of your GPU maker (NVIDIA, AMD or Intel); " *
+                "it brings OpenCL.dll with it.",
+            :linux =>
+                "Install the OpenCL loader and the driver of your GPU: the open drivers " *
+                "of AMD and Intel are in your distribution (mesa-opencl-icd or " *
+                "similar); NVIDIA's proprietary driver holds its own OpenCL files.",
+        ])
     return [pkgmgr, withTools(latex, :linux => ["latex"]),
         withTools(sixel, :windows => ["windows-terminal", "wezterm"],
             :macos => ["iterm2", "wezterm"], :linux => ["foot", "wezterm"]),
-        color, size, font, spacing]
+        color, size, font, spacing, withTools(opencl, :linux => ["opencl"])]
 end
 
 """
@@ -223,6 +238,47 @@ function _detectSixel(env, which)::Detection
         )
     end
     return Detection(false, "this terminal is not known to draw sixel")
+end
+
+"The loaders of OpenCL on Linux, `libOpenCL.so.1` (the ICD loader), in the usual places."
+const OPENCL_LOADERS = (
+    "/usr/lib/x86_64-linux-gnu/libOpenCL.so.1",
+    "/usr/lib/aarch64-linux-gnu/libOpenCL.so.1",
+    "/usr/lib64/libOpenCL.so.1", "/usr/lib/libOpenCL.so.1",
+    "/lib/x86_64-linux-gnu/libOpenCL.so.1",
+)
+
+"The folder of the vendor files (`*.icd`) that tell the OpenCL loader which drivers exist."
+const OPENCL_VENDORS = "/etc/OpenCL/vendors"
+
+"The `*.icd` files of the folder `dir`; none when it does not exist."
+_icdFiles(dir::AbstractString = OPENCL_VENDORS)::Vector{String} =
+    isdir(dir) ? filter(f -> endswith(f, ".icd"), readdir(dir)) : String[]
+
+"""
+Whether an OpenCL driver is probably there. On Linux the loader and one vendor file are
+needed; on Windows the loader `OpenCL.dll` of a GPU driver. It is a guess: only a context of
+OpenMM (the scaffold step, `OPENMM_PLATFORM`) says that a device works. `exists` and `icds`
+are `ispath` and `_icdFiles` or stand-ins.
+"""
+function _detectOpenCL(
+    env,
+    os::Symbol;
+    exists = ispath,
+    icds = _icdFiles,
+)::Detection
+    if os == :windows
+        dll = joinpath(get(env, "SystemRoot", raw"C:\Windows"), "System32", "OpenCL.dll")
+        return exists(dll) ? Detection(true, dll) :
+               Detection(false, "no OpenCL.dll: install the driver of the GPU")
+    end
+    loader = findfirst(exists, collect(OPENCL_LOADERS))
+    files = icds()
+    loader === nothing && return Detection(false, "no libOpenCL.so.1 (the OpenCL loader)")
+    isempty(files) && return Detection(
+        false, "the loader is there, but no driver file in $OPENCL_VENDORS",
+    )
+    return Detection(true, string(OPENCL_LOADERS[loader], ": ", join(files, ", ")))
 end
 
 "Truecolor: `COLORTERM` is `truecolor` or `24bit` (as the icon uses), or Windows Terminal."
@@ -323,6 +379,7 @@ end
 "The detector of `item`, chosen by its id."
 function _detect(item::DepItem, env, which, dims::Tuple{Int,Int})::Detection
     item.id == "latex" && return _detectLatex(which)
+    item.id == "opencl" && return _detectOpenCL(env, Platform.os())
     item.id == "sixel" && return _detectSixel(env, which)
     item.id == "truecolor" && return _detectTruecolor(env)
     item.id == "size" && return _detectSize(dims)

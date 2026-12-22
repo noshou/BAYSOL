@@ -58,7 +58,7 @@ export const isEnd = (phase: RunPhase): boolean =>
  * @property startedMs - when it was started (ms since 1970).
  * @property endedMs - when the child ended (`undefined` while it runs).
  * @property note - something to tell the user (a failed start).
- * @property stages - where the design chain is (absent: no design model runs).
+ * @property stages - where the scaffold chain is (absent: no scaffold model runs).
  */
 export type RunView = {
     readonly id: string
@@ -506,7 +506,7 @@ export class RunSession {
                 note = `not packed: ${why}`
             }
             // what Julia generated goes into the project's `models.7z`, in the background
-            // after a run that did not finish, the complete design models stay too
+            // after a run that did not finish, the complete scaffold models stay too
             const cache = runCache(this.runDir)
             if (cache !== undefined) {
                 try {

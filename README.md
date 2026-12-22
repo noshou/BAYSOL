@@ -40,7 +40,7 @@ BAYSOL.printSummary(res)                        # χ², the parameters, the chec
 
 ## For developers: the tools and the tests
 
-BAYSOL and its tools are all Julia. The tools (tests, result comparison, formatting, benchmarks,
+BAYSOL and its tools are all Julia. The tools (tests, result comparison, formatting,
 figures, the docs build) are the package `Dev` in [`dev/`](dev/README.md). One script, `dev/bysl.jl`,
 starts them on Linux, macOS and Windows.
 
@@ -84,14 +84,13 @@ bysl <tool> --help           # the usage of one tool
 | `bysl plots render DIR` | turn the figures' `.tex` files into PDF, SVG or PNG |
 | `bysl results compare REV` | compare fitting-test results with a git revision |
 | `bysl results table --update` | regenerate the Results table in the fitting-test README |
-| `bysl fits bench` | the cold/steady benchmark (prints its plan unless `--approved`) |
 | `bysl deps` | what a developer needs (git, Node, 7-Zip, TeX, ...), what this machine has, how to install the rest |
 | `bysl pkg` | build the packaged app for this system (a long job; not yet run on Windows or macOS) |
 
 ### Where things are
 
-- [dev/README.md](dev/README.md): every tool, its options, the benchmark protocol and the diagnostics.
-- [test/README.md](test/README.md): the test tree. [Unit tests](test/unit-tests/README.md), [fitting tests](test/fitting_tests/README.md) (worked examples, with the Results table), [baselines](test/baselines/README.md) (the reference benchmark of each release), [fixtures](test/fixtures/README.md) (the data the tests read) and [visualizations](test/visualize/README.md).
+- [dev/README.md](dev/README.md): every tool, its options and the diagnostics.
+- [test/README.md](test/README.md): the test tree. [Unit tests](test/unit-tests/README.md), [fitting tests](test/fitting_tests/README.md) (worked examples, with the Results table), [fixtures](test/fixtures/README.md) (the data the tests read) and [visualizations](test/visualize/README.md).
 - `dev/test/`: the tests of the tools (run by `bysl test`).
 - Before a commit, run `bysl precommit`: the tool tests, the unit suite, formatting, the line-length check, the Results-table check and a strict docs build.
 
@@ -147,7 +146,7 @@ No dates or promises. The details of every open problem are in [Known bugs](guid
 Not part of the next bug-fix release. These need a release of their own.
 
 - [ ] A `.cif` model (a file, a PDB ID or a URL) loses its hydrogens when `addHydrogens = false`, and a `.pdb` keeps them. This is kept so that no fit changes. The `.cif` file now has its hydrogens, so a later release can make both formats keep them.
-- [ ] oxDNA (DNA), oxRNA (RNA) and oxNA (DNA-RNA hybrid) input, all three in the first version (topology and configuration, one or more frames): build an all-atom model, minimize its energy with restraints, and save a hydrogenated `.cif` that the user can get. The oxDNA files are read with OAT (oxDNA analysis tools) and the structure is minimized with OpenMM. Both run in the Python program `baysol-pytools`, frozen by Nuitka, like `propka` and `pdb2pqr`. Large structures are stored as mmCIF and hydrogenated in chunks. A group of chains in contact with more than 45,000 heavy atoms still stops with an error. Raw caDNAno files are not an input. A step that builds the all-atom model from the oxDNA model is still to design. OAT has no such step.
+- [ ] oxDNA (DNA), oxRNA (RNA) and oxNA (DNA-RNA hybrid) input, all three in the first version (topology and configuration, one or more frames): build an atomistic model, minimize its energy with restraints, and save a hydrogenated `.cif` that the user can get. The oxDNA files are read with OAT (oxDNA analysis tools) and the structure is minimized with OpenMM. Both run in the Python program `baysol-pytools`, frozen by Nuitka, like `propka` and `pdb2pqr`. Large structures are stored as mmCIF and hydrogenated in chunks. A group of chains in contact with more than 45,000 heavy atoms still stops with an error. Raw caDNAno files are not an input. A step that builds the atomistic model from the oxDNA model is still to design. OAT has no such step.
 
 Decision (2026-12-15): OpenMM, with the AMBER OL15 (DNA) and OL3 (RNA) force fields and the OBC2 implicit solvent. A study measured these points on a DNA duplex (1BNA, 758 atoms) and an RNA duplex (1RNA, 880 atoms), on the CPU:
 

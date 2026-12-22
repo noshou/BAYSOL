@@ -470,7 +470,7 @@ test("paths", () => {
     assert.equal(modelPathProblem(src, []), "that is a folder, not a file")
     assert.equal(
         modelPathProblem(file(src, "n.txt", "x"), []),
-        "only structure or design files",
+        "only structure or scaffold files",
     )
     assert.equal(modelPathProblem(pdb, ["ONE.pdb"]), "a model with that name exists")
     for (const m of [
@@ -518,7 +518,7 @@ test("adding several", () => {
         skipped.map((s) => s[1]),
         [
             "a model with that name exists",
-            "only structure or design files",
+            "only structure or scaffold files",
             "no such file",
         ],
     )
@@ -644,9 +644,9 @@ test("pickNote tells copied and skipped files", () => {
     assert.equal(
         pickNote({
             copied: ["a.pdb"],
-            skipped: [["/x/b.txt", "only structure or design files"]],
+            skipped: [["/x/b.txt", "only structure or scaffold files"]],
         }),
-        "copied a.pdb, skipped 1: only structure or design files",
+        "copied a.pdb, skipped 1: only structure or scaffold files",
     )
     assert.equal(
         pickNote({ copied: [], skipped: [["/x/b.txt", "no such file"], ["/y", "z"]] }),
@@ -672,7 +672,7 @@ test("the deletion question names the model and warns", () => {
 })
 
 test("models: an oxDNA configuration keeps its topology and its built files", () => {
-    assert.ok(accepted("run.dat") && accepted("a.oxdna") && accepted("design.sc"))
+    assert.ok(accepted("run.dat") && accepted("a.oxdna") && accepted("scaffold.sc"))
     assert.ok(!accepted("run.top"))
     assert.equal(topologyOf("x/run.dat"), "x/run.top")
     assert.equal(topologyOf("a.cif"), undefined)

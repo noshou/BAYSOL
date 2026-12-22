@@ -114,7 +114,7 @@ function ensure_squashfuse(work; env = ENV, folder = squashfuse_folder())::Bool
         cp(cr.ensure_rootfs(source, store), joinpath(guest, source.file))
     end
     run_in_rootfs(guest, squashfuse_guest_script(); outputs = SQUASH_BUILDS, store,
-        log = joinpath(work, "squashfuse.log"))
+        log = joinpath(work, "squashfuse.log"), rootfs = PYTOOLS_ROOTFS)
     mkpath(folder)
     for name in SQUASH_BUILDS
         cp(joinpath(guest, name), joinpath(folder, name); force = true)

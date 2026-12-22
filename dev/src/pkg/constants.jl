@@ -26,7 +26,7 @@ and `baysol-<semver>-macos-<arch>.dmg`.
                     keeps all of it)
     --workload DIR  project folders the build fits once (default: exported by `bysl fits
                     export` from the entries of WORKLOAD)
-    --stage NAME    run only this stage (pytools, design, tui, trace, julia, bundle); it
+    --stage NAME    run only this stage (pytools, tui, trace, julia, bundle); it
                     needs the earlier stages' folder, so it implies --resume
     --resume        continue the folder of a failed build (its caches included) instead
                     of starting cold; stages with a marker are skipped
@@ -83,7 +83,8 @@ and `baysol-<semver>-macos-<arch>.dmg`.
                     stage; several logs end with one comparison row each; --steps adds
                     the steps inside a stage
 
-The stages, in order: `pytools` (propka and pdb2pqr, Nuitka), `tui` (Node single
+The stages, in order: `pytools` (propka, pdb2pqr and the scaffold chain: tacoxDNA, oxDNA
+through oxpy, OAT and OpenMM; one Nuitka program), `tui` (Node single
 executable), `trace` (the fits of TRACE_ENTRIES and every synthetic fit, run on copies
 under `<work>/trace/results` so the repository's LOGs, workbooks and plots stay as they
 are; the TUI tests, a real command-line and interface run of every
@@ -209,17 +210,27 @@ const MIN_FREE_MEMORY_MIB = 20_000
 const NODE_VERSION = "26.13.1"
 
 "The Python tools and their pins (`CondaPkg.toml`), the interpreter and the freezer."
-const PY_PACKAGES = ["propka==3.5.1", "pdb2pqr==3.7.1", "nuitka==4.3.5", "patchelf"]
+const PY_PACKAGES = [
+    "propka==3.5.1", "pdb2pqr==3.7.1", "openmm==8.6.1", "numpy==2.5.5",
+    "zstandard==0.26.0", "scadnano==0.21.1", "nuitka==4.3.5", "patchelf",
+]
 const PY_VERSION = "3.12"
 
+"The OpenMM of an Intel Mac: the 8.6.1 wheel for it does not load (a symbol is missing)."
+const PY_OPENMM_MACOS_X64 = "openmm==8.6.0"
+
 """
-    py_packages(os = Platform.os()) -> Vector{String}
+    py_packages(os = Platform.os(); macosx64 = Platform.ismacosx64()) -> Vector{String}
 
 The pins [`PY_PACKAGES`](@ref) installs into the build's venv. `patchelf` (which sets the
 RUNPATH of the Julia executable, Linux only: [`set_runtime_rpath`](@ref)) is left out on
-the other systems, where it has no wheel and pip would try to build it.
+the other systems, where it has no wheel and pip would try to build it. An Intel Mac gets
+[`PY_OPENMM_MACOS_X64`](@ref).
 """
-py_packages(os::Symbol = Platform.os()) =
-    os === :linux ? copy(PY_PACKAGES) : filter(p -> p != "patchelf", PY_PACKAGES)
+function py_packages(os::Symbol = Platform.os(); macosx64::Bool = Platform.ismacosx64())
+    packages = os === :linux ? copy(PY_PACKAGES) : filter(p -> p != "patchelf", PY_PACKAGES)
+    macosx64 && replace!(p -> startswith(p, "openmm==") ? PY_OPENMM_MACOS_X64 : p, packages)
+    return packages
+end
 
-const STAGES = ["pytools", "design", "tui", "trace", "julia", "bundle"]
+const STAGES = ["pytools", "tui", "trace", "julia", "bundle"]

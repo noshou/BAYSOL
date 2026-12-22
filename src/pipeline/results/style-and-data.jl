@@ -65,9 +65,9 @@ Base.@kwdef struct PlotStyle
     colorHist::ColorSpec = PLOT_COLOUR_HIST
     colorReference::ColorSpec = PLOT_COLOUR_REFERENCE
     colorAxis::ColorSpec = PLOT_COLOUR_AXIS
-    colorTick::ColorSpec = PLOT_TICK_COLOUR
-    colorBg::ColorSpec = PLOT_BG_COLOUR
-    colorText::ColorSpec = PLOT_TEXT_COLOUR
+    colorTick::ColorSpec = PLOT_COLOUR_TICK
+    colorBg::ColorSpec = PLOT_COLOUR_BG
+    colorText::ColorSpec = PLOT_COLOUR_TEXT
     lwMap::Float64 = PLOT_LW_MAP
     lwReference::Float64 = PLOT_LW_REFERENCE
     lwQuantile::Float64 = PLOT_LW_QUANTILE
@@ -77,8 +77,8 @@ Base.@kwdef struct PlotStyle
     lwCompare::Float64 = PLOT_LW_COMPARE
     colorsCompare::Tuple{Vararg{Symbol}} = PLOT_COMPARE_COLOURS
     markersCompare::Tuple{Vararg{Symbol}} = PLOT_COMPARE_MARKERS
-    markersize::Float64 = PLOT_MARKERSIZE
-    whiskerwidth::Float64 = PLOT_WHISKERWIDTH
+    markersize::Float64 = PLOT_MARKER_SIZE
+    whiskerwidth::Float64 = PLOT_WHISKER_WIDTH
     histBins::Int = PLOT_HIST_BINS
     sizeCm::Tuple{Float64,Float64} = PLOT_WIDTH_HEIGHT_CM
     ylimLog::Tuple{Float64,Float64} = PLOT_YLIM_LOG
@@ -87,11 +87,11 @@ Base.@kwdef struct PlotStyle
     borderPt::Float64 = PLOT_BORDER_PT
     xtickAngle::Float64 = PLOT_XTICK_ANGLE
     qUnit::String = PLOT_Q_UNIT
-    lwAxis::Float64 = PLOT_AXIS_LW
+    lwAxis::Float64 = PLOT_LW_AXIS
     lwTick::Float64 = PLOT_LW_MAJOR_TICK
     lwMinorTick::Float64 = PLOT_LW_MINOR_TICK
     tickLengthCm::Float64 = PLOT_TICK_LENGTH_CM
-    minorTicks::Int = PLOT_LINMIN_TICKS
+    minorTicks::Int = PLOT_MINOR_TICKS_LINEAR
     tickLabelPadPt::Float64 = PLOT_YTICK_LABEL_PAD_PT
     xtickLabelPadPt::Float64 = PLOT_XTICK_LABEL_PAD_PT
     tickStubPt::Float64 = PLOT_XTICK_STUB_PT

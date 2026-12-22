@@ -27,7 +27,7 @@ const SHELL_MIN_POINTS = 55
 Sample directions per atom, before occlusion and before thinning.
 Internal: only fine enough to resolve one atom's patch.
 """
-const SHELL_SAMPLE = 256
+const SHELL_SURFACE_DIRS = 256
 
 """
 Range (Å) over which [`_beadClass`](@ref BAYSOL.Geometry._beadClass)
@@ -43,9 +43,9 @@ about half fall in the outward hemisphere and are used.
 const BEAD_RAY_DIRS = 64
 
 """
-Witness-pass prefix of the [`SHELL_SAMPLE`](@ref) directions in
-[`sasa`](@ref BAYSOL.Geometry.sasa): an atom none of whose first `SASA_N_OCC`
-plastic-sequence points is exposed may still expose up to ~3/`SASA_N_OCC` of its
+Witness-pass prefix of the [`SHELL_SURFACE_DIRS`](@ref) directions in
+[`sasa`](@ref BAYSOL.Geometry.sasa): an atom none of whose first `SASA_EARLY_EXIT_DIRS`
+plastic-sequence points is exposed may still expose up to ~3/`SASA_EARLY_EXIT_DIRS` of its
 sphere (rule of three; a relative bound, the same for every atom size). Such an atom
 skips the remaining directions and contributes no points.
 
@@ -57,7 +57,7 @@ half of 80's loss, a comfortable margin, and nearly all of the speed.
 Measured loss of total accessible area against sampling every direction, on the protein
 fixtures (crambin, BPTI, RNase A, hemoglobin, IgG):
 
-| `SASA_N_OCC` | 48 | 56 | 64 | 80 | 96 | **104** | 128 |
+| `SASA_EARLY_EXIT_DIRS` | 48 | 56 | 64 | 80 | 96 | **104** | 128 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **worst loss** | 2.02 % | 1.83 % | 1.40 % | 0.90 % | 0.66 % | **0.57 %** | 0.40 % |
 
@@ -65,31 +65,35 @@ At 104 the loss is 0.31–0.57 % (always a loss, never a gain: dropped atoms hav
 small exposed patch); 40–58 % of atoms bail, and with the packed cap test the sampling
 loop runs 1.9–2.4× faster than the previous per-point test (1.15–1.20× of that is the pass).
 """
-const SASA_N_OCC = 104
+const SASA_EARLY_EXIT_DIRS = 104
 
-@assert(0 < SASA_N_OCC ≤ SHELL_SAMPLE, "SASA_N_OCC must be in (0, SHELL_SAMPLE]")
+@assert(
+    0 < SASA_EARLY_EXIT_DIRS ≤ SHELL_SURFACE_DIRS,
+    "SASA_EARLY_EXIT_DIRS must be in (0, SHELL_SURFACE_DIRS]"
+)
 
 # Sanity limits: positive, and never a zero where the code divides.
 @assert(PROBE_RADIUS ≥ 0, "PROBE_RADIUS must not be negative")
 @assert(SHELL_AREA_PER_POINT > 0, "SHELL_AREA_PER_POINT must be positive (it is a divisor)")
 @assert(
-    SHELL_MIN_POINTS ≥ 1 && SHELL_SAMPLE ≥ 1,
-    "SHELL_MIN_POINTS and SHELL_SAMPLE must be at least 1"
+    SHELL_MIN_POINTS ≥ 1 && SHELL_SURFACE_DIRS ≥ 1,
+    "SHELL_MIN_POINTS and SHELL_SURFACE_DIRS must be at least 1"
 )
 @assert(BEAD_RAY_RANGE > 0 && BEAD_RAY_DIRS ≥ 1, "BEAD_RAY_RANGE > 0 and BEAD_RAY_DIRS ≥ 1")
 
 """
-The limits of each setting above that has one, read by the terminal interface when a user
-edits a value (`dev/scripts/harvest-defaults.jl` copies them to `default_settings.json`).
-Each limit is `above` or `below` (strict) or `atLeast` or `atMost` (inclusive). Limits
-that tie two settings together (`SASA_N_OCC` ≤ `SHELL_SAMPLE`) stay in the checks above.
+The limits of each setting above that has one, read by the terminal interface
+when a user edits a value (`dev/scripts/harvest-defaults.jl` copies them to
+`default_settings.json`). Each limit is `above` or `below` (strict) or
+`atLeast` or `atMost` (inclusive). Limits that tie two settings together
+(`SASA_EARLY_EXIT_DIRS` ≤ `SHELL_SURFACE_DIRS`) stay in the checks above.
 """
 const SETTING_LIMITS = (
     PROBE_RADIUS = (atLeast = 0,),
     SHELL_AREA_PER_POINT = (above = 0,),
     SHELL_MIN_POINTS = (atLeast = 1,),
-    SHELL_SAMPLE = (atLeast = 1,),
-    SASA_N_OCC = (above = 0,),
+    SHELL_SURFACE_DIRS = (atLeast = 1,),
+    SASA_EARLY_EXIT_DIRS = (above = 0,),
     BEAD_RAY_RANGE = (above = 0,),
     BEAD_RAY_DIRS = (atLeast = 1,),
 )
@@ -101,7 +105,7 @@ each is a `(rule, setting, ...)` and is read by the terminal interface and by
 most the value of the setting `of`.
 """
 const SETTING_RELATIONS = (
-    (rule = :atMostSetting, setting = :SASA_N_OCC, of = :SHELL_SAMPLE),
+    (rule = :atMostSetting, setting = :SASA_EARLY_EXIT_DIRS, of = :SHELL_SURFACE_DIRS),
 )
 
 """
@@ -110,6 +114,6 @@ shows each on a page of its own, and `loadSettings`
 accepts a saved value for these and for no other name.
 """
 const SETTING_NAMES = (
-    :PROBE_RADIUS, :SHELL_AREA_PER_POINT, :SHELL_MIN_POINTS, :SHELL_SAMPLE,
-    :SASA_N_OCC, :BEAD_RAY_RANGE, :BEAD_RAY_DIRS,
+    :PROBE_RADIUS, :SHELL_AREA_PER_POINT, :SHELL_MIN_POINTS, :SHELL_SURFACE_DIRS,
+    :SASA_EARLY_EXIT_DIRS, :BEAD_RAY_RANGE, :BEAD_RAY_DIRS,
 )

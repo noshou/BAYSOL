@@ -21,8 +21,7 @@ The seconds that a part needs, with margin, from the slowest runner (macos-x64: 
 holds the bundle, the archive and its tests, which follow it.
 """
 const EXPECTED_SECONDS = Dict(
-    "pytools" => 1500,
-    "design" => 1800,
+    "pytools" => 3000,
     "tui" => 600,
     "trace" => 2700,
     "fit" => 2700,

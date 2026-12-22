@@ -151,7 +151,10 @@ function scrub_file(path::AbstractString, needles; chunk::Integer = 16 * 2^20)::
     hits = Tuple{Int,Int}[]    # (file position, needle)
     foreach_hit((i, _, r, off) -> push!(hits, (off + first(r) - 1, i)), path, bytes; chunk)
     isempty(hits) && return 0
-    chmod(path, filemode(path) | 0o200)
+    # chmod on Windows replaces the ACL with entries that lack the execute right, and a
+    # library or program with such an ACL does not load: only a read-only file is changed
+    mode = filemode(path)
+    mode & 0o200 == 0 && chmod(path, mode | 0o200)
     open(path, "r+") do io
         for (pos, i) in hits
             seek(io, pos)

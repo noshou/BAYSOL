@@ -86,7 +86,7 @@ deps = ["Downloads", "REPL", "SHA"]
 entryfile = "src/setup-wizard.jl"
 path = "."
 uuid = "4b0c7a52-3f0e-4d52-9a6e-6a1f0d2c8e11"
-version = "0.6.1"
+version = "0.7.0"
 
 [[deps.Sockets]]
 uuid = "6462fe0b-24de-5631-8697-dd941f90decc"

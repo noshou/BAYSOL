@@ -86,7 +86,7 @@ end
     defaults = defaultSettings()
     @test defaults isa Dict{Symbol,Any}
     @test Set(keys(defaults)) == Set(_settingNames())
-    @test length(defaults) == 105
+    @test length(defaults) == 106
     for n in _settingNames()
         @test defaults[n] == _settingDefault(n)
     end
@@ -134,23 +134,23 @@ end
     @test valueOf("HARVEST_COVER", "0") === 0
     @test valueOf("OPTIMUM_CHAIN_CAP", "0") === 0
     @testset "a float setting takes a whole number as a float" begin
-        @test valueOf("VAL_SIGMA", "3") === 3.0
-        @test valueOf("VAL_SIGMA", "2.5") === 2.5
-        @test valueOf("VAL_SIGMA", "1e-3") === 0.001
+        @test valueOf("INTERVAL_SIGMA", "3") === 3.0
+        @test valueOf("INTERVAL_SIGMA", "2.5") === 2.5
+        @test valueOf("INTERVAL_SIGMA", "1e-3") === 0.001
         @test valueOf("PLOT_LW_MAP", "0") === 0.0
         @test valueOf("PROBE_RADIUS", "0") === 0.0
         @test valueOf("OPTIMUM_CHAIN_FRACTION", "1") === 1.0
         @test valueOf("OPTIMUM_CHAIN_FRACTION", "0.25") === 0.25
         @test valueOf("PLOT_XTICK_ANGLE", "-30") === -30.0
     end
-    @test valueOf("FIGURES_TEX", "false") === false
+    @test valueOf("FIGURES_WRITE_TEX", "false") === false
     @test valueOf("FIGURES_COMPILE", "true") === true
     @testset "colours" begin
         @test valueOf("PLOT_COLOUR_MAP", "\"crimson\"") === :crimson
         @test valueOf("PLOT_COLOUR_MAP", "\"antiquewhite4\"") === :antiquewhite4
         @test valueOf("PLOT_COLOUR_DATA", "\"#ff0000\"") === Symbol("#ff0000")
         @test valueOf("PLOT_COLOUR_DATA", "\"#A0b1C2\"") === Symbol("#A0b1C2")
-        @test valueOf("PLOT_TICK_COLOUR", "\"gray20\"") === :gray20
+        @test valueOf("PLOT_COLOUR_TICK", "\"gray20\"") === :gray20
     end
     @testset "fonts" begin
         @test valueOf("PLOT_TEXT_FONT", "\"Latin Modern Roman\"") == "Latin Modern Roman"
@@ -185,15 +185,16 @@ end
     @testset "values that agree with the rules that tie settings together" begin
         text = """
             {"model": {"BOUNDS_δρ₁₂": {"value": [-4.0, 4.0]}, "MODE_δρ₁₂": {"value": 3.5},
-                       "SHELL_SAMPLE": {"value": 300}, "SASA_N_OCC": {"value": 300},
+                       "SHELL_SURFACE_DIRS": {"value": 300},
+                       "SASA_EARLY_EXIT_DIRS": {"value": 300},
                        "EXCL_VOL_CORR_BOUNDS": {"value": [0.5, 2.0]},
-                       "EXCL_VOL_CORR_EPS": {"value": 1.5}}}
+                       "EXCL_VOL_CORR_PAD": {"value": 1.5}}}
             """
         r = tryLoad(text)
         @test r isa Dict
         @test r[:MODE_δρ₁₂] === 3.5
-        @test r[:SASA_N_OCC] === 300
-        @test r[:EXCL_VOL_CORR_EPS] === 1.5
+        @test r[:SASA_EARLY_EXIT_DIRS] === 300
+        @test r[:EXCL_VOL_CORR_PAD] === 1.5
     end
     @testset "several settings at once" begin
         text = """
@@ -255,7 +256,7 @@ end
         "{\"sampler\": {\"N_ADAPT\": [1]}}", "{\"sampler\": {\"N_ADAPT\": null}}",
         "{\"sampler\": null}", "{\"sampler\": {\"N_ADAPT\": {\"value\": 0}}",
         "{\"sampler\": {\"N_ADAPT\": {\"value\"}}}",
-        "{\"sampler\": {\"VAL_SIGMA\": {\"value\": 1e999}}}",
+        "{\"sampler\": {\"INTERVAL_SIGMA\": {\"value\": 1e999}}}",
         "{\"sampler\": {\"N_ADAPT\": {\"value\": :}}}",
         "{\"sampler\": {\"N_ADAPT\": {\"value\": 99999999999999999999}}}")
         r = tryLoad(text)
@@ -298,18 +299,18 @@ end
             if _relationProblem(r, vals) !== nothing
         ]
         @test problems(broke(:MODE_δρ₁₂, 9.0)) == [:MODE_δρ₁₂]
-        @test problems(broke(:SASA_N_OCC, 999)) == [:SASA_N_OCC]
+        @test problems(broke(:SASA_EARLY_EXIT_DIRS, 999)) == [:SASA_EARLY_EXIT_DIRS]
         @test problems(broke(:BOUNDS_δρ₁₂, (3.0, 1.0))) == [:BOUNDS_δρ₁₂, :MODE_δρ₁₂]
-        @test problems(broke(:EXCL_VOL_CORR_EPS, 5.0)) == [:EXCL_VOL_CORR_EPS]
+        @test problems(broke(:EXCL_VOL_CORR_PAD, 5.0)) == [:EXCL_VOL_CORR_PAD]
         @test problems(broke(:PLOT_COLOUR_HIST, (:red, 3.0))) == [:PLOT_COLOUR_HIST]
         @test problems(defaults) == Symbol[]
     end
     @testset "two saved values that break a rule together are both named" begin
         r = tryLoad(
-            "{\"model\": {\"SASA_N_OCC\": {\"value\": 200}, " *
-            "\"SHELL_SAMPLE\": {\"value\": 100}}}")
+            "{\"model\": {\"SASA_EARLY_EXIT_DIRS\": {\"value\": 200}, " *
+            "\"SHELL_SURFACE_DIRS\": {\"value\": 100}}}")
         @test r isa InvalidSettingsError
-        @test any(p -> startswith(p, "SASA_N_OCC"), r.problems)
+        @test any(p -> startswith(p, "SASA_EARLY_EXIT_DIRS"), r.problems)
         r2 = tryLoad("{\"model\": {\"BOUNDS_δρ₁₂\": {\"value\": [-3.0, 0.5]}}}")
         @test r2 isa InvalidSettingsError
         @test any(p -> occursin("MODE_δρ₁₂", p), r2.problems)
@@ -349,7 +350,7 @@ const JUNK = ["null", "true", "false", "0", "1", "-1", "2.5", "1e999", "\"\"", "
     P = BAYSOL.Pipeline
     R = BAYSOLRun
     names = _settingNames()
-    @test length(names) == 105
+    @test length(names) == 106
     allLimits = _mergedTable(:SETTING_LIMITS)      # built once, not for every junk value
     allChoices = _mergedTable(:SETTING_CHOICES)
     for n in names
@@ -443,7 +444,7 @@ end
                  "RNG_SEED": {"value": -3}},
      "model": {"BOUNDS_δρ₁₂": {"value": [-5.0, 3.0]}, "MODE_δρ₁₂": {"value": 1.5}},
      "output": {"FIGURES_FORMATS": {"value": ["pdf", "svg"]},
-                "FIGURES_TEX": {"value": false}},
+                "FIGURES_WRITE_TEX": {"value": false}},
      "plots": {"PLOT_COLOUR_MAP": {"value": "crimson"},
                "PLOT_PREVIEW_SIZE": {"value": {"width": 80, "height": 24}},
                "PLOT_COLOUR_BAND": {"value": ["darkorange", 0.2]},
@@ -466,10 +467,10 @@ end
         @test (r isa Dict{Symbol,Any}) || (r isa InvalidSettingsError)
         if r isa Dict
             accepted += 1
-            @test length(r) == 105
+            @test length(r) == 106
             @test r[:N_ADAPT] isa Int && r[:N_ADAPT] >= 1
             @test r[:RNG_SEED] isa Int
-            @test r[:FIGURES_TEX] isa Bool
+            @test r[:FIGURES_WRITE_TEX] isa Bool
             @test r[:PLOT_PREVIEW_SIZE] isa NamedTuple
             @test r[:BOUNDS_δρ₁₂][1] < r[:MODE_δρ₁₂] < r[:BOUNDS_δρ₁₂][2]
             @test 0 <= r[:PLOT_COLOUR_BAND][2] <= 1
@@ -687,7 +688,7 @@ end
     P = BAYSOL.Pipeline
     R = BAYSOLRun
     rows = P.SETTING_KEYWORDS
-    perFit = (:seedModel, :runModel, :runModelArgs, :design)
+    perFit = (:seedModel, :runModel, :runModelArgs, :scaffold)
     # the run-level list is the settings of the entries that are not a fit's own, and a
     # new setting has to be placed in one or the other
     runLevel = Set(r.setting for r in rows if !(r.entry in perFit))
@@ -695,14 +696,15 @@ end
     @test Set(R.RUN_LEVEL_SETTINGS) ⊆ runLevel
     @test all(n -> startswith(String(n), "PLOT_") || n in R.RUN_LEVEL_SETTINGS, runLevel)
     for n in (:PLOT_COMPARE, :PLOT_COMPARE_COLOURS, :PLOT_COMPARE_MARKERS,
-        :PLOT_LW_COMPARE, :PLOT_TUI_SIZES, :PLOT_PREVIEW_SIZE, :FIGURES_TEX,
+        :PLOT_LW_COMPARE, :PLOT_TUI_SIZES, :PLOT_PREVIEW_SIZE, :FIGURES_WRITE_TEX,
         :FIGURES_COMPILE, :FIGURES_FORMATS, :TABLE_SIGFIGS, :FIGURES_DIR,
         :FIGURES_COMPILER, :TABLE_DIR)
         @test R._isRunLevel(n)
     end
-    for n in (:ENSEMBLE, :DESIGN_LATTICE, :DESIGN_PLATFORM,
-        :Q_MIN, :Q_MAX, :SIGMA_SCALE, :EXCLUDE_Q, :CHAINS, :MODEL, :ADD_HYDROGENS,
-        :LMAX, :RNG_SEED, :VAL_SIGMA, :TARGET_ACCEPT, :N_CHAINS, :N_ADAPT, :N_DRAWS,
+    for n in (:SCAFFOLD_FRAMES, :CADNANO_LATTICE, :OPENMM_PLATFORM, :OPENMM_CPU_THREADS,
+        :Q_MIN, :Q_MAX, :SIGMA_SCALE, :EXCLUDE_Q, :STRUCTURE_CHAINS, :STRUCTURE_MODEL,
+        :ADD_HYDROGENS,
+        :LMAX, :RNG_SEED, :INTERVAL_SIGMA, :TARGET_ACCEPT, :N_CHAINS, :N_ADAPT, :N_DRAWS,
         :SHELL_THICKNESS, :MAP_N_STARTS, :BOUNDS_δρ₁₂)
         @test !R._isRunLevel(n)
     end
@@ -715,11 +717,11 @@ end
             path,
             """{"data": {"Q_MIN": {"value": 0.05}, "Q_MAX": {"value": null},
                           "EXCLUDE_Q": {"value": [[0.1, 0.12]]},
-                          "CHAINS": {"value": ["A"]}, "LMAX": {"value": 9}}}""",
+                          "STRUCTURE_CHAINS": {"value": ["A"]}, "LMAX": {"value": 9}}}""",
         )
         s = loadSettings(path)
         @test s[:Q_MIN] === 0.05 && s[:Q_MAX] === nothing && s[:LMAX] === 9
-        @test s[:EXCLUDE_Q] == ((0.1, 0.12),) && s[:CHAINS] == ("A",)
+        @test s[:EXCLUDE_Q] == ((0.1, 0.12),) && s[:STRUCTURE_CHAINS] == ("A",)
         write(path, """{"data": {"Q_MIN": {"value": 0.4}, "Q_MAX": {"value": 0.1}}}""")
         e = with_logger(NullLogger()) do
             try

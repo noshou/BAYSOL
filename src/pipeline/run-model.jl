@@ -3,9 +3,9 @@
 # runModel: NUTS on a Seed, then the MAP draw and the posterior quantiles.
 
 """
-The quantile levels of a run's interval, and the label of its sheet, from the `sigma` given
-to [`runModel`](@ref). `nothing` means `VAL_SIGMA`. The levels are those a Normal has at
-±`sigma` σ.
+The quantile levels of a run's interval, and the label of its sheet,
+from the `sigma` given to [`runModel`](@ref). `nothing` means
+`INTERVAL_SIGMA`. The levels are those a Normal has at ±`sigma` σ.
 
 # Returns
 - `(pLo, pHi, label)`: the levels in [0, 1] and the label, `"<k>sigma"`.
@@ -14,7 +14,7 @@ to [`runModel`](@ref). `nothing` means `VAL_SIGMA`. The levels are those a Norma
 - `DomainError` if `sigma` is not a finite number above 0.
 """
 function _sigmaSpec(sigma)
-    k = sigma === nothing ? VAL_SIGMA : Float64(sigma)
+    k = sigma === nothing ? INTERVAL_SIGMA : Float64(sigma)
     (isfinite(k) && k > 0) || throw(DomainError(k, "sigma must be a finite number above 0"))
     return cdf(Normal(), -k), cdf(Normal(), k), _sigmaLabel(k)
 end
@@ -134,7 +134,7 @@ itself is described in [`Inference.infer`](@ref).
 - `sigma::Union{Nothing,Real}=nothing`: the half-width, in σ, of the interval of the
     "quantiles"/"bounds" entries: the empirical quantiles at the percentiles a Normal has
     at ±`sigma` σ (`2` gives 2.28 – 97.72, `1` gives 15.87 – 84.13). `nothing` means
-    `VAL_SIGMA` (2).
+    `INTERVAL_SIGMA` (2).
 - `δ::Real=TARGET_ACCEPT`: target acceptance rate as a percentage, (0, 100) exclusive.
 - `rngSeed::Union{Nothing,Integer}=Inference.RNG_SEED` (0): the run's random seed (see
     [`Inference.infer`](@ref)); `nothing` picks a fresh one.
@@ -161,7 +161,7 @@ itself is described in [`Inference.infer`](@ref).
     name is in it. With `nothing`, a value still at its default counts as unset.
 - `retryNAdapt`, `retryNDraws`, `chainStartRadii`, `optimumChainCap`,
     `optimumMinChains`, `optimumChainRadius`, `optimumChainFraction`, `mapMaxIter`,
-    `mapNStarts`, `mapFSuccessive`, `mapOptimaKept`, `mapJitterRadii`,
+    `mapNStarts`, `mapStopIters`, `mapOptimaKept`, `mapJitterRadii`,
     `mapJitterDirections`, `mapJitterMaxOptima`, `mapJitterWithinNats`,
     `basinRestartNats`, `harvestCover`, `harvestDivergent`: the sampler's settings,
     the lower-case keywords of the `SamplerOptions` fields, each defaulting to its
@@ -204,7 +204,7 @@ function runModel(
     optimumChainFraction = Inference.OPTIMUM_CHAIN_FRACTION,
     mapMaxIter = Inference.MAP_MAX_ITER,
     mapNStarts = Inference.MAP_N_STARTS,
-    mapFSuccessive = Inference.MAP_F_SUCCESSIVE,
+    mapStopIters = Inference.MAP_STOP_ITERS,
     mapOptimaKept = Inference.MAP_OPTIMA_KEPT,
     mapJitterRadii = Inference.MAP_JITTER_RADII,
     mapJitterDirections = Inference.MAP_JITTER_DIRECTIONS,
@@ -236,7 +236,7 @@ function runModel(
         optimumChainFraction,
         mapMaxIter,
         mapNStarts,
-        mapFSuccessive,
+        mapStopIters,
         mapOptimaKept,
         mapJitterRadii,
         mapJitterDirections,
@@ -561,7 +561,7 @@ function _runModelOnce(
     optimumChainFraction,
     mapMaxIter,
     mapNStarts,
-    mapFSuccessive,
+    mapStopIters,
     mapOptimaKept,
     mapJitterRadii,
     mapJitterDirections,
@@ -587,7 +587,7 @@ function _runModelOnce(
         :runModel,
         (; retryNAdapt, retryNDraws, chainStartRadii, optimumChainCap,
             optimumMinChains, optimumChainRadius, optimumChainFraction,
-            mapMaxIter, mapNStarts, mapFSuccessive, mapOptimaKept,
+            mapMaxIter, mapNStarts, mapStopIters, mapOptimaKept,
             mapJitterRadii, mapJitterDirections, mapJitterMaxOptima,
             mapJitterWithinNats, basinRestartNats, harvestCover,
             harvestDivergent),

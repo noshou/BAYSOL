@@ -346,7 +346,7 @@ export function cropImage(
 
 /**
  * The colour of a figure's paper: its top-left pixel, composed onto white when it is
- * transparent. The figure's own background colour (`PLOT_BG_COLOUR`) is painted over the
+ * transparent. The figure's own background colour (`PLOT_COLOUR_BG`) is painted over the
  * whole page, so the corner is that colour.
  *
  * @param image - the figure's pixels.

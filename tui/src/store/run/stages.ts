@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Stages: where the design chain of a run is, read from the `design:` lines of Julia.
+// Stages: where the scaffold chain of a run is, read from the `scaffold:` lines of Julia.
 
 /**
  * The stages of the model that runs now.
@@ -25,7 +25,7 @@ export type Stages = {
  */
 export function stagesAfter(before: Stages | undefined, line: string): Stages | undefined {
     if (line.startsWith("=== model ")) return undefined
-    const [, stage, detail] = /^design: ([a-z]+): (.*)$/.exec(line) ?? []
+    const [, stage, detail] = /^scaffold: ([a-z]+): (.*)$/.exec(line) ?? []
     if (stage === undefined || detail === undefined) return before
     if (stage === "stages") return { plan: detail.split(" "), current: "", detail: "" }
     if (before === undefined || !before.plan.includes(stage)) return before

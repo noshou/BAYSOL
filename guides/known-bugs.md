@@ -1,8 +1,9 @@
 # Known bugs
 
 The bugs below were found in the packaged builds of 0.6.0 (`yãoonda`). The version in the
-source is now 0.7.0 (`acide_désoxyribonucléique`); no package of it exists yet, so none of these items is
-checked against it. Version 0.6.0 is the second packaged pre-release. Linux ships a self-extracting
+release 0.6.1 (`manegre`) is published; each of its five installers passed a clean-room
+install on GitHub, but no item below is checked by hand against it. The source is now 0.7.0
+(`acide_désoxyribonucléique`); no package of it exists yet. Linux ships a self-extracting
 `.run` file with a SquashFS image of the folder (mounted through FUSE for each run; the `.run`
 checks for `fuse3` and offers to install it before it unpacks anything). Windows ships an NSIS
 `.exe` whose installed files are compressed with NTFS (`compact.exe`; a volume that is not NTFS

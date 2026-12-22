@@ -1,73 +1,76 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# The design chain: design file -> oxDNA files (tacoxDNA) -> relaxed configuration (oxDNA)
-# -> minimized all-atom mmCIF (OAT and OpenMM). Each step is a subprocess.
+# The scaffold chain: scaffold file -> oxDNA files (tacoxDNA)
+# -> relaxed configuration (oxDNA through oxpy) -> minimized
+# atomistic mmCIF (OAT and OpenMM). Each step is a subprocess.
 
 """
-Raised when a step of the design chain cannot run or gives no usable output.
+Raised when a step of the scaffold chain cannot run or gives no usable output.
 """
-struct DesignError <: Exception
+struct ScaffoldError <: Exception
     msg::String
 end
-Base.showerror(io::IO, e::DesignError) = print(io, "DesignError: ", e.msg)
+Base.showerror(io::IO, e::ScaffoldError) = print(io, "ScaffoldError: ", e.msg)
 
 """
-The programs of the design chain: a `python` with OpenMM, OAT and numpy, the `oxdna`
-executable and the `src` folder of tacoxDNA. In the packaged program `pytools` is the one
-executable that holds the Python steps, and `python` and `tacoxdna` are empty.
+The programs of the scaffold chain: a `python` with oxpy, OpenMM, OAT and numpy, and
+the `src` folder of tacoxDNA. In the packaged program `pytools` is the one executable
+that holds every step (`baysol-pytools`), and `python` and `tacoxdna` are empty.
 """
-struct DesignTools
+struct ScaffoldTools
     python   :: String
-    oxdna    :: String
     tacoxdna :: String
     pytools  :: Union{Nothing,String}
 end
 
-DesignTools(python, oxdna, tacoxdna) = DesignTools(python, oxdna, tacoxdna, nothing)
+ScaffoldTools(python, tacoxdna) = ScaffoldTools(python, tacoxdna, nothing)
 
 "The command of the converter `script` of tacoxDNA."
-_converter(tools::DesignTools, script::AbstractString, args::Vector{String}) =
+_converter(tools::ScaffoldTools, script::AbstractString, args::Vector{String}) =
     tools.pytools === nothing ?
     `$(tools.python) $(joinpath(tools.tacoxdna, script)) $args` :
     `$(tools.pytools) tacoxdna $(splitext(script)[1]) $args`
 
-"The command of the all-atom program."
-_allAtom(tools::DesignTools, args::Vector{String}) =
-    tools.pytools === nothing ? `$(tools.python) -c $_ALL_ATOM_PY $args` :
-    `$(tools.pytools) allatom $args`
+"The command of the oxDNA step: oxpy runs the oxDNA input file `input`."
+_oxdnaCommand(tools::ScaffoldTools, input::AbstractString) =
+    tools.pytools === nothing ? `$(tools.python) -c $_OXDNA_PY $input` :
+    `$(tools.pytools) oxdna $input`
+
+"The command of the ox2cif program."
+_ox2cifCommand(tools::ScaffoldTools, args::Vector{String}) =
+    tools.pytools === nothing ? `$(tools.python) -c $_OX2CIF_PY $args` :
+    `$(tools.pytools) ox2cif $args`
 
 """
-    designTools() -> DesignTools
+    scaffoldTools() -> ScaffoldTools
 
-The programs of the design chain, from the environment variables `BAYSOL_DESIGN_PYTHON`,
-`BAYSOL_OXDNA` and `BAYSOL_TACOXDNA`. The packaged program sets `BAYSOL_DESIGNTOOLS` and
-`BAYSOL_OXDNA` only.
+The programs of the scaffold chain, from the environment variables `BAYSOL_SCAFFOLD_PYTHON`
+and `BAYSOL_TACOXDNA`. The packaged program sets `BAYSOL_PYTOOLS` only.
 
 # Returns
 The programs.
 
 # Exceptions
-- `DesignError`: a variable is unset or names nothing.
+- `ScaffoldError`: a variable is unset or names nothing.
 """
-function designTools()::DesignTools
+function scaffoldTools()::ScaffoldTools
     named(name, exists) = begin
         path = get(ENV, name, "")
-        exists(path) || throw(DesignError("set $name to an existing path"))
+        exists(path) || throw(ScaffoldError("set $name to an existing path"))
         String(path)
     end
-    pytools = get(ENV, "BAYSOL_DESIGNTOOLS", "")
-    if !haskey(ENV, "BAYSOL_DESIGN_PYTHON") && isfile(pytools)
-        return DesignTools("", named("BAYSOL_OXDNA", isfile), "", pytools)
+    pytools = get(ENV, "BAYSOL_PYTOOLS", "")
+    if !haskey(ENV, "BAYSOL_SCAFFOLD_PYTHON") && isfile(pytools)
+        return ScaffoldTools("", "", pytools)
     end
-    return DesignTools(
-        named("BAYSOL_DESIGN_PYTHON", isfile),
-        named("BAYSOL_OXDNA", isfile),
+    return ScaffoldTools(
+        named("BAYSOL_SCAFFOLD_PYTHON", isfile),
         named("BAYSOL_TACOXDNA", isdir),
     )
 end
 
-"The tacoxDNA script of each design format."
-const _DESIGN_SCRIPTS = Dict(
+"The tacoxDNA script of each scaffold format."
+const _SCAFFOLD_SCRIPTS = Dict(
     :cadnano => "cadnano_oxDNA.py",
     :scadnano => "scadnano_oxDNA.py",
     :cando => "CanDo_oxDNA.py",
@@ -80,9 +83,9 @@ const _DESIGN_SCRIPTS = Dict(
 )
 
 """
-    designFormat(path) -> Union{Symbol,Nothing}
+    scaffoldFormat(path) -> Union{Symbol,Nothing}
 
-The design format of the file at `path`, from its extension. A `.json` is told apart by
+The scaffold format of the file at `path`, from its extension. A `.json` is told apart by
 its content: cadnano has `vstrands`, scadnano has `helices`, and any other is taken as
 Tiamat. A `.pdb` has no format here: BAYSOL reads it as a structure.
 
@@ -93,7 +96,7 @@ Tiamat. A `.pdb` has no format here: BAYSOL reads it as a structure.
 # Exceptions
 - `SystemError`: a `.json` cannot be read.
 """
-function designFormat(path::AbstractString)::Union{Symbol,Nothing}
+function scaffoldFormat(path::AbstractString)::Union{Symbol,Nothing}
     ext = lowercase(splitext(path)[2])
     ext in (".sc", ".scadnano") && return :scadnano
     ext == ".dnajson" && return :tiamat
@@ -110,10 +113,10 @@ function designFormat(path::AbstractString)::Union{Symbol,Nothing}
 end
 
 """
-    isDesignInput(path) -> Bool
+    isScaffoldInput(path) -> Bool
 
-Whether the file at `path` goes through the design chain: a design file
-([`designFormat`](@ref)) or an oxDNA configuration (`OXDNA_CONF_EXTENSIONS`).
+Whether the file at `path` goes through the scaffold chain: a scaffold file
+([`scaffoldFormat`](@ref)) or an oxDNA configuration (`OXDNA_CONF_EXTENSIONS`).
 
 # Returns
 The answer.
@@ -121,11 +124,12 @@ The answer.
 # Exceptions
 - `SystemError`: a `.json` cannot be read.
 """
-isDesignInput(path::AbstractString)::Bool =
-    lowercase(splitext(path)[2]) in OXDNA_CONF_EXTENSIONS || designFormat(path) !== nothing
+isScaffoldInput(path::AbstractString)::Bool =
+    lowercase(splitext(path)[2]) in OXDNA_CONF_EXTENSIONS ||
+    scaffoldFormat(path) !== nothing
 
 """
-    designTopology(conf) -> String
+    scaffoldTopology(conf) -> String
 
 The topology of the oxDNA configuration `conf`: the `.top` file beside it with the same
 name.
@@ -134,32 +138,32 @@ name.
 The path.
 
 # Exceptions
-- `DesignError`: there is no such file.
+- `ScaffoldError`: there is no such file.
 """
-function designTopology(conf::AbstractString)::String
+function scaffoldTopology(conf::AbstractString)::String
     top = splitext(conf)[1] * ".top"
     isfile(top) || throw(
-        DesignError("$(basename(conf)) needs its topology $(basename(top)) beside it"),
+        ScaffoldError("$(basename(conf)) needs its topology $(basename(top)) beside it"),
     )
     return String(top)
 end
 
 """
-    designFrames(path) -> Int
+    scaffoldFrames(path) -> Int
 
-The number of configurations of the design input `path`: a design file gives one.
+The number of configurations of the scaffold input `path`: a scaffold file gives one.
 
 # Returns
 The number.
 
 # Exceptions
-- `DesignError`: an oxDNA file holds no configuration.
+- `ScaffoldError`: an oxDNA file holds no configuration.
 - `SystemError`: the file cannot be read.
 """
-function designFrames(path::AbstractString)::Int
+function scaffoldFrames(path::AbstractString)::Int
     lowercase(splitext(path)[2]) in OXDNA_CONF_EXTENSIONS || return 1
     n = count(startswith("t ="), eachline(path))
-    n > 0 || throw(DesignError("no configuration in $(basename(path))"))
+    n > 0 || throw(ScaffoldError("no configuration in $(basename(path))"))
     return n
 end
 
@@ -198,14 +202,14 @@ names it when it is not `"auto"`.
 The lattice.
 
 # Exceptions
-- `DesignError`: the length fits both lattices or neither.
+- `ScaffoldError`: the length fits both lattices or neither.
 """
 function _cadnanoLattice(text::AbstractString, lattice::AbstractString)::String
     lattice == "auto" || return String(lattice)
     n = _cadnanoLength(text)
     square, honeycomb = n > 0 && n % 32 == 0, n > 0 && n % 21 == 0
     square == honeycomb && throw(
-        DesignError("set DESIGN_LATTICE to sq or he: $n bases do not show the lattice"),
+        ScaffoldError("set CADNANO_LATTICE to sq or he: $n bases do not show the lattice"),
     )
     return square ? "sq" : "he"
 end
@@ -217,7 +221,7 @@ The further arguments of the converter of `format` for the file `input`.
 The arguments.
 
 # Exceptions
-- `DesignError`: the lattice of a cadnano file is not clear.
+- `ScaffoldError`: the lattice of a cadnano file is not clear.
 - `SystemError`: the file cannot be read.
 """
 function _formatArgs(
@@ -307,7 +311,7 @@ Run `cmd` in `dir` with both outputs in `dir/log`.
 Nothing.
 
 # Exceptions
-- `DesignError`: the program fails. The message holds the last lines of the log.
+- `ScaffoldError`: the program fails. The message holds the last lines of the log.
 """
 function _runStep(
     cmd::Cmd,
@@ -333,30 +337,30 @@ function _runStep(
     end
     ok && return nothing
     tail = join(last(readlines(path), 8), "\n    ")
-    throw(DesignError("$(first(cmd.exec)) failed:\n    $tail"))
+    throw(ScaffoldError("$(first(cmd.exec)) failed:\n    $tail"))
 end
 
 """
-    convertDesign(tools, format, input, dir; args) -> (top, conf)
+    convertScaffold(tools, format, input, dir; args) -> (top, conf)
 
-Convert the design `input` to oxDNA files in `dir` with tacoxDNA. `args` are the further
+Convert the scaffold `input` to oxDNA files in `dir` with tacoxDNA. `args` are the further
 arguments of the converter, for cadnano the lattice type (`"sq"` or `"he"`).
 
 # Returns
 The paths of the topology and the configuration.
 
 # Exceptions
-- `DesignError`: unknown `format`, or the converter gives no files.
+- `ScaffoldError`: unknown `format`, or the converter gives no files.
 """
-function convertDesign(
-    tools::DesignTools,
+function convertScaffold(
+    tools::ScaffoldTools,
     format::Symbol,
     input::AbstractString,
     dir::AbstractString;
     args::Vector{String} = String[],
 )::Tuple{String,String}
-    script = get(_DESIGN_SCRIPTS, format, nothing)
-    script === nothing && throw(DesignError("unknown design format :$format"))
+    script = get(_SCAFFOLD_SCRIPTS, format, nothing)
+    script === nothing && throw(ScaffoldError("unknown scaffold format :$format"))
     mkpath(dir)
     name = basename(input)
     cp(input, joinpath(dir, name); force = true)
@@ -366,12 +370,12 @@ function convertDesign(
     find(exts) = findfirst(f -> any(e -> endswith(f, e), exts), made)
     top, conf = find((".top",)), find((".oxdna", ".dat", ".conf", ".oxdna.conf"))
     (top === nothing || conf === nothing) &&
-        throw(DesignError("$script gave no topology and configuration"))
+        throw(ScaffoldError("$script gave no topology and configuration"))
     return joinpath(dir, made[top]), joinpath(dir, made[conf])
 end
 
 """
-    relaxDesign(tools, top, conf, dir; temperature, salt, steps) -> String
+    relaxScaffold(tools, top, conf, dir; temperature, salt, steps) -> String
 
 Relax the configuration `conf` in oxDNA: a minimization, then molecular dynamics with a
 bounded backbone force. `steps` is the length of the molecular dynamics.
@@ -380,10 +384,10 @@ bounded backbone force. `steps` is the length of the molecular dynamics.
 The path of the relaxed configuration.
 
 # Exceptions
-- `DesignError`: oxDNA fails.
+- `ScaffoldError`: oxDNA fails.
 """
-function relaxDesign(
-    tools::DesignTools,
+function relaxScaffold(
+    tools::ScaffoldTools,
     top::AbstractString,
     conf::AbstractString,
     dir::AbstractString;
@@ -404,51 +408,63 @@ function relaxDesign(
                 steps = kind === :min ? RELAX_MIN_STEPS : steps,
             ),
         )
-        _runStep(`$(tools.oxdna) $input`, dir, "$kind.log")
-        isfile(out) || throw(DesignError("oxDNA wrote no configuration"))
+        _runStep(_oxdnaCommand(tools, input), dir, "$kind.log")
+        isfile(out) || throw(ScaffoldError("oxDNA wrote no configuration"))
         start = out
     end
     return start
 end
 
 """
-    allAtomCif(tools, top, conf, cif; platform) -> String
+    ox2cif(tools, top, conf, cif; platform, threads) -> String
 
-Write the minimized all-atom mmCIF of the oxDNA configuration `conf` to `cif`.
-`platform` is the OpenMM platform, for example `"CPU"`, `"OpenCL"` or `"CUDA"`.
+Write the minimized atomistic mmCIF of the oxDNA configuration `conf` to `cif`.
+`platform` is the OpenMM platform: `"auto"` (OpenCL when a context opens on it, else CPU),
+`"OpenCL"`, `"CPU"` or `"CUDA"`. `threads` is the number of CPU threads of OpenMM
+(`OPENMM_CPU_THREADS`): 0 is automatic, the CPU threads minus one (at least 1); with 1 the
+same input gives the same file on every run, with more it does not. A GPU platform
+ignores it.
 
 # Returns
 `cif`.
 
 # Exceptions
-- `DesignError`: `cif` does not end in `.cif`, or the step fails.
+- `ScaffoldError`: `cif` does not end in `.cif`, or the step fails.
 """
-function allAtomCif(
-    tools::DesignTools,
+function ox2cif(
+    tools::ScaffoldTools,
     top::AbstractString,
     conf::AbstractString,
     cif::AbstractString;
-    platform::AbstractString = "CPU",
+    platform::AbstractString = "auto",
+    threads::Integer = 0,
     stage::Function = name -> nothing,
 )::String
-    endswith(cif, ".cif") || throw(DesignError("the output must be a .cif: $cif"))
+    threads >= 0 || throw(ScaffoldError("threads must not be negative: $threads"))
+    endswith(cif, ".cif") || throw(ScaffoldError("the output must be a .cif: $cif"))
     out = abspath(cif)
     mkpath(dirname(out))
     args = [
         abspath(top), abspath(conf), out, string(MINIMIZE_TOLERANCE),
         string(MINIMIZE_ITERATIONS), String(platform),
     ]
-    cmd = _allAtom(tools, args)
-    # `addHydrogens` opens a context of its own on the default platform.
+    cmd = _ox2cifCommand(tools, args)
     _runStep(
-        addenv(cmd, "OPENMM_DEFAULT_PLATFORM" => platform),
+        addenv(cmd, "OPENMM_CPU_THREADS" => string(_cpuThreads(threads))),
         dirname(out),
         basename(out) * ".log";
         line = text -> startswith(text, "stage: ") && stage(chopprefix(text, "stage: ")),
     )
-    isfile(out) || throw(DesignError("no mmCIF was written"))
+    isfile(out) || throw(ScaffoldError("no mmCIF was written"))
     return out
 end
+
+"""
+The CPU threads that OpenMM gets: `threads`, or for 0 the CPU threads minus one, so that
+one core stays free, and at least 1.
+"""
+_cpuThreads(threads::Integer)::Int =
+    threads == 0 ? max(1, Sys.CPU_THREADS - 1) : Int(threads)
 
 """
 The configurations of the oxDNA file at `conf`, one text for each. A frame starts at a
@@ -474,8 +490,8 @@ function _splitFrames(conf::AbstractString)::Vector{String}
 end
 
 """
-What the all-atom files of a design depend on, as JSON: the hashes of the input files,
-the settings and the program of the all-atom step. Equal texts give equal files.
+What the atomistic files of a scaffold depend on, as JSON: the hashes of the input files,
+the settings and the program of the ox2cif step. Equal texts give equal files.
 
 # Returns
 The text.
@@ -483,60 +499,61 @@ The text.
 # Exceptions
 - `SystemError`: an input cannot be read.
 """
-function _designManifest(
+function _scaffoldManifest(
     inputs::Vector{String},
     settings::Vector{String},
 )::String
     quoted(values) = join(("\"" * escape_string(v) * "\"" for v in values), ", ")
     hashes = [bytes2hex(open(sha256, path)) for path in inputs]
-    program = bytes2hex(sha256(_ALL_ATOM_PY))
+    program = bytes2hex(sha256(_OX2CIF_PY))
     return """
     {"inputs": [$(quoted(hashes))],
      "settings": [$(quoted(settings))],
-     "allAtom": "$program"}
+     "ox2cif": "$program"}
     """
 end
 
-"The tag of the files that the `inputs` and the `settings` of a design make."
-_designTag(inputs::Vector{String}, settings::Vector{String}) =
-    bytes2hex(sha256(_designManifest(inputs, settings)))[1:8]
+"The tag of the files that the `inputs` and the `settings` of a scaffold make."
+_scaffoldTag(inputs::Vector{String}, settings::Vector{String}) =
+    bytes2hex(sha256(_scaffoldManifest(inputs, settings)))[1:8]
 
 """
-    buildDesign(tools, input, dir; topology, format, lattice, platform, temperature,
-                salt, steps, report) -> Vector{String}
+    buildScaffold(tools, input, dir; topology, format, lattice, platform, threads,
+                temperature, salt, steps, report) -> Vector{String}
 
-The all-atom mmCIF files of `input` in `dir`, one for each configuration.
+The atomistic mmCIF files of `input` in `dir`, one for each configuration.
 
 With `topology`, `input` is an oxDNA configuration or trajectory, already simulated, so
-oxDNA does not run again. Without it, `input` is a design file of `format`: it is
+oxDNA does not run again. Without it, `input` is a scaffold file of `format`: it is
 converted and relaxed. The files are `<stem>_<tag>_frame0001.cif` and so on, with the stem
 of `input` and a tag of what made them (the input files, the settings and the program). An
 existing file is reused, so an interrupted build continues at the first missing file.
 `report` gets one line for each step, as `<stage>: <text>`. The first line is
 `stages: ...` with the stages of this input, in order: `convert` and `relax` (oxDNA, a
-design file only), `hydrogens`, `minimize` (OpenMM, each frame), `fit`.
+scaffold file only), `hydrogens`, `minimize` (OpenMM, each frame), `fit`.
 
 # Returns
 The paths, in the order of the frames.
 
 # Exceptions
-- `DesignError`: no known format, no frame, or a step fails.
+- `ScaffoldError`: no known format, no frame, or a step fails.
 """
-function buildDesign(
-    tools::DesignTools,
+function buildScaffold(
+    tools::ScaffoldTools,
     input::AbstractString,
     dir::AbstractString;
     topology::Union{Nothing,AbstractString} = nothing,
-    format::Union{Nothing,Symbol} = topology === nothing ? designFormat(input) : nothing,
+    format::Union{Nothing,Symbol} = topology === nothing ? scaffoldFormat(input) : nothing,
     lattice::AbstractString = "auto",
-    platform::AbstractString = "CPU",
+    platform::AbstractString = "auto",
+    threads::Integer = 0,
     temperature::Real = RELAX_TEMPERATURE,
     salt::Real = RELAX_SALT,
     steps::Integer = RELAX_MD_STEPS,
-    report::Function = line -> println("design: ", line),
+    report::Function = line -> println("scaffold: ", line),
 )::Vector{String}
     topology === nothing && format === nothing &&
-        throw(DesignError("name the design format of $input"))
+        throw(ScaffoldError("name the scaffold format of $input"))
     mkpath(dir)
     made = topology === nothing ? ["convert", "relax"] : String[]
     report("stages: " * join([made; "hydrogens"; "minimize"; "fit"], " "))
@@ -548,16 +565,16 @@ function buildDesign(
         format, args..., temperature, salt, RELAX_MIN_STEPS, steps,
         RELAX_BACKBONE_FORCE, MINIMIZE_TOLERANCE, MINIMIZE_ITERATIONS,
     ])
-    tag = _designTag(inputs, settings)
+    tag = _scaffoldTag(inputs, settings)
     base = joinpath(dir, "$(stem)_$tag")
     top = topology === nothing ? base * "_relaxed.top" : String(topology)
     conf = topology === nothing ? base * "_relaxed.dat" : String(input)
     if topology === nothing && !(isfile(top) && isfile(conf))
         mktempdir(dir) do work
             report("convert: $(basename(input)) to oxDNA files")
-            madeTop, made = convertDesign(tools, format, input, work; args)
+            madeTop, made = convertScaffold(tools, format, input, work; args)
             report("relax: oxDNA relaxation")
-            relaxed = relaxDesign(
+            relaxed = relaxScaffold(
                 tools, madeTop, made, joinpath(work, "relax"); temperature, salt, steps,
             )
             mv(madeTop, top; force = true)
@@ -565,7 +582,7 @@ function buildDesign(
         end
     end
     frames = _splitFrames(conf)
-    isempty(frames) && throw(DesignError("no configuration in $conf"))
+    isempty(frames) && throw(ScaffoldError("no configuration in $conf"))
     cifs = map(enumerate(frames)) do (i, frame)
         cif = base * "_frame" * lpad(i, 4, '0') * ".cif"
         isfile(cif) && return cif
@@ -573,8 +590,9 @@ function buildDesign(
         mktempdir(dir) do work
             one = joinpath(work, "frame.dat")
             write(one, frame)
-            made = allAtomCif(
-                tools, top, one, joinpath(work, "frame.cif"); platform, stage,
+            made = ox2cif(
+                tools, top, one, joinpath(work, "frame.cif"); platform, threads,
+                stage,
             )
             mv(made, cif; force = true)
         end
