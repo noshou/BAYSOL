@@ -391,6 +391,24 @@ end
     @test C.expected_install(:zypper, ["fuse3", "libatomic"]) ==
           "zypper --non-interactive install fuse3 libatomic1"
     @test C.expected_install(:apt, ["fuse3"]) == "apt-get install -y fuse3"
+    # openSUSE: short download timeouts, so a slow mirror fails an attempt quickly
+    suse = C.target_named("opensuse-tumbleweed")
+    conf = tempname()
+    write(
+        conf,
+        "[main]\n# download.connect_timeout = 180\n# download.transfer_timeout = 180\n" *
+        "download.max_silent_tries = 5\n",
+    )
+    sedpart = first(split(suse.refresh, "; zypper"))
+    @test occursin("/etc/zypp/zypp.conf", sedpart)
+    sed(cmd) = replace(cmd, "/etc/zypp/zypp.conf" => Platform.posix_path(conf))
+    @test success(
+        addenv(`$(need_tool("sh")) -c $(sed(sedpart))`, "PATH" => tools_path()))
+    @test read(conf, String) ==
+          "[main]\ndownload.connect_timeout = 30\n" *
+          "download.transfer_timeout = 30\n" *
+          "download.max_silent_tries = 2\n"
+    rm(conf)
     b = stepnamed(steps, "(b) the").check
     @test b(0, "unpacked into /home/tester/baysol-clean/\n")[1] == true
     @test b(1, "unpacked into x")[1] == false
@@ -737,6 +755,11 @@ end
     @test installed(0, said(""))[1]
     @test !installed(0, said("warning: baysol is stored uncompressed"))[1]
     @test !installed(0, said("warning: baysol-tui is stored uncompressed"))[1]
+    marked =
+        "RC 0\nINSTALLED\nMARKS 2\nMARKED-FILE /h/a/baysol: com.apple.quarantine\n" *
+        "MARKED-FILE /h/a/lib b: com.apple.quarantine\nKEPT\n"
+    @test installed(0, marked) ==
+          (false, "the download mark stayed on: /h/a/baysol, /h/a/lib b")
     bare = C.macos_scenario("/t"; installer = "x.dmg", home = "/h")
     @test count(s -> !isempty(s.skip), bare) == 1   # no workload: no fit
     # a run whose every command fails is a failed run, and leaves nothing behind

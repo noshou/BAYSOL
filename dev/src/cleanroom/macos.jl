@@ -157,12 +157,20 @@ function macos_scenario(root::AbstractString; installer::AbstractString,
                 "test -x " * sq(dest * "/baysol") * " && echo INSTALLED",
                 "echo \"MARKS \$(xattr -r " * sq(dest) *
                 " 2>/dev/null | grep -c com.apple.quarantine)\"",
+                "xattr -r " * sq(dest) * " 2>/dev/null | grep com.apple.quarantine | " *
+                "head -n 5 | sed 's/^/MARKED-FILE /'",
                 "test -e " * sq(dl) * " && test -e " * sq(script) * " && echo KEPT",
             ], "\n"),
         function (c, text)
             occursin("RC 0\n", text) || return (false, "the installer failed")
             occursin("INSTALLED", text) || return (false, "nothing was installed")
-            occursin("MARKS 0\n", text) || return (false, "the download mark stayed")
+            if !occursin("MARKS 0\n", text)
+                files = [
+                    m[1] for m in
+                    eachmatch(r"MARKED-FILE (.*): com\.apple\.quarantine", text)
+                ]
+                return (false, "the download mark stayed on: " * join(files, ", "))
+            end
             # every executable must be compressed: the installer warns about a file that
             # ditto --hfsCompression and applesauce both left plain, and that fails here
             plain = [

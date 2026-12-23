@@ -63,6 +63,10 @@ system, its publisher's address and the SHA-256 of the file (checked on every do
 `fuse3` command). `musl`: a musl system (only the glibc check runs there).
 
 Verified by an HTTP GET/HEAD and the publisher's checksum file:
+- opensuse-tumbleweed: `refresh` sets short zypper download timeouts (30 s, 2 tries), so a
+  slow mirror of the repository fails an attempt quickly and the next attempt of the retry
+  loop (`retry_script`) gets another mirror; with the defaults one attempt took minutes
+  and five attempts ended after 29 minutes on a mirror that did not answer (2026-12-22).
 - ubuntu: cloud-images.ubuntu.com/wsl/noble holds only manifests now, so the WSL root file
   system is taken from the Ubuntu Base release (cdimage.ubuntu.com/ubuntu-base, 24.04.5);
   SHA256SUMS of releases/noble/release lists the sum.
@@ -101,7 +105,10 @@ const LINUX_TARGETS = [
         )),
     (name = "opensuse-tumbleweed", label = "openSUSE Tumbleweed", manager = :zypper,
         musl = false,
-        refresh = "zypper --non-interactive clean --all && " *
+        refresh = "sed -i -E 's/^#* *download\\.(connect_timeout|transfer_timeout)" *
+                  " *=.*/download.\\1 = 30/; s/^#* *download\\.max_silent_tries *=.*/" *
+                  "download.max_silent_tries = 2/' /etc/zypp/zypp.conf; " *
+                  "zypper --non-interactive clean --all && " *
                   "zypper --non-interactive refresh --force",
         file = "opensuse-tumbleweed-amd64-ea080b0d.tar.gz",
         url = REGISTRY * "opensuse/tumbleweed/blobs/sha256:" *

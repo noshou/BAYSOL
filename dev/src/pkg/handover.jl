@@ -17,8 +17,10 @@ const HANDOVER_FILE = "handover.txt"
 
 """
 The seconds that a part needs, with margin, from the slowest runner (macos-x64: pytools
-755 s, tui 82 s, trace 10408 s, julia 4857 s; the slowest trace fit 2097 s). `julia` also
-holds the bundle, the archive and its tests, which follow it.
+755 s, tui 82 s, trace 10408 s, julia 4857 s; the slowest trace fit 2097 s). On GitHub
+runners (2026-12-22) `julia` took 10425 s on linux-x64 and more than 11400 s on
+windows-x64, where a job ended at its 6 h limit with 7800 s expected: it is 16000 s now.
+`julia` also holds the bundle, the archive and its tests, which follow it.
 """
 const EXPECTED_SECONDS = Dict(
     "pytools" => 3000,
@@ -27,7 +29,7 @@ const EXPECTED_SECONDS = Dict(
     "fit" => 2700,
     "trace-step" => 1200,
     "trace-run" => 3000,
-    "julia" => 7800,
+    "julia" => 16000,
     "bundle" => 2400,
 )
 

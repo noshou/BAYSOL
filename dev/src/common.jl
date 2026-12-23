@@ -458,19 +458,26 @@ end
 
 # A marginal fit follows the processor: one seed converges on one runner of GitHub and not
 # on the next. So the tools run every x86-64 fit with one code target and one BLAS kernel.
-# All x86-64 runners have them.
+# All x86-64 runners have them. The Linux arm64 runners of GitHub are of more than one kind
+# (`Sys.CPU_NAME` was `neoverse-n2` on one and `generic` on another, 2026-12-22), and a
+# marginal fit followed the kind: so Linux arm64 takes one code target (Neoverse N1, which
+# every kind runs) and its BLAS kernel as well.
 
-"The `julia` flags of a process that fits: one code target on x86-64."
-fit_flags(arch::Symbol = Platform.arch()) =
-    arch === :x86_64 ? ["-C", "haswell"] : String[]
+"The `julia` flags of a process that fits: one code target on x86-64 and Linux arm64."
+fit_flags(arch::Symbol = Platform.arch(), os::Symbol = Platform.os()) =
+    arch === :x86_64 ? ["-C", "haswell"] :
+    arch === :aarch64 && os === :linux ? ["-C", "neoverse-n1"] : String[]
 
 """
-The environment of a process that fits. On x86-64: one BLAS kernel, and package images
-built for the same code target (an image built for another target changes the last digits).
+The environment of a process that fits. On x86-64 and Linux arm64: one BLAS kernel, and
+package images built for the same code target (an image built for another target changes
+the last digits).
 """
-fit_env(arch::Symbol = Platform.arch()) =
+fit_env(arch::Symbol = Platform.arch(), os::Symbol = Platform.os()) =
     arch === :x86_64 ?
     ["OPENBLAS_CORETYPE" => "Haswell", "JULIA_CPU_TARGET" => "haswell"] :
+    arch === :aarch64 && os === :linux ?
+    ["OPENBLAS_CORETYPE" => "NEOVERSEN1", "JULIA_CPU_TARGET" => "neoverse-n1"] :
     Pair{String,String}[]
 
 # --- git

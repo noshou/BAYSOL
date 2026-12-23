@@ -295,6 +295,10 @@ import Dev
     @test Dev.Common.fit_flags(:x86_64) == ["-C", "haswell"]
     @test Dev.Common.fit_env(:x86_64) ==
           ["OPENBLAS_CORETYPE" => "Haswell", "JULIA_CPU_TARGET" => "haswell"]
-    @test isempty(Dev.Common.fit_flags(:aarch64))
-    @test isempty(Dev.Common.fit_env(:aarch64))
+    # Linux arm64 takes one code target and one BLAS kernel too; macOS arm64 takes none
+    @test Dev.Common.fit_flags(:aarch64, :linux) == ["-C", "neoverse-n1"]
+    @test Dev.Common.fit_env(:aarch64, :linux) ==
+          ["OPENBLAS_CORETYPE" => "NEOVERSEN1", "JULIA_CPU_TARGET" => "neoverse-n1"]
+    @test isempty(Dev.Common.fit_flags(:aarch64, :macos))
+    @test isempty(Dev.Common.fit_env(:aarch64, :macos))
 end
