@@ -61,8 +61,42 @@ export function thirdPartyText(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /**
- * @param topic - `warranty` (sections 15 to 17), `conditions` (sections 0 to 14) or
- *     `licenses` (the third-party ones, [[thirdPartyText]]).
+ * The programs of other authors that BAYSOL ships or starts, named in the warranty text.
+ * The program `baysol-pytools` holds the Python ones (`pytools_notice` in
+ * `dev/src/pkg/stages/pytools.jl` is the build's own list: keep the two the same).
+ */
+export const THIRD_PARTY_PROGRAMS = [
+    "oxDNA and oxpy",
+    "oxDNA_analysis_tools (OAT)",
+    "tacoxDNA",
+    "OpenMM",
+    "propka",
+    "pdb2pqr",
+    "numpy",
+    "zstandard",
+    "scadnano",
+    "Julia and its libraries",
+] as const
+
+/** The part of the warranty text for the programs of other authors. */
+const THIRD_PARTY_WARRANTY = [
+    "Programs of other authors",
+    "",
+    "The package of BAYSOL holds programs that other authors wrote:",
+    "",
+    ...THIRD_PARTY_PROGRAMS.map((name) => `  - ${name}`),
+    "",
+    "Each of these programs has its own license and its own disclaimer of warranty.",
+    "The authors of BAYSOL give no warranty for them. Sections 15 to 17 above apply to",
+    "them, to the extent that the law permits, and the terms of each license also apply.",
+    "The license texts are in the package. To read them, open the main menu and type",
+    "`show licenses`.",
+].join("\n")
+
+/**
+ * @param topic - `warranty` (sections 15 to 17, then the programs of other authors),
+ *     `conditions` (sections 0 to 14) or `licenses` (the third-party ones,
+ *     [[thirdPartyText]]).
  * @returns those sections of `LICENSE`: of the checkout, or of the asset of a packaged app.
  * @throws if the file lacks a heading that starts or ends the text.
  */
@@ -78,5 +112,6 @@ export function licenseText(topic: LicenseTopic): string {
         if (found < 0) throw new Error(`LICENSE has no heading ${heading.source}`)
         return found
     })
-    return text.slice(from, to).trimEnd()
+    const sections = text.slice(from, to).trimEnd()
+    return topic === "warranty" ? `${sections}\n\n${THIRD_PARTY_WARRANTY}` : sections
 }

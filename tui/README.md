@@ -165,7 +165,7 @@ own settings can then differ. A name that is taken, or a folder that cannot be m
 
 ### The licenses
 
-BAYSOL is free software (GPL-3.0-or-later). On the main menu, type `shift+s` and then `h`, `o`, `w` and a last letter: `w` shows the warranty (sections 15 to 17 of the license), `c` the conditions (sections 0 to 14) and `l` the licenses of the third-party programs in the package. The last one reads `lib/pytools/licenses` of the package: `NOTICE.txt` first (what each part is and where the source of its GPL parts is), then the license files of oxDNA, tacoxDNA, OAT, propka, pdb2pqr, OpenMM and the Python packages. The build refuses a package that lacks the files of a part. A source checkout has no such folder, and the screen says so. The pager scrolls, finds with `/` and closes with `^x`.
+BAYSOL is free software (GPL-3.0-or-later). On the main menu, type `shift+s` and then `h`, `o`, `w` and a last letter: `w` shows the warranty (sections 15 to 17 of the license, then the list of programs of other authors: oxDNA, OAT, tacoxDNA, OpenMM, propka, pdb2pqr, numpy, zstandard, scadnano, Julia and its libraries, with the note that each has its own license; the list is in a checkout too), `c` the conditions (sections 0 to 14) and `l` the licenses of the third-party programs in the package. The last one reads `lib/pytools/licenses` of the package: `NOTICE.txt` first (what each part is and where the source of its GPL parts is), then the license files of oxDNA, tacoxDNA, OAT, propka, pdb2pqr, OpenMM and the Python packages. The build refuses a package that lacks the files of a part. A source checkout has no such folder, and the screen says so. The pager scrolls, finds with `/` and closes with `^x`.
 
 ### The update notice
 

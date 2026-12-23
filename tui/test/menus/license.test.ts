@@ -7,7 +7,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
-import { licenseText, thirdPartyText } from "../../src/core/license.js"
+import {
+    licenseText,
+    THIRD_PARTY_PROGRAMS,
+    thirdPartyText,
+} from "../../src/core/license.js"
 import { advanceSequence, KeyInput, keys } from "../../src/ui/interaction.js"
 
 test("warranty is sections 15 to 17, conditions are sections 0 to 14", () => {
@@ -15,6 +19,8 @@ test("warranty is sections 15 to 17, conditions are sections 0 to 14", () => {
     assert.match(warranty, /^ {2}15\. Disclaimer of Warranty\./)
     assert.match(warranty, /17\. Interpretation of Sections 15 and 16\./)
     assert.doesNotMatch(warranty, /END OF TERMS/)
+    // the programs of other authors are named, in a checkout and in a package
+    for (const name of THIRD_PARTY_PROGRAMS) assert.ok(warranty.includes(name), name)
     const conditions = licenseText("conditions")
     assert.match(conditions, /^ {2}0\. Definitions\./)
     assert.match(conditions, /14\. Revised Versions of this License\./)

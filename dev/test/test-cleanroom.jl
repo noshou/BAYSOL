@@ -402,9 +402,16 @@ end
     sedpart = first(split(suse.refresh, "; zypper"))
     @test occursin("/etc/zypp/zypp.conf", sedpart)
     sed(cmd) = replace(cmd, "/etc/zypp/zypp.conf" => Platform.posix_path(conf))
-    @test success(
-        addenv(`$(need_tool("sh")) -c $(sed(sedpart))`, "PATH" => tools_path()))
-    @test read(conf, String) ==
+    # the same expressions without `-i` (BSD and GNU `sed` differ there): the output
+    @test startswith(sedpart, "sed -i -E ")
+    shown = read(
+        addenv(
+            `$(need_tool("sh")) -c $(sed(replace(sedpart, "sed -i -E" => "sed -E")))`,
+            "PATH" => tools_path(),
+        ),
+        String,
+    )
+    @test shown ==
           "[main]\ndownload.connect_timeout = 30\n" *
           "download.transfer_timeout = 30\n" *
           "download.max_silent_tries = 2\n"
