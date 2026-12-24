@@ -22,7 +22,12 @@ async function until(condition: () => boolean, what: string): Promise<void> {
     }
 }
 
-test("at 80 x 24 a notice has its own row, the grid keeps its rows", async () => {
+/**
+ * Starts the program at 80 x 24.
+ *
+ * @returns the app, its input (type with `write`) and the last full frame as lines.
+ */
+function startApp() {
     let last = ""
     const out = Object.assign(new EventEmitter(), {
         columns: 80,
@@ -48,6 +53,11 @@ test("at 80 x 24 a notice has its own row, the grid keeps its rows", async () =>
         interactive: true,
     })
     const frame = () => stripVTControlCharacters(last).split("\n")
+    return { app, input, frame }
+}
+
+test("at 80 x 24 a notice has its own row, the grid keeps its rows", async () => {
+    const { app, input, frame } = startApp()
     await until(() => frame().some((line) => line.includes("setup (")), "the menu")
     const before = frame()
     for (let i = 0; i < 3; i++) {
@@ -67,4 +77,40 @@ test("at 80 x 24 a notice has its own row, the grid keeps its rows", async () =>
     assert.equal(rowOf(after, "setup ("), 23)
     assert.equal(after[15], before[15], "the last grid row is not overwritten")
     assert.ok(after[16]?.includes("the setup wizard"), "the notice has its own row")
+})
+
+test("the corner line names the three license keys, licenses in the middle", async () => {
+    const { app, frame } = startApp()
+    try {
+        await until(() => frame().some((line) => line.includes("setup (")), "the menu")
+        const row = frame().find((line) => line.includes("warranty:")) ?? ""
+        assert.ok(row.includes("warranty: shift+show+w"), row)
+        assert.ok(row.includes("licenses: shift+show+l"), row)
+        assert.ok(row.includes("conditions: shift+show+c"), row)
+        // the middle text is centred on column 40 of 80 (a span of 22 columns)
+        const middle = row.indexOf("licenses:") + "licenses: shift+show+l".length / 2
+        assert.ok(Math.abs(middle - 40) <= 2, `middle text at column ${middle}`)
+    } finally {
+        app.unmount()
+    }
+})
+
+test("the warranty pager is titled warranty, with no subtitle", async () => {
+    const { app, input, frame } = startApp()
+    try {
+        await until(() => frame().some((line) => line.includes("setup (")), "the menu")
+        // shift+s, h, o, w, w: the warranty sequence of the main menu
+        for (const letter of "Showw") {
+            input.write(letter)
+            await sleep(120)
+        }
+        await until(() => frame().some((line) => line.includes("15. Disclaimer")),
+            "the warranty text")
+        const top = frame().slice(0, 3)
+        const title = top.find((line) => line.includes("warranty")) ?? ""
+        assert.ok(title !== "", top.join("\n"))
+        assert.ok(!title.includes("license"), title)
+    } finally {
+        app.unmount()
+    }
 })

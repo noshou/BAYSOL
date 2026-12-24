@@ -63,11 +63,11 @@ quiet(f) = redirect_stdout(f, devnull)
             shellAreaPerPoint = 8.0, shellMinPoints = 60, shellSurfaceDirs = 128,
             sasaEarlyExitDirs = 64, beadRayRange = 10.0, beadRayDirs = 32,
         )
-        @test (s1.pr.δρ₁Prior.μ, s1.pr.δρ₁Prior.σ) == (-6.0, 9.0)
-        α, β = params(s1.pr.δρ₁Prior.ρ)
-        @test s1.pr.δρ₁Prior.μ + s1.pr.δρ₁Prior.σ * (α - 1) / (α + β - 2) ≈ 0.5
-        top3 = s1.pr.δρ₃Prior.μ + s1.pr.δρ₃Prior.σ
-        @test top3 ≈ 0.1 * mean(s1.pr.ρₑPrior) / BAYSOL.Inference.UNIT_OF_δρ
+        @test (s1.pr.δρ₁_prior.μ, s1.pr.δρ₁_prior.σ) == (-6.0, 9.0)
+        α, β = params(s1.pr.δρ₁_prior.ρ)
+        @test s1.pr.δρ₁_prior.μ + s1.pr.δρ₁_prior.σ * (α - 1) / (α + β - 2) ≈ 0.5
+        top3 = s1.pr.δρ₃_prior.μ + s1.pr.δρ₃_prior.σ
+        @test top3 ≈ 0.1 * mean(s1.pr.ρₑ_prior) / BAYSOL.Inference.UNIT_OF_δρ
         @test (s1.c1tab.cmin, s1.c1tab.cmax, s1.c1tab.eps) == (0.9, 1.2, 0.025)
         # a coarser shell: fewer beads, so a smaller forward model than the default
         @test s1.fw.nAtoms == s0.fw.nAtoms

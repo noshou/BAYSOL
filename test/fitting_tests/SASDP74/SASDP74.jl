@@ -79,7 +79,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH      = 7.5, PH_METER_SIGMA
+const PH, σ_pH      = 7.5, PH_METER_SIGMA
 const ENERGY_EV     = HC_EV_ANGSTROM / 0.9998   # ≈ 12401 eV, from the stated 0.09998 nm
 const TEMPERATURE_C = 22.0
 
@@ -92,7 +92,7 @@ const TEMPERATURE_C = 22.0
 # Kishore & Lennen 2002 (J. Phys. Chem. Ref. Data 31, 231, DOI 10.1063/1.1416902);
 # the pH is taken as set at room temperature (22 ± 3 °C), which fixes the counter-ion
 # amount. The fraction is Davies-corrected (A = 0.509) at
-# the self-consistent ionic strength. σ combines σ_PH, ±3 °C, ±0.02 pK, 30 % of the Davies
+# the self-consistent ionic strength. σ combines σ_pH, ±3 °C, ±0.02 pK, 30 % of the Davies
 # shift and ±2 % on C, as in SASDL27 and SASDL37 (recomputed here for 20 mM / 0.2 M:
 # 0.00084 M). Only the counter-ion is modelled; the volume change of the buffer's own
 # (de)protonation is not. Every solute below is in the bundled tables.
@@ -161,7 +161,7 @@ function seedSasdp74(run)
 
     s = BAYSOL.seedModel(
         LocalPathSource(joinpath(_FIXTURE_DIR, run.pdb)), ENERGY_EV, qFit, iFit,
-        σ_fit, PH, σ_PH, SOLUTES;
+        σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

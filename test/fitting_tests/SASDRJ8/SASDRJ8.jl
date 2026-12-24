@@ -59,7 +59,7 @@ checkQAngstrom(qvals)
 #   - acid or base setting pH 6.5 is not stated: NaOH assumed for MES (modelled below)
 #   - glycerol "10%" is not stated as v/v or w/v: v/v assumed (modelled below)
 
-const PH, σ_PH      = 6.5, PH_METER_SIGMA
+const PH, σ_pH      = 6.5, PH_METER_SIGMA
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.2   # ≈ 10332 eV, from the stated 0.12 nm = 1.2 Å
 const TEMPERATURE_C = 20.0   # SASBDB cell temperature
 
@@ -83,7 +83,7 @@ const TEMPERATURE_C = 20.0   # SASBDB cell temperature
 # temperature, and the Davies activity coefficient γ₁ of a monovalent ion at the ionic
 # strength I (A = 0.509). I is solved self-consistently from Na⁺ (100 mM NaCl + the
 # NaOH), Cl⁻ (100 mM NaCl + 200 mM Arg-HCl), arginium⁺ (200 mM) and MES⁻: I ≈ 0.317 M,
-# γ₁ = 0.733, f = 0.686, Na⁺ = 17.14 mM. σ combines σ_PH, the temperature term (±0.027 pK,
+# γ₁ = 0.733, f = 0.686, Na⁺ = 17.14 mM. σ combines σ_pH, the temperature term (±0.027 pK,
 # the ±3 °C of SASDF42), ±0.02 pK, 30 % of the Davies shift and ±2 % on C, as in SASDF42.
 # Only the counter-ion is modelled; the volume change of the buffer's own
 # (de)protonation is not. The Arg-HCl solution itself needs no further titrant: its
@@ -164,7 +164,7 @@ function seedSasdrj8(run)
 
     s = BAYSOL.seedModel(
         LocalPathSource(joinpath(_FIXTURE_DIR, run.pdb)), ENERGY_EV, qFit, iFit,
-        σ_fit, PH, σ_PH, SOLUTES;
+        σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

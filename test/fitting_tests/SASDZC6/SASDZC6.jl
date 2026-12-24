@@ -69,7 +69,7 @@ iExp = Float64.(raw[:, 2])
 # ("SAXS data collection and analysis") explicitly describe acquisition at room temperature,
 # so the paper is followed (4 °C is most likely the sample-storage temperature).
 
-const PH, σ_PH = 8.0, PH_METER_SIGMA
+const PH, σ_pH = 8.0, PH_METER_SIGMA
 
 const ENERGY_EV        = 11_300.0   # 11.3 keV, stated directly (CHESS 7A1)
 const TEMPERATURE_C    = 25.0      # "room temperature"; no exact value stated
@@ -185,7 +185,7 @@ const GAT_MOLARITY_σ   = MOLARITY_REL_SIGMA * GAT_MOLARITY
 # 8.156). The pH is taken as set at room temperature (22 ± 3 °C), which fixes the
 # counter-ion amount whatever the measurement temperature. pK(T) from Goldberg,
 # Kishore & Lennen 2002 (J. Phys. Chem. Ref. Data 31, 231, DOI 10.1063/1.1416902)
-# pK/ΔH/ΔCp; the fraction is Davies-corrected at I ≈ 0.122 M. σ combines σ_PH, ±3 °C,
+# pK/ΔH/ΔCp; the fraction is Davies-corrected at I ≈ 0.122 M. σ combines σ_pH, ±3 °C,
 # ±0.02 pK, 30 % of the Davies shift, and ±2 % on C. Only the counter-ion is modelled;
 # the volume change of the buffer's own (de)protonation is not. Titrant: not stated;
 # HCl for amine bases (Tris, imidazole, histidine), NaOH for Good's buffers.
@@ -235,7 +235,7 @@ function seedSasdzc6()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

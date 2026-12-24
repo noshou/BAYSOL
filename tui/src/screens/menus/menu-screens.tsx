@@ -824,7 +824,7 @@ export function MainMenu(): ReactNode {
     // every notice is a problem but the confirmation of a deletion
     const [noticeIsError, setNoticeIsError] = useState(true)
     const [newLegend, setNewLegend] = useState<LegendItem[]>([])
-    // the letters of `shift+s+h+o+w+w` or `…+c` typed so far
+    // the letters of `shift+show+w` or `shift+show+c` typed so far
     const typed = useRef("")
     // bumped when a project is deleted, so the list is read again
     const [listed, setListed] = useState(0)
@@ -964,6 +964,7 @@ export function MainMenu(): ReactNode {
             header={<MenuHeader caption={mainCaption} />}
             corners={[
                 `warranty: ${keys.showWarranty.label}`,
+                `licenses: ${keys.showLicenses.label}`,
                 `conditions: ${keys.showConditions.label}`,
             ]}
             intercept={(press) => {

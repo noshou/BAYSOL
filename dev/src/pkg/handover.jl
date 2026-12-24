@@ -20,15 +20,19 @@ The seconds that a part needs, with margin, from the slowest runner (macos-x64: 
 755 s, tui 82 s, trace 10408 s, julia 4857 s; the slowest trace fit 2097 s). On GitHub
 runners (2026-12-22) `julia` took 10425 s on linux-x64 and more than 11400 s on
 windows-x64, where a job ended at its 6 h limit with 7800 s expected: it is 16000 s now.
-`julia` also holds the bundle, the archive and its tests, which follow it.
+`julia` also holds the bundle, the archive and its tests, which follow it. On windows-x64
+a job ended at its 6 h limit in the last trace steps (2026-12-24). In the run before,
+`cli run SASDVA2` took 5436 s with 3000 s expected, and in the job that ended, the
+precompile of three projects took 1419 s with 1200 s expected for a step. They are
+6600 s and 3000 s now.
 """
 const EXPECTED_SECONDS = Dict(
     "pytools" => 3000,
     "tui" => 600,
     "trace" => 2700,
     "fit" => 2700,
-    "trace-step" => 1200,
-    "trace-run" => 3000,
+    "trace-step" => 3000,
+    "trace-run" => 6600,
     "julia" => 16000,
     "bundle" => 2400,
 )

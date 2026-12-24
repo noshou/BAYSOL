@@ -318,6 +318,13 @@ if (( brew_here )); then
 fi
 # the copy of a downloaded image carries the quarantine mark: the user chose to install
 xattr -dr com.apple.quarantine "$dest" 2>/dev/null
+# macOS refuses to change the attributes of a read-only file: open each read-only file,
+# remove the mark, and close it again
+find "$dest" -type f ! -perm -200 -exec sh -c '
+    for f in "$@"; do
+        chmod u+w "$f" && xattr -d com.apple.quarantine "$f" 2>/dev/null
+        chmod u-w "$f"
+    done' _ {} + 2>/dev/null
 # The image is found from its mount point (the folder of this script): the block of
 # `hdiutil info` with a `/dev/diskNsM ... <mount point>` line ending in it names the file
 # in its `image-path : <file>` line (either order, spaces allowed). A script that was
@@ -378,10 +385,8 @@ The command that writes the macOS disk image `archive` from the folder `bundle`
 (`<work>/bundle`, which holds `baysol`, so the folder `baysol` is at the top of the volume):
 `hdiutil create ... -format ULMO`, an LZMA-compressed image (macOS 10.15 and later).
 """
-dmg_create_command(
-    archive,
-    bundle,
-) = `hdiutil create -volname $DMG_VOLUME -srcfolder $bundle -format ULMO -ov $archive`
+dmg_create_command(archive, bundle) = `hdiutil create -verbose -volname $DMG_VOLUME
+    -srcfolder $bundle -format ULMO -ov $archive`
 
 """
     dmg_attach_command(archive, mountpoint) -> Cmd

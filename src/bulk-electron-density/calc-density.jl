@@ -9,7 +9,7 @@
 
 """
 Mass density of pure water at temperature t (°C) and 1 atm, kg·m⁻³, from the Kell
-equation (1975), valid 0–150 °C.
+equation, Kell (1975), doi:10.1021/je60064a005, valid 0–150 °C.
 """
 _kellDensity(t::Real)::Float64 =
     (
@@ -21,7 +21,8 @@ _kellDensity(t::Real)::Float64 =
 """
 Electron density of pure water at temperature t (°C) and 1 atm, in e·Å⁻³.
 
-Mass density from the Kell equation (1975), valid 0–150 °C at 1 atm.
+Mass density from the Kell equation, Kell (1975), doi:10.1021/je60064a005,
+valid 0–150 °C at 1 atm.
 Returns (ρₑ, uncertainty).
 """
 function _ρₑ_w(t::Real)::Tuple{Float64,Float64}
@@ -42,11 +43,11 @@ function _ρₑ_w(t::Real)::Tuple{Float64,Float64}
         v = WATER_MOLAR_MASS / ρ
 
         # calculate electron density, e·Å⁻³
-        ρ_e = (AVOGADRO * WATER_ELECTRONS) / (ANGSTROM3_PER_LITER * v)
+        ρₑ = (AVOGADRO * WATER_ELECTRONS) / (ANGSTROM3_PER_LITER * v)
 
         # relative uncertainty WATER_DENSITY_UNCERTAINTY / ρ(t) ≈ 2×10⁻⁵ (≈ 20 ppm); the
         # absolute one is that fraction of ρₑ_w(t)
-        (ρ_e, ρ_e * WATER_DENSITY_UNCERTAINTY / ρ)
+        (ρₑ, ρₑ * WATER_DENSITY_UNCERTAINTY / ρ)
     end
 end
 

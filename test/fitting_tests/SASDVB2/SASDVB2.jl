@@ -110,7 +110,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH = 7.0, PH_METER_SIGMA   # SASBDB: pH 7.0 (no pH uncertainty stated)
+const PH, σ_pH = 7.0, PH_METER_SIGMA   # SASBDB: pH 7.0 (no pH uncertainty stated)
 
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.34   # ≈ 9252 eV, SASBDB wavelength 1.34 Å
 const TEMPERATURE_C = 20.0                    # SASBDB cell temperature 20 °C
@@ -128,7 +128,7 @@ const TEMPERATURE_C = 20.0                    # SASBDB cell temperature 20 °C
 # re-checked) at 20 °C: pK2 = 7.210, Davies-corrected at the self-consistent ionic
 # strength I = 0.22 M (pK2' = 6.827). Result: HPO4²⁻ 59.8 mM (0.598 of the total),
 # H2PO4⁻ 40.2 mM, Na⁺ 159.8 mM as the counter-ion of both. Without the Davies correction
-# the split would be 38.1 / 61.9 mM. σ combines σ_PH = 0.1 (±5.6 mM) and 30 % of the
+# the split would be 38.1 / 61.9 mM. σ combines σ_pH = 0.1 (±5.6 mM) and 30 % of the
 # Davies shift (±6.5 mM): 0.009 M for both species. PEG's effect on the activity
 # coefficients and on the pH meter reading is not modelled. The table has both salts
 # (`disodium hydrogen phosphate`, `sodium dihydrogen phosphate`).
@@ -189,7 +189,7 @@ function seedSasdvb2()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

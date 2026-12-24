@@ -63,7 +63,7 @@ iExp = Float64.(raw[:, 2])
 #                of Fructose-1,6-bisphosphate Aldolase and Pyruvate Kinase
 #                from Nakaseomyces glabratus by SAXS and AlphaFold
 #                Prediction", DOI 10.1021/acsomega.6c06099
-const PH, σ_PH = 8.5, PH_METER_SIGMA   # paper/SASBDB: "pH 8.5"
+const PH, σ_pH = 8.5, PH_METER_SIGMA   # paper/SASBDB: "pH 8.5"
 
 const ENERGY_EV = HC_EV_ANGSTROM / 0.94    # ≈ 13191 eV, from λ = 0.094 nm = 0.94 Å
 const TEMPERATURE_C = 15.0    # 15°C, SASBDB (both datasets)
@@ -124,7 +124,7 @@ const SOLUTES = Solute[
     # 10.1063/1.1416902; 7.198, ΔH 3.6 kJ/mol, ΔCp −230 J/K/mol) at 22 °C (pH set at
     # room temperature), Davies-corrected at I ≈ 0.671 M, giving an effective pK2' ≈
     # 6.82. This replaces the earlier flat pKa2 = 7.2, which ignored ionic strength.
-    # σ combines σ_PH, ±3 °C, ±0.02 pK, 30 % of the Davies shift and ±2 % on C.
+    # σ combines σ_pH, ±3 °C, ±0.02 pK, 30 % of the Davies shift and ±2 % on C.
     # 50 mM NaPi, H2PO4⁻ part
     NonBiological(0.001032, 0.000357, "sodium dihydrogen phosphate"),
     # 50 mM NaPi, HPO4²⁻ part
@@ -167,7 +167,7 @@ function seedSasdyw6Fit2()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_CIF_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_CIF_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

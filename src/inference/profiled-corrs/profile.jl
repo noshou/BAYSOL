@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # The profiled likelihood, part 2: the c1 search. The c1 tables and the envelope g(q; c1),
-# the sums and the scan, the Brent polish (`_c1Search`), the gradient of the profile
+# the sums and the scan, the Brent polish (`_c1Search`; Brent (1973), "Algorithms for
+# Minimization without Derivatives", Prentice-Hall), the gradient of the profile
 # (`_profileLlGrad`) and the report at a fixed c1 (`fixedC1Corrs`).
 
 # ---------------------------------------------------------------------------
@@ -412,11 +413,11 @@ function _profileLlGrad(
         tc = _dotcol(gc, nA + N + 1, pgg)
 
         # ∂/∂ρ: B = −2ρ Σᵢ aᵢ G_i,ex and C = ρ² G_ex,ex
-        accρ = 0.0
+        acc_ρ = 0.0
         for i in 1:N
-            accρ += a[i] * tb[i]
+            acc_ρ += a[i] * tb[i]
         end
-        d_ρ = -2 * accρ + 2ρ * tc
+        d_ρ = -2 * acc_ρ + 2ρ * tc
         # ∂/∂sᵢ (i ≥ 2): A = Σ_{j≤k} wⱼₖ aⱼ aₖ Gⱼₖ gives 2 Σⱼ aⱼ Gᵢⱼ, B gives −2ρ G_i,ex
         grad = SVector{N,Float64}(
             ntuple(Val(N)) do i

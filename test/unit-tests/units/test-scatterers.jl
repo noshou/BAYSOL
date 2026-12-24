@@ -1005,7 +1005,7 @@ const SCAT_STUBAMP = ComplexF64[
         end
     end
 
-    @testset "assembled I(0) is (dns*ΣV_ex - dro*ΣV_sh)², straight from geometry" begin
+    @testset "assembled I(0) is (dns·ΣVₑₓ − dro·ΣVₛₕ)², straight from geometry" begin
         # At q = 0 every j_0 is 1 and the Debye sums collapse to products of
         # totals, so the whole model becomes a perfect square:
         #   I(0) = (dns Σ_i v_i - dro * total_area * thickness)².

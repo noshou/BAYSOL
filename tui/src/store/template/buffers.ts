@@ -219,7 +219,8 @@ const CENTRE: Shifts = { dPH: 0, dT: 0, dPK: 0, aScale: 1, cScale: 1 }
 
 /**
  * The pK of a group at a temperature: Clarke and Glew from `dH` and `dCp` (Goldberg,
- * Kishore and Lennen 2002, eq. 12), else the linear coefficient, else the 25 °C value.
+ * Kishore and Lennen (2002), doi:10.1063/1.1416902, eq. 12), else the linear
+ * coefficient, else the 25 °C value.
  *
  * @param g - the group.
  * @param tempC - the temperature of the pH, °C.

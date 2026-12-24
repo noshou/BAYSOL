@@ -47,7 +47,7 @@ checkQAngstrom(qvals)
 #   - arginine 50 mM: anion unknown; est. +0.074 % if Cl-, +0.060 to +0.087 % if acetate
 #   - acid or base setting pH 5.5 not stated: no titrant ion modelled; est. < 0.006 %
 
-const PH, σ_PH      = 5.5, PH_METER_SIGMA
+const PH, σ_pH      = 5.5, PH_METER_SIGMA
 const ENERGY_EV     = 12_000.0   # 12 keV, stated directly (BioCAT 18ID)
 const TEMPERATURE_C = 20.0   # capillary at 20 °C, stated
 
@@ -122,7 +122,7 @@ function seedSasdt55(run)
 
     s = BAYSOL.seedModel(
         LocalPathSource(joinpath(_FIXTURE_DIR, run.pdb)), ENERGY_EV, qFit, iFit,
-        σ_fit, PH, σ_PH, SOLUTES;
+        σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

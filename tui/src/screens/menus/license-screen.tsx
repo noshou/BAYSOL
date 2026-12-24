@@ -17,8 +17,7 @@ export function LicenseScreen({ topic }: { topic: LicenseTopic }): ReactNode {
         <TextPager
             design="blocky"
             brief
-            title="license"
-            subtitle={topic}
+            title={topic}
             corner={topic === "licenses" ? "third party" : "GPL-3.0"}
             runDir={appDir()}
             load={() => licenseText(topic)}

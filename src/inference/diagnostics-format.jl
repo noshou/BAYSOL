@@ -160,9 +160,9 @@ fmtDiagScan(a, noise, f2med, f2max, f2at, c1lo, c1hi, jumps) =
     "] jumps=" * (jumps < 0 ? "unavailable" : string(jumps))
 
 "The curvature bound line. The λ values are lower bounds on λ_max (see the log's note)."
-fmtDiagCurvature(λ, εstable, ε) =
+fmtDiagCurvature(λ, ε_stable, ε) =
     "local λ_max(−∇²ℓπ) min/median/max = " * fmtVec(λ) * "  → stable ε < " *
-    fmtVec(εstable) * " (worst, median);  adapted ε = " * _pf("%.4g", ε)
+    fmtVec(ε_stable) * " (worst, median);  adapted ε = " * _pf("%.4g", ε)
 
 """
 The optima: the count, then one line each. `modes` holds `(f, ξ, λ, logMass)`, best first.

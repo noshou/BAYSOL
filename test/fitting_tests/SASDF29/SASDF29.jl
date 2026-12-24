@@ -61,7 +61,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH      = 6.8, PH_METER_SIGMA
+const PH, σ_pH      = 6.8, PH_METER_SIGMA
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.54   # ≈ 8051 eV, from the stated 0.154 nm
 const TEMPERATURE_C = 35.0                    # SASBDB cell temperature (storage 20 °C)
 
@@ -70,7 +70,7 @@ const TEMPERATURE_C = 35.0                    # SASBDB cell temperature (storage
 # from Goldberg, Kishore & Lennen 2002, J. Phys. Chem. Ref. Data 31, 231, DOI
 # 10.1063/1.1416902; 7.198, ΔH 3.6 kJ/mol, ΔCp −230 J/K/mol) at 22 °C (pH assumed set at
 # room temperature, ASSUMPTION: the entry gives no setting temperature), Davies-corrected
-# at I ≈ 0.198 M (0.1 M NaCl + the phosphate and its potassium). σ combines σ_PH, ±3 °C,
+# at I ≈ 0.198 M (0.1 M NaCl + the phosphate and its potassium). σ combines σ_pH, ±3 °C,
 # ±0.02 pK, 30 % of the Davies shift and ±2 % on C. Same treatment as SASDPN6 and
 # SASDVX2. 3.5 mM 2-mercaptoethanol is a neutral molecule; no titrant counter-ion is
 # added.
@@ -131,7 +131,7 @@ function seedSasdf29(run)
 
     s = BAYSOL.seedModel(
         LocalPathSource(joinpath(_FIXTURE_DIR, run.pdb)), ENERGY_EV, qFit, iFit,
-        σ_fit, PH, σ_PH, SOLUTES;
+        σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
         model = 1,   # the first MODEL record of the NMR bundle (the file has 20)
     )

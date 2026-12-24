@@ -149,8 +149,8 @@ end
 
     @testset "local_curvature: one pair of eigenvalues per probed draw, λ_max ≥ λ_min" begin
         lc = local_curvature(seed, sp, rep.post; n = 6)
-        @test length(lc.λmax) == length(lc.λmin) == 6
-        @test all(lc.λmax .≥ lc.λmin) && all(isfinite, lc.λmax)
+        @test length(lc.λ_max) == length(lc.λ_min) == 6
+        @test all(lc.λ_max .≥ lc.λ_min) && all(isfinite, lc.λ_max)
     end
 
     starts = lbfgs_starts(seed; rngSeed = 3, nStarts = 4)

@@ -309,8 +309,8 @@ which lowers the start order of q values whose high orders are negligible and un
 
 Gautschi's method is described in:
 
-    Gautschi, W. (1967). Computational aspects of three-term recurrence
-    relations. SIAM Review, 9(1), 24–82.
+    Gautschi (1967), doi:10.1137/1009002: "Computational aspects of three-term recurrence
+    relations", SIAM Review 9(1), 24–82.
     doi:10.1137/1009002.
 
 # Arguments

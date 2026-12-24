@@ -19,6 +19,7 @@ end
 
 include("monitor-and-log.jl")
 include("build-stages.jl")
+include("build-licenses.jl")
 include("runtime-layout.jl")
 include("smoke-and-macos.jl")
 include("windows-installer.jl")

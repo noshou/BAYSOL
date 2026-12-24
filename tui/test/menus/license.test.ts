@@ -44,8 +44,9 @@ function type(text: string) {
     return { taken, hit }
 }
 
-test("shift+s+h+o+w+w and +c are typed one letter after the other", () => {
-    assert.equal(keys.showWarranty.label, "shift+s+h+o+w+w")
+test("shift+show+w and shift+show+c are typed one letter after the other", () => {
+    assert.equal(keys.showWarranty.label, "shift+show+w")
+    assert.equal(keys.showConditions.label, "shift+show+c")
     assert.equal(type("Show").hit, undefined)
     assert.equal(type("Showw").hit, keys.showWarranty)
     assert.equal(type("Showc").hit, keys.showConditions)
@@ -82,7 +83,12 @@ test("without a package there are no third-party files, and the text says so", (
         /not a package/)
 })
 
-test("show l opens the third-party licenses", () => {
-    assert.equal(keys.showLicenses.label, "shift+s+h+o+w+l")
+test("shift+show+l opens the third-party licenses", () => {
+    assert.equal(keys.showLicenses.label, "shift+show+l")
     assert.equal(type("Showl").hit, keys.showLicenses)
+})
+
+test("the warranty text tells the user the key of the licenses", () => {
+    assert.ok(licenseText("warranty").endsWith("shift+show+l."))
+    assert.doesNotMatch(licenseText("warranty"), /show licenses/)
 })

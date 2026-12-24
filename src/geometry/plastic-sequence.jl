@@ -2,7 +2,9 @@
 
 # Even point sets drawn from the plastic (`R_d`) family of additive
 # low-discrepancy sequences (Roberts, M. (2018). The Unreasonable Effectiveness
-# of Quasirandom Sequences.). dim selects the *output* space:
+# of Quasirandom Sequences,
+# https://extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences/).
+# dim selects the *output* space:
 #
 # - `dim = 2`: the raw 2-D R₂ generator, unlifted, in the plane.
 # - `dim = 3`: the 2-D R₂ generator lifted onto a sphere: its **surface**

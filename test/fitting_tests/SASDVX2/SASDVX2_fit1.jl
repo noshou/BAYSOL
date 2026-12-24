@@ -41,7 +41,7 @@ checkQAngstrom(qvals)
 # (PETRA III), wavelength 0.124028 nm => energy = hc/λ ≈ 10 keV (hc = 12398.42 eV·Å).
 # The model is a PyMOL-built all-atom RNA without hydrogens.
 
-const PH, σ_PH = 6.2, PH_METER_SIGMA
+const PH, σ_pH = 6.2, PH_METER_SIGMA
 
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.24028   # ≈ 9996 eV, from the stated 0.124028 nm
 const TEMPERATURE_C = 10.0                       # 10 °C, SASBDB
@@ -49,7 +49,7 @@ const TEMPERATURE_C = 10.0                       # 10 °C, SASBDB
 # Buffer components. "25 mM potassium phosphate" is a mix of KH2PO4 and K2HPO4 at pH 6.2:
 # the HPO4²⁻ fraction is 0.166 (pK2 from Goldberg, Kishore & Lennen 2002, J. Phys. Chem.
 # Ref. Data 31, 231, DOI 10.1063/1.1416902; 7.198, ΔH 3.6 kJ/mol, ΔCp −230 J/K/mol) at
-# 22 °C (pH set at room temperature), Davies-corrected at I ≈ 0.083 M. σ combines σ_PH,
+# 22 °C (pH set at room temperature), Davies-corrected at I ≈ 0.083 M. σ combines σ_pH,
 # ±3 °C, ±0.02 pK, 30 % of the Davies shift and ±2 % on C. Same treatment as the sodium
 # phosphate of SASDWZ9.
 const SOLUTES = Solute[
@@ -98,7 +98,7 @@ function seedSasdvx2Fit1()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

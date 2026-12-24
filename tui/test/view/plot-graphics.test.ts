@@ -513,7 +513,7 @@ test("an SVG is rasterised fitted, on white, and cached in a run", async () => {
             image: { width: img.width, height: img.height },
         })
     }
-    execFileSync("mkdir", [run])
+    mkdirSync(run)
     writeFileSync(join(run, "run.LOG"), "x\n")
     await make("plot_a")
     const want = { widthPx: 100, heightPx: 100, cell: { width: 9, height: 18 } }

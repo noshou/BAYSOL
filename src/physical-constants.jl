@@ -66,8 +66,9 @@ const WATER_MOLAR_MASS = 18.015268
 const WATER_DENSITY_UNCERTAINTY = 0.02
 
 """
-Numerator coefficients (a₀, …, a₅) of the Kell equation (1975) for the mass density of
-pure water at 1 atm, kg·m⁻³, valid 0–150 °C:
+Numerator coefficients (a₀, …, a₅) of the Kell equation, Kell (1975),
+doi:10.1021/je60064a005, for the mass density of pure water at 1 atm,
+kg·m⁻³, valid 0–150 °C:
 
     ρ(t) = (a₀ + a₁t + a₂t² + a₃t³ + a₄t⁴ + a₅t⁵) / (1 + b·t), t in °C
 

@@ -260,12 +260,15 @@ export class Hotkey {
     /**
      * What a legend shows for this key: `⏎`, `esc`, `tab`, `↑`, a letter, `^` and the
      * letter for a Ctrl key, `shift+` and the key for a Shift key (`shift+p`, `shift+-`,
-     * `shift+↓`; a capital is never written as such). A sequence joins its letters
-     * with `+` (`shift+s+h+o`).
+     * `shift+↓`; a capital is never written as such). A sequence writes all its letters
+     * but the last as one word, then `+` and the last letter (`shift+show+w`).
      */
     get label(): string {
-        const rest = [...this.then].map((letter) => `+${letter}`).join("")
-        return labelOf(this.key_, this.ctrl, this.shift) + rest
+        if (this.then === "") return labelOf(this.key_, this.ctrl, this.shift)
+        // The first letters form one word. The last letter follows a `+`.
+        const letters = this.key_ + this.then
+        const prefix = this.shift ? "shift+" : ""
+        return `${prefix}${letters.slice(0, -1)}+${letters.slice(-1)}`
     }
 
     /**
@@ -315,7 +318,7 @@ const shiftKey = (name: string): Hotkey => makeHotkey(name, false, true)
  *
  * @param letter - the letter typed with Shift, lower case.
  * @param then - the letters that follow, lower case.
- * @returns the key, which a legend shows as `shift+letter+…`.
+ * @returns the key, which a legend shows as `shift+` and its letters (`shift+show+w`).
  */
 const sequenceKey = (letter: string, then: string): Hotkey =>
     makeHotkey(letter, false, true, then)

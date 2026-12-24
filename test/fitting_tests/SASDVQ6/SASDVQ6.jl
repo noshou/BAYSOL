@@ -63,7 +63,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH = 7.5, PH_METER_SIGMA   # SASBDB pH 7.5 (no pH uncertainty stated)
+const PH, σ_pH = 7.5, PH_METER_SIGMA   # SASBDB pH 7.5 (no pH uncertainty stated)
 
 const ENERGY_EV     = HC_EV_ANGSTROM / 0.954   # ≈ 12996 eV, SASBDB wavelength 0.954 Å
 const TEMPERATURE_C = 15.0   # SASBDB cell temperature
@@ -119,7 +119,7 @@ function seedSasdvq6()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

@@ -71,7 +71,7 @@ const _PDB_PATH    = joinpath(_FIXTURE_DIR, "6LYZ.pdb")
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH      = 7.4, PH_METER_SIGMA
+const PH, σ_pH      = 7.4, PH_METER_SIGMA
 const WAVELENGTH_A  = 1.5418   # Å, Cu Kα (CRYSOL's default wavelength; one value for all)
 const ENERGY_EV     = HC_EV_ANGSTROM / WAVELENGTH_A   # ≈ 8041 eV
 const TEMPERATURE_C = 25.0                   # the temperature of the PMV tables
@@ -117,7 +117,7 @@ const _SPH = ones(length(_Q))
 
 function seedSynthetic()
     return BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, _Q, _IPH, _SPH, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, _Q, _IPH, _SPH, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C, rebin = nothing,
     )
 end
@@ -126,14 +126,14 @@ s = seedSynthetic()
 @assert s.fw.qvals ≈ _Q "the forward cache is not on the benchmark grid"
 
 # The buffer's bulk electron density and its σ (e⁻/Å³), and pure water at the same T.
-ρBuffer, σBuffer = ρₑ(PH, σ_PH, SOLUTES; t = TEMPERATURE_C)
-ρWater, σWater = ρₑ(PH, σ_PH, Solute[]; t = TEMPERATURE_C)
+ρ_buffer, σ_buffer = ρₑ(PH, σ_pH, SOLUTES; t = TEMPERATURE_C)
+ρ_water, σ_water = ρₑ(PH, σ_pH, Solute[]; t = TEMPERATURE_C)
 
 # The predicted profile at fixed shell contrasts, the CRYSOL3 defaults (1, 1, 0 x 0.03
 # e/Å³; the point the other programs run, not the mean of BAYSOL's priors), ρₑ the
 # buffer's value, excluded-volume correction c₁ = 1, scale 1, background 0.
 δρ = (1.0, 1.0, 0.0)
-A, B, C = intensityTerms(s.fw, ρBuffer, δρ)
+A, B, C = intensityTerms(s.fw, ρ_buffer, δρ)
 g = excludedVolumeFactor(s.fw.qvals, s.fw.rM, 1.0)
 profile = modelIntensity(A, B, C, g)
 
@@ -144,10 +144,10 @@ end
 
 open(joinpath(@__DIR__, "SYN-6LYZ-ubq-dna.solvent.txt"), "w") do io
     println(io, "SYN-6LYZ-ubq-dna: SYNTHETIC buffer, host 6LYZ")
-    println(io, "rho_e (e/A^3)\t", ρBuffer)
-    println(io, "sigma_rho_e (e/A^3)\t", σBuffer)
-    println(io, "rho_e water (e/A^3)\t", ρWater)
-    println(io, "T (C), pH, sigma_pH\t", TEMPERATURE_C, "\t", PH, "\t", σ_PH)
+    println(io, "rho_e (e/A^3)\t", ρ_buffer)
+    println(io, "sigma_rho_e (e/A^3)\t", σ_buffer)
+    println(io, "rho_e water (e/A^3)\t", ρ_water)
+    println(io, "T (C), pH, sigma_pH\t", TEMPERATURE_C, "\t", PH, "\t", σ_pH)
     println(io, "contrasts (delta rho 1..3, CRYSOL3 defaults)\t", join(δρ, "\t"))
     println(io, "composition (type, name or sequence, mol/L, sigma)")
     for x in SOLUTES
@@ -158,4 +158,4 @@ open(joinpath(@__DIR__, "SYN-6LYZ-ubq-dna.solvent.txt"), "w") do io
     end
 end
 
-println("rho_e buffer = ", ρBuffer, " ± ", σBuffer, " e/A^3 (water ", ρWater, ")")
+println("rho_e buffer = ", ρ_buffer, " ± ", σ_buffer, " e/A^3 (water ", ρ_water, ")")

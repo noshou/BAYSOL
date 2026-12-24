@@ -77,7 +77,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH = 6.0, PH_METER_SIGMA   # SASBDB: pH 6.0 (no pH uncertainty stated)
+const PH, σ_pH = 6.0, PH_METER_SIGMA   # SASBDB: pH 6.0 (no pH uncertainty stated)
 
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.5   # ≈ 8266 eV; ASSUMED 1.5 Å, none in SASBDB
 const TEMPERATURE_C = DEFAULT_TEMPERATURE_C   # ASSUMED 25 °C, none recorded in SASBDB
@@ -122,7 +122,7 @@ const TEMPERATURE_C = DEFAULT_TEMPERATURE_C   # ASSUMED 25 °C, none recorded in
 # (I ≈ 0.49 M, PEG and glycerol activity effects not modelled; Davies is at the edge of
 # its range there). The result, with each species as its sodium salt (sodium is part of
 # the salt, so no separate "sodium" entry): H₂Cit⁻ 0.78 mM (0.0078), HCit²⁻ 34.28 mM
-# (0.3428), Cit³⁻ 64.94 mM (0.6494), the sum being 100 mM. σ combines σ_PH = 0.1
+# (0.3428), Cit³⁻ 64.94 mM (0.6494), the sum being 100 mM. σ combines σ_pH = 0.1
 # (±0.005 on the Cit³⁻ and HCit²⁻ amounts), 30 % of the Davies shift (±0.011), ±0.02 pK and
 # ±3 °C (smaller): taken as 0.012 M for the two main species and 0.0006 M for H₂Cit⁻.
 # Without the Davies correction (I = 0) the split would be 4.0 / 68.5 / 27.5 mM, so the
@@ -181,7 +181,7 @@ function seedSasdax2()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

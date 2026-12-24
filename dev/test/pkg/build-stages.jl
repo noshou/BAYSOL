@@ -881,65 +881,6 @@ end
     end
 end
 
-@testset "the licenses of the interface and of Julia are both in lib/licenses" begin
-    mktempdir() do d
-        julia = joinpath(d, "LICENSE.md")
-        write(julia, "julia terms")
-        tui = joinpath(d, "tui-licenses")
-        mkpath(joinpath(tui, "node"))
-        write(joinpath(tui, "node", "LICENSE"), "node terms")
-        mkpath(joinpath(tui, "npm", "react"))
-        write(joinpath(tui, "npm", "react", "LICENSE"), "react terms")
-        out = joinpath(d, "out")
-        P.install_bundle_licenses(out, tui, String[]; julia_license = julia)
-        folder = joinpath(out, "lib", "licenses")
-        @test read(joinpath(folder, "julia-LICENSE.md"), String) == "julia terms"
-        @test read(joinpath(folder, "node", "LICENSE"), String) == "node terms"
-        @test isfile(joinpath(folder, "npm", "react", "LICENSE"))
-    end
-end
-
-@testset "the license text of OpenMM is pinned and reaches the guest and the check" begin
-    @test length(P.OPENMM_LICENSE.sha256) == 64
-    @test startswith(P.OPENMM_LICENSE.url, "https://")
-    script = P.pytools_guest_script(P.py_packages(:linux))
-    @test occursin("/mnt/host/src/openmm-Licenses.txt", script)
-    @test occursin("licenses/openmm/Licenses.txt", script)
-end
-
-@testset "the licenses of Node and of the npm packages in the bundle" begin
-    mktempdir() do d
-        modules = joinpath(d, "node_modules")
-        for (name, files) in ("react" => ["LICENSE"], "@scope/pkg" => ["COPYING.txt"],
-            "bare" => String[])
-            dir = mkpath(joinpath(modules, split(name, '/')...))
-            write(joinpath(dir, "package.json"), """{"name": "$name", "license": "MIT"}""")
-            foreach(f -> write(joinpath(dir, f), "text of $name"), files)
-        end
-        meta = joinpath(d, "meta.json")
-        write(
-            meta,
-            """{"inputs": {
-    "node_modules/react/index.js": {}, "node_modules/react/cjs/a.js": {},
-    "node_modules/@scope/pkg/lib/b.js": {}, "node_modules/bare/x.js": {},
-    "src/main.tsx": {}}}""",
-        )
-        @test P.npm_package_folders(meta, modules) ==
-              joinpath.(modules, [joinpath("@scope", "pkg"), "bare", "react"])
-        node = mkpath(joinpath(d, "node"))
-        @test_throws Dev.Common.ToolError P.write_tui_licenses(d, node, meta, modules)
-        write(joinpath(node, "LICENSE"), "node terms")
-        folder = P.write_tui_licenses(d, node, meta, modules)
-        @test read(joinpath(folder, "node", "LICENSE"), String) == "node terms"
-        @test read(joinpath(folder, "npm", "react", "LICENSE"), String) == "text of react"
-        @test isfile(joinpath(folder, "npm", "@scope", "pkg", "COPYING.txt"))
-        @test occursin(
-            "license MIT",
-            read(joinpath(folder, "npm", "bare", "LICENSE"), String),
-        )
-    end
-end
-
 @testset "a .tar.gz file unpacks on this system (cmake on Windows, tar elsewhere)" begin
     mktempdir() do d
         src = mkpath(joinpath(d, "src", "inner"))

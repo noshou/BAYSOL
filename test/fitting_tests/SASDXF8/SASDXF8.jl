@@ -54,7 +54,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH      = 7.4, PH_METER_SIGMA   # SASBDB
+const PH, σ_pH      = 7.4, PH_METER_SIGMA   # SASBDB
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.127   # ≈ 11001 eV, wavelength 1.127 Å
 const TEMPERATURE_C = 25.0   # DEFAULT, unstated (FLAGGED)
 
@@ -65,6 +65,7 @@ const TEMPERATURE_C = 25.0   # DEFAULT, unstated (FLAGGED)
 # 20.4 kJ/mol), the pH taken as set at 22 ± 3 °C (repository convention, notes/buffer-
 # templates.md section 2), Davies-corrected at I ≈ 0.149 M: Na⁺ = 9.07 mM (σ 1.3 mM). Only
 # the counter-ion is modelled. The macromolecules are deliberately NOT solutes.
+# Goldberg et al. (2002), doi:10.1063/1.1416902.
 const SOLUTES = Solute[
     NonBiological(0.02, 0.0004, "hepes"),              # 20 mM HEPES, ±2 %
     # Na⁺ of the NaOH titration (see above)
@@ -122,7 +123,7 @@ function seedSasdxf8(run)
 
     s = BAYSOL.seedModel(
         LocalPathSource(joinpath(_FIXTURE_DIR, run.pdb)), ENERGY_EV, qFit, iFit,
-        σ_fit, PH, σ_PH, SOLUTES;
+        σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

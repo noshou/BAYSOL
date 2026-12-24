@@ -57,7 +57,7 @@ qvalsFit1 = qvalsFit1 ./ NM_INV_PER_ANGSTROM_INV
 # "BUFFER PH-PK: 7.400-7.000" is read as pH 7.4 (standard PBS pH) with the
 # second figure an adjacent (mislabeled) pKa-ish field, not a second pH.
 
-const PH_FIT1, σ_PH_FIT1 = 7.4, PH_METER_SIGMA
+const PH_FIT1, σ_pH_FIT1 = 7.4, PH_METER_SIGMA
 
 const ENERGY_EV_FIT1        = HC_EV_ANGSTROM / 1.5   # ≈ 8266 eV, X33 at (corrected) 1.5 Å
 const TEMPERATURE_C_FIT1    = 10.0             # 10°C, SASBDB metadata
@@ -137,7 +137,7 @@ function seedSasda52Fit1()
 
     s = BAYSOL.seedModel(
         LocalPathSource(_PDB_PATH_FIT1), ENERGY_EV_FIT1, qFit, iFit, σ_fit,
-        PH_FIT1, σ_PH_FIT1, SOLUTES_FIT1;
+        PH_FIT1, σ_pH_FIT1, SOLUTES_FIT1;
         addHydrogens = ADD_HYDROGENS_FIT1, t = TEMPERATURE_C_FIT1,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

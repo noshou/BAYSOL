@@ -209,7 +209,7 @@ function _divergencesSheet(rows)
         Int[r.attempt for r in rows], Int[r.chain for r in rows],
         Int[r.draw for r in rows], String[r.phase for r in rows],
         pcol(1), pcol(2), pcol(3), pcol(4), Float64[r.logπ for r in rows],
-        Float64[r.dLogπ for r in rows], Int[r.steps for r in rows],
+        Float64[r.d_logπ for r in rows], Int[r.steps for r in rows],
         Int[r.depth for r in rows]; frozen = true)
 end
 

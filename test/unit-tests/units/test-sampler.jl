@@ -81,8 +81,8 @@ end
 
 "Log prior of ξ = (ρₑ, δρ₁, δρ₂, δρ₃), written out by hand."
 refLp(ξ, pr) =
-    logpdf(pr.ρₑPrior, ξ[1]) + logpdf(pr.δρ₁Prior, ξ[2]) + logpdf(pr.δρ₂Prior, ξ[3]) +
-    logpdf(pr.δρ₃Prior, ξ[4])
+    logpdf(pr.ρₑ_prior, ξ[1]) + logpdf(pr.δρ₁_prior, ξ[2]) + logpdf(pr.δρ₂_prior, ξ[3]) +
+    logpdf(pr.δρ₃_prior, ξ[4])
 
 """
 Log-likelihood at ξ with c1 profiled: the c1 is taken from `profiledCorrs`,
@@ -102,7 +102,7 @@ a + Σₖ [ln Wₖ + ln uₖ + ln(1 - uₖ)], uₖ = σ(tₖ), W = (12, 12, W₃
 function ref_logπ(θ::NTuple{4,<:Real}, pr, wls, fw)
     lo, hi = BOUNDS_δρ₁₂
     u = map(t -> 1 / (1 + exp(-t)), θ[2:4])
-    L₃, W₃ = pr.δρ₃Prior.μ, pr.δρ₃Prior.σ
+    L₃, W₃ = pr.δρ₃_prior.μ, pr.δρ₃_prior.σ
     W = (hi - lo, hi - lo, W₃)
     ξ = (exp(θ[1]), lo + W[1] * u[1], lo + W[2] * u[2], L₃ + W₃ * u[3])
     corr = θ[1] + sum(log(W[k]) + log(u[k]) + log(1 - u[k]) for k in 1:3)
@@ -118,10 +118,10 @@ end
         @test pr isa FIT.ξ_priors
         ref_ρ = FIT.ρₑ_prior(SMPL_PH, smpl_σ_pH, smplSolutes())
         ref_δρ₁, ref_δρ₂, ref_δρ₃ = FIT.δρ_prior(κ_δρ₁₂, κ_δρ₃, mean(ref_ρ))
-        @test pr.ρₑPrior == ref_ρ
-        @test pr.δρ₁Prior == ref_δρ₁
-        @test pr.δρ₂Prior == ref_δρ₂
-        @test pr.δρ₃Prior == ref_δρ₃
+        @test pr.ρₑ_prior == ref_ρ
+        @test pr.δρ₁_prior == ref_δρ₁
+        @test pr.δρ₂_prior == ref_δρ₂
+        @test pr.δρ₃_prior == ref_δρ₃
     end
 
     @testset "_calc_ξ_priors: κ keywords reach δρ_prior" begin
@@ -132,8 +132,8 @@ end
             κ_δρ₁₂ = 3.0,
             κ_δρ₃ = 7.0,
         )
-        @test sum(params(pr.δρ₁Prior.ρ)) - 2 ≈ 3.0
-        @test sum(params(pr.δρ₃Prior.ρ)) - 2 ≈ 7.0
+        @test sum(params(pr.δρ₁_prior.ρ)) - 2 ≈ 3.0
+        @test sum(params(pr.δρ₃_prior.ρ)) - 2 ≈ 7.0
         @test_throws DomainError FIT._calc_ξ_priors(
             SMPL_PH,
             smpl_σ_pH,
@@ -156,7 +156,7 @@ end
             @test ξ0[1] > 0
             @test BOUNDS_δρ₁₂[1] < ξ0[2] < BOUNDS_δρ₁₂[2] &&
                   BOUNDS_δρ₁₂[1] < ξ0[3] < BOUNDS_δρ₁₂[2]
-            @test pr.δρ₃Prior.μ < ξ0[4] < pr.δρ₃Prior.μ + pr.δρ₃Prior.σ
+            @test pr.δρ₃_prior.μ < ξ0[4] < pr.δρ₃_prior.μ + pr.δρ₃_prior.σ
             @test all(isfinite, ξ0)
         end
     end
@@ -166,10 +166,10 @@ end
         Random.seed!(20_260_921)
         n = 60_000
         draws = [FIT._ξ₀(pr) for _ in 1:n]
-        for (i, μ, σ) in ((1, mean(pr.ρₑPrior), std(pr.ρₑPrior)),
-            (2, mean(pr.δρ₁Prior), std(pr.δρ₁Prior)),
-            (3, mean(pr.δρ₂Prior), std(pr.δρ₂Prior)),
-            (4, mean(pr.δρ₃Prior), std(pr.δρ₃Prior)))
+        for (i, μ, σ) in ((1, mean(pr.ρₑ_prior), std(pr.ρₑ_prior)),
+            (2, mean(pr.δρ₁_prior), std(pr.δρ₁_prior)),
+            (3, mean(pr.δρ₂_prior), std(pr.δρ₂_prior)),
+            (4, mean(pr.δρ₃_prior), std(pr.δρ₃_prior)))
             xs = getindex.(draws, i)
             @test close_(mean(xs), μ; atol = max(6σ / sqrt(n), 1.0e-9))
         end
@@ -180,13 +180,13 @@ end
         pr = smplPriors()
         μ, σ = FIT.θ_prior_moments(pr)
         Random.seed!(20_260_922)
-        for (i, b) in ((2, pr.δρ₁Prior.ρ), (3, pr.δρ₂Prior.ρ), (4, pr.δρ₃Prior.ρ))
+        for (i, b) in ((2, pr.δρ₁_prior.ρ), (3, pr.δρ₂_prior.ρ), (4, pr.δρ₃_prior.ρ))
             u = rand(b, 400_000)
             t = log.(u) .- log1p.(-u)
             @test isapprox(μ[i], mean(t); atol = 0.01)
             @test isapprox(σ[i], std(t); rtol = 0.01)
         end
-        @test μ[1] == pr.ρₑPrior.μ && σ[1] == pr.ρₑPrior.σ
+        @test μ[1] == pr.ρₑ_prior.μ && σ[1] == pr.ρₑ_prior.σ
     end
 
     @testset "_θ_of_w inverts _standardize and the whitening" begin
@@ -274,7 +274,7 @@ end
         @test seed.wls.iObs == iExp
         ξ₀ = Ξ(seed.θ₀, seed.pr)
         @test ξ₀[1] > 0 &&
-              seed.pr.δρ₃Prior.μ < ξ₀[4] < seed.pr.δρ₃Prior.μ + seed.pr.δρ₃Prior.σ
+              seed.pr.δρ₃_prior.μ < ξ₀[4] < seed.pr.δρ₃_prior.μ + seed.pr.δρ₃_prior.σ
         @test_throws DomainError FIT.seedSampler(
             fw,
             iExp,
@@ -296,8 +296,8 @@ end
         seed = FIT.seedSampler(
             fw, iExp, σ_exp, SMPL_PH, smpl_σ_pH, li; pmvFallbackUncert = 10.0,
         )
-        @test std(seed.pr.ρₑPrior) ≈ std(p1) rtol = 1.0e-12
-        @test std(FIT._calc_ξ_priors(SMPL_PH, smpl_σ_pH, li).ρₑPrior) ≈ std(p0)
+        @test std(seed.pr.ρₑ_prior) ≈ std(p1) rtol = 1.0e-12
+        @test std(FIT._calc_ξ_priors(SMPL_PH, smpl_σ_pH, li).ρₑ_prior) ≈ std(p0)
         for bad in (0.0, NaN)
             @test_throws DomainError FIT.ρₑ_prior(
                 SMPL_PH, smpl_σ_pH, li; pmvFallbackUncert = bad,
@@ -375,7 +375,7 @@ end
             @test ξ[1] > 0
             @test BOUNDS_δρ₁₂[1] ≤ ξ[2] ≤ BOUNDS_δρ₁₂[2] &&
                   BOUNDS_δρ₁₂[1] ≤ ξ[3] ≤ BOUNDS_δρ₁₂[2]
-            @test pr.δρ₃Prior.μ ≤ ξ[4] ≤ pr.δρ₃Prior.μ + pr.δρ₃Prior.σ
+            @test pr.δρ₃_prior.μ ≤ ξ[4] ≤ pr.δρ₃_prior.μ + pr.δρ₃_prior.σ
         end
     end
 
@@ -783,7 +783,7 @@ end
             exclVolCorrPad = FIT.EXCL_VOL_CORR_PAD,
         )
         @test sd.θ₀ == s0.θ₀ && sd.pr == s0.pr && sd.c1tab.cs == s0.c1tab.cs
-        @test (s0.pr.δρ₁Prior.μ, s0.pr.δρ₁Prior.σ) == (-10.0, 12.0)
+        @test (s0.pr.δρ₁_prior.μ, s0.pr.δρ₁_prior.σ) == (-10.0, 12.0)
 
         # changed: the supports, the mode, φ_max and the c1 window
         s1 = FIT.seedSampler(
@@ -791,16 +791,16 @@ end
             exclVolCorrBounds = (0.9, 1.2), exclVolCorrPad = 0.025,
         )
         pr = s1.pr
-        @test (pr.δρ₁Prior.μ, pr.δρ₁Prior.σ) == (-6.0, 9.0) &&
-              (pr.δρ₂Prior.μ, pr.δρ₂Prior.σ) == (-6.0, 9.0)
+        @test (pr.δρ₁_prior.μ, pr.δρ₁_prior.σ) == (-6.0, 9.0) &&
+              (pr.δρ₂_prior.μ, pr.δρ₂_prior.σ) == (-6.0, 9.0)
         # the mode of the prior sits where it was asked to
-        α, β = params(pr.δρ₁Prior.ρ)
-        @test pr.δρ₁Prior.μ + pr.δρ₁Prior.σ * (α - 1) / (α + β - 2) ≈ 0.5
+        α, β = params(pr.δρ₁_prior.ρ)
+        @test pr.δρ₁_prior.μ + pr.δρ₁_prior.σ * (α - 1) / (α + β - 2) ≈ 0.5
         # φ_max is the support of δρ₃: its upper end is (φ_max - 1)·ρ̄ₑ/UNIT_OF_δρ
-        ρ̄ = mean(pr.ρₑPrior)
-        top3(p) = p.δρ₃Prior.μ + p.δρ₃Prior.σ
+        ρ̄ = mean(pr.ρₑ_prior)
+        top3(p) = p.δρ₃_prior.μ + p.δρ₃_prior.σ
         @test top3(pr) ≈ (1.1 - 1) * ρ̄ / FIT.UNIT_OF_δρ
-        @test top3(s0.pr) ≈ (FIT.φ_max - 1) * mean(s0.pr.ρₑPrior) / FIT.UNIT_OF_δρ
+        @test top3(s0.pr) ≈ (FIT.φ_max - 1) * mean(s0.pr.ρₑ_prior) / FIT.UNIT_OF_δρ
         c = s1.c1tab
         @test (c.cmin, c.cmax, c.eps) == (0.9, 1.2, 0.025) && c.cs[1] ≈ 0.9 - 0.025
         # the transform follows the support in the prior (and round-trips)

@@ -500,13 +500,19 @@ function pytools_guest_script(packages)::String
             "for f in $oxdna/src/extern/*/LICENSE* $oxdna/src/oxpy/pybind11/LICENSE; do " *
             "d=\$(basename \$(dirname \$f)); " *
             "cp \$f $dist/licenses/oxDNA-libraries/\$d.txt; done",
-            # each package's own license files, as its wheel holds them
+            # each package's own license files, as its wheel holds them; when it holds
+            # none, the License lines of its METADATA (check_licenses needs a text)
             "for d in $site/*.dist-info; do " *
             "n=\$(basename \$d .dist-info); " *
             "case \$n in $skip) continue;; esac; " *
+            "mkdir -p $dist/licenses/\$n; " *
             "for f in \$d/LICENSE* \$d/licenses; do " *
-            "[ -e \$f ] && mkdir -p $dist/licenses/\$n && cp -r \$f $dist/licenses/\$n/; " *
-            "done; done; true",
+            "[ -e \$f ] && cp -r \$f $dist/licenses/\$n/; " *
+            "done; " *
+            "[ -n \"\$(ls $dist/licenses/\$n)\" ] || " *
+            "grep -E '^License(-Expression)?:' \$d/METADATA 2>/dev/null " *
+            "| grep -v UNKNOWN > $dist/licenses/\$n/LICENSE; " *
+            "done; true",
             "mkdir -p /mnt/host/pyvenv/bin",
             "cp /opt/venv/bin/patchelf /mnt/host/pyvenv/bin/patchelf",
         ],
@@ -705,8 +711,40 @@ function check_licenses(dist)::Nothing
     for p in PYTOOLS_LICENSED
         any(startswith(n, p) && n != "$p.txt" for n in names) || push!(lacking, p)
     end
+    # every package folder holds a file with text, not only an empty file
+    for name in (isdir(folder) ? readdir(folder) : String[])
+        path = joinpath(folder, name)
+        name == "oxDNA-libraries" && continue
+        isdir(path) && !has_license_text(path) && push!(lacking, "$name (no text)")
+    end
     need(isempty(lacking), "license files missing in $folder: $(join(lacking, ", "))")
     return nothing
+end
+
+"True when `folder` holds a file with at least one byte, below it."
+function has_license_text(folder)::Bool
+    for (dir, _, files) in walkdir(folder), f in files
+        filesize(joinpath(dir, f)) > 0 && return true
+    end
+    return false
+end
+
+"""
+    metadata_license(info) -> String
+
+The `License:` and `License-Expression:` lines of the METADATA file of the dist-info folder
+`info`, without the lines that say `UNKNOWN`; `""` when none is left. It is the license
+text of a package that ships no license file.
+"""
+function metadata_license(info)::String
+    file = joinpath(info, "METADATA")
+    isfile(file) || return ""
+    lines = [
+        l for l in eachline(file) if
+        (startswith(l, "License:") || startswith(l, "License-Expression:")) &&
+            !occursin("UNKNOWN", l)
+    ]
+    return isempty(lines) ? "" : join(lines, "\n") * "\n"
 end
 
 "Builds the Linux Python tools in [`pytools_rootfs`](@ref) ([`run_in_rootfs`](@ref))."
@@ -838,9 +876,13 @@ function _build_pytools_native(work)
     for info in filter(endswith(".dist-info"), readdir(site; join = true))
         name = splitext(basename(info))[1]
         any(startswith(lowercase(name), p * "-") for p in PYTOOLS_UNSHIPPED) && continue
+        target = mkpath(joinpath(licenses, name))
         for f in readdir(info; join = true)
             (startswith(basename(f), "LICENSE") || basename(f) == "licenses") || continue
-            cp(f, joinpath(mkpath(joinpath(licenses, name)), basename(f)); force = true)
+            cp(f, joinpath(target, basename(f)); force = true)
+        end
+        if isempty(readdir(target))    # no license file: the METADATA names it
+            write(joinpath(target, "LICENSE"), metadata_license(info))
         end
     end
     write(joinpath(licenses, "NOTICE.txt"), pytools_notice())

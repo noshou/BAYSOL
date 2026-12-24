@@ -2,6 +2,12 @@
 
 Turns a heavy-atom structure (a `.cif`, the canonical format) into one with explicit hydrogens, through two external tools run as subprocesses in a CondaPkg-managed Python environment: pdb2pqr (hydrogen placement) and propka3 (per-residue pKa prediction). Both read only legacy `.pdb`, so a `.pdb` exists only inside this module, in a temporary folder, and is deleted after the run (see "From mmCIF to pdb2pqr and back"). It works on files, by path, in the `_structures` store of `MolecularStructure` (or the folder named by `BAYSOL_CACHE`). Generated files are named `<stem>_<tag>_pH<pH>_<ff>_<method>.cif`, with a `.balance` side file, and `<stem>_<tag>_c<k>_<hash>.pka` for PROPKA (one per chunk). A caller that keeps them elsewhere, as the terminal interface does for a project, only has to give Julia that folder. `seedModel` calls it between `resolveStruct` and `loadMolecule`.
 
+References:
+
+- PROPKA3: Olsson et al. (2011), [doi:10.1021/ct100578z](https://doi.org/10.1021/ct100578z)
+- PDB2PQR: Dolinsky et al. (2004), [doi:10.1093/nar/gkh381](https://doi.org/10.1093/nar/gkh381)
+- PDB2PQR web server and AMBER force-field names: Dolinsky et al. (2007), [doi:10.1093/nar/gkm276](https://doi.org/10.1093/nar/gkm276)
+
 A hydrogen is one electron and a volume, and about 13 % of a protein's electrons (C5H8N1.4O1.5 per residue: 60 electrons, 8 hydrogen; about 7 % for nucleic acids). The contrast is the difference of two nearly equal numbers. With `Z` electrons in volume `V` in solvent of density `ρₑ`, the net count is `Z_net = Z − ρₑ V`. A relative error `ε` in `Z` alone changes it by
 
 ```math

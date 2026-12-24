@@ -159,6 +159,9 @@ function macos_scenario(root::AbstractString; installer::AbstractString,
                 " 2>/dev/null | grep -c com.apple.quarantine)\"",
                 "xattr -r " * sq(dest) * " 2>/dev/null | grep com.apple.quarantine | " *
                 "head -n 5 | sed 's/^/MARKED-FILE /'",
+                "xattr -r " * sq(dest) * " 2>/dev/null | grep com.apple.quarantine | " *
+                "head -n 3 | sed 's/: com.apple.quarantine\$//' | " *
+                "while read -r f; do ls -ldO \"\$f\" | sed 's/^/MARKED-MODE /'; done",
                 "test -e " * sq(dl) * " && test -e " * sq(script) * " && echo KEPT",
             ], "\n"),
         function (c, text)
@@ -169,7 +172,10 @@ function macos_scenario(root::AbstractString; installer::AbstractString,
                     m[1] for m in
                     eachmatch(r"MARKED-FILE (.*): com\.apple\.quarantine", text)
                 ]
-                return (false, "the download mark stayed on: " * join(files, ", "))
+                modes = [m[1] for m in eachmatch(r"MARKED-MODE (.*)", text)]
+                detail = isempty(modes) ? "" : " (" * join(modes, "; ") * ")"
+                msg = "the download mark stayed on: " * join(files, ", ")
+                return (false, msg * detail)
             end
             # every executable must be compressed: the installer warns about a file that
             # ditto --hfsCompression and applesauce both left plain, and that fails here

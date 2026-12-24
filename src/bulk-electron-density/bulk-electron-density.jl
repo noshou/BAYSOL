@@ -35,7 +35,8 @@ another temperature
 
 Derived from the multi-temperature series bundled with the tables
 (15-35 °C: sugars, ureas and glycolurils in `sources/extracted_pmv_candidates.tsv`;
-18-40 °C: Chalikian et al. 2001's nucleobases/nucleosides, 10.1016/S0301-4622(01)00200-9,
+18-40 °C: nucleobases and nucleosides of Lee and Chalikian (2001),
+doi:10.1016/S0301-4622(01)00200-9,
 the `other-T` rows of nonbiological.tsv): across those 42 solutes the fractional
 expansibility spans 0.44-2.96 × 10⁻³ K⁻¹ (median 0.82 × 10⁻³), so 3.0 × 10⁻³
 covers every one of them. No electrolyte has multi-temperature data in the
@@ -47,8 +48,9 @@ const PMV_FRACTIONAL_EXPANSIBILITY = 3.0e-3
 Peptide-bond backbone unit (-CH2CONH-, "glycyl") partial molar volume at 25 °C,
 (value, uncertainty) in cm³·mol⁻¹, added once per residue by the protein PMV
 backend. Protein.json's per-residue entries (A, V, L, ... and G's zero) are
-side-chain-only increments relative to glycine (Lee et al. 2008's own
-convention), not absolute residue volumes. Source: Protein.tsv CH2CONH row,
+side-chain-only increments relative to glycine (the convention of
+Lee et al. (2008), doi:10.1016/j.bpc.2008.02.009), not absolute residue
+volumes. Source: Protein.tsv CH2CONH row,
 10.1039/9781782627043-00542.
 """
 const BACKBONE_PMV = (37.4, 0.1)
@@ -236,13 +238,13 @@ const PEG_V0_REL_UNC = 0.01
 
 """
 ϕ° contribution, cm³/mol, of one ethylene oxide
-unit of a Pluronic at 25 °C (Senkow et al. 2002).
+unit of a Pluronic at 25 °C (Senkow et al. (2002), doi:10.1039/b204404h).
 """
 const PLURONIC_EO_V0 = 36.92
 
 """
 ϕ° contribution, cm³/mol, of one propylene oxide
-unit of a Pluronic at 25 °C (Senkow et al. 2002).
+unit of a Pluronic at 25 °C (Senkow et al. (2002), doi:10.1039/b204404h).
 """
 const PLURONIC_PO_V0 = 53.13
 
@@ -300,8 +302,8 @@ tables."
 const GLUCAN_V0_INTERCEPT = 16.6
 
 "Slope, cm³/mol per anhydroglucose unit (0.60 mL/g), of the α-glucan line. The dextran
-measured in 10× PBS at 2.5–25 % (Migliorini 2026) is 5 % higher (102.2), inside
-[`GLUCAN_V0_REL_UNC`](@ref)."
+measured in 10× PBS at 2.5–25 % (Migliorini et al. (2026), arXiv:2604.09373) is 5 %
+higher (102.2), inside [`GLUCAN_V0_REL_UNC`](@ref)."
 const GLUCAN_V0_PER_UNIT = 96.7
 
 "Fractional uncertainty of the α-glucan line."
@@ -309,8 +311,9 @@ const GLUCAN_V0_REL_UNC = 0.04
 
 "Slope, cm³/mol per anhydroglucose unit, of the dextran line
 `GLUCAN_V0_INTERCEPT + DEXTRAN_V0_PER_UNIT·m`. It is the measured partial specific volume
-of dextran 10, 40 and 450 kDa, 0.630 mL/g (Migliorini 2026), × 162.14. Measured dextran
-takes priority over the α-glucan line, which is fitted to maltooligosaccharides."
+of dextran 10, 40 and 450 kDa, 0.630 mL/g (Migliorini et al. (2026), arXiv:2604.09373),
+× 162.14. Measured dextran takes priority over the α-glucan line, which is fitted to
+maltooligosaccharides."
 const DEXTRAN_V0_PER_UNIT = 102.2
 
 """
@@ -320,7 +323,8 @@ three measured molar masses agree within 2 %.
 const DEXTRAN_V0_REL_UNC = 0.02
 
 "Octylphenol ethoxylate (Triton X) ϕ°, cm³/mol, at zero ethylene oxide units, micellar
-state: `V(Triton X-114, 7.5 EO) − 7.5·`[`PLURONIC_EO_V0`](@ref) (Szymczyk & Taraba 2016)."
+state: `V(Triton X-114, 7.5 EO) − 7.5·`[`PLURONIC_EO_V0`](@ref) (Szymczyk and Taraba (2017),
+doi:10.1016/j.chemphys.2016.11.015)."
 const TRITON_V0_BASE = 239.7
 
 "Fractional uncertainty of the Triton scheme: one measured grade, micellar state."
@@ -386,8 +390,8 @@ Fractional uncertainty of the cyclodextrin scheme (residuals ≤ 0.8 % on the th
 const CYCLODEXTRIN_V0_REL_UNC = 0.01
 
 """
-pKa of the peptide carboxyl terminus, Lee et al. 2008
-(10.1016/j.bpc.2008.02.009, `protein/ionization.tsv`, 25 °C).
+pKa of the peptide carboxyl terminus, Lee et al. (2008), doi:10.1016/j.bpc.2008.02.009
+(`protein/ionization.tsv`, 25 °C).
 """
 const PEPTIDE_COOH_PKA = 3.3
 

@@ -9,7 +9,7 @@ include(joinpath(@__DIR__, "..", "testsetup.jl"))
 using BAYSOL.Inference: WLSData, ξ_priors, Θ, Ξ, θ_prior_moments, paramKeys, _lp,
     _ll, _llGradC1, _dllDc1, fixedC1Corrs, _C1Tables, _c1Kinked, _twoBranches, _c1Centre,
     _dLogDensT,
-    _ξOfθ, _θOfξ, _ξ₀, ρₑ_prior, δρ_prior,
+    _ξ_of_θ, _θ_of_ξ, _ξ₀, ρₑ_prior, δρ_prior,
     EXCL_VOL_CORR_BOUNDS, EXCL_VOL_CORR_TOL, C1_KINK_DRAWS
 using BAYSOL.Scattering: forwardCache, ForwardCache
 using BAYSOL.MolecularStructure: MolecularStructure
@@ -162,9 +162,9 @@ end
         @test g ≈ fd rtol = 1.0e-3 atol = 1.0e-4
         # θ <-> ξ round trip carries the real c1
         ξ5 = SVector(C1_ξ..., 1.1)
-        θ = _θOfξ(ξ5, C1_PR, wls, fw, tab)
+        θ = _θ_of_ξ(ξ5, C1_PR, wls, fw, tab)
         @test θ[5] ≈ log((1.1 - C1_LO) / (C1_HI - 1.1)) - t̂ atol = 1.0e-6
-        ξb, t = _ξOfθ(θ, C1_PR, wls, fw, tab)
+        ξb, t = _ξ_of_θ(θ, C1_PR, wls, fw, tab)
         @test ξb ≈ ξ5 rtol = 1.0e-8
         @test t ≈ log((1.1 - C1_LO) / (C1_HI - 1.1)) atol = 1.0e-8
     end

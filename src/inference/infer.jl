@@ -311,7 +311,7 @@ function _infer(
     best = _bestDraw(chains.runs, post)
     if best.ld > sp.logπ + options.basinRestartNats
         tRe = tick()
-        zBest = _standardize(_θOfξ(best.ξ, seed), seed.pr)
+        zBest = _standardize(_θ_of_ξ(best.ξ, seed), seed.pr)
         sp2 = _samplingSpace(
             seed; base = base, extraStarts = [zBest], options = options,
         )

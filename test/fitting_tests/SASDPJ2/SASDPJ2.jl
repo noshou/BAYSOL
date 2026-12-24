@@ -58,7 +58,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH      = 7.52, PH_METER_SIGMA   # SASBDB
+const PH, σ_pH      = 7.52, PH_METER_SIGMA   # SASBDB
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.5   # ≈ 8266 eV, wavelength 1.5 Å
 const TEMPERATURE_C = 5.8   # SASBDB (5.8 °C, FLAGGED)
 
@@ -70,6 +70,7 @@ const TEMPERATURE_C = 5.8   # SASBDB (5.8 °C, FLAGGED)
 # templates.md section 2), Davies-corrected at the self-consistent I ≈ 0.010 M: Na⁺ = 9.58
 # mM; σ combines σ_pH = 0.1, ±3 °C, ±0.02 pK, 30 % of the Davies shift and ±2 % on C (1.3
 # mM). Only the counter-ion is modelled. The RNA is deliberately NOT a solute.
+# Goldberg et al. (2002), doi:10.1063/1.1416902.
 const SOLUTES = Solute[
     NonBiological(0.02, 0.0004, "hepes"),              # 20 mM HEPES, ±2 %
     # Na⁺ of the NaOH titration (see above)
@@ -131,7 +132,7 @@ function seedSasdpj2(run)
 
     s = BAYSOL.seedModel(
         LocalPathSource(joinpath(_FIXTURE_DIR, run.pdb)), ENERGY_EV, qFit, iFit,
-        σ_fit, PH, σ_PH, SOLUTES;
+        σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

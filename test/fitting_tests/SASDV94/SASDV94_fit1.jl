@@ -69,7 +69,7 @@ iExp = Float64.(raw[:, 2])
 # same curve fit against two ab initio DAMMIF/DAMAVER dummy-atom bead
 # reconstructions.
 
-const PH, σ_PH = 7.5, PH_METER_SIGMA   # buffer pH stated directly by SASBDB metadata
+const PH, σ_pH = 7.5, PH_METER_SIGMA   # buffer pH stated directly by SASBDB metadata
 
 # = 10000.0 eV, from λ=0.12398 nm (P12's standard 10 keV setting)
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.2398
@@ -134,7 +134,7 @@ const COMPLEX_MOLARITY_σ = 0.20 * COMPLEX_MOLARITY           # 20% relative
 # °C) = 8.156). The pH is taken as set at room temperature (22 ± 3 °C), which fixes
 # the counter-ion amount whatever the measurement temperature. pK(T) from Goldberg,
 # Kishore & Lennen 2002 (J. Phys. Chem. Ref. Data 31, 231, DOI 10.1063/1.1416902)
-# pK/ΔH/ΔCp; the fraction is Davies-corrected at I ≈ 0.121 M. σ combines σ_PH, ±3 °C,
+# pK/ΔH/ΔCp; the fraction is Davies-corrected at I ≈ 0.121 M. σ combines σ_pH, ±3 °C,
 # ±0.02 pK, 30 % of the Davies shift, and ±2 % on C. Only the counter-ion is modelled;
 # the volume change of the buffer's own (de)protonation is not. Titrant: not stated;
 # HCl for amine bases (Tris, imidazole, histidine), NaOH for Good's buffers.
@@ -181,7 +181,7 @@ function seedSasdv94Fit1()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

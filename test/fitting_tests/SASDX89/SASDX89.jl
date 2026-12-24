@@ -52,7 +52,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH      = 7.4, PH_METER_SIGMA   # SASBDB
+const PH, σ_pH      = 7.4, PH_METER_SIGMA   # SASBDB
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.127   # ≈ 11001 eV, wavelength 1.127 Å
 const TEMPERATURE_C = 10.0   # SASBDB
 
@@ -63,6 +63,7 @@ const TEMPERATURE_C = 10.0   # SASBDB
 # (repository convention, notes/buffer-templates.md section 2), Davies-corrected at the
 # self-consistent I ≈ 0.26 M; σ 6 mM on each salt combines σ_pH = 0.1, ±3 °C, ±0.02 pK, 30
 # % of the Davies shift and ±2 % on C. The macromolecule is deliberately NOT a solute.
+# Goldberg et al. (2002), doi:10.1063/1.1416902.
 const SOLUTES = Solute[
     NonBiological(0.020395, 0.006, "potassium dihydrogen phosphate"), # KH2PO4 at pH 7.4
     NonBiological(0.079601, 0.006, "dipotassium hydrogen phosphate"), # K2HPO4 at pH 7.4
@@ -118,7 +119,7 @@ function seedSasdx89(run)
 
     s = BAYSOL.seedModel(
         LocalPathSource(joinpath(_FIXTURE_DIR, run.pdb)), ENERGY_EV, qFit, iFit,
-        σ_fit, PH, σ_PH, SOLUTES;
+        σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

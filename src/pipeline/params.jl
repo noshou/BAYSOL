@@ -113,6 +113,8 @@ const PLOT_COLOUR_BAND_RESID = (:darkorange, 0.35)
 "Colour of the histogram bars."
 const PLOT_COLOUR_HIST = (:darkorange, 0.6)
 
+# CRYSOL: Svergun et al. (1995), doi:10.1107/s0021889895007047.
+# FoXS: Schneidman-Duhovny et al. (2010), doi:10.1093/nar/gkq461.
 "Colour of the reference curves (CRYSOL, FoXS, …) on a comparison plot."
 const PLOT_COLOUR_REFERENCE = :mediumturquoise
 

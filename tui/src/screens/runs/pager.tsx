@@ -117,7 +117,7 @@ export function useRunWatch(runDir: string, close?: () => void): boolean {
  * and a run deleted while the page is open closes it with `this run was deleted`.
  *
  * @param props.title - the title of the screen (`logs`).
- * @param props.subtitle - what is shown (`run.LOG`, `settings.json`).
+ * @param props.subtitle - what is shown (`run.LOG`, `settings.json`), none when left out.
  * @param props.corner - the corner text (`cornerLabel`).
  * @param props.runDir - the run folder, watched for its deletion.
  * @param props.design - `"blocky"` on the logs pages, `"smooth"` when left out.
@@ -132,7 +132,7 @@ export function useRunWatch(runDir: string, close?: () => void): boolean {
  */
 export function TextPager(props: {
     title: string
-    subtitle: string
+    subtitle?: string
     corner: string | readonly string[]
     runDir: string
     load: () => string

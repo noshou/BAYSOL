@@ -64,8 +64,8 @@ function _statMapSearch!(b::StatBuffer, prob, sp::_SamplingSpace, seconds::Real,
         foreach(text,
             fmtDiagHeader(label, prob.nQ, prob.nAtoms, prob.lMax, EXCL_VOL_CORR_TOL))
         text(
-            fmtDiagSupport(pr.δρ₃Prior.μ, pr.δρ₃Prior.μ + pr.δρ₃Prior.σ,
-                pr.δρ₁Prior.μ, pr.δρ₁Prior.μ + pr.δρ₁Prior.σ),
+            fmtDiagSupport(pr.δρ₃_prior.μ, pr.δρ₃_prior.μ + pr.δρ₃_prior.σ,
+                pr.δρ₁_prior.μ, pr.δρ₁_prior.μ + pr.δρ₁_prior.σ),
         )
         statSection!(b, "map search")
     else
@@ -130,7 +130,7 @@ end
 
 """
 The divergent draws of the run, one row each, in the order the attempts recorded them. Each
-row is a `NamedTuple` `(; attempt, chain, draw, phase, xi, logπ, dLogπ, steps, depth)`:
+row is a `NamedTuple` `(; attempt, chain, draw, phase, xi, logπ, d_logπ, steps, depth)`:
 the draw's iteration within its chain, its `phase` (`warm-up` or `sampling`), the first four
 coordinates of ξ, log π, and log π minus the median log π of the chain's sampling draws (of
 all its draws if it has none). It also gives the leapfrog steps and the tree depth of the
@@ -163,7 +163,7 @@ function _statDivergences!(b::StatBuffer, runs, nAdapt::Integer)
                 (; attempt = k, chain = r.k, draw = i,
                     phase = i ≤ nAdapt ? "warm-up" : "sampling",
                     xi = Float64[r.ξ[i][j] for j in 1:min(4, length(r.ξ[i]))],
-                    logπ = ld[i], dLogπ = ld[i] - med, steps = st[i].n_steps,
+                    logπ = ld[i], d_logπ = ld[i] - med, steps = st[i].n_steps,
                     depth = st[i].tree_depth),
             )
         end
@@ -281,7 +281,7 @@ function _statChains!(b::StatBuffer, pr, sp::_SamplingSpace{N}, runs,
     W =
         haveW ? reduce(hcat, [t.ws[i] for (r, t) in zip(kept, tallies) for i in post(r)]) :
         zeros(N, 0)
-    εReached = isempty(kept) ? NaN : mean(last(r.stats).step_size for r in kept)
+    ε_reached = isempty(kept) ? NaN : mean(last(r.stats).step_size for r in kept)
     ε0s = filter(isfinite, [r.ε0 for r in kept])
     ε0 = isempty(ε0s) ? NaN : mean(ε0s)
     # the index into `ex.pk` of chain k, if it is pooled
@@ -298,7 +298,7 @@ function _statChains!(b::StatBuffer, pr, sp::_SamplingSpace{N}, runs,
         steps = getproperty.(ps, :n_steps)
         depth = getproperty.(ps, :tree_depth)
         text(
-            fmtDiagNuts(maximum(r.seconds for r in runs), ε0, εReached, mean(steps),
+            fmtDiagNuts(maximum(r.seconds for r in runs), ε0, ε_reached, mean(steps),
                 mean(depth), mean(depth .>= 10), count(s -> s.numerical_error, ps)),
         )
         if all(r -> length(r.stats) == nSamples, kept)
@@ -424,9 +424,9 @@ function _statChains!(b::StatBuffer, pr, sp::_SamplingSpace{N}, runs,
     # distance to the prior bounds: the first four coordinates, and c1 if it is sampled
     part() do
         statSection!(b, "bounds")
-        bnd = Any[(0.0, Inf), (pr.δρ₁Prior.μ, pr.δρ₁Prior.μ + pr.δρ₁Prior.σ),
-            (pr.δρ₂Prior.μ, pr.δρ₂Prior.μ + pr.δρ₂Prior.σ),
-            (pr.δρ₃Prior.μ, pr.δρ₃Prior.μ + pr.δρ₃Prior.σ)]
+        bnd = Any[(0.0, Inf), (pr.δρ₁_prior.μ, pr.δρ₁_prior.μ + pr.δρ₁_prior.σ),
+            (pr.δρ₂_prior.μ, pr.δρ₂_prior.μ + pr.δρ₂_prior.σ),
+            (pr.δρ₃_prior.μ, pr.δρ₃_prior.μ + pr.δρ₃_prior.σ)]
         N > 4 && ex !== nothing && push!(bnd, (ex.cmin, ex.cmax))
         rows = Vector{Any}[]
         for j in 1:min(N, length(bnd))
@@ -502,7 +502,7 @@ function _statChains!(b::StatBuffer, pr, sp::_SamplingSpace{N}, runs,
                         Float64[];
                     isempty(λ) ? [NaN, NaN] : 2 ./ sqrt.([maximum(λ), median(λ)])
                 ),
-                εReached),
+                ε_reached),
         )
         return nothing
     end
@@ -615,7 +615,7 @@ function _statChains!(b::StatBuffer, pr, sp::_SamplingSpace{N}, runs,
         nLfPost = isempty(ps) ? 0 : sum(getproperty.(ps, :n_steps))
         essMin = _worstEss(d.ess)
         statRow!(b, "stepSizeInitial", ε0)
-        statRow!(b, "stepSizeReached", εReached)
+        statRow!(b, "stepSizeReached", ε_reached)
         statRow!(b, "leapfrogTotal", nLfAll)
         statRow!(b, "leapfrogSampling", nLfPost)
         statRow!(

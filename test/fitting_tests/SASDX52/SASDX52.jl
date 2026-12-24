@@ -68,7 +68,7 @@ iExp = Float64.(raw[:, 2])
 #                 synthetase FadD5 from the mce1 operon of Mycobacterium
 #                 tuberculosis", Biochem Biophys Res Commun 769:151960.
 
-const PH, σ_PH = 7.5, PH_METER_SIGMA   # [SASBDB]; σ not stated by SASBDB
+const PH, σ_pH = 7.5, PH_METER_SIGMA   # [SASBDB]; σ not stated by SASBDB
 
 # [SASBDB] wavelength 0.09537 nm = 0.9537 Å => energy = hc/λ ≈ 13000.3 eV
 # (hc = 12398.42 eV·Å).
@@ -123,7 +123,7 @@ const FADD5_MOLARITY_σ = MOLARITY_REL_SIGMA * FADD5_MOLARITY   # σ not stated 
 # (pK(22 °C) = 7.6). The pH is taken as set at room temperature (22 ± 3 °C), which fixes
 # the counter-ion amount whatever the measurement temperature. pK(T) from Goldberg,
 # Kishore & Lennen 2002 (J. Phys. Chem. Ref. Data 31, 231, DOI 10.1063/1.1416902)
-# pK/ΔH/ΔCp; the fraction is Davies-corrected at I ≈ 0.525 M. σ combines σ_PH, ±3 °C,
+# pK/ΔH/ΔCp; the fraction is Davies-corrected at I ≈ 0.525 M. σ combines σ_pH, ±3 °C,
 # ±0.02 pK, 30 % of the Davies shift, and ±2 % on C. Only the counter-ion is modelled; the
 # volume change of the buffer's own (de)protonation is not. Titrant: not stated; HCl for
 # amine bases (Tris, imidazole, histidine), NaOH for Good's buffers.
@@ -171,7 +171,7 @@ function seedSasdx52()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

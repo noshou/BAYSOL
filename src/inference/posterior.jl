@@ -7,7 +7,7 @@ Log-likelihood of the data at a given ξ = (ρₑ, δρ₁, δρ₂, δρ₃). T
 fitted as `I_calc = scale·yModel + bkgrndCorr`. (scale, `bkgrndCorr`) sit at their weighted
 least-squares optimum, which gives the profile log-likelihood [`wlsProfLl`](@ref):
 
-    -½χ² - ½ Σln(σᵢ²) - ½n·ln(2π)
+    -½χ² - ½ Σᵢ ln σᵢ² - ½n·ln(2π)
 
 # Arguments
 -   `wls::WLSData`: precomputed data-only weighted sums over (`iExp`, `σ_exp`),
@@ -87,10 +87,10 @@ Log prior density of ξ = (ρₑ, δρ₁, δρ₂, δρ₃) in ξ-space. The δ
 carry their own −ln W terms.
 """
 _lp(ξ::SVector{4,<:Real}, p::ξ_priors) =
-    logpdf(p.ρₑPrior, ξ[1]) +
-    logpdf(p.δρ₁Prior, ξ[2]) +
-    logpdf(p.δρ₂Prior, ξ[3]) +
-    logpdf(p.δρ₃Prior, ξ[4])
+    logpdf(p.ρₑ_prior, ξ[1]) +
+    logpdf(p.δρ₁_prior, ξ[2]) +
+    logpdf(p.δρ₂_prior, ξ[3]) +
+    logpdf(p.δρ₃_prior, ξ[4])
 
 """
 [`_lp`](@ref) of the five-parameter ξ = (ρₑ, δρ₁, δρ₂, δρ₃, c1). The c1 term is the
@@ -100,7 +100,7 @@ _lp(ξ::SVector{5,<:Real}, p::ξ_priors) =
     _lp(SVector{4}(ξ[1], ξ[2], ξ[3], ξ[4]), p) + logpdf(p.c1Prior, ξ[5])
 
 """
-    _ξOfθ(θ, p, wls, fw, tab) -> (ξ, t)
+    _ξ_of_θ(θ, p, wls, fw, tab) -> (ξ, t)
 
 NUTS's θ back to physical ξ for the five-parameter run. Its last coordinate is the c1 shift
 z = t − t̂(ξ₄) ([`_c1Centre`](@ref)): ξ₄ = Ξ(θ₁..₄), t = t̂(ξ₄) + z, and c1 = lo + W·σ(t).
@@ -113,7 +113,7 @@ The four-parameter θ has no shift and maps through [`Ξ`](@ref).
 # Exceptions
 - `WLSError`: as [`_c1Centre`](@ref).
 """
-function _ξOfθ(
+function _ξ_of_θ(
     θ::SVector{5,<:Real}, p::ξ_priors, wls::WLSData, fw::ForwardCache, tab::_C1Tables,
 )
     θ4 = SVector{4}(θ[1], θ[2], θ[3], θ[4])
@@ -122,24 +122,24 @@ function _ξOfθ(
     return Ξ(SVector{5}(θ4..., t), p), t
 end
 
-_ξOfθ(θ::SVector{4,<:Real}, p::ξ_priors, ::WLSData, ::ForwardCache, ::_C1Tables) =
+_ξ_of_θ(θ::SVector{4,<:Real}, p::ξ_priors, ::WLSData, ::ForwardCache, ::_C1Tables) =
     (Ξ(θ, p), nothing)
 
 """
-[`_ξOfθ`](@ref) of a seed, `ξ` only.
+[`_ξ_of_θ`](@ref) of a seed, `ξ` only.
 """
-_ξOfθ(θ::SVector, seed::Seed) = _ξOfθ(θ, seed.pr, seed.wls, seed.fw, seed.c1tab)[1]
+_ξ_of_θ(θ::SVector, seed::Seed) = _ξ_of_θ(θ, seed.pr, seed.wls, seed.fw, seed.c1tab)[1]
 
 """
-    _θOfξ(ξ, p, wls, fw, tab) -> θ
+    _θ_of_ξ(ξ, p, wls, fw, tab) -> θ
 
-The inverse of [`_ξOfθ`](@ref): ξ to NUTS's θ. For five parameters, c1 becomes the shift
+The inverse of [`_ξ_of_θ`](@ref): ξ to NUTS's θ. For five parameters, c1 becomes the shift
 z = logit((c1 − lo)/W) − t̂(ξ₄). For four, it is [`Θ`](@ref).
 
 # Exceptions
 - `WLSError`: as [`_c1Centre`](@ref).
 """
-function _θOfξ(
+function _θ_of_ξ(
     ξ::SVector{5,<:Real}, p::ξ_priors, wls::WLSData, fw::ForwardCache, tab::_C1Tables,
 )
     ξ4 = SVector{4}(ξ[1], ξ[2], ξ[3], ξ[4])
@@ -149,10 +149,10 @@ function _θOfξ(
     return SVector{5}(θ4..., t - _c1Centre(wls, ξ4, fw, tab, lo, hi - lo))
 end
 
-_θOfξ(ξ::SVector{4,<:Real}, p::ξ_priors, ::WLSData, ::ForwardCache, ::_C1Tables) =
+_θ_of_ξ(ξ::SVector{4,<:Real}, p::ξ_priors, ::WLSData, ::ForwardCache, ::_C1Tables) =
     Θ(ξ, p)[1]
 
-_θOfξ(ξ::SVector, seed::Seed) = _θOfξ(ξ, seed.pr, seed.wls, seed.fw, seed.c1tab)
+_θ_of_ξ(ξ::SVector, seed::Seed) = _θ_of_ξ(ξ, seed.pr, seed.wls, seed.fw, seed.c1tab)
 
 """
 Log-posterior in θ-space: `log π(θ) = _lp(ξ(θ), p) + _ll(wls, ξ(θ), fw) + logjac(θ)`.
@@ -192,7 +192,7 @@ function _logπ(
     c1Tol::Float64 = EXCL_VOL_CORR_TOL,
 )
     tb = tab === nothing ? _C1Tables(fw) : tab
-    ξ, t = _ξOfθ(θ, p, wls, fw, tb)
+    ξ, t = _ξ_of_θ(θ, p, wls, fw, tb)
     θt = SVector{5}(θ[1], θ[2], θ[3], θ[4], t)
     return _lp(ξ, p) + _ll(wls, ξ, fw; tab = tb, c1Tol = c1Tol) + logjac(θt, p)
 end
@@ -291,7 +291,7 @@ function sampleC1(seed::Seed{T,4}) where {T}
     pad = seed.c1tab.eps
     pr = withC1Prior(seed.pr, seed.c1tab.cmin - pad, seed.c1tab.cmax + pad)
     ξ₀ = _ξ₀(pr, Val(5), stream(RNG_SEED % UInt64, _RNG_INITIAL_POINT, 0))
-    θ₀ = _θOfξ(ξ₀, pr, seed.wls, seed.fw, seed.c1tab)
+    θ₀ = _θ_of_ξ(ξ₀, pr, seed.wls, seed.fw, seed.c1tab)
     return Seed(pr, θ₀, seed.fw, seed.wls, seed.timing, seed.c1tab, seed.shannon)
 end
 
@@ -532,7 +532,7 @@ function _chainRunner(seed::Seed{<:Real,N}, sp, nSamples::Int64,
                     rng, hamiltonian, kernel, copy(w₀), nSamples, adaptor, nAdapt,
                     iterationDone, showProgress,
                 )
-                ξs = [_ξOfθ(_θ_of_w(SVector{N,Float64}(s...), sp), seed) for s in ws]
+                ξs = [_ξ_of_θ(_θ_of_w(SVector{N,Float64}(s...), sp), seed) for s in ws]
                 if watch
                     kinked[] && throw(KinkDetected())
                     checked[] < nPost && kinkCheck(ξs[(nAdapt+1):end])

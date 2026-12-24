@@ -84,7 +84,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH      = 6.5, PH_METER_SIGMA
+const PH, σ_pH      = 6.5, PH_METER_SIGMA
 const ENERGY_EV     = 8040.5   # eV, the stated X-ray energy (8.0405 keV, Cu K-alpha)
 const TEMPERATURE_C = 5.0
 
@@ -96,7 +96,7 @@ const TEMPERATURE_C = 5.0
 # = 13.475 mM (the same calculation reproduces the Na⁺ of SASDF42 and SASDRJ8). Titrant:
 # not stated; NaOH for Good's buffers. The pH is taken as set at room temperature (22 ± 3
 # °C), which fixes the counter-ion amount whatever the measurement temperature (here 5
-# °C). σ combines σ_PH, ±3 °C (±0.027 pK), ±0.02 pK, 30 % of the Davies shift and ±2 % on
+# °C). σ combines σ_pH, ±3 °C (±0.027 pK), ±0.02 pK, 30 % of the Davies shift and ±2 % on
 # C, as in SASDF42. Only the counter-ion is modelled; the volume change of the buffer's
 # own (de)protonation is not. DTT is taken as the neutral molecule. Every solute below is
 # in the bundled tables.
@@ -159,7 +159,7 @@ function seedSasdm63(run)
 
     s = BAYSOL.seedModel(
         LocalPathSource(joinpath(_FIXTURE_DIR, run.pdb)), ENERGY_EV, qFit, iFit,
-        σ_fit, PH, σ_PH, SOLUTES;
+        σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

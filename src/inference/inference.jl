@@ -54,8 +54,8 @@ const RHAT_OK = 1.01
 
 """
 The bulk and tail effective sample sizes must both be strictly above this to count as
-converged (Vehtari et al. 2021). Otherwise the run is retried. If it is still below, a
-[`NotConvergedError`](@ref) is thrown.
+converged (Vehtari et al. (2021), doi:10.1214/20-ba1221). Otherwise the run is retried.
+If it is still below, a [`NotConvergedError`](@ref) is thrown.
 """
 const ESS_MIN = 400.0
 
@@ -181,16 +181,16 @@ const BoundedBeta = LocationScale{Float64,Continuous,Beta{Float64}}
 
 """
 Physical prior distributions over ξ = (ρₑ, δρ₁, δρ₂, δρ₃). δρ₃'s bounds are fixed at the
-mean of `ρₑPrior` (see [`_δρ₃_prior`](@ref)). The field `c1Prior` is the prior of the
+mean of `ρₑ_prior` (see [`_δρ₃_prior`](@ref)). The field `c1Prior` is the prior of the
 excluded-volume correction c1: any bounded continuous distribution, built by the function
 `c1Prior`. It is used only when c1 is sampled as a fifth parameter, the fallback for a
 kinked c1 profile (see `runModel`).
 """
 struct ξ_priors
-    ρₑPrior::LogNormal{Float64}
-    δρ₁Prior::BoundedBeta
-    δρ₂Prior::BoundedBeta
-    δρ₃Prior::BoundedBeta
+    ρₑ_prior::LogNormal{Float64}
+    δρ₁_prior::BoundedBeta
+    δρ₂_prior::BoundedBeta
+    δρ₃_prior::BoundedBeta
     c1Prior::ContinuousUnivariateDistribution
 end
 ξ_priors(ρₑ, δρ₁, δρ₂, δρ₃) =

@@ -49,7 +49,7 @@ checkQAngstrom(qvals)
 # curve is the depositor's Pepsi-SAXS fit (header "Dro: Rg: Vol: Chi^2: 1.143"; entry
 # χ² 1.224; columns q, I_exp, σ, I_fit).
 
-const PH, σ_PH = 6.5, PH_METER_SIGMA
+const PH, σ_pH = 6.5, PH_METER_SIGMA
 
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.24   # ≈ 9999 eV, from the stated 0.124 nm
 const TEMPERATURE_C = 20.0                    # 20 °C, SASBDB (cell)
@@ -58,7 +58,7 @@ const TEMPERATURE_C = 20.0                    # 20 °C, SASBDB (cell)
 # phosphate" is a mix of KH2PO4 and K2HPO4 at pH 6.5: the HPO4²⁻ fraction is 0.320 (pK2
 # from Goldberg, Kishore & Lennen 2002, J. Phys. Chem. Ref. Data 31, 231, DOI
 # 10.1063/1.1416902; 7.198, ΔH 3.6 kJ/mol, ΔCp −230 J/K/mol) at 22 °C (pH set at room
-# temperature), Davies-corrected at I ≈ 0.191 M. σ combines σ_PH, ±3 °C, ±0.02 pK, 30 % of
+# temperature), Davies-corrected at I ≈ 0.191 M. σ combines σ_pH, ±3 °C, ±0.02 pK, 30 % of
 # the Davies shift and ±2 % on C. Same treatment as SASDVX2. TCEP (usually supplied as
 # the hydrochloride, which acidifies the stock) is taken as the neutral molecule; no
 # titrant counter-ion is added.
@@ -111,7 +111,7 @@ function seedSasdpn6Fit1()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

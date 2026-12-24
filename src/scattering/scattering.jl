@@ -38,13 +38,13 @@
     exp(i q·r) has an exact expansion (the Rayleigh expansion) in terms
     of spherical Bessel functions `j_l` and spherical harmonics `Y_lm`:
 
-        exp(i q·r) = 4π * `Σ_l` `Σ_m` i^l * `j_l`(q r) * `Y_lm(q_hat)` * conj(`Y_lm(r_hat)`)
+        exp(i q·r) = 4π * `Σ_l` `Σ_m` i^l * `j_l`(q r) * `Y_lm(q̂)` * conj(`Y_lm(r̂)`)
 
-    where `q_hat`, `r_hat` are unit vectors and r = |r|.
+    where `q̂`, `r̂` are unit vectors and r = |r|.
 
     Substitute this into A(q) and swap the order of the atom-sum and the (l,m)-sum:
 
-        A(q) = 4π * `Σ_l` `Σ_m` i^l * `Y_lm(q_hat)` * `B_lm(q)`
+        A(q) = 4π * `Σ_l` `Σ_m` i^l * `Y_lm(q̂)` * `B_lm(q)`
 
     where:
 
@@ -54,12 +54,15 @@
     scattering amplitude A(q). Squaring A(q) gives:
 
         |A(q)|² =  (4π)² * `Σ_{l,m}` `Σ_{l',m'}` i^l*(-i)^l'
-                    * `Y_lm(q_hat)` * conj(`Y_l'm'(q_hat)`)
+                    * `Y_lm(q̂)` * conj(`Y_l′m′(q̂)`)
                     * `B_lm(q)` * conj(`B_l'm'(q)`)
 
-    Averaging over orientation means averaging over the direction `q_hat`.
-    `Y_lm` is orthonormal on the sphere, so ∫`dΩ_q_hat` `Y_lm(q_hat)`*conj(`Y_l'm'(q_hat)`)
-    is 1 when (l,m)=(l',m') and 0 otherwise, collapsing the double sum to a single sum.
+    Averaging over orientation means averaging over the direction q̂. `Y_lm` is
+    orthonormal on the unit sphere S²:
+
+        ∫_{S²} `Y_lm(q̂)` conj(`Y_l′m′(q̂)`) dΩ = δ_ll′ δ_mm′
+
+    so the double sum collapses to a single sum.
     On the surviving l=l' diagonal the phase factor is i^l*(-i)^l = (i*(-i))^l = 1^l = 1.
     What survives is:
 

@@ -4,8 +4,9 @@
 
 """
 Convergence statistics of the post-warm-up draws, from MCMCDiagnosticTools.jl (Vehtari et
-al., 2021). They are the rank-normalized split R̂ (the larger of its location and its folded
-scale-and-tail versions), the bulk ESS, and the tail ESS for the 5 % and 95 % quantiles.
+al., 2021, doi:10.1214/20-ba1221). They are the rank-normalized split R̂ (the larger of its
+location and its folded scale-and-tail versions), the bulk ESS, and the tail ESS for the
+5 % and 95 % quantiles.
 Each chain is split in halves first, so a drifting chain shows up as two halves that
 disagree.
 

@@ -43,8 +43,13 @@ export function thirdPartyText(env: NodeJS.ProcessEnv = process.env): string {
     const walk = (root: string, dir: string): void => {
         for (const name of readdirSync(dir).sort()) {
             const path = join(dir, name)
-            if (statSync(path).isDirectory()) walk(root, path)
-            else files.push([root, path])
+            try {
+                if (statSync(path).isDirectory()) walk(root, path)
+                else files.push([root, path])
+            } catch {
+                // a broken link: its name still shows, with the reason
+                files.push([root, path])
+            }
         }
     }
     for (const folder of folders) walk(folder, folder)
@@ -53,8 +58,13 @@ export function thirdPartyText(env: NodeJS.ProcessEnv = process.env): string {
     files.sort((a, b) => notice(a) - notice(b))
     return files
         .map(([folder, path]) => {
-            const text = readFileSync(path, "utf8").replace(/\r\n/g, "\n").trimEnd()
             const name = relative(folder, path).replace(/\\/g, "/")
+            let text: string
+            try {
+                text = readFileSync(path, "utf8").replace(/\r\n/g, "\n").trimEnd()
+            } catch (error) {
+                text = `(this file cannot be read: ${(error as Error).message})`
+            }
             return `${"=".repeat(8)} ${name} ${"=".repeat(8)}\n\n${text}`
         })
         .join("\n\n")
@@ -89,8 +99,8 @@ const THIRD_PARTY_WARRANTY = [
     "Each of these programs has its own license and its own disclaimer of warranty.",
     "The authors of BAYSOL give no warranty for them. Sections 15 to 17 above apply to",
     "them, to the extent that the law permits, and the terms of each license also apply.",
-    "The license texts are in the package. To read them, open the main menu and type",
-    "`show licenses`.",
+    "The license texts are in the package. To read them, open the main menu and press",
+    "shift+show+l.",
 ].join("\n")
 
 /**

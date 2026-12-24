@@ -55,25 +55,28 @@ seeds 8, 9 and 10 converged. A second run repeated them (ok, seed 0 failed again
 The runners of Linux arm64 are of two kinds, so the processor is pinned (one code target,
 one BLAS kernel); under that pin a search of seeds 0 to 11 on SASDJ66 and SASDP74 passed
 seeds 1, 2, 6, 7, 8, 9 and 11, and a search of seeds 0 to 7 on SASDX52 and SASDTV4 passed
-seeds 0, 1, 2 and 5: Linux arm64 takes seed 1 for all four fits (seed 1 took 375 s for
-SASDX52 and SASDTV4). Every other system keeps the default. SASDAP8 needed another
-seed ([`SASDAP8_FIT_SEED`](@ref)). With the environment variable `BAYSOL_FIT_SEED` set
-to an integer, that seed is used instead on every CPU (see [`fitSeed`](@ref)).
+seeds 0, 1, 2 and 5. The package image of the restored precompile workload (commit
+8351f028) then changed the numbers of those four fits on Linux arm64 only: seeds 1, 2
+and 6 failed with the workload (R̂ about 1.9), and a search of seeds 0 to 11 on all four
+fits (2026-12-24) passed only seed 0, the default (1207.7 s), which a second run repeated
+(2026-12-24). Linux arm64 takes the default seed again. Every other system keeps its
+own seed. SASDAP8 needed another seed ([`SASDAP8_FIT_SEED`](@ref)). With the
+environment variable `BAYSOL_FIT_SEED` set to an integer, that seed is used instead on
+every CPU (see [`fitSeed`](@ref)).
 """
 const MARGINAL_FIT_SEED = fitSeed(
     BAYSOL.Platform.ismacosx64() ? 4 :
     BAYSOL.Platform.islinuxx64() ? 4 :
-    BAYSOL.Platform.islinuxarm64() ? 1 : BAYSOL.Inference.RNG_SEED)
+    BAYSOL.Inference.RNG_SEED)
 
 """
-The `rngSeed` of SASDTV4 (a ladder entry with split chains): the default seed
-everywhere but on Linux arm64, where the default seed 0 ended `ladder exhausted`
-on 2026-12-22 (R̂ 1.23, bulk ESS 6) and seed 1 passed in a seed search (see
+The `rngSeed` of SASDTV4 (a ladder entry with split chains): the default seed on every
+system. On Linux arm64 the default seed 0 ended `ladder exhausted` on 2026-12-22 (R̂ 1.23,
+bulk ESS 6) before the precompile workload was restored; with it, seed 0 passes (see
 [`MARGINAL_FIT_SEED`](@ref)). With the environment variable `BAYSOL_FIT_SEED` set
 to an integer, that seed is used instead on every CPU (see [`fitSeed`](@ref)).
 """
-const SASDTV4_FIT_SEED = fitSeed(
-    BAYSOL.Platform.islinuxarm64() ? 1 : BAYSOL.Inference.RNG_SEED)
+const SASDTV4_FIT_SEED = fitSeed(BAYSOL.Inference.RNG_SEED)
 
 """
 The `rngSeed` of SASDAP8, a marginal entry: its seed 0 passes on arm64 and Linux. On
@@ -148,14 +151,14 @@ run (tail ESS 348) and passed in another, so it is not stable there. A seed sear
 seeds 0 and 6 failed; seeds 2, 3, 4, 5, 7, 8, 9 and 10 passed. A second run passed seeds
 3, 4 and 5 again. Seed 4 passed three times (15 to 43 s). With the processor pinned
 (2026-12-22) seed 4 failed, and a search of seeds 0 to 7 passed seeds 0, 1, 2 and 5:
-Linux arm64 takes seed 1. Every other system keeps the default.
-With the environment variable `BAYSOL_FIT_SEED` set to an integer, that seed is used
-instead on every CPU (see [`fitSeed`](@ref)).
+With the restored precompile workload (2026-12-24) seeds 1 and 2 no longer pass there
+and seed 0 does (two runs): Linux arm64 takes the default. Every other system keeps
+its own seed. With the environment variable `BAYSOL_FIT_SEED` set to an integer, that
+seed is used instead on every CPU (see [`fitSeed`](@ref)).
 """
 const SASDX52_FIT_SEED = fitSeed(
     BAYSOL.Platform.iswindows() ? 1 :
-    BAYSOL.Platform.ismacosarm64() ? 1 :
-    BAYSOL.Platform.islinuxarm64() ? 1 : BAYSOL.Inference.RNG_SEED)
+    BAYSOL.Platform.ismacosarm64() ? 1 : BAYSOL.Inference.RNG_SEED)
 
 """
 The `rngSeed` of SASDP74, a divergent entry: on the GitHub runner for Linux x86_64
@@ -164,14 +167,14 @@ Windows x86_64 take seed 2. On the macOS x86_64 runner (2026-12-15) seeds 0 and 
 ended `ladder exhausted` and seeds 2 to 5 converged: it takes seed 2 too. On the
 Linux arm64 runner (2026-12-22, one code target and one BLAS kernel) seed 0 ended
 `ladder exhausted` (2.89 % divergent); a search of seeds 0 to 11 passed seeds 1,
-2, 6, 7, 8, 9 and 11 and failed seeds 0, 3, 4, 5 and 10: it takes seed 1. Every
-other system keeps the default. With `BAYSOL_FIT_SEED` set to an integer, that
-seed is used instead on every CPU (see [`fitSeed`](@ref)).
+2, 6, 7, 8, 9 and 11 and failed seeds 0, 3, 4, 5 and 10. With the restored precompile
+workload (2026-12-24) a search of seeds 0 to 11 passed only seed 0 there, in two runs:
+Linux arm64 takes the default. Every other system keeps the default. With
+`BAYSOL_FIT_SEED` set to an integer, that seed is used instead on every CPU (see
+[`fitSeed`](@ref)).
 """
 const SASDP74_FIT_SEED = fitSeed(
-    BAYSOL.Platform.isx64() ? 2 :
-    BAYSOL.Platform.islinuxarm64() ? 1 :
-    BAYSOL.Inference.RNG_SEED)
+    BAYSOL.Platform.isx64() ? 2 : BAYSOL.Inference.RNG_SEED)
 
 # ---------------------------------------------------------------------------
 #                     Solution-condition uncertainty defaults

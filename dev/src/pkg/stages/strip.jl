@@ -2,6 +2,8 @@
 
 # Stripping the bundle with llvm-strip, its load checks, signing and the bundle stage.
 
+using TOML
+
 # --- strip: the symbols of the bundle's own copies
 
 "The one strip program, LLVM's: it reads ELF, Mach-O and PE, so no system needs another."
@@ -659,18 +661,108 @@ function install_runtime_licenses(
 end
 
 """
-    install_bundle_licenses(out, tui_licenses, libraries; julia_license)
+    julia_package_folder(name, entry, manifest_dir, depots) -> Union{String,Nothing}
+
+The source folder of one package of a Julia manifest: the `path` of a package in
+development (relative to `manifest_dir`), or the folder of its registered version in the
+first depot of `depots` that holds it (`packages/NAME/<slug>`). `nothing` when neither
+is in the manifest or on disk.
+"""
+function julia_package_folder(name, entry, manifest_dir, depots)
+    haskey(entry, "path") && return normpath(joinpath(manifest_dir, entry["path"]))
+    (haskey(entry, "uuid") && haskey(entry, "git-tree-sha1")) || return nothing
+    slug = Base.version_slug(
+        Base.UUID(entry["uuid"]),
+        Base.SHA1(entry["git-tree-sha1"]),
+    )
+    for depot in depots
+        folder = joinpath(depot, "packages", name, slug)
+        isdir(folder) && return folder
+    end
+    return nothing
+end
+
+"""
+    install_julia_licenses(out, manifests; depots) -> Vector{String}
+
+Copies the `LICENSE*` and `COPYING*` files of every package of the Julia manifests
+`manifests` into `<out>/lib/licenses/julia/NAME/`, one folder for each package name. The
+standard libraries are skipped: the license of Julia covers them. Every package is
+checked first.
+
+# Returns
+The names of the packages that were copied.
+
+# Exceptions
+`ToolError` that lists every package with no license file, or with no folder in the
+depots, before anything is copied.
+"""
+function install_julia_licenses(out, manifests; depots = DEPOT_PATH)
+    found = Dict{String,String}()    # name => folder; the first version of a name wins
+    missing = String[]
+    for manifest in manifests
+        dir = dirname(manifest)
+        for (name, entries) in get(TOML.parsefile(manifest), "deps", Dict())
+            isdir(joinpath(Sys.STDLIB, name)) && continue
+            haskey(found, name) && continue
+            folder = julia_package_folder(name, first(entries), dir, depots)
+            if folder === nothing || isempty(package_license_files(folder))
+                push!(missing, name)
+            else
+                found[name] = folder
+            end
+        end
+    end
+    need(
+        isempty(missing),
+        "the Julia packages have no license file: $(join(sort!(unique(missing)), ", "))",
+    )
+    for (name, folder) in sort!(collect(found))
+        target = mkpath(joinpath(out, "lib", "licenses", "julia", name))
+        for file in package_license_files(folder)
+            cp(joinpath(folder, file), joinpath(target, file); force = true)
+        end
+    end
+    return sort!(collect(keys(found)))
+end
+
+"The `LICENSE*` and `COPYING*` files at the top of `folder`, by name."
+function package_license_files(folder)::Vector{String}
+    isdir(folder) || return String[]
+    return sort!(
+        filter(
+            f -> occursin(r"^(license|copying)"i, f) && isfile(joinpath(folder, f)),
+            readdir(folder),
+        ),
+    )
+end
+
+"""
+    install_bundle_licenses(out, tui_licenses, libraries; manifests, depots, kwargs...)
 
 Writes every license file of the bundle into `<out>/lib/licenses`: those of Julia and of its
-libraries ([`install_runtime_licenses`](@ref)) and those of the terminal interface, the
-folder `tui_licenses` that the `tui` stage wrote. The two sets do not share a name, and the
-second is merged entry by entry: a copy of the whole folder would remove the first.
+libraries ([`install_runtime_licenses`](@ref)), those of the Julia packages of the
+`manifests` ([`install_julia_licenses`](@ref), from the build's `depots`) and those of the
+terminal interface, the folder `tui_licenses` that the `tui` stage wrote. The sets do not
+share a name, and the terminal interface is merged entry by entry: a copy of the whole
+folder would remove the first.
 """
-function install_bundle_licenses(out, tui_licenses, libraries; kwargs...)
+function install_bundle_licenses(
+    out,
+    tui_licenses,
+    libraries;
+    manifests = [
+        joinpath(Common.root(), "Manifest.toml"),
+        joinpath(Common.root(), "tui", "julia", "Manifest.toml"),
+    ],
+    depots = DEPOT_PATH,
+    kwargs...,
+)
     folder = install_runtime_licenses(out, libraries; kwargs...)
     for name in readdir(tui_licenses)
         cp(joinpath(tui_licenses, name), joinpath(folder, name); force = true)
     end
+    install_julia_licenses(out, manifests; depots)
     return folder
 end
 
@@ -705,7 +797,12 @@ function stage_bundle(work)
     write(joinpath(out, name), text)
     Platform.iswindows() || chmod(joinpath(out, name), 0o755)
     cp(joinpath(root, "LICENSE"), joinpath(out, "LICENSE"))
-    install_bundle_licenses(out, joinpath(work, "tui", "licenses"), [l[4] for l in libs])
+    install_bundle_licenses(
+        out,
+        joinpath(work, "tui", "licenses"),
+        [l[4] for l in libs];
+        depots = [joinpath(work, "depot")],
+    )
     julia_files(dir) = filter(!startswith(joinpath(dir, "lib")), macho_files(dir))
     Platform.ismacos() && relink_macos(
         filter(f -> basename(f) != exe("baysol-tui"), julia_files(out)),

@@ -2,6 +2,11 @@
 
 """
 Adds hydrogens to structures with pdb2pqr and propka3, run as subprocesses.
+
+References:
+- PROPKA3: Olsson et al. (2011), doi:10.1021/ct100578z
+- PDB2PQR: Dolinsky et al. (2004), doi:10.1093/nar/gkh381
+- PDB2PQR web server, AMBER names: Dolinsky et al. (2007), doi:10.1093/nar/gkm276
 """
 module Hydrogenator
 

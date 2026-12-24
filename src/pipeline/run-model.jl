@@ -107,12 +107,12 @@ function _chisqMeasuredAll(sh::DataGrid.ShannonInfo, curves::AbstractMatrix{<:Re
     use = findall(_chisqMask(sh))
     M = DataGrid.rawInterpolation(sh)[use, :]
     iUse = sh.iRaw[use]
-    σUse = sh.σ_raw[use]
+    σ_use = sh.σ_raw[use]
     nUse = length(use)
     out = Vector{Float64}(undef, size(curves, 2))
     block = max(1, 1_000_000 ÷ max(nUse, 1))
     for cols in Iterators.partition(axes(curves, 2), block)
-        R = (iUse .- M * curves[:, cols]) ./ σUse
+        R = (iUse .- M * curves[:, cols]) ./ σ_use
         out[cols] = vec(sum(abs2, R; dims = 1)) ./ (nUse - 3)
     end
     return out

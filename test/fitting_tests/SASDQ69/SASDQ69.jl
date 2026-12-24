@@ -44,7 +44,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH      = 7.0, PH_METER_SIGMA
+const PH, σ_pH      = 7.0, PH_METER_SIGMA
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.0   # ≈ 12398 eV, from the stated 0.1 nm = 1.0 Å
 const TEMPERATURE_C = 24.9   # SASBDB cell temperature (SEC at 24.9 °C)
 
@@ -53,7 +53,7 @@ const TEMPERATURE_C = 24.9   # SASBDB cell temperature (SEC at 24.9 °C)
 # does not list. Assumed: 50 mM Tris titrated with HCl -> Cl⁻ = C·0.9496 (pK(22 °C) =
 # 8.156). Same method as SASDMJ9.jl (pH set at 22 ± 3 °C; pK(T) from Goldberg, Kishore &
 # Lennen 2002, J. Phys. Chem. Ref. Data 31, 231, DOI 10.1063/1.1416902; Davies correction
-# at I ≈ 0.148 M; σ combines σ_PH, ±3 °C, ±0.02 pK, 30 % of the Davies shift and ±2 % on
+# at I ≈ 0.148 M; σ combines σ_pH, ±3 °C, ±0.02 pK, 30 % of the Davies shift and ±2 % on
 # C), which this calculation reproduces for SASDMJ9 (0.008588). Only the counter-ion is
 # modelled. Titrant not stated; HCl for amine bases.
 const SOLUTES = Solute[
@@ -118,7 +118,7 @@ function seedSasdq69(run)
 
     s = BAYSOL.seedModel(
         LocalPathSource(joinpath(_FIXTURE_DIR, run.pdb)), ENERGY_EV, qFit, iFit,
-        σ_fit, PH, σ_PH, SOLUTES;
+        σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

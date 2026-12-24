@@ -111,8 +111,9 @@ correction factor c₁ is measured against, and the point where
 geometry only, so it is cached alongside G.
 
 CRYSOL defines `rM` as the mean of each dummy atom's *own* equivalent-sphere
-radius `r_gj` = cbrt(3 `V_j` / 4π) (Svergun, Barberato & Koch, 1995, text
-following their eq. 13: `rM` = N⁻¹ Σⱼ `r_gj`, `r_gj` read off their Table 1).
+radius `r_gj` = cbrt(3 `V_j` / 4π) (Svergun et al. (1995),
+doi:10.1107/s0021889895007047, text following their eq. 13: `rM` = N⁻¹ Σⱼ `r_gj`,
+`r_gj` read off their Table 1).
 """
 function meanAtomicRadius(mol::Molecule)::Float64
     v = vols(mol)

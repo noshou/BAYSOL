@@ -81,8 +81,8 @@ Escaping fraction at or above which a bead is CONVEX; below it
 const BEAD_CONVEX_ESCAPE = 0.5
 
 """
-Points sampled per atom for the excluded volume. Chamberlain et al.
-(10.1016/j.bpj.2023.10.034) use a 16³ voxel grid per atom. A sphere occupies π/6 of its
+Points sampled per atom for the excluded volume. Chamberlain et al. (2023),
+doi:10.1016/j.bpj.2023.10.034 use a 16³ voxel grid per atom. A sphere occupies π/6 of its
 cube, so about (π/6 · 16³) ≈ 2145 points are occupied.
 """
 const N_VOL_SHELL::Int64 = 2145

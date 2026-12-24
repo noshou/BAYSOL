@@ -11,7 +11,7 @@ import { Box, Text } from "ink"
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react"
 import { LOGS_FLOW } from "../../core/environment.js"
 import { messageOf } from "../../core/file-system.js"
-import { clampIndex, displayWidth, padWidth, truncate } from "../../core/terminal.js"
+import { clampIndex, displayWidth, padWidth } from "../../core/terminal.js"
 import { liveRun, type ProjectRef } from "../../store/projects/projects.js"
 import {
     compilePlots,
@@ -156,8 +156,7 @@ export function openRowText(
     stampWidth: number = LOGS_FLOW.list.stampWidth,
 ): { text: string; status: string } {
     if (row.kind === "run") return { text: runDisplay(row.run.id), status: row.run.state }
-    // a model that has settings of its own is marked
-    const label = row.model.name + (row.model.overrides.length > 0 ? " *" : "")
+    const label = row.model.name
     const name = row.nested
         ? `  ${label}`
         : `${(row.kind === "compare" ? "" : runDisplay(row.run.id)).padEnd(stampWidth)} ` +
@@ -482,15 +481,9 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
                 hasTex && renderable && legendFor("compile plots", keys.compilePlots),
                 legendBack,
             ])
-    // a model with settings of its own says which, when nothing else is to be said
-    const own = current?.kind === "model" ? current.model.overrides : []
-    const hint =
-        own.length > 0
-            ? { text: truncate(`overrides: ${own.join(", ")}`, noteRoom), error: false }
-            : undefined
     const shown =
         shownNote(confirm, undefined) ??
-        (busy !== undefined ? { text: busy, error: false } : (note ?? hint))
+        (busy !== undefined ? { text: busy, error: false } : note)
     return (
         <Frame
             title="open"

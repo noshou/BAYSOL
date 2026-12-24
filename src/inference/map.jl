@@ -9,7 +9,8 @@ using ForwardDiff, DiffResults
 # NUTS samples log π in prior-standardized z-space, where the posterior can be much narrower
 # than the prior. Before NUTS:
 #
-#   1. multi-start L-BFGS on −log π(z) finds the MAP ẑ;
+#   1. multi-start L-BFGS (Liu and Nocedal (1989), doi:10.1007/bf01589116) on −log π(z)
+#      finds the MAP ẑ;
 #   2. a central-difference Hessian H of −log π at ẑ;
 #   3. NUTS samples w with z = ẑ + S·w, where S = V·diag(λ)^(-1/2) and H = V·diag(λ)·Vᵀ.
 #      The posterior is then ≈ N(0, I) in w.
@@ -327,7 +328,7 @@ function _samplingSpace(
         [z₀],
         [
             _standardize(
-                _θOfξ(_ξ₀(seed.pr, Val(N), stream(base, _RNG_MAP_STARTS, i)), seed),
+                _θ_of_ξ(_ξ₀(seed.pr, Val(N), stream(base, _RNG_MAP_STARTS, i)), seed),
                 seed.pr,
             )
             for i in 2:options.mapNStarts
@@ -554,7 +555,7 @@ The draws `ξs` in NUTS's whitened coordinates, one draw per row.
 function _drawsW(seed::Seed{<:Real,N}, sp, ξs::AbstractVector) where {N}
     W = Matrix{Float64}(undef, length(ξs), N)
     @inbounds for (i, ξ) in enumerate(ξs)
-        w = _w_of_θ(_θOfξ(ξ, seed), sp)
+        w = _w_of_θ(_θ_of_ξ(ξ, seed), sp)
         for j in 1:N
             W[i, j] = w[j]
         end
@@ -721,7 +722,7 @@ function _optimumReports(
         push!(
             out,
             OptimumReport(
-                Vector(_ξOfθ(sp.μ .+ sp.σ .* optima[i].z, seed)), optima[i].logmass,
+                Vector(_ξ_of_θ(sp.μ .+ sp.σ .* optima[i].z, seed)), optima[i].logmass,
                 shares[i],
                 _chainsAt(
                     optima[i], sp, wsRows;

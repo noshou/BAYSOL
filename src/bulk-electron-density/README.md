@@ -15,7 +15,7 @@ Everything below (the `ϕ°` backends, their tables, the water density `_ρₑ_w
 
 ### Water and the Kell Density
 
-`calc-density.jl` takes the mass density of pure water at 1 atm from Kell (1975), `0 ≤ t ≤ 150 °C` (else `DomainError`):
+`calc-density.jl` takes the mass density of pure water at 1 atm from Kell (1975), [doi:10.1021/je60064a005](https://doi.org/10.1021/je60064a005), `0 ≤ t ≤ 150 °C` (else `DomainError`):
 
 ```math
 \rho(t)=\frac{a_0+a_1t+\dots+a_5t^5}{1+bt}\ \mathrm{kg\,m^{-3}},\qquad
@@ -53,7 +53,7 @@ V_{basic}=V_0+\Delta V\,f,\ \ f=\frac1{1+10^{\,pH-pK_a}};\qquad
 V_{acidic}=V_0-\Delta V\,f,\ \ f=\frac1{1+10^{\,pK_a-pH}}
 ```
 
-(basic: His, Lys, Arg, the amine terminus; acidic: Asp, Glu, the carboxyl terminus; `(pKa, ΔV)` from Lee et al. 2008, 10.1016/j.bpc.2008.02.009; a bare proton carries no electron, so `Z` is unchanged). With `σ_pH`:
+(basic: His, Lys, Arg, the amine terminus; acidic: Asp, Glu, the carboxyl terminus; `(pKa, ΔV)` from Lee et al. (2008), [doi:10.1016/j.bpc.2008.02.009](https://doi.org/10.1016/j.bpc.2008.02.009); a bare proton carries no electron, so `Z` is unchanged). With `σ_pH`:
 
 ```math
 \sigma_V^2=\sigma_{V_0}^2+(f\,\sigma_{\Delta V})^2+\big(\Delta V\ln 10\,f(1-f)\,\sigma_{pH}\big)^2
@@ -109,7 +109,7 @@ comes from `bysl extract pmv` (`dev/README.md`, "Estimate a new compound end to 
 
 ### Protein
 
-`protein.tsv` (Group, Name, `Temperature_C`, Uncertainty, V0, basis, doi) and `ionization.tsv` (Group, Name, Reaction, `Temperature_C`, pKa, `pKa_Uncertainty`, dV, `dV_Uncertainty`, dKS, `dKS_Uncertainty`, basis, doi); source Lee et al. 2008 for all rows except Sec. R-basic's `dV_Uncertainty` (0.1) is a placeholder, not reported by Lee et al. **Sec** (selenocysteine, basis `derived`): `pKa = 5.24` (Huber & Criddle 1967, 10.1016/0003-9861(67)90136-1, a titration; 5.47 from Byun & Kang 2011 is a DFT prediction) and `dV = 4 ± 4` our own estimate by analogy with large soft ionizing groups (MOPS/HEPES/Tris-type ~5–7 cm³ mol⁻¹, against ~12 for Asp/Glu).
+`protein.tsv` (Group, Name, `Temperature_C`, Uncertainty, V0, basis, doi) and `ionization.tsv` (Group, Name, Reaction, `Temperature_C`, pKa, `pKa_Uncertainty`, dV, `dV_Uncertainty`, dKS, `dKS_Uncertainty`, basis, doi); source Lee et al. (2008) for all rows except Sec. R-basic's `dV_Uncertainty` (0.1) is a placeholder, not reported by Lee et al. **Sec** (selenocysteine, basis `derived`): `pKa = 5.24` (Huber and Criddle (1967), [doi:10.1016/0003-9861(67)90136-1](https://doi.org/10.1016/0003-9861(67)90136-1), a titration; 5.47 from Byun and Kang (2011), [doi:10.1002/bip.21581](https://doi.org/10.1002/bip.21581), is a DFT prediction) and `dV = 4 ± 4` our own estimate by analogy with large soft ionizing groups (MOPS/HEPES/Tris-type ~5–7 cm³ mol⁻¹, against ~12 for Asp/Glu).
 
 ### Polymers
 
@@ -119,13 +119,13 @@ comes from `bysl extract pmv` (`dev/README.md`, "Estimate a new compound end to 
 | Input                                                | ϕ° (cm³ mol⁻¹)                                                                                            | Z                         | Basis                                                                                                    |
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `PEG-400`, `PEG 3350` (Mn) or `PEG n=22`             | `19.24 + 36.73 m`, σ 1 %                                                                                      | `24m + 10`                | ten PEGs 200–10 000 (Ayranci & Sahin 2008) and di- to pentaethylene glycol; `m = (Mn − 18.015)/44.053` |
-| `Pluronic nEO=150 nPO=30`                            | `36.92 nEO + 53.13 nPO + 9`, σ 1 % + 8                                                                        | `24nEO + 32nPO + 10`      | Senkow 2002 (10.1039/b204404h); totals over both PEO blocks                                              |
+| `Pluronic nEO=150 nPO=30`                            | `36.92 nEO + 53.13 nPO + 9`, σ 1 % + 8                                                                        | `24nEO + 32nPO + 10`      | Senkow et al. (2002), [doi:10.1039/b204404h](https://doi.org/10.1039/b204404h); totals over both PEO blocks                                              |
 | `PPG-2000`, `PPG n=10`                               | `18.10 + 53.20 m`, σ 1 %                                                                                      | `32m + 10`                | di- to pentapropylene glycol                                                                             |
 | `UCON 3930` (Mn)                                     | `86.6 + 36.92 nEO + 53.13 nPO`, σ 1 % + 3                                                                     | `24nEO + 32nPO + 42`      | 1-butanol starter plus the Pluronic increments; random sequence assumed to add like blocks               |
-| `dextran 40` (< 1000 means kDa), `dextran n=250`     | `16.6 + 102.2 m`, σ 2 %                                                                                       | `86m + 10`                | measured, 0.630 mL/g × 162.14 (Migliorini 2026)                                                         |
+| `dextran 40` (< 1000 means kDa), `dextran n=250`     | `16.6 + 102.2 m`, σ 2 %                                                                                       | `86m + 10`                | measured, 0.630 mL/g × 162.14 (Migliorini et al. (2026), arXiv:2604.09373)                                                         |
 | `pullulan 100000`, `glucan n=250`                    | `16.6 + 96.7 m`, σ 4 %                                                                                        | `86m + 10`                | glucose to maltoheptaose (0.60 mL/g)                                                                     |
 | `cyclodextrin n=7`                                   | `100.7 n`, σ 1 %                                                                                              | `86n`                     | α, β, γ                                                                                               |
-| `Triton nEO=9.5`                                     | `239.7 + 36.92 n`, σ 2 %                                                                                      | `114 + 24n`               | Triton X-114 micelle (Szymczyk & Taraba 2016)                                                            |
+| `Triton nEO=9.5`                                     | `239.7 + 36.92 n`, σ 2 %                                                                                      | `114 + 24n`               | Triton X-114 micelle (Szymczyk and Taraba (2017), [doi:10.1016/j.chemphys.2016.11.015](https://doi.org/10.1016/j.chemphys.2016.11.015))                                                            |
 | `C12E23`, `Brij nC=12 nEO=23`                        | `22.38 + 15.93 nC + 36.92 nEO`, σ 2 %                                                                         | `8nC + 24nEO + 10`        | 2-methoxy-/ethoxy-/butoxyethanol and the EO increment                                                    |
 | `maltoside nC=10`, `LMNG nC=10`                      | `221.17 + 15.93 nC`; `464.3 + 31.86 nC`                                                                         | `8nC + 182`; `16nC + 386` | 3D-RISM with fitted corrections; **monomer**, not micellar                                               |
 | `peptide GAG`, `tetraalanine` (two or more residues) | the protein scheme plus terminus titration (COOH pKa 3.3, +10.5; NH₂ pKa 8.0, +4.8; σ + 2 for ≤ 8 residues) | protein scheme            | reproduces Gly₃–Gly₅ to 0.1                                                                           |

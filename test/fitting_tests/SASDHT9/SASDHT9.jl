@@ -70,7 +70,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH      = 8.0, PH_METER_SIGMA
+const PH, σ_pH      = 8.0, PH_METER_SIGMA
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.0332   # ≈ 12000 eV, from λ = 0.10332 nm = 1.0332 Å
 const TEMPERATURE_C = 12.0   # SASBDB cell temperature (co-flow SEC-SAXS at 12 °C)
 
@@ -88,7 +88,7 @@ const TEMPERATURE_C = 12.0   # SASBDB cell temperature (co-flow SEC-SAXS at 12 �
 # Cl⁻ = C·0.655 (pK(22 °C) = 8.156, the protonated fraction at pH 8.0). Same method as
 # SASDMJ9.jl (pH set at 22 ± 3 °C; pK(T) from Goldberg, Kishore & Lennen 2002, J. Phys.
 # Chem. Ref. Data 31, 231, DOI 10.1063/1.1416902; Davies correction at the ionic
-# strength; σ combines σ_PH, ±3 °C, ±0.02 pK, 30 % of the Davies shift and ±2 % on C).
+# strength; σ combines σ_pH, ±3 °C, ±0.02 pK, 30 % of the Davies shift and ±2 % on C).
 # ASSUMPTION: that calculation was NOT redone for this recipe (I ≈ 0.178 M with the
 # azide's Na⁺). The value 0.013115 is interpolated linearly in I between the two
 # 20 mM Tris results of SASDVU5.jl (0.013096 at I ≈ 0.163 M) and SASDQE9.jl (0.013160 at
@@ -152,7 +152,7 @@ function seedSasdht9(run)
 
     s = BAYSOL.seedModel(
         LocalPathSource(joinpath(_FIXTURE_DIR, run.pdb)), ENERGY_EV, qFit, iFit,
-        σ_fit, PH, σ_PH, SOLUTES;
+        σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

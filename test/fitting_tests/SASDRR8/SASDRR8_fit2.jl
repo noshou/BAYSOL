@@ -60,7 +60,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH = 8.0, PH_METER_SIGMA   # SASBDB and paper buffer pH 8.0
+const PH, σ_pH = 8.0, PH_METER_SIGMA   # SASBDB and paper buffer pH 8.0
 
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.5405   # ≈ 8048 eV, Cu Kα (paper; SASBDB 0.154 nm)
 const TEMPERATURE_C = 20.0   # SASBDB cell temperature; paper says room temperature
@@ -80,6 +80,7 @@ const TEMPERATURE_C = 20.0   # SASBDB cell temperature; paper says room temperat
 # a different (tighter-packed, hydrated) effective volume and electron density. The whole
 # amount is entered as free monomer; its 5 % uncertainty covers only the concentration
 # (w/v stated to one significant figure), not the micellization.
+# Goldberg et al. (2002), doi:10.1063/1.1416902.
 const SOLUTES = Solute[
     NonBiological(0.3, 0.006, "sodium chloride"),          # 300 mM NaCl, ±2%
     NonBiological(0.03, 0.0006, "hepes"),                  # 30 mM HEPES, ±2%
@@ -128,7 +129,7 @@ function seedSasdrr8Fit2()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

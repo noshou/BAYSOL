@@ -55,7 +55,7 @@ const _PDB_PATH    = joinpath(_FIXTURE_DIR, "1EHZ.pdb")
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH      = 7.0, 0.1    # nominal, unbuffered; sigma = a benchtop pH meter
+const PH, σ_pH      = 7.0, 0.1    # nominal, unbuffered; sigma = a benchtop pH meter
 const TEMPERATURE_C = 25.0     # the standard temperature of the pipeline
 const WAVELENGTH_A  = 1.5418   # Å, Cu Kα (CRYSOL's default wavelength; one value for all)
 const ENERGY_EV     = HC_EV_ANGSTROM / WAVELENGTH_A   # ≈ 8041 eV
@@ -91,8 +91,8 @@ The buffer's bulk electron density and sigma (e/A^3, `ρₑ`), and the density o
 at the same temperature, for the `.solvent.txt` file.
 """
 function solvent()
-    ρ, σ = ρₑ(PH, σ_PH, SOLUTES; t = TEMPERATURE_C)
-    ρw, _ = ρₑ(PH, σ_PH, Solute[]; t = TEMPERATURE_C)
+    ρ, σ = ρₑ(PH, σ_pH, SOLUTES; t = TEMPERATURE_C)
+    ρw, _ = ρₑ(PH, σ_pH, Solute[]; t = TEMPERATURE_C)
     return ρ, σ, ρw
 end
 
@@ -107,7 +107,7 @@ end
 function seedSynthetic()
     ones_ = ones(length(Q_GRID))
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, Q_GRID, ones_, ones_, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, Q_GRID, ones_, ones_, PH, σ_pH, SOLUTES;
         addHydrogens = true, t = TEMPERATURE_C, rebin = nothing,
     )
     length(s.fw.qvals) == length(Q_GRID) && s.fw.qvals ≈ Q_GRID ||
@@ -132,7 +132,7 @@ function profile(s, ρ)
     return BAYSOL.Scattering.modelIntensity(A, B, C, g), δρ
 end
 
-ρ, σρ, ρWater = solvent()
+ρ, σρ, ρ_water = solvent()
 s = seedSynthetic()
 I, δρ = profile(s, ρ)
 
@@ -153,10 +153,10 @@ open(joinpath(@__DIR__, "SYN-1EHZ-pvp.solvent.txt"), "w") do io
     println(io, "host\t1EHZ")
     println(io, "rho_e\t", ρ, "\te/A^3")
     println(io, "sigma_rho_e\t", σρ, "\te/A^3")
-    println(io, "rho_e_water\t", ρWater, "\te/A^3 (pure water, same temperature)")
-    println(io, "contrast_over_water\t", ρ - ρWater, "\te/A^3")
+    println(io, "rho_e_water\t", ρ_water, "\te/A^3 (pure water, same temperature)")
+    println(io, "contrast_over_water\t", ρ - ρ_water, "\te/A^3")
     println(io, "temperature\t", TEMPERATURE_C, "\tC")
-    println(io, "pH\t", PH, "\tsigma ", σ_PH)
+    println(io, "pH\t", PH, "\tsigma ", σ_pH)
     println(io, "energy\t", ENERGY_EV, "\teV")
     println(io, "delta_rho_relative\t", join(δρ, " "), "\tdimensionless (x 0.03 e/A^3)")
     println(io, "c1\t1.0\tuncorrected, scale 1, background 0")
@@ -167,5 +167,5 @@ open(joinpath(@__DIR__, "SYN-1EHZ-pvp.solvent.txt"), "w") do io
     end
 end
 
-println("rho_e = ", ρ, " +- ", σρ, " e/A^3 (water ", ρWater, ")")
+println("rho_e = ", ρ, " +- ", σρ, " e/A^3 (water ", ρ_water, ")")
 println("wrote SYN-1EHZ-pvp.profile.tsv and SYN-1EHZ-pvp.solvent.txt")
