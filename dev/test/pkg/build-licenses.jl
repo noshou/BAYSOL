@@ -29,6 +29,36 @@ end
     @test occursin("licenses/openmm/Licenses.txt", script)
 end
 
+@testset "the guest script copies the licenses of the wheels and survives set -e" begin
+    script = P.pytools_guest_script(P.py_packages(:linux))
+    line = only(filter(l -> occursin(".dist-info; do", l), split(script, "\n")))
+    guest_site = match(r"for d in (\S+)/\*\.dist-info", line)[1]
+    guest_dist = match(r"mkdir -p (\S+)/licenses/", line)[1]
+    mktempdir() do d
+        site, dist = joinpath(d, "site"), joinpath(d, "dist")
+        mkpath(joinpath(dist, "licenses"))
+        bare = mkpath(joinpath(site, "bare-1.dist-info"))
+        write(joinpath(bare, "METADATA"), "Name: bare\n")
+        named = mkpath(joinpath(site, "named-1.dist-info"))
+        write(joinpath(named, "METADATA"), "Name: named\nLicense-Expression: MIT\n")
+        full = mkpath(joinpath(site, "full-1.dist-info", "licenses"))
+        write(joinpath(full, "LICENSE"), "full text")
+        posix(p) = Platform.posix_path(p)
+        code = replace(line, guest_site => posix(site), guest_dist => posix(dist))
+        file = joinpath(d, "fragment.sh")
+        write(file, "set -e\n" * code * "\necho end\n")
+        bash = Platform.posix_tool("bash")
+        path = join(vcat(Platform.posix_tool_dirs(), [ENV["PATH"]]), Platform.PATH_SEP)
+        out = read(addenv(`$bash $(posix(file))`, "PATH" => path), String)
+        @test endswith(strip(out), "end")
+        lic = joinpath(dist, "licenses")
+        @test read(joinpath(lic, "full-1", "licenses", "LICENSE"), String) == "full text"
+        @test read(joinpath(lic, "named-1", "LICENSE"), String) ==
+              "License-Expression: MIT\n"
+        @test filesize(joinpath(lic, "bare-1", "LICENSE")) == 0
+    end
+end
+
 @testset "the licenses of Node and of the npm packages in the bundle" begin
     mktempdir() do d
         modules = joinpath(d, "node_modules")
@@ -78,7 +108,7 @@ end
         for (_, folder) in natives
             mkpath(folder)
         end
-        for (_, folder) in natives[1:3]
+        for (_, folder) in natives[1:2]    # PDFium holds none: the repository text
             write(joinpath(folder, "LICENSE"), "text")
         end
         write(joinpath(natives[4][2], "LICENSE.txt"), "lgpl text")
@@ -93,6 +123,9 @@ end
         @test read(joinpath(folder, "native", "7zip-bin", "LICENSE.txt"), String) ==
               "lgpl text"
         @test isfile(joinpath(folder, "native", "pdfium", "LICENSE"))
+        pdfium = joinpath(Dev.Common.root(), "tui", "third-party", "pdfium-LICENSE.txt")
+        @test read(joinpath(folder, "native", "pdfium", "LICENSE"), String) ==
+              read(pdfium, String)
         rm(joinpath(natives[4][2], "LICENSE.txt"))
         write(joinpath(natives[4][2], "package.json"),
             """{"name": "7zip-bin", "license": "LGPL", "repository": "r"}""")
@@ -196,6 +229,19 @@ end
         end
         @test err isa P.ToolError && occursin("bare-1.0 (no text)", err.message)
         write(joinpath(empty, "LICENSE"), "MIT text")
+        @test P.check_licenses(dist) === nothing
+        # a package of the oxDNA repository gets the license of oxDNA, never none
+        tools = mkpath(joinpath(licenses, "oxdna_analysis_tools-2.6.6"))
+        write(joinpath(licenses, "oxDNA.txt"), "oxDNA terms")
+        err = try
+            P.check_licenses(dist)
+        catch e
+            e
+        end
+        @test err isa P.ToolError &&
+              occursin("oxdna_analysis_tools-2.6.6 (no text)", err.message)
+        @test P.oxdna_package_licenses(licenses) == [tools]
+        @test read(joinpath(tools, "LICENSE"), String) == "oxDNA terms"
         @test P.check_licenses(dist) === nothing
     end
 end

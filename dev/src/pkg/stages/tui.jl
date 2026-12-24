@@ -207,9 +207,18 @@ function write_tui_licenses(
     for (name, package) in natives
         target = mkpath(joinpath(folder, "native", name))
         need(isdir(package), "the native package $name is missing: $package")
-        if copy_license_files(package, target) == 0
-            # pdf-raster and its PDFium package hold no license file: the name, the
-            # license and the source that their package.json states take its place
+        pdfium = joinpath(Common.root(), "tui", "third-party", "pdfium-LICENSE.txt")
+        if name == "pdfium"
+            # the package holds the PDFium library but not its license: the text
+            # of the PDFium project
+            # (pdfium.googlesource.com/pdfium/+/main/LICENSE) is in the repository
+            need(isfile(pdfium), "the license text of PDFium is missing: $pdfium")
+            cp(pdfium, joinpath(target, "LICENSE"); force = true)
+        end
+        copy_license_files(package, target)
+        if isempty(readdir(target))
+            # pdf-raster holds no license file: the name, the license and the source
+            # that its package.json states take its place
             info = JSON3.read(read(joinpath(package, "package.json"), String))
             source = get(info, :repository, "not stated")
             source = source isa AbstractString ? source : get(source, :url, "not stated")

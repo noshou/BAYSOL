@@ -511,8 +511,11 @@ function pytools_guest_script(packages)::String
             "done; " *
             "[ -n \"\$(ls $dist/licenses/\$n)\" ] || " *
             "grep -E '^License(-Expression)?:' \$d/METADATA 2>/dev/null " *
-            "| grep -v UNKNOWN > $dist/licenses/\$n/LICENSE; " *
+            "| grep -v UNKNOWN > $dist/licenses/\$n/LICENSE || true; " *
             "done; true",
+            "for d in " *
+            join(["$dist/licenses/$p-*" for p in PYTOOLS_LICENSE_IN_OXDNA], " ") *
+            "; do [ -d \$d ] && cp $dist/licenses/oxDNA.txt \$d/LICENSE; done; true",
             "mkdir -p /mnt/host/pyvenv/bin",
             "cp /opt/venv/bin/patchelf /mnt/host/pyvenv/bin/patchelf",
         ],
@@ -685,6 +688,9 @@ function pytools_notice()::String
     """
 end
 
+"Packages that hold no license text: their license is the one of oxDNA (`oxDNA.txt`)."
+const PYTOOLS_LICENSE_IN_OXDNA = ["oxdna_analysis_tools"]
+
 """
 The license files that the build of the tools must have made: the three texts, the libraries
 of oxDNA, and a folder for each of these packages.
@@ -745,6 +751,24 @@ function metadata_license(info)::String
             !occursin("UNKNOWN", l)
     ]
     return isempty(lines) ? "" : join(lines, "\n") * "\n"
+end
+
+"""
+    oxdna_package_licenses(licenses) -> Vector{String}
+
+Gives each package of [`PYTOOLS_LICENSE_IN_OXDNA`](@ref) its own license file: a copy of
+`oxDNA.txt`, the license of the repository that holds it. Returns the folders.
+"""
+function oxdna_package_licenses(licenses)::Vector{String}
+    text = joinpath(licenses, "oxDNA.txt")
+    isfile(text) || throw(ToolError("$WHO: no license of oxDNA: $text", 1))
+    folders = [
+        joinpath(licenses, n) for
+        n in readdir(licenses) if isdir(joinpath(licenses, n)) &&
+            any(startswith(lowercase(n), p) for p in PYTOOLS_LICENSE_IN_OXDNA)
+    ]
+    foreach(d -> cp(text, joinpath(d, "LICENSE"); force = true), folders)
+    return folders
 end
 
 "Builds the Linux Python tools in [`pytools_rootfs`](@ref) ([`run_in_rootfs`](@ref))."
@@ -885,6 +909,7 @@ function _build_pytools_native(work)
             write(joinpath(target, "LICENSE"), metadata_license(info))
         end
     end
+    oxdna_package_licenses(licenses)
     write(joinpath(licenses, "NOTICE.txt"), pytools_notice())
     return
 end
