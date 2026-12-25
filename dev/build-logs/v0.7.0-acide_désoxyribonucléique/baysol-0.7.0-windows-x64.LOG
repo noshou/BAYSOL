@@ -1,527 +1,527 @@
-datetime        	2026-12-23 15:44:56 +0000
+datetime        	2026-12-25 13:13:57 +0000
 version 	v0.7.0 acide_désoxyribonucléique
 archive 	baysol-0.7.0-windows-x64.exe
-revision        	4ce9e6f
+revision        	24b30b8
 julia   	1.12.7
 juliacStrip     	metadata
-bundleBytes     	1127083087
-archiveBytes    	182468902
+bundleBytes     	1135631898
+archiveBytes    	182876252
 macosDeploymentTarget   	none
 node    	26.13.1
 python  	3.12
 system  	win-x64, NT
 archiver        	NSIS (solid LZMA) C:\Program Files (x86)\NSIS\makensis.exe
 buildPathStrings        	1
-minFreeDisk     	16773 MiB
+minFreeDisk     	15552 MiB
 juliacDebugInfo 	--debug-info=0
 
 --- stages ---
 (the runs before the last one of this build, then the last run)
-julia packages tui/julia (cold depot) ok       468.8 s   peak RAM 3767 MiB (sampled 10 ms, p99 36.3 ms), per-process peaks summed 67479 MiB (partial: over 547 processes, not simultaneous), swap 431 MiB (partial: machine-wide pagefile in use; 431 MiB at the start of the stage; sampled 10 ms, at most 475 MiB (the OS peak, not exceeded)), commit 4626 MiB (measured: job PeakJobMemoryUsed)
-julia packages test (cold depot) ok       385.0 s   peak RAM 3595 MiB (sampled 10 ms, p99 33.7 ms), per-process peaks summed 55785 MiB (partial: over 402 processes, not simultaneous), swap 424 MiB (partial: machine-wide pagefile in use; 424 MiB at the start of the stage; sampled 10 ms, at most 475 MiB (the OS peak, not exceeded)), commit 4645 MiB (measured: job PeakJobMemoryUsed)
-julia packages test/fitting_tests (cold depot) ok       135.1 s   peak RAM 3267 MiB (sampled 10 ms, p99 14.3 ms), per-process peaks summed 9247 MiB (partial: over 41 processes, not simultaneous), swap 424 MiB (partial: machine-wide pagefile in use; 424 MiB at the start of the stage; sampled 10 ms, at most 475 MiB (the OS peak, not exceeded)), commit 4674 MiB (measured: job PeakJobMemoryUsed)
+julia packages tui/julia (cold depot) ok       665.3 s   peak RAM 5195 MiB (sampled 10 ms, p99 64.0 ms; degraded), per-process peaks summed 71805 MiB (partial: over 556 processes, not simultaneous), swap 416 MiB (partial: machine-wide pagefile in use; 416 MiB at the start of the stage; sampled 10 ms, at most 465 MiB (the OS peak, not exceeded)), commit 6768 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+julia packages test (cold depot) ok       582.0 s   peak RAM 5146 MiB (sampled 10 ms, p99 49.9 ms), per-process peaks summed 60090 MiB (partial: over 411 processes, not simultaneous), swap 414 MiB (partial: machine-wide pagefile in use; 414 MiB at the start of the stage; sampled 10 ms, at most 465 MiB (the OS peak, not exceeded)), commit 6911 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+julia packages test/fitting_tests (cold depot) ok       337.2 s   peak RAM 4163 MiB (sampled 10 ms, p99 35.8 ms), per-process peaks summed 12438 MiB (partial: over 45 processes, not simultaneous), swap 412 MiB (partial: machine-wide pagefile in use; 412 MiB at the start of the stage; sampled 10 ms, at most 465 MiB (the OS peak, not exceeded)), commit 5826 MiB (measured: job PeakJobMemoryUsed)
   pytools: 2.3 MiB of unused numpy files left out
-stage pytools ok      2099.6 s   peak RAM 8149 MiB (sampled 10 ms, p99 665.3 ms; degraded), per-process peaks summed 148348 MiB (partial: over 2571 processes, not simultaneous), swap 424 MiB (partial: machine-wide pagefile in use; 424 MiB at the start of the stage; sampled 10 ms, at most 475 MiB (the OS peak, not exceeded)), commit 8004 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
-stage tui  ok        68.9 s   peak RAM 2266 MiB (sampled 10 ms, p99 15.7 ms), per-process peaks summed 2993 MiB (partial: over 12 processes, not simultaneous), swap 414 MiB (partial: machine-wide pagefile in use; 414 MiB at the start of the stage; sampled 10 ms, at most 475 MiB (the OS peak, not exceeded)), commit 3023 MiB (measured: job PeakJobMemoryUsed)
+stage pytools ok      2001.3 s   peak RAM 8157 MiB (sampled 10 ms, p99 640.6 ms; degraded), per-process peaks summed 148933 MiB (partial: over 2594 processes, not simultaneous), swap 411 MiB (partial: machine-wide pagefile in use; 411 MiB at the start of the stage; sampled 10 ms, at most 465 MiB (the OS peak, not exceeded)), commit 7999 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+stage tui  ok        70.8 s   peak RAM 2265 MiB (sampled 10 ms, p99 16.5 ms), per-process peaks summed 2993 MiB (partial: over 12 processes, not simultaneous), swap 299 MiB (partial: machine-wide pagefile in use; 299 MiB at the start of the stage; sampled 10 ms, at most 465 MiB (the OS peak, not exceeded)), commit 3047 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
   trace: 48 fits to run
-  fit SASDMJ9                          ok       149.6 s   peak RAM n/a (no process spawned), swap 414 MiB (partial: machine-wide pagefile in use; 414 MiB at the start of the stage; sampled 10 ms, at most 475 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.6 ms)
-  fit SASDAN8                          ok       154.5 s   peak RAM n/a (no process spawned), swap 414 MiB (partial: machine-wide pagefile in use; 414 MiB at the start of the stage; sampled 10 ms, at most 475 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.4 ms)
-  fit SASDAH5                          ok       145.5 s   peak RAM n/a (no process spawned), swap 413 MiB (partial: machine-wide pagefile in use; 413 MiB at the start of the stage; sampled 10 ms, at most 475 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.7 ms)
-  fit SASDVA2                          ok       493.5 s   peak RAM n/a (no process spawned), swap 413 MiB (partial: machine-wide pagefile in use; 413 MiB at the start of the stage; sampled 10 ms, at most 475 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.0 ms)
-  fit SASDMC6                          ok       424.7 s   peak RAM n/a (no process spawned), swap 310 MiB (partial: machine-wide pagefile in use; 310 MiB at the start of the stage; sampled 10 ms, at most 475 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.2 ms)
-  fit SASDUX3                          ok       918.2 s   peak RAM n/a (no process spawned), swap 533 MiB (measured: machine-wide pagefile in use; 309 MiB at the start of the stage; the OS peak counter rose, so this is the exact highest level), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.1 ms)
-  fit SASDX52                          ok       164.8 s   peak RAM n/a (no process spawned), swap 521 MiB (partial: machine-wide pagefile in use; 521 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 12.0 ms)
-  fit SASDJ66                          ok       143.5 s   peak RAM n/a (no process spawned), swap 519 MiB (partial: machine-wide pagefile in use; 519 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.0 ms)
-  fit SASDP74                          ok       273.8 s   peak RAM n/a (no process spawned), swap 518 MiB (partial: machine-wide pagefile in use; 518 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.6 ms)
-  fit SASDG44                          ok       169.3 s   peak RAM n/a (no process spawned), swap 514 MiB (partial: machine-wide pagefile in use; 514 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 14.7 ms)
-  fit SASDAP8                          ok       508.2 s   peak RAM n/a (no process spawned), swap 511 MiB (partial: machine-wide pagefile in use; 511 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 24.1 ms)
-  fit SASDT65                          ok       411.2 s   peak RAM n/a (no process spawned), swap 509 MiB (partial: machine-wide pagefile in use; 509 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.0 ms)
-  fit SASDTV4                          ok       558.9 s   peak RAM n/a (no process spawned), swap 508 MiB (partial: machine-wide pagefile in use; 508 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.2 ms)
-  fit SASDCE8                          ok       440.7 s   peak RAM n/a (no process spawned), swap 507 MiB (partial: machine-wide pagefile in use; 507 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.3 ms)
-  fit SYN-1BNA-bsa-rna                 ok        56.1 s   peak RAM n/a (no process spawned), swap 498 MiB (partial: machine-wide pagefile in use; 498 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1BNA-ficoll70                ok        56.7 s   peak RAM n/a (no process spawned), swap 498 MiB (partial: machine-wide pagefile in use; 498 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1BNA-nacl2m                  ok        50.9 s   peak RAM n/a (no process spawned), swap 498 MiB (partial: machine-wide pagefile in use; 498 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1BNA-peg3350                 ok        52.7 s   peak RAM n/a (no process spawned), swap 498 MiB (partial: machine-wide pagefile in use; 498 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1BNA-pll                     ok        51.6 s   peak RAM n/a (no process spawned), swap 498 MiB (partial: machine-wide pagefile in use; 498 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1BNA-ternary                 ok        50.2 s   peak RAM n/a (no process spawned), swap 498 MiB (partial: machine-wide pagefile in use; 498 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1BNA-tmao1m                  ok        49.9 s   peak RAM n/a (no process spawned), swap 497 MiB (partial: machine-wide pagefile in use; 497 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1BNA-trna2                   ok        51.7 s   peak RAM n/a (no process spawned), swap 497 MiB (partial: machine-wide pagefile in use; 497 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1CRN-dna-rna                 ok        55.2 s   peak RAM n/a (no process spawned), swap 497 MiB (partial: machine-wide pagefile in use; 497 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1CRN-glycerol40              ok        53.8 s   peak RAM n/a (no process spawned), swap 497 MiB (partial: machine-wide pagefile in use; 497 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1CRN-ova50                   ok        54.2 s   peak RAM n/a (no process spawned), swap 497 MiB (partial: machine-wide pagefile in use; 497 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1CRN-peg400                  ok        55.0 s   peak RAM n/a (no process spawned), swap 497 MiB (partial: machine-wide pagefile in use; 497 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1CRN-pva                     ok        54.5 s   peak RAM n/a (no process spawned), swap 497 MiB (partial: machine-wide pagefile in use; 497 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1CRN-water                   ok        52.6 s   peak RAM n/a (no process spawned), swap 497 MiB (partial: machine-wide pagefile in use; 497 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1EHZ-argtris                 ok        54.9 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1EHZ-dnaduplex1              ok        56.1 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1EHZ-peg-bsa                 ok        53.4 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1EHZ-peg20000                ok        56.0 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1EHZ-pvp                     ok        52.6 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1EHZ-sucrose30               ok        51.4 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1EHZ-ubq30                   ok        53.0 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1UBQ-dextran70               ok        57.2 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1UBQ-dna24at1                ok        56.4 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
-  fit SYN-1UBQ-imidazole300            ok        54.7 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.5 ms)
-  fit SYN-1UBQ-lyz20                   ok        54.4 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.5 ms)
-  fit SYN-1UBQ-nacl150                 ok        52.9 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.6 ms)
-  fit SYN-1UBQ-urea6m                  ok        51.9 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.6 ms)
-  fit SYN-6LYZ-bsa100                  ok        55.7 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.5 ms)
-  fit SYN-6LYZ-gdmcl4m                 ok        53.8 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.5 ms)
-  fit SYN-6LYZ-mgcl2kcl                ok        51.9 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.6 ms)
-  fit SYN-6LYZ-peg8000                 ok        54.1 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.5 ms)
-  fit SYN-6LYZ-pluronicf127            ok        54.0 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.5 ms)
-  fit SYN-6LYZ-rnaap24                 ok        52.7 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.6 ms)
-  fit SYN-6LYZ-ubq-dna                 ok        53.2 s   peak RAM n/a (no process spawned), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.5 ms)
-  tui test buffer.test.jl              ok        24.0 s   peak RAM 764 MiB (sampled 10 ms, p99 21.5 ms), per-process peaks summed 764 MiB (partial: over 1 processes, not simultaneous), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 967 MiB (measured: job PeakJobMemoryUsed)
-  tui test cli.test.jl                 ok        70.8 s   peak RAM 1828 MiB (sampled 10 ms, p99 11.2 ms), per-process peaks summed 1855 MiB (partial: over 2 processes, not simultaneous), swap 496 MiB (partial: machine-wide pagefile in use; 496 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 2222 MiB (measured: job PeakJobMemoryUsed)
-  tui test run-project.test.jl         ok       304.3 s   peak RAM 2714 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 4173 MiB (partial: over 154 processes, not simultaneous), swap 495 MiB (partial: machine-wide pagefile in use; 495 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 3274 MiB (measured: job PeakJobMemoryUsed)
-  tui test serve.test.jl               ok        20.2 s   peak RAM 1333 MiB (sampled 10 ms, p99 19.0 ms), per-process peaks summed 1335 MiB (partial: over 2 processes, not simultaneous), swap 495 MiB (partial: machine-wide pagefile in use; 495 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1721 MiB (measured: job PeakJobMemoryUsed)
-  tui test settings-file.test.jl       ok        62.7 s   peak RAM 862 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 862 MiB (partial: over 1 processes, not simultaneous), swap 495 MiB (partial: machine-wide pagefile in use; 495 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 1066 MiB (measured: job PeakJobMemoryUsed)
-  cli run SASDMJ9                      ok       176.2 s   peak RAM 2906 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 2957 MiB (partial: over 7 processes, not simultaneous), swap 495 MiB (partial: machine-wide pagefile in use; 495 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 3537 MiB (measured: job PeakJobMemoryUsed)
-  tui run SASDMJ9                      ok       181.6 s   peak RAM 3383 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 3804 MiB (partial: over 36 processes, not simultaneous), swap 495 MiB (partial: machine-wide pagefile in use; 495 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 3890 MiB (measured: job PeakJobMemoryUsed)
-  cli run SASDAN8                      ok       246.7 s   peak RAM 3066 MiB (sampled 10 ms, p99 14.9 ms), per-process peaks summed 3116 MiB (partial: over 7 processes, not simultaneous), swap 495 MiB (partial: machine-wide pagefile in use; 495 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 3686 MiB (measured: job PeakJobMemoryUsed)
-  tui run SASDAN8                      ok       247.1 s   peak RAM 3293 MiB (sampled 10 ms, p99 16.5 ms), per-process peaks summed 3691 MiB (partial: over 35 processes, not simultaneous), swap 495 MiB (partial: machine-wide pagefile in use; 495 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 3974 MiB (measured: job PeakJobMemoryUsed)
-  cli run SASDAH5                      ok       174.9 s   peak RAM 3148 MiB (sampled 10 ms, p99 16.5 ms), per-process peaks summed 3198 MiB (partial: over 7 processes, not simultaneous), swap 495 MiB (partial: machine-wide pagefile in use; 495 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 3662 MiB (measured: job PeakJobMemoryUsed)
-  tui run SASDAH5                      ok       178.6 s   peak RAM 3556 MiB (sampled 10 ms, p99 16.8 ms), per-process peaks summed 3961 MiB (partial: over 35 processes, not simultaneous), swap 495 MiB (partial: machine-wide pagefile in use; 495 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 4047 MiB (measured: job PeakJobMemoryUsed)
-  cli run SASDVA2                      ok      5436.2 s   peak RAM 6465 MiB (sampled 10 ms, p99 14.2 ms), per-process peaks summed 6515 MiB (partial: over 7 processes, not simultaneous), swap 495 MiB (partial: machine-wide pagefile in use; 495 MiB at the start of the stage; sampled 10 ms, at most 533 MiB (the OS peak, not exceeded)), commit 7927 MiB (measured: job PeakJobMemoryUsed)
-stage trace ok     13918.2 s   peak RAM 6465 MiB (sampled 10 ms, p99 14.2 ms), per-process peaks summed 42768 MiB (partial: over 304 processes, not simultaneous), swap 533 MiB (measured: machine-wide pagefile in use; 309 MiB at the start of the stage; the OS peak counter rose, so this is the exact highest level; highest of the nested steps), commit 7927 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+  fit SASDMJ9                          ok        36.5 s   peak RAM n/a (no process spawned), swap 299 MiB (partial: machine-wide pagefile in use; 299 MiB at the start of the stage; sampled 10 ms, at most 465 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.0 ms)
+  fit SASDAN8                          ok        44.0 s   peak RAM n/a (no process spawned), swap 299 MiB (partial: machine-wide pagefile in use; 299 MiB at the start of the stage; sampled 10 ms, at most 465 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.1 ms)
+  fit SASDAH5                          ok        31.7 s   peak RAM n/a (no process spawned), swap 299 MiB (partial: machine-wide pagefile in use; 299 MiB at the start of the stage; sampled 10 ms, at most 465 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.0 ms)
+  fit SASDVA2                          ok       316.0 s   peak RAM n/a (no process spawned), swap 545 MiB (measured: machine-wide pagefile in use; 299 MiB at the start of the stage; the OS peak counter rose, so this is the exact highest level), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 33.0 ms)
+  fit SASDMC6                          ok       294.1 s   peak RAM n/a (no process spawned), swap 538 MiB (partial: machine-wide pagefile in use; 538 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 33.0 ms)
+  fit SASDUX3                          ok       796.8 s   peak RAM n/a (no process spawned), swap 523 MiB (partial: machine-wide pagefile in use; 523 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 20.6 ms)
+  fit SASDX52                          ok        49.0 s   peak RAM n/a (no process spawned), swap 515 MiB (partial: machine-wide pagefile in use; 515 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
+  fit SASDJ66                          ok        26.5 s   peak RAM n/a (no process spawned), swap 515 MiB (partial: machine-wide pagefile in use; 515 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
+  fit SASDP74                          ok       134.8 s   peak RAM n/a (no process spawned), swap 515 MiB (partial: machine-wide pagefile in use; 515 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
+  fit SASDG44                          ok        52.7 s   peak RAM n/a (no process spawned), swap 512 MiB (partial: machine-wide pagefile in use; 512 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 11.1 ms)
+  fit SASDAP8                          ok       405.5 s   peak RAM n/a (no process spawned), swap 512 MiB (partial: machine-wide pagefile in use; 512 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 24.5 ms)
+  fit SASDT65                          ok       287.1 s   peak RAM n/a (no process spawned), swap 508 MiB (partial: machine-wide pagefile in use; 508 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 23.7 ms)
+  fit SASDTV4                          ok       424.6 s   peak RAM n/a (no process spawned), swap 507 MiB (partial: machine-wide pagefile in use; 507 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 27.0 ms)
+  fit SASDCE8                          ok       350.3 s   peak RAM n/a (no process spawned), swap 507 MiB (partial: machine-wide pagefile in use; 507 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 29.3 ms)
+  fit SYN-1BNA-bsa-rna                 ok        10.5 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.9 ms)
+  fit SYN-1BNA-ficoll70                ok        11.6 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.8 ms)
+  fit SYN-1BNA-nacl2m                  ok         8.2 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 33.1 ms)
+  fit SYN-1BNA-peg3350                 ok        10.1 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.9 ms)
+  fit SYN-1BNA-pll                     ok        10.0 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 33.0 ms)
+  fit SYN-1BNA-ternary                 ok         8.1 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 33.1 ms)
+  fit SYN-1BNA-tmao1m                  ok         8.1 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 33.1 ms)
+  fit SYN-1BNA-trna2                   ok         8.3 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 33.1 ms)
+  fit SYN-1CRN-dna-rna                 ok        10.7 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.9 ms)
+  fit SYN-1CRN-glycerol40              ok        10.1 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 33.0 ms)
+  fit SYN-1CRN-ova50                   ok         9.2 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 33.0 ms)
+  fit SYN-1CRN-peg400                  ok        10.2 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.9 ms)
+  fit SYN-1CRN-pva                     ok        10.5 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.9 ms)
+  fit SYN-1CRN-water                   ok         8.7 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 33.1 ms)
+  fit SYN-1EHZ-argtris                 ok        10.7 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.9 ms)
+  fit SYN-1EHZ-dnaduplex1              ok        11.4 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.8 ms)
+  fit SYN-1EHZ-peg-bsa                 ok        10.3 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.9 ms)
+  fit SYN-1EHZ-peg20000                ok        12.2 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.7 ms)
+  fit SYN-1EHZ-pvp                     ok        10.8 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 32.9 ms)
+  fit SYN-1EHZ-sucrose30               ok         9.0 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 33.1 ms)
+  fit SYN-1EHZ-ubq30                   ok         9.7 s   peak RAM n/a (no process spawned), swap 503 MiB (partial: machine-wide pagefile in use; 503 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.5 ms)
+  fit SYN-1UBQ-dextran70               ok        13.3 s   peak RAM n/a (no process spawned), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 21.4 ms)
+  fit SYN-1UBQ-dna24at1                ok        11.0 s   peak RAM n/a (no process spawned), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 24.0 ms)
+  fit SYN-1UBQ-imidazole300            ok        10.4 s   peak RAM n/a (no process spawned), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 20.7 ms)
+  fit SYN-1UBQ-lyz20                   ok         9.1 s   peak RAM n/a (no process spawned), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 20.7 ms)
+  fit SYN-1UBQ-nacl150                 ok         8.5 s   peak RAM n/a (no process spawned), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 20.7 ms)
+  fit SYN-1UBQ-urea6m                  ok         8.5 s   peak RAM n/a (no process spawned), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 20.5 ms)
+  fit SYN-6LYZ-bsa100                  ok        10.8 s   peak RAM n/a (no process spawned), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 24.0 ms)
+  fit SYN-6LYZ-gdmcl4m                 ok        10.0 s   peak RAM n/a (no process spawned), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 20.7 ms)
+  fit SYN-6LYZ-mgcl2kcl                ok         9.0 s   peak RAM n/a (no process spawned), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 20.7 ms)
+  fit SYN-6LYZ-peg8000                 ok        10.5 s   peak RAM n/a (no process spawned), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 24.0 ms)
+  fit SYN-6LYZ-pluronicf127            ok        10.5 s   peak RAM n/a (no process spawned), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 20.7 ms)
+  fit SYN-6LYZ-rnaap24                 ok         9.2 s   peak RAM n/a (no process spawned), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 20.7 ms)
+  fit SYN-6LYZ-ubq-dna                 ok         9.3 s   peak RAM n/a (no process spawned), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 20.7 ms)
+  tui test buffer.test.jl              ok        21.4 s   peak RAM 894 MiB (sampled 10 ms, p99 20.5 ms), per-process peaks summed 894 MiB (partial: over 1 processes, not simultaneous), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1096 MiB (measured: job PeakJobMemoryUsed)
+  tui test cli.test.jl                 ok        65.7 s   peak RAM 1940 MiB (sampled 10 ms, p99 24.9 ms), per-process peaks summed 1955 MiB (partial: over 2 processes, not simultaneous), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 2339 MiB (measured: job PeakJobMemoryUsed)
+  tui test run-project.test.jl         ok       192.0 s   peak RAM 1614 MiB (sampled 10 ms, p99 19.0 ms), per-process peaks summed 3074 MiB (partial: over 154 processes, not simultaneous), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 2038 MiB (measured: job PeakJobMemoryUsed)
+  tui test serve.test.jl               ok        20.5 s   peak RAM 1594 MiB (sampled 10 ms, p99 20.7 ms), per-process peaks summed 1596 MiB (partial: over 2 processes, not simultaneous), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1987 MiB (measured: job PeakJobMemoryUsed)
+  tui test settings-file.test.jl       ok        58.0 s   peak RAM 974 MiB (sampled 10 ms, p99 24.9 ms), per-process peaks summed 974 MiB (partial: over 1 processes, not simultaneous), swap 502 MiB (partial: machine-wide pagefile in use; 502 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 1179 MiB (measured: job PeakJobMemoryUsed)
+  cli run SASDMJ9                      ok        53.3 s   peak RAM 1781 MiB (sampled 10 ms, p99 24.3 ms), per-process peaks summed 1832 MiB (partial: over 7 processes, not simultaneous), swap 501 MiB (partial: machine-wide pagefile in use; 501 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 2495 MiB (measured: job PeakJobMemoryUsed)
+  tui run SASDMJ9                      ok        53.3 s   peak RAM 1896 MiB (sampled 10 ms, p99 24.3 ms), per-process peaks summed 2307 MiB (partial: over 36 processes, not simultaneous), swap 501 MiB (partial: machine-wide pagefile in use; 501 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 2531 MiB (measured: job PeakJobMemoryUsed)
+  cli run SASDAN8                      ok       103.5 s   peak RAM 2168 MiB (sampled 10 ms, p99 20.7 ms), per-process peaks summed 2218 MiB (partial: over 7 processes, not simultaneous), swap 501 MiB (partial: machine-wide pagefile in use; 501 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 2745 MiB (measured: job PeakJobMemoryUsed)
+  tui run SASDAN8                      ok       103.6 s   peak RAM 2252 MiB (sampled 10 ms, p99 13.5 ms), per-process peaks summed 2644 MiB (partial: over 35 processes, not simultaneous), swap 501 MiB (partial: machine-wide pagefile in use; 501 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 2967 MiB (measured: job PeakJobMemoryUsed)
+  cli run SASDAH5                      ok        55.2 s   peak RAM 1994 MiB (sampled 10 ms, p99 13.5 ms), per-process peaks summed 2044 MiB (partial: over 7 processes, not simultaneous), swap 501 MiB (partial: machine-wide pagefile in use; 501 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 2859 MiB (measured: job PeakJobMemoryUsed)
+  tui run SASDAH5                      ok        55.4 s   peak RAM 2079 MiB (sampled 10 ms, p99 13.5 ms), per-process peaks summed 2482 MiB (partial: over 35 processes, not simultaneous), swap 501 MiB (partial: machine-wide pagefile in use; 501 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 2983 MiB (measured: job PeakJobMemoryUsed)
+  cli run SASDVA2                      ok      5028.8 s   peak RAM 5574 MiB (sampled 10 ms, p99 14.4 ms), per-process peaks summed 5634 MiB (partial: over 7 processes, not simultaneous), swap 501 MiB (partial: machine-wide pagefile in use; 501 MiB at the start of the stage; sampled 10 ms, at most 545 MiB (the OS peak, not exceeded)), commit 7078 MiB (measured: job PeakJobMemoryUsed)
+stage trace ok      9411.6 s   peak RAM 5574 MiB (sampled 10 ms, p99 14.4 ms), per-process peaks summed 33310 MiB (partial: over 304 processes, not simultaneous), swap 545 MiB (measured: machine-wide pagefile in use; 299 MiB at the start of the stage; the OS peak counter rose, so this is the exact highest level; highest of the nested steps), commit 7078 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
 handover: stopped before tui run SASDVA2; a second job continues
 pytools    skipped (done before)
 tui        skipped (done before)
   trace: 34 fits to run
-  fit SYN-1BNA-bsa-rna                 ok        54.0 s   peak RAM n/a (no process spawned), swap 465 MiB (partial: machine-wide pagefile in use; 465 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.0 ms)
-  fit SYN-1BNA-ficoll70                ok        51.7 s   peak RAM n/a (no process spawned), swap 465 MiB (partial: machine-wide pagefile in use; 465 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.0 ms)
-  fit SYN-1BNA-nacl2m                  ok        49.3 s   peak RAM n/a (no process spawned), swap 464 MiB (partial: machine-wide pagefile in use; 464 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.0 ms)
-  fit SYN-1BNA-peg3350                 ok        51.2 s   peak RAM n/a (no process spawned), swap 464 MiB (partial: machine-wide pagefile in use; 464 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.0 ms)
-  fit SYN-1BNA-pll                     ok        51.7 s   peak RAM n/a (no process spawned), swap 464 MiB (partial: machine-wide pagefile in use; 464 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.0 ms)
-  fit SYN-1BNA-ternary                 ok        49.1 s   peak RAM n/a (no process spawned), swap 463 MiB (partial: machine-wide pagefile in use; 463 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.0 ms)
-  fit SYN-1BNA-tmao1m                  ok        49.2 s   peak RAM n/a (no process spawned), swap 463 MiB (partial: machine-wide pagefile in use; 463 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.0 ms)
-  fit SYN-1BNA-trna2                   ok        50.5 s   peak RAM n/a (no process spawned), swap 462 MiB (partial: machine-wide pagefile in use; 462 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.0 ms)
-  fit SYN-1CRN-dna-rna                 ok        52.7 s   peak RAM n/a (no process spawned), swap 462 MiB (partial: machine-wide pagefile in use; 462 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.0 ms)
-  fit SYN-1CRN-glycerol40              ok        51.5 s   peak RAM n/a (no process spawned), swap 461 MiB (partial: machine-wide pagefile in use; 461 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.0 ms)
-  fit SYN-1CRN-ova50                   ok        52.9 s   peak RAM n/a (no process spawned), swap 461 MiB (partial: machine-wide pagefile in use; 461 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.0 ms)
-  fit SYN-1CRN-peg400                  ok        53.7 s   peak RAM n/a (no process spawned), swap 460 MiB (partial: machine-wide pagefile in use; 460 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.0 ms)
-  fit SYN-1CRN-pva                     ok        53.6 s   peak RAM n/a (no process spawned), swap 460 MiB (partial: machine-wide pagefile in use; 460 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 13.0 ms)
-  fit SYN-1CRN-water                   ok        51.4 s   peak RAM n/a (no process spawned), swap 460 MiB (partial: machine-wide pagefile in use; 460 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 12.0 ms)
-  fit SYN-1EHZ-argtris                 ok        49.8 s   peak RAM n/a (no process spawned), swap 459 MiB (partial: machine-wide pagefile in use; 459 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.1 ms)
-  fit SYN-1EHZ-dnaduplex1              ok        51.2 s   peak RAM n/a (no process spawned), swap 459 MiB (partial: machine-wide pagefile in use; 459 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 14.9 ms)
-  fit SYN-1EHZ-peg-bsa                 ok        51.9 s   peak RAM n/a (no process spawned), swap 458 MiB (partial: machine-wide pagefile in use; 458 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 14.9 ms)
-  fit SYN-1EHZ-peg20000                ok        52.2 s   peak RAM n/a (no process spawned), swap 458 MiB (partial: machine-wide pagefile in use; 458 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.0 ms)
-  fit SYN-1EHZ-pvp                     ok        52.2 s   peak RAM n/a (no process spawned), swap 458 MiB (partial: machine-wide pagefile in use; 458 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 14.9 ms)
-  fit SYN-1EHZ-sucrose30               ok        50.0 s   peak RAM n/a (no process spawned), swap 457 MiB (partial: machine-wide pagefile in use; 457 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.0 ms)
-  fit SYN-1EHZ-ubq30                   ok        51.3 s   peak RAM n/a (no process spawned), swap 457 MiB (partial: machine-wide pagefile in use; 457 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 14.9 ms)
-  fit SYN-1UBQ-dextran70               ok        54.1 s   peak RAM n/a (no process spawned), swap 457 MiB (partial: machine-wide pagefile in use; 457 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.1 ms)
-  fit SYN-1UBQ-dna24at1                ok        53.0 s   peak RAM n/a (no process spawned), swap 456 MiB (partial: machine-wide pagefile in use; 456 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.0 ms)
-  fit SYN-1UBQ-imidazole300            ok        51.6 s   peak RAM n/a (no process spawned), swap 456 MiB (partial: machine-wide pagefile in use; 456 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.0 ms)
-  fit SYN-1UBQ-lyz20                   ok        52.7 s   peak RAM n/a (no process spawned), swap 456 MiB (partial: machine-wide pagefile in use; 456 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 14.9 ms)
-  fit SYN-1UBQ-nacl150                 ok        51.4 s   peak RAM n/a (no process spawned), swap 455 MiB (partial: machine-wide pagefile in use; 455 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 14.9 ms)
-  fit SYN-1UBQ-urea6m                  ok        51.3 s   peak RAM n/a (no process spawned), swap 455 MiB (partial: machine-wide pagefile in use; 455 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 14.9 ms)
-  fit SYN-6LYZ-bsa100                  ok        52.8 s   peak RAM n/a (no process spawned), swap 455 MiB (partial: machine-wide pagefile in use; 455 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.2 ms)
-  fit SYN-6LYZ-gdmcl4m                 ok        51.4 s   peak RAM n/a (no process spawned), swap 455 MiB (partial: machine-wide pagefile in use; 455 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.0 ms)
-  fit SYN-6LYZ-mgcl2kcl                ok        51.5 s   peak RAM n/a (no process spawned), swap 455 MiB (partial: machine-wide pagefile in use; 455 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.0 ms)
-  fit SYN-6LYZ-peg8000                 ok        53.6 s   peak RAM n/a (no process spawned), swap 455 MiB (partial: machine-wide pagefile in use; 455 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.0 ms)
-  fit SYN-6LYZ-pluronicf127            ok        53.4 s   peak RAM n/a (no process spawned), swap 455 MiB (partial: machine-wide pagefile in use; 455 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.0 ms)
-  fit SYN-6LYZ-rnaap24                 ok        52.3 s   peak RAM n/a (no process spawned), swap 455 MiB (partial: machine-wide pagefile in use; 455 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.2 ms)
-  fit SYN-6LYZ-ubq-dna                 ok        52.5 s   peak RAM n/a (no process spawned), swap 454 MiB (partial: machine-wide pagefile in use; 454 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 545 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.2 ms)
-  tui run SASDVA2                      ok      5208.5 s   peak RAM 6521 MiB (sampled 10 ms, p99 14.2 ms), per-process peaks summed 6940 MiB (partial: over 32 processes, not simultaneous), swap 454 MiB (partial: machine-wide pagefile in use; 454 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 8342 MiB (measured: job PeakJobMemoryUsed)
-  cli run SASDMC6                      ok       520.0 s   peak RAM 3697 MiB (sampled 10 ms, p99 34.3 ms), per-process peaks summed 3747 MiB (partial: over 7 processes, not simultaneous), swap 416 MiB (partial: machine-wide pagefile in use; 416 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 4292 MiB (measured: job PeakJobMemoryUsed)
-  tui run SASDMC6                      ok       650.4 s   peak RAM 3994 MiB (sampled 10 ms, p99 34.0 ms), per-process peaks summed 5035 MiB (partial: over 35 processes, not simultaneous), swap 414 MiB (partial: machine-wide pagefile in use; 414 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 4607 MiB (measured: job PeakJobMemoryUsed)
-  scaffold run                         ok       277.6 s   peak RAM 2859 MiB (sampled 10 ms, p99 18.0 ms), per-process peaks summed 3055 MiB (partial: over 9 processes, not simultaneous), swap 413 MiB (partial: machine-wide pagefile in use; 413 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 3429 MiB (measured: job PeakJobMemoryUsed)
-  output variants SASDMJ9 (rendered: false) ok       198.9 s   peak RAM 3219 MiB (sampled 10 ms, p99 14.7 ms), per-process peaks summed 3651 MiB (partial: over 38 processes, not simultaneous), swap 413 MiB (partial: machine-wide pagefile in use; 413 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded)), commit 3638 MiB (measured: job PeakJobMemoryUsed)
-  trace: 3735 merged statements
-stage trace ok      8621.4 s   peak RAM 6521 MiB (sampled 10 ms, p99 14.2 ms; highest of the nested steps), per-process peaks summed 26101 MiB (partial: over 162 processes, not simultaneous), swap 465 MiB (partial: machine-wide pagefile in use; 465 MiB at the start of the stage; sampled 10 ms, at most 493 MiB (the OS peak, not exceeded); highest of the nested steps), commit 8342 MiB (measured: job PeakJobMemoryUsed; highest of the nested steps)
+  fit SYN-1BNA-bsa-rna                 ok         7.2 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.2 ms)
+  fit SYN-1BNA-ficoll70                ok         5.5 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-1BNA-nacl2m                  ok         4.7 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-1BNA-peg3350                 ok         5.6 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-1BNA-pll                     ok         5.4 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.2 ms)
+  fit SYN-1BNA-ternary                 ok         4.5 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-1BNA-tmao1m                  ok         4.6 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-1BNA-trna2                   ok         5.0 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.2 ms)
+  fit SYN-1CRN-dna-rna                 ok         5.6 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-1CRN-glycerol40              ok         5.1 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.2 ms)
+  fit SYN-1CRN-ova50                   ok         5.6 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-1CRN-peg400                  ok         6.4 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-1CRN-pva                     ok         6.5 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-1CRN-water                   ok         5.7 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-1EHZ-argtris                 ok         5.2 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.2 ms)
+  fit SYN-1EHZ-dnaduplex1              ok         5.4 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.2 ms)
+  fit SYN-1EHZ-peg-bsa                 ok         5.9 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-1EHZ-peg20000                ok         6.0 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-1EHZ-pvp                     ok         6.1 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-1EHZ-sucrose30               ok         4.9 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-1EHZ-ubq30                   ok         5.3 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.2 ms)
+  fit SYN-1UBQ-dextran70               ok         6.1 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-1UBQ-dna24at1                ok         5.4 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.2 ms)
+  fit SYN-1UBQ-imidazole300            ok         5.2 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.2 ms)
+  fit SYN-1UBQ-lyz20                   ok         5.5 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.2 ms)
+  fit SYN-1UBQ-nacl150                 ok         5.1 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.2 ms)
+  fit SYN-1UBQ-urea6m                  ok         5.1 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.2 ms)
+  fit SYN-6LYZ-bsa100                  ok         5.4 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.2 ms)
+  fit SYN-6LYZ-gdmcl4m                 ok         5.2 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.2 ms)
+  fit SYN-6LYZ-mgcl2kcl                ok         5.1 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.2 ms)
+  fit SYN-6LYZ-peg8000                 ok         6.2 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-6LYZ-pluronicf127            ok         6.1 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  fit SYN-6LYZ-rnaap24                 ok         5.4 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 19.2 ms)
+  fit SYN-6LYZ-ubq-dna                 ok         5.6 s   peak RAM n/a (no process spawned), swap 281 MiB (partial: machine-wide pagefile in use; 281 MiB at the start of the stage; sampled 10 ms, at most 352 MiB (the OS peak, not exceeded)), commit 564 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 16.8 ms)
+  tui run SASDVA2                      ok      3179.4 s   peak RAM 5749 MiB (sampled 10 ms, p99 33.0 ms), per-process peaks summed 6176 MiB (partial: over 32 processes, not simultaneous), swap 426 MiB (measured: machine-wide pagefile in use; 281 MiB at the start of the stage; the OS peak counter rose, so this is the exact highest level), commit 7353 MiB (measured: job PeakJobMemoryUsed)
+  cli run SASDMC6                      ok       229.5 s   peak RAM 3020 MiB (sampled 10 ms, p99 13.6 ms), per-process peaks summed 3076 MiB (partial: over 7 processes, not simultaneous), swap 396 MiB (partial: machine-wide pagefile in use; 396 MiB at the start of the stage; sampled 10 ms, at most 426 MiB (the OS peak, not exceeded)), commit 3624 MiB (measured: job PeakJobMemoryUsed)
+  tui run SASDMC6                      ok       280.5 s   peak RAM 2729 MiB (sampled 10 ms, p99 35.0 ms), per-process peaks summed 3788 MiB (partial: over 35 processes, not simultaneous), swap 396 MiB (partial: machine-wide pagefile in use; 396 MiB at the start of the stage; sampled 10 ms, at most 426 MiB (the OS peak, not exceeded)), commit 3473 MiB (measured: job PeakJobMemoryUsed)
+  scaffold run                         ok       115.0 s   peak RAM 1734 MiB (sampled 10 ms, p99 36.1 ms), per-process peaks summed 1931 MiB (partial: over 9 processes, not simultaneous), swap 395 MiB (partial: machine-wide pagefile in use; 395 MiB at the start of the stage; sampled 10 ms, at most 426 MiB (the OS peak, not exceeded)), commit 2448 MiB (measured: job PeakJobMemoryUsed)
+  output variants SASDMJ9 (rendered: false) ok        51.4 s   peak RAM 1782 MiB (sampled 10 ms, p99 36.0 ms), per-process peaks summed 2215 MiB (partial: over 38 processes, not simultaneous), swap 395 MiB (partial: machine-wide pagefile in use; 395 MiB at the start of the stage; sampled 10 ms, at most 426 MiB (the OS peak, not exceeded)), commit 2352 MiB (measured: job PeakJobMemoryUsed)
+  trace: 2144 merged statements
+stage trace ok      4045.2 s   peak RAM 5749 MiB (sampled 10 ms, p99 33.0 ms; highest of the nested steps), per-process peaks summed 19423 MiB (partial: over 162 processes, not simultaneous), swap 426 MiB (measured: machine-wide pagefile in use; 281 MiB at the start of the stage; the OS peak counter rose, so this is the exact highest level; highest of the nested steps), commit 7353 MiB (measured: job PeakJobMemoryUsed; highest of the nested steps)
 handover: stopped before julia; a second job continues
 --- last run ---
-memory monitor ready: 10 ms tick (achieved p50 11.0 ms, p99 14.0 ms)
+memory monitor ready: 10 ms tick (achieved p50 11.0 ms, p99 12.5 ms)
 pytools    skipped (done before)
 tui        skipped (done before)
 trace      skipped (done before)
-  juliac (precompile, workload fits, compile, link) ok      4720.1 s   peak RAM 13161 MiB (sampled 10 ms, p99 15.4 ms), per-process peaks summed 77042 MiB (partial: over 475 processes, not simultaneous), swap 472 MiB (measured: machine-wide pagefile in use; 205 MiB at the start of the stage; the OS peak counter rose, so this is the exact highest level), commit 15106 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
-  juliac: statements: 3701 compiled, 34 not
-  build paths: 739 strings overwritten in 1 file(s)
-stage julia ok      4734.7 s   peak RAM 13161 MiB (sampled 10 ms, p99 15.4 ms), per-process peaks summed 154113 MiB (partial: over 954 processes, not simultaneous), swap 472 MiB (measured: machine-wide pagefile in use; 205 MiB at the start of the stage; the OS peak counter rose, so this is the exact highest level), commit 15106 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+  juliac (precompile, workload fits, compile, link) ok      4671.7 s   peak RAM 13517 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 80979 MiB (partial: over 479 processes, not simultaneous), swap 1368 MiB (measured: machine-wide pagefile in use; 439 MiB at the start of the stage; the OS peak counter rose, so this is the exact highest level), commit 15775 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+  juliac: statements: 2133 compiled, 11 not
+  build paths: 740 strings overwritten in 1 file(s)
+stage julia ok      4687.8 s   peak RAM 13517 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 161987 MiB (partial: over 962 processes, not simultaneous), swap 1368 MiB (measured: machine-wide pagefile in use; 439 MiB at the start of the stage; the OS peak counter rose, so this is the exact highest level), commit 15775 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
   strip: 2 PE files the tool refused lost their debug sections: libjulia-internal.dll, libstdc++-6.dll
-  strip: 59 libraries, 1 executables, 1096.6 MiB -> 899.0 MiB (saved 197.5 MiB)
+  strip: 59 libraries, 1 executables, 1104.9 MiB -> 907.1 MiB (saved 197.7 MiB)
   build paths: 9 strings overwritten in 26 file(s)
   strip: 1 PE files the tool refused lost their debug sections: core.pyd
-  strip: 24 libraries, 2 executables, 179.4 MiB -> 175.8 MiB (saved 3.6 MiB)
-stage bundle ok        40.0 s   peak RAM 1384 MiB (sampled 10 ms, p99 15.0 ms), per-process peaks summed 3014 MiB (partial: over 70 processes, not simultaneous), swap 440 MiB (partial: machine-wide pagefile in use; 440 MiB at the start of the stage; sampled 10 ms, at most 472 MiB (the OS peak, not exceeded)), commit 1333 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
-size (bundle) ok         0.3 s   peak RAM n/a (no process spawned), swap 436 MiB (partial: machine-wide pagefile in use; 436 MiB at the start of the stage; sampled 10 ms, at most 472 MiB (the OS peak, not exceeded)), commit 5 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.0 ms)
-  build paths: 1 strings with a build path (home, work folder or repository) in the bundle (714 files read)
+  strip: 24 libraries, 2 executables, 179.5 MiB -> 175.9 MiB (saved 3.6 MiB)
+stage bundle ok        46.7 s   peak RAM 1401 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 3030 MiB (partial: over 70 processes, not simultaneous), swap 1020 MiB (partial: machine-wide pagefile in use; 1020 MiB at the start of the stage; sampled 10 ms, at most 1368 MiB (the OS peak, not exceeded)), commit 1328 MiB (partial: sampled 10 ms over the stage's processes; the job held only part of them)
+size (bundle) ok         0.3 s   peak RAM n/a (no process spawned), swap 1018 MiB (partial: machine-wide pagefile in use; 1018 MiB at the start of the stage; sampled 10 ms, at most 1368 MiB (the OS peak, not exceeded)), commit 5 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 14.0 ms)
+  build paths: 1 strings with a build path (home, work folder or repository) in the bundle (846 files read)
       1 x lib\pytools\openmm\app\internal\xtc_utils.pyd
           C:/Users/runneradmin/micromamba/envs/build-env/Lib/site-packages/numpy/__init__.cython-30.pxd
-build paths ok        22.0 s   peak RAM n/a (no process spawned), swap 436 MiB (partial: machine-wide pagefile in use; 436 MiB at the start of the stage; sampled 10 ms, at most 472 MiB (the OS peak, not exceeded)), commit 5 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 15.1 ms)
-archive    ok       558.0 s   peak RAM 721 MiB (sampled 10 ms, p99 14.0 ms), per-process peaks summed 942 MiB (partial: over 12 processes, not simultaneous), swap 436 MiB (partial: machine-wide pagefile in use; 436 MiB at the start of the stage; sampled 10 ms, at most 472 MiB (the OS peak, not exceeded)), commit 680 MiB (measured: job PeakJobMemoryUsed)
-unpack (shipped archive) ok        70.8 s   peak RAM 91 MiB (sampled 10 ms, p99 15.0 ms), per-process peaks summed 93 MiB (partial: over 3 processes, not simultaneous), swap 430 MiB (partial: machine-wide pagefile in use; 430 MiB at the start of the stage; sampled 10 ms, at most 472 MiB (the OS peak, not exceeded)), commit 69 MiB (measured: job PeakJobMemoryUsed)
-smoke (baysol version) ok         1.3 s   peak RAM 632 MiB (sampled 10 ms, p99 15.0 ms), per-process peaks summed 709 MiB (partial: over 2 processes, not simultaneous), swap 429 MiB (partial: machine-wide pagefile in use; 429 MiB at the start of the stage; sampled 10 ms, at most 472 MiB (the OS peak, not exceeded)), commit 778 MiB (measured: job PeakJobMemoryUsed)
-  smoke protein: ok (14.1 s)
-  smoke dna: ok (15.3 s)
-  smoke protein-dna: ok (10.5 s)
-  smoke recipe-sec: ok (9.7 s)
-  smoke recipe-everything: ok (10.2 s)
-  smoke recipe-customs: ok (6.8 s)
-  smoke custom-solutes: ok (14.3 s)
-  smoke sigma-1: ok (9.8 s)
-  smoke sigma-3-seed-fresh: ok (6.9 s)
-  smoke chains-thickness: ok (6.9 s)
-  smoke retry-ladder: ok (7.1 s)
-  smoke plots-tex-sizes: ok (9.3 s)
-smoke fits ok       122.0 s   peak RAM 2512 MiB (sampled 10 ms, p99 32.7 ms), per-process peaks summed 26925 MiB (partial: over 30 processes, not simultaneous), swap 429 MiB (partial: machine-wide pagefile in use; 429 MiB at the start of the stage; sampled 10 ms, at most 472 MiB (the OS peak, not exceeded)), commit 3687 MiB (measured: job PeakJobMemoryUsed)
-smoke (frozen tools) ok        20.6 s   peak RAM 87 MiB (sampled 10 ms, p99 32.0 ms), per-process peaks summed 251 MiB (partial: over 5 processes, not simultaneous), swap 427 MiB (partial: machine-wide pagefile in use; 427 MiB at the start of the stage; sampled 10 ms, at most 472 MiB (the OS peak, not exceeded)), commit 83 MiB (measured: job PeakJobMemoryUsed)
+build paths ok        27.1 s   peak RAM n/a (no process spawned), swap 1018 MiB (partial: machine-wide pagefile in use; 1018 MiB at the start of the stage; sampled 10 ms, at most 1368 MiB (the OS peak, not exceeded)), commit 5 MiB (partial: sampled 10 ms over the stage's processes), concurrent 0 MiB (sampled 10 ms, p99 14.0 ms)
+archive    ok       614.0 s   peak RAM 720 MiB (sampled 10 ms, p99 13.0 ms), per-process peaks summed 941 MiB (partial: over 12 processes, not simultaneous), swap 1017 MiB (partial: machine-wide pagefile in use; 1017 MiB at the start of the stage; sampled 10 ms, at most 1368 MiB (the OS peak, not exceeded)), commit 680 MiB (measured: job PeakJobMemoryUsed)
+unpack (shipped archive) ok        97.3 s   peak RAM 91 MiB (sampled 10 ms, p99 53.0 ms; degraded), per-process peaks summed 93 MiB (partial: over 3 processes, not simultaneous), swap 999 MiB (partial: machine-wide pagefile in use; 999 MiB at the start of the stage; sampled 10 ms, at most 1368 MiB (the OS peak, not exceeded)), commit 69 MiB (measured: job PeakJobMemoryUsed)
+smoke (baysol version) ok         1.8 s   peak RAM 639 MiB (sampled 10 ms, p99 13.0 ms), per-process peaks summed 714 MiB (partial: over 2 processes, not simultaneous), swap 976 MiB (partial: machine-wide pagefile in use; 976 MiB at the start of the stage; sampled 10 ms, at most 1368 MiB (the OS peak, not exceeded)), commit 785 MiB (measured: job PeakJobMemoryUsed)
+  smoke protein: ok (22.6 s)
+  smoke dna: ok (21.2 s)
+  smoke protein-dna: ok (11.4 s)
+  smoke recipe-sec: ok (10.5 s)
+  smoke recipe-everything: ok (11.1 s)
+  smoke recipe-customs: ok (7.0 s)
+  smoke custom-solutes: ok (16.6 s)
+  smoke sigma-1: ok (11.2 s)
+  smoke sigma-3-seed-fresh: ok (7.7 s)
+  smoke chains-thickness: ok (7.7 s)
+  smoke retry-ladder: ok (8.9 s)
+  smoke plots-tex-sizes: ok (10.8 s)
+smoke fits ok       147.8 s   peak RAM 2571 MiB (sampled 10 ms, p99 55.4 ms; degraded), per-process peaks summed 27073 MiB (partial: over 30 processes, not simultaneous), swap 975 MiB (partial: machine-wide pagefile in use; 975 MiB at the start of the stage; sampled 10 ms, at most 1368 MiB (the OS peak, not exceeded)), commit 3577 MiB (measured: job PeakJobMemoryUsed)
+smoke (frozen tools) ok        23.7 s   peak RAM 86 MiB (sampled 10 ms, p99 13.1 ms), per-process peaks summed 251 MiB (partial: over 5 processes, not simultaneous), swap 790 MiB (partial: machine-wide pagefile in use; 790 MiB at the start of the stage; sampled 10 ms, at most 1368 MiB (the OS peak, not exceeded)), commit 83 MiB (measured: job PeakJobMemoryUsed)
 clean room: deferred (run bysl cleanroom --installer FILE on a fresh system)
-total      92.8 min
+total      94.1 min
 
 --- step: julia packages tui/julia (cold depot) ---
 Precompiling packages...
- 132553.1 ms  ✓ Pkg (serial)
-  1 dependency successfully precompiled in 133 seconds
+ 129560.7 ms  ✓ Pkg (serial)
+  1 dependency successfully precompiled in 130 seconds
   Installing known registries into `C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\depot`
        Added `General` registry to C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\depot\registries
-   Installed InputBuffers ──────────────── v1.1.1
-   Installed SIMD ──────────────────────── v3.8.2
-   Installed Crayons ───────────────────── v4.2.0
-   Installed ColorTypes ────────────────── v0.12.5
-   Installed SQLite ────────────────────── v1.11.0
-   Installed BioGenerics ───────────────── v0.1.6
    Installed FiniteDiff ────────────────── v2.33.0
+   Installed InputBuffers ──────────────── v1.1.1
+   Installed Crayons ───────────────────── v4.2.0
+   Installed BioGenerics ───────────────── v0.1.6
+   Installed ColorTypes ────────────────── v0.12.5
    Installed AdvancedHMC ───────────────── v0.8.8
-   Installed AbstractMCMC ──────────────── v5.18.0
    Installed IrrationalConstants ───────── v0.2.7
    Installed Adapt ─────────────────────── v4.8.0
+   Installed DiffRules ─────────────────── v1.18.0
    Installed dlfcn_win32_jll ───────────── v1.4.2+0
+   Installed ZipArchives ───────────────── v2.6.1
+   Installed AbstractMCMC ──────────────── v5.18.0
    Installed Rmath ─────────────────────── v0.9.0
    Installed HypergeometricFunctions ───── v0.3.31
+   Installed SQLite ────────────────────── v1.11.0
+   Installed PGFPlotsX ─────────────────── v1.6.2
    Installed ArgCheck ──────────────────── v2.5.0
    Installed JSON ──────────────────────── v1.13.4
-   Installed ZipArchives ───────────────── v2.6.1
-   Installed DiffRules ─────────────────── v1.18.0
    Installed ConsoleProgressMonitor ────── v0.1.2
+   Installed Bumper ────────────────────── v0.7.2
    Installed StatsFuns ─────────────────── v2.3.1
    Installed JSON3 ─────────────────────── v1.14.4
-   Installed Bumper ────────────────────── v0.7.2
    Installed Accessors ─────────────────── v0.1.46
-   Installed PGFPlotsX ─────────────────── v1.6.2
-   Installed TensorCore ────────────────── v0.1.1
+   Installed SIMD ──────────────────────── v3.8.2
    Installed Preferences ───────────────── v1.6.1
+   Installed TensorCore ────────────────── v0.1.1
    Installed PtrArrays ─────────────────── v1.4.0
    Installed TableTraits ───────────────── v1.0.1
-   Installed DiffResults ───────────────── v1.1.0
    Installed LoggingExtras ─────────────── v1.2.0
+   Installed DiffResults ───────────────── v1.1.0
    Installed ADTypes ───────────────────── v1.24.0
    Installed PositiveFactorizations ────── v0.2.4
-   Installed SpecialFunctions ──────────── v2.9.2
    Installed XML ───────────────────────── v0.4.10
+   Installed ProgressLogging ───────────── v0.1.6
    Installed ColorSchemes ──────────────── v3.32.0
 ... 157 lines left out ...
-    679.6 ms  ✓ LeftChildRightSiblingTrees
-    659.7 ms  ✓ CompositionsBase → CompositionsBaseInverseFunctionsExt
-    802.5 ms  ✓ AliasTables
-    703.9 ms  ✓ XML → XMLAbstractTreesExt
-   1037.9 ms  ✓ LogExpFunctions
-    787.3 ms  ✓ CodecZlib
-   1176.3 ms  ✓ CodecInflate64
-    927.8 ms  ✓ WeakRefStrings
-    721.5 ms  ✓ ConstructionBase → ConstructionBaseLinearAlgebraExt
-    704.5 ms  ✓ DiffResults
-   2309.8 ms  ✓ Missings
-   2686.3 ms  ✓ ArrayInterface
-   1007.8 ms  ✓ DefaultApplication
-    729.3 ms  ✓ ProgressMeter → ProgressMeterDistributedExt
-    669.6 ms  ✓ ConsoleProgressMonitor
-    711.8 ms  ✓ StructUtils → StructUtilsStaticArraysCoreExt
-   3607.1 ms  ✓ Tables
-    915.8 ms  ✓ JLLWrappers
-    830.4 ms  ✓ PrecompileTools
-    957.9 ms  ✓ SuiteSparse
-   1128.3 ms  ✓ FillArrays → FillArraysSparseArraysExt
-    955.0 ms  ✓ Statistics → SparseArraysExt
-    957.4 ms  ✓ Adapt → AdaptSparseArraysExt
-   1039.5 ms  ✓ Distances → DistancesSparseArraysExt
-    772.6 ms  ✓ ColorTypes → StyledStringsExt
-   4965.9 ms  ✓ ColorVectorSpace
-    913.8 ms  ✓ SortingAlgorithms
-   3249.4 ms  ✓ QuadGK
-   7707.9 ms  ✓ Colors
-    873.0 ms  ✓ LogDensityProblemsAD
-   1250.4 ms  ✓ TerminalLoggers
-    650.6 ms  ✓ LogExpFunctions → LogExpFunctionsInverseFunctionsExt
-   1300.3 ms  ✓ Gamma
-   1808.2 ms  ✓ Setfield
-    887.4 ms  ✓ ArrayInterface → ArrayInterfaceSparseArraysExt
-    655.6 ms  ✓ ArrayInterface → ArrayInterfaceFillArraysExt
-    676.0 ms  ✓ ArrayInterface → ArrayInterfaceStaticArraysCoreExt
-    787.9 ms  ✓ StructUtils → StructUtilsTablesExt
-   5028.0 ms  ✓ Accessors
-   1015.0 ms  ✓ dlfcn_win32_jll
-   1188.3 ms  ✓ Rmath_jll
-   1183.3 ms  ✓ OpenSpecFun_jll
-   6193.1 ms  ✓ PGFPlotsX
-   2632.4 ms  ✓ RecipesBase
-   1584.0 ms  ✓ ADTypes
-    857.3 ms  ✓ CommonSolve
-   2033.9 ms  ✓ BioSymbols
-  15275.1 ms  ✓ StaticArrays
-   6971.0 ms  ✓ SIMD
-  12535.4 ms  ✓ ZipArchives
-   2277.6 ms  ✓ PDMats
-  18861.6 ms  ✓ Parsers
-   6863.5 ms  ✓ StatsBase
-   2251.1 ms  ✓ HypergeometricFunctions
-   1316.2 ms  ✓ FiniteDiff
-    883.6 ms  ✓ StructUtils → StructUtilsDBInterfaceExt
-   7667.4 ms  ✓ ColorSchemes
-   1020.7 ms  ✓ Accessors → LinearAlgebraExt
-   1354.5 ms  ✓ SQLite_jll
-   1439.9 ms  ✓ Rmath
-   1198.4 ms  ✓ PGFPlotsX → ContourExt
-   1347.7 ms  ✓ PGFPlotsX → ColorsExt
-   4860.5 ms  ✓ SpecialFunctions
-    822.0 ms  ✓ ADTypes → ADTypesConstructionBaseExt
-  75743.6 ms  ✓ REPL
-    946.6 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADADTypesExt
-    941.1 ms  ✓ StaticArrays → StaticArraysStatisticsExt
-   3650.9 ms  ✓ DifferentiationInterface
-   1020.5 ms  ✓ FillArrays → FillArraysStaticArraysExt
-    974.3 ms  ✓ Adapt → AdaptStaticArraysExt
-    958.9 ms  ✓ ConstructionBase → ConstructionBaseStaticArraysExt
-   1010.0 ms  ✓ Accessors → StaticArraysExt
-   1079.5 ms  ✓ Peaks
-   1094.8 ms  ✓ FillArrays → FillArraysPDMatsExt
-    789.9 ms  ✓ InlineStrings → ParsersExt
-   6749.4 ms  ✓ MarchingCubes
-  16792.6 ms  ✓ JSON3
-   1792.5 ms  ✓ PGFPlotsX → StatsBaseExt
-   1392.6 ms  ✓ PDMats → StatsBaseExt
-  22814.9 ms  ✓ JSON
-   1189.8 ms  ✓ FiniteDiff → FiniteDiffSparseArraysExt
-    993.6 ms  ✓ FiniteDiff → FiniteDiffStaticArraysExt
-   1207.0 ms  ✓ BangBang
-   3327.1 ms  ✓ SQLite
-   1098.4 ms  ✓ DiffRules
-   5692.8 ms  ✓ Roots
-   1072.4 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
-   3563.1 ms  ✓ StatsFuns
-   9295.2 ms  ✓ NearestNeighbors
-   1105.3 ms  ✓ DifferentiationInterface → DifferentiationInterfaceStaticArraysExt
-  14402.5 ms  ✓ SetupWizard
-    781.0 ms  ✓ DifferentiationInterface → DifferentiationInterfaceFiniteDiffExt
-   1015.2 ms  ✓ DifferentiationInterface → DifferentiationInterfaceSparseArraysExt
-    897.7 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADDifferentiationInterfaceExt
-    939.1 ms  ✓ Peaks → PlotsExt
-    796.6 ms  ✓ JSON → JSONSerializationExt
-  14396.8 ms  ✓ BioStructures
-   1198.8 ms  ✓ BangBang → BangBangStaticArraysExt
-   4206.4 ms  ✓ AbstractMCMC
-    865.9 ms  ✓ BangBang → BangBangTablesExt
-   6841.3 ms  ✓ ForwardDiff
-    790.6 ms  ✓ StatsFuns → InverseFunctionsExt
-   2127.5 ms  ✓ MCMCDiagnosticTools
-   3348.3 ms  ✓ NLSolversBase
-   6525.1 ms  ✓ AdvancedHMC
-   1487.2 ms  ✓ ForwardDiff → ForwardDiffStaticArraysExt
-   1356.1 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADForwardDiffExt
-   3369.0 ms  ✓ DifferentiationInterface → DifferentiationInterfaceForwardDiffExt
-   1198.9 ms  ✓ Roots → RootsForwardDiffExt
-  11170.1 ms  ✓ Distributions
-   5546.9 ms  ✓ LineSearches
-   3238.7 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
-  10885.7 ms  ✓ Optim
- 121478.5 ms  ✓ XLSX
-   2169.9 ms  ✓ XLSX → StyledStringsSstsExt
- 110623.9 ms  ✓ UnicodePlots
-  26050.3 ms  ✓ BAYSOL
-  14473.4 ms  ✓ BAYSOLRun
-  186 dependencies successfully precompiled in 317 seconds. 18 already precompiled.
+    680.2 ms  ✓ LeftChildRightSiblingTrees
+    623.6 ms  ✓ CompositionsBase → CompositionsBaseInverseFunctionsExt
+    788.2 ms  ✓ AliasTables
+    697.2 ms  ✓ XML → XMLAbstractTreesExt
+    987.8 ms  ✓ LogExpFunctions
+    816.6 ms  ✓ CodecZlib
+   1194.1 ms  ✓ CodecInflate64
+    968.7 ms  ✓ WeakRefStrings
+    662.7 ms  ✓ ConstructionBase → ConstructionBaseLinearAlgebraExt
+   2449.1 ms  ✓ ArrayInterface
+    741.1 ms  ✓ DiffResults
+   2295.9 ms  ✓ Missings
+   1023.7 ms  ✓ DefaultApplication
+    688.1 ms  ✓ ProgressMeter → ProgressMeterDistributedExt
+    687.8 ms  ✓ ConsoleProgressMonitor
+    625.3 ms  ✓ StructUtils → StructUtilsStaticArraysCoreExt
+   3537.9 ms  ✓ Tables
+    954.0 ms  ✓ JLLWrappers
+    786.9 ms  ✓ PrecompileTools
+    902.4 ms  ✓ SuiteSparse
+   1055.0 ms  ✓ FillArrays → FillArraysSparseArraysExt
+   1054.8 ms  ✓ Statistics → SparseArraysExt
+    930.6 ms  ✓ Adapt → AdaptSparseArraysExt
+    886.4 ms  ✓ Distances → DistancesSparseArraysExt
+    697.0 ms  ✓ ColorTypes → StyledStringsExt
+   4975.5 ms  ✓ ColorVectorSpace
+    831.0 ms  ✓ SortingAlgorithms
+   7520.6 ms  ✓ Colors
+   3232.6 ms  ✓ QuadGK
+    937.8 ms  ✓ LogDensityProblemsAD
+   1110.0 ms  ✓ TerminalLoggers
+    690.1 ms  ✓ LogExpFunctions → LogExpFunctionsInverseFunctionsExt
+   1411.6 ms  ✓ Gamma
+   1602.1 ms  ✓ Setfield
+    937.7 ms  ✓ ArrayInterface → ArrayInterfaceSparseArraysExt
+    625.0 ms  ✓ ArrayInterface → ArrayInterfaceFillArraysExt
+    602.4 ms  ✓ ArrayInterface → ArrayInterfaceStaticArraysCoreExt
+    675.2 ms  ✓ StructUtils → StructUtilsTablesExt
+   5068.6 ms  ✓ Accessors
+   1058.8 ms  ✓ dlfcn_win32_jll
+   1113.1 ms  ✓ Rmath_jll
+   1055.6 ms  ✓ OpenSpecFun_jll
+   6187.8 ms  ✓ PGFPlotsX
+   2542.7 ms  ✓ RecipesBase
+   1557.7 ms  ✓ ADTypes
+    751.4 ms  ✓ CommonSolve
+   1799.8 ms  ✓ BioSymbols
+   6799.7 ms  ✓ SIMD
+  14983.4 ms  ✓ StaticArrays
+  11881.8 ms  ✓ ZipArchives
+   2210.7 ms  ✓ PDMats
+  17878.9 ms  ✓ Parsers
+   6647.3 ms  ✓ StatsBase
+   2186.5 ms  ✓ HypergeometricFunctions
+   1239.2 ms  ✓ FiniteDiff
+    829.7 ms  ✓ StructUtils → StructUtilsDBInterfaceExt
+   7439.3 ms  ✓ ColorSchemes
+   1039.9 ms  ✓ Accessors → LinearAlgebraExt
+   1283.0 ms  ✓ SQLite_jll
+   1365.1 ms  ✓ Rmath
+   1114.4 ms  ✓ PGFPlotsX → ContourExt
+   1244.2 ms  ✓ PGFPlotsX → ColorsExt
+   4789.1 ms  ✓ SpecialFunctions
+    724.6 ms  ✓ ADTypes → ADTypesConstructionBaseExt
+  73429.4 ms  ✓ REPL
+    918.9 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADADTypesExt
+   3473.7 ms  ✓ DifferentiationInterface
+   1066.5 ms  ✓ Peaks
+    970.1 ms  ✓ StaticArrays → StaticArraysStatisticsExt
+   1013.9 ms  ✓ FillArrays → FillArraysStaticArraysExt
+    917.3 ms  ✓ Adapt → AdaptStaticArraysExt
+   1018.4 ms  ✓ ConstructionBase → ConstructionBaseStaticArraysExt
+    983.0 ms  ✓ Accessors → StaticArraysExt
+   1068.2 ms  ✓ FillArrays → FillArraysPDMatsExt
+    762.0 ms  ✓ InlineStrings → ParsersExt
+   6712.3 ms  ✓ MarchingCubes
+  15187.0 ms  ✓ JSON3
+   1761.9 ms  ✓ PGFPlotsX → StatsBaseExt
+   1356.0 ms  ✓ PDMats → StatsBaseExt
+   1167.8 ms  ✓ FiniteDiff → FiniteDiffSparseArraysExt
+  21826.2 ms  ✓ JSON
+   1057.2 ms  ✓ FiniteDiff → FiniteDiffStaticArraysExt
+   1302.7 ms  ✓ BangBang
+   3106.4 ms  ✓ SQLite
+   1038.7 ms  ✓ DiffRules
+   5735.3 ms  ✓ Roots
+   1031.8 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
+   3394.2 ms  ✓ StatsFuns
+    999.2 ms  ✓ DifferentiationInterface → DifferentiationInterfaceStaticArraysExt
+    929.8 ms  ✓ DifferentiationInterface → DifferentiationInterfaceFiniteDiffExt
+   1174.6 ms  ✓ DifferentiationInterface → DifferentiationInterfaceSparseArraysExt
+   1024.4 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADDifferentiationInterfaceExt
+   1021.5 ms  ✓ Peaks → PlotsExt
+  13516.3 ms  ✓ SetupWizard
+   8395.7 ms  ✓ NearestNeighbors
+    815.4 ms  ✓ JSON → JSONSerializationExt
+  14235.9 ms  ✓ BioStructures
+   1210.2 ms  ✓ BangBang → BangBangStaticArraysExt
+   3997.4 ms  ✓ AbstractMCMC
+    838.5 ms  ✓ BangBang → BangBangTablesExt
+   6720.2 ms  ✓ ForwardDiff
+    830.5 ms  ✓ StatsFuns → InverseFunctionsExt
+   2093.3 ms  ✓ MCMCDiagnosticTools
+   3323.6 ms  ✓ NLSolversBase
+   6326.2 ms  ✓ AdvancedHMC
+   1464.6 ms  ✓ ForwardDiff → ForwardDiffStaticArraysExt
+   1311.9 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADForwardDiffExt
+   3236.7 ms  ✓ DifferentiationInterface → DifferentiationInterfaceForwardDiffExt
+   1179.1 ms  ✓ Roots → RootsForwardDiffExt
+   8756.2 ms  ✓ Distributions
+   3587.0 ms  ✓ LineSearches
+   1981.0 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
+   8416.5 ms  ✓ Optim
+ 111050.6 ms  ✓ XLSX
+   1800.1 ms  ✓ XLSX → StyledStringsSstsExt
+  95431.8 ms  ✓ UnicodePlots
+ 248346.1 ms  ✓ BAYSOL
+  13980.8 ms  ✓ BAYSOLRun
+  186 dependencies successfully precompiled in 517 seconds. 18 already precompiled.
   18 dependencies precompiled but different versions are currently loaded (ArgTools, Base64, Dates, Downloads, JuliaSyntaxHighlighting, LibCURL, LibCURL_jll,...
 
 --- step: julia packages test (cold depot) ---
-   Installed Compiler ───────────────── v0.1.1
-   Installed HypergeometricFunctions ── v0.3.30
-   Installed StatsFuns ──────────────── v2.2.1
-   Installed OffsetArrays ───────────── v1.17.0
-   Installed Accessors ──────────────── v0.1.45
-   Installed Preferences ────────────── v1.6.0
    Installed BioGenerics ────────────── v0.1.5
+   Installed HypergeometricFunctions ── v0.3.30
+   Installed Compiler ───────────────── v0.1.1
+   Installed StatsFuns ──────────────── v2.2.1
+   Installed Accessors ──────────────── v0.1.45
+   Installed OffsetArrays ───────────── v1.17.0
    Installed AbstractMCMC ───────────── v5.16.0
-   Installed StatisticalTraits ──────── v3.5.0
-   Installed InlineStrings ──────────── v1.4.6
+   Installed Preferences ────────────── v1.6.0
    Installed AllocCheck ─────────────── v0.2.6
-   Installed ProgressMeter ──────────── v1.11.0
+   Installed InlineStrings ──────────── v1.4.6
    Installed Pidfile ────────────────── v1.3.0
-   Installed StaticArrays ───────────── v1.9.22
+   Installed ProgressMeter ──────────── v1.11.0
+   Installed StatisticalTraits ──────── v3.5.0
    Installed Tracy ──────────────────── v0.1.6
-   Installed CodeTracking ───────────── v3.0.2
-   Installed CEnum ──────────────────── v0.5.0
-   Installed LegendrePolynomials ────── v0.4.5
-   Installed LibTracyClient_jll ─────── v0.13.1+0
-   Installed Gamma ──────────────────── v1.2.0
+   Installed StaticArrays ───────────── v1.9.22
    Installed Roots ──────────────────── v3.0.8
+   Installed CEnum ──────────────────── v0.5.0
+   Installed LibTracyClient_jll ─────── v0.13.1+0
+   Installed CodeTracking ───────────── v3.0.2
+   Installed LegendrePolynomials ────── v0.4.5
+   Installed Gamma ──────────────────── v1.2.0
    Installed ExplicitImports ────────── v1.15.0
    Installed LogDensityProblemsAD ───── v1.13.1
-   Installed Missings ───────────────── v1.2.0
-   Installed IrrationalConstants ────── v0.2.6
-   Installed SIMD ───────────────────── v3.7.2
    Installed CondaPkg ───────────────── v0.2.36
+   Installed SIMD ───────────────────── v3.7.2
+   Installed IrrationalConstants ────── v0.2.6
+   Installed Missings ───────────────── v1.2.0
    Installed ColorSchemes ───────────── v3.31.0
-   Installed SpecialFunctions ───────── v2.9.0
-   Installed Revise ─────────────────── v3.17.1
    Installed JSON ───────────────────── v1.8.1
+   Installed Revise ─────────────────── v3.17.1
    Installed LoweredCodeUtils ───────── v3.9.0
    Installed micromamba_jll ─────────── v2.3.1+0
    Installed LLVM ───────────────────── v9.13.2
    Installed JuliaSyntax ────────────── v1.0.2
-   Installed StaticArraysCore ───────── v1.4.4
-   Installed MCMCDiagnosticTools ────── v0.3.19
+   Installed SpecialFunctions ───────── v2.9.0
    Installed NaNMath ────────────────── v1.1.4
+   Installed StaticArraysCore ───────── v1.4.4
    Installed DBInterface ────────────── v2.7.0
-   Installed Compat ─────────────────── v4.18.1
+   Installed ExprTools ──────────────── v0.1.11
+   Installed MCMCDiagnosticTools ────── v0.3.19
 ... 85 lines left out ...
-   1118.7 ms  ✓ Adapt → AdaptSparseArraysExt
-    799.3 ms  ✓ OffsetArrays → OffsetArraysAdaptExt
-    832.7 ms  ✓ ArrayInterface → ArrayInterfaceFillArraysExt
-    666.4 ms  ✓ ConstructionBase → ConstructionBaseLinearAlgebraExt
-  10688.7 ms  ✓ Pkg → REPLExt
-    721.4 ms  ✓ DiffResults
-    613.2 ms  ✓ ArrayInterface → ArrayInterfaceStaticArraysCoreExt
-    882.1 ms  ✓ SortingAlgorithms
-    939.7 ms  ✓ LogDensityProblemsAD
-    743.6 ms  ✓ ConsoleProgressMonitor
-   2904.7 ms  ✓ QuadGK
-    709.8 ms  ✓ StructUtils → StructUtilsTablesExt
-    706.5 ms  ✓ StructUtils → StructUtilsStaticArraysCoreExt
-    859.2 ms  ✓ JLLWrappers
-   3702.0 ms  ✓ ColorTypes
-    753.0 ms  ✓ PrecompileTools
-    665.5 ms  ✓ Compat → CompatLinearAlgebraExt
-    911.1 ms  ✓ StatisticalTraits
-    780.7 ms  ✓ Pidfile
-    881.9 ms  ✓ InverseFunctions → InverseFunctionsTestExt
-    653.4 ms  ✓ LogExpFunctions → LogExpFunctionsInverseFunctionsExt
-   2270.8 ms  ✓ AbstractFFTs → AbstractFFTsTestExt
-   1300.2 ms  ✓ Gamma
-   1690.6 ms  ✓ Setfield
-   5302.3 ms  ✓ Accessors
-   5600.2 ms  ✓ StatsBase
-   1260.1 ms  ✓ dlfcn_win32_jll
-   1297.4 ms  ✓ Rmath_jll
-   1266.4 ms  ✓ LibTracyClient_jll
-  13407.9 ms  ✓ JuliaInterpreter
-   2269.3 ms  ✓ LLVMExtra_jll
-   1976.0 ms  ✓ micromamba_jll
-   1117.3 ms  ✓ OpenSpecFun_jll
-   1740.7 ms  ✓ pixi_jll
-    711.1 ms  ✓ ColorTypes → StyledStringsExt
-   4601.8 ms  ✓ ColorVectorSpace
-   2515.1 ms  ✓ RecipesBase
-   1626.4 ms  ✓ ADTypes
-   7535.6 ms  ✓ Colors
-    816.6 ms  ✓ CommonSolve
-   1924.9 ms  ✓ BioSymbols
-  13408.6 ms  ✓ StaticArrays
-  10260.9 ms  ✓ ZipArchives
-  18435.8 ms  ✓ SIMD
-  15504.0 ms  ✓ Parsers
-   3925.7 ms  ✓ Aqua
-   1545.2 ms  ✓ MLJModelInterface
-    884.1 ms  ✓ Accessors → LinearAlgebraExt
-   1912.2 ms  ✓ HypergeometricFunctions
-   1032.7 ms  ✓ Accessors → TestExt
-   1219.1 ms  ✓ PDMats → StatsBaseExt
-   1384.3 ms  ✓ PGFPlotsX → StatsBaseExt
-   1154.5 ms  ✓ SQLite_jll
-   1195.8 ms  ✓ Rmath
-   1294.6 ms  ✓ Tracy
-  14894.3 ms  ✓ LLVM
-  16101.5 ms  ✓ LoweredCodeUtils
-   3458.1 ms  ✓ MicroMamba
-   3909.6 ms  ✓ SpecialFunctions
-    730.0 ms  ✓ ADTypes → ADTypesConstructionBaseExt
-    876.4 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADADTypesExt
-   3220.3 ms  ✓ DifferentiationInterface
-   1077.9 ms  ✓ PGFPlotsX → ColorsExt
-   6553.1 ms  ✓ ColorSchemes
-   1167.4 ms  ✓ StaticArrays → StaticArraysStatisticsExt
-   1246.3 ms  ✓ FillArrays → FillArraysStaticArraysExt
-   1080.6 ms  ✓ Adapt → AdaptStaticArraysExt
-   1746.6 ms  ✓ ConstructionBase → ConstructionBaseStaticArraysExt
-  15302.0 ms  ✓ BioStructures
-   1105.4 ms  ✓ FiniteDiff → FiniteDiffStaticArraysExt
-   1236.5 ms  ✓ Accessors → StaticArraysExt
-   8596.1 ms  ✓ MarchingCubes
-   2913.8 ms  ✓ Peaks
-  62797.4 ms  ✓ ExplicitImports
-    698.2 ms  ✓ InlineStrings → ParsersExt
-  10944.6 ms  ✓ JSON
-   1409.3 ms  ✓ BangBang
-  14290.7 ms  ✓ JSON3
-   2847.6 ms  ✓ SQLite
-   5844.3 ms  ✓ Roots
-  22342.6 ms  ✓ Revise
-    979.2 ms  ✓ LegendrePolynomials
-    973.9 ms  ✓ DiffRules
-    869.9 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
-   3260.9 ms  ✓ StatsFuns
-    862.6 ms  ✓ DifferentiationInterface → DifferentiationInterfaceStaticArraysExt
-    906.9 ms  ✓ DifferentiationInterface → DifferentiationInterfaceFiniteDiffExt
-   1159.3 ms  ✓ DifferentiationInterface → DifferentiationInterfaceSparseArraysExt
-    922.5 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADDifferentiationInterfaceExt
-   8988.6 ms  ✓ NearestNeighbors
-  77255.6 ms  ✓ GPUCompiler
-   2240.5 ms  ✓ Peaks → PlotsExt
-  94577.4 ms  ✓ XLSX
-   3795.9 ms  ✓ CondaPkg
-   1156.4 ms  ✓ BangBang → BangBangStaticArraysExt
-    752.2 ms  ✓ BangBang → BangBangTablesExt
-   1309.8 ms  ✓ Revise → DistributedExt
-   4168.3 ms  ✓ AbstractMCMC
-   6450.8 ms  ✓ ForwardDiff
-    875.1 ms  ✓ StatsFuns → StatsFunsInverseFunctionsExt
-   2794.4 ms  ✓ NLSolversBase
-   2648.3 ms  ✓ AllocCheck
-   1827.8 ms  ✓ XLSX → StyledStringsSstsExt
-   5225.8 ms  ✓ AdvancedHMC
-   1059.8 ms  ✓ ForwardDiff → ForwardDiffStaticArraysExt
-   1058.5 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADForwardDiffExt
-   2529.7 ms  ✓ DifferentiationInterface → DifferentiationInterfaceForwardDiffExt
-   1040.9 ms  ✓ Roots → RootsForwardDiffExt
-   8577.3 ms  ✓ Distributions
-   3386.6 ms  ✓ LineSearches
-   1961.4 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
-   2765.5 ms  ✓ Distributions → DistributionsTestExt
-   3465.5 ms  ✓ MCMCDiagnosticTools
-   6701.6 ms  ✓ Optim
- 106317.6 ms  ✓ UnicodePlots
-  34064.9 ms  ✓ BAYSOL
- 121530.6 ms  ✓ JET
-  156 dependencies successfully precompiled in 361 seconds. 86 already precompiled.
+   1179.8 ms  ✓ Adapt → AdaptSparseArraysExt
+    798.7 ms  ✓ OffsetArrays → OffsetArraysAdaptExt
+  11019.7 ms  ✓ Pkg → REPLExt
+    720.6 ms  ✓ ArrayInterface → ArrayInterfaceFillArraysExt
+    690.0 ms  ✓ ConstructionBase → ConstructionBaseLinearAlgebraExt
+    683.5 ms  ✓ DiffResults
+    652.8 ms  ✓ ArrayInterface → ArrayInterfaceStaticArraysCoreExt
+    883.7 ms  ✓ SortingAlgorithms
+    947.9 ms  ✓ LogDensityProblemsAD
+    771.0 ms  ✓ ConsoleProgressMonitor
+   2997.3 ms  ✓ QuadGK
+    706.5 ms  ✓ StructUtils → StructUtilsTablesExt
+    665.7 ms  ✓ StructUtils → StructUtilsStaticArraysCoreExt
+   3829.1 ms  ✓ ColorTypes
+    924.8 ms  ✓ JLLWrappers
+    764.3 ms  ✓ PrecompileTools
+    703.9 ms  ✓ Compat → CompatLinearAlgebraExt
+    817.0 ms  ✓ StatisticalTraits
+    760.9 ms  ✓ Pidfile
+    934.2 ms  ✓ InverseFunctions → InverseFunctionsTestExt
+    609.8 ms  ✓ LogExpFunctions → LogExpFunctionsInverseFunctionsExt
+   2455.9 ms  ✓ AbstractFFTs → AbstractFFTsTestExt
+   1331.2 ms  ✓ Gamma
+   1759.1 ms  ✓ Setfield
+   5135.6 ms  ✓ Accessors
+   5755.6 ms  ✓ StatsBase
+    944.6 ms  ✓ ColorTypes → StyledStringsExt
+  13754.4 ms  ✓ JuliaInterpreter
+   5300.1 ms  ✓ ColorVectorSpace
+   1244.9 ms  ✓ dlfcn_win32_jll
+   1061.8 ms  ✓ Rmath_jll
+   1184.6 ms  ✓ LibTracyClient_jll
+   2192.4 ms  ✓ LLVMExtra_jll
+   1723.5 ms  ✓ micromamba_jll
+   7805.4 ms  ✓ Colors
+   1257.4 ms  ✓ OpenSpecFun_jll
+   2091.1 ms  ✓ pixi_jll
+   1480.0 ms  ✓ ADTypes
+   2554.3 ms  ✓ RecipesBase
+    875.1 ms  ✓ CommonSolve
+   1958.8 ms  ✓ BioSymbols
+  14214.4 ms  ✓ StaticArrays
+  11018.5 ms  ✓ ZipArchives
+  18722.6 ms  ✓ SIMD
+   3725.0 ms  ✓ Aqua
+   1808.6 ms  ✓ MLJModelInterface
+  14734.5 ms  ✓ Parsers
+   2132.6 ms  ✓ HypergeometricFunctions
+    900.6 ms  ✓ Accessors → LinearAlgebraExt
+   1126.3 ms  ✓ Accessors → TestExt
+   1175.1 ms  ✓ PDMats → StatsBaseExt
+   1510.2 ms  ✓ PGFPlotsX → StatsBaseExt
+   1258.6 ms  ✓ SQLite_jll
+   1172.0 ms  ✓ Rmath
+   1566.0 ms  ✓ Tracy
+  15780.4 ms  ✓ LoweredCodeUtils
+   3209.6 ms  ✓ MicroMamba
+  14759.0 ms  ✓ LLVM
+   1205.7 ms  ✓ PGFPlotsX → ColorsExt
+   4082.8 ms  ✓ SpecialFunctions
+   6532.1 ms  ✓ ColorSchemes
+    681.1 ms  ✓ ADTypes → ADTypesConstructionBaseExt
+   3090.5 ms  ✓ DifferentiationInterface
+    937.0 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADADTypesExt
+   1121.8 ms  ✓ StaticArrays → StaticArraysStatisticsExt
+   1312.6 ms  ✓ FillArrays → FillArraysStaticArraysExt
+   1159.1 ms  ✓ Adapt → AdaptStaticArraysExt
+   1162.3 ms  ✓ ConstructionBase → ConstructionBaseStaticArraysExt
+   8747.0 ms  ✓ MarchingCubes
+   1914.9 ms  ✓ FiniteDiff → FiniteDiffStaticArraysExt
+  16835.9 ms  ✓ BioStructures
+   1470.0 ms  ✓ Accessors → StaticArraysExt
+   2756.9 ms  ✓ Peaks
+  64707.4 ms  ✓ ExplicitImports
+    786.7 ms  ✓ InlineStrings → ParsersExt
+  11662.7 ms  ✓ JSON
+   1493.9 ms  ✓ BangBang
+  15464.8 ms  ✓ JSON3
+   3121.0 ms  ✓ SQLite
+   5987.5 ms  ✓ Roots
+  24169.4 ms  ✓ Revise
+   1003.7 ms  ✓ LegendrePolynomials
+   1092.2 ms  ✓ DiffRules
+    887.7 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
+   3341.5 ms  ✓ StatsFuns
+   1044.3 ms  ✓ DifferentiationInterface → DifferentiationInterfaceStaticArraysExt
+    884.3 ms  ✓ DifferentiationInterface → DifferentiationInterfaceFiniteDiffExt
+   1157.1 ms  ✓ DifferentiationInterface → DifferentiationInterfaceSparseArraysExt
+    942.5 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADDifferentiationInterfaceExt
+   8627.1 ms  ✓ NearestNeighbors
+  80226.1 ms  ✓ GPUCompiler
+   2393.7 ms  ✓ Peaks → PlotsExt
+  99830.8 ms  ✓ XLSX
+   1326.2 ms  ✓ BangBang → BangBangStaticArraysExt
+   3989.6 ms  ✓ CondaPkg
+    896.0 ms  ✓ BangBang → BangBangTablesExt
+   1378.8 ms  ✓ Revise → DistributedExt
+   4326.8 ms  ✓ AbstractMCMC
+   7088.0 ms  ✓ ForwardDiff
+    865.6 ms  ✓ StatsFuns → StatsFunsInverseFunctionsExt
+   3081.7 ms  ✓ NLSolversBase
+   2836.3 ms  ✓ AllocCheck
+   1818.3 ms  ✓ XLSX → StyledStringsSstsExt
+   5584.1 ms  ✓ AdvancedHMC
+   1274.0 ms  ✓ ForwardDiff → ForwardDiffStaticArraysExt
+   1115.3 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADForwardDiffExt
+   2842.7 ms  ✓ DifferentiationInterface → DifferentiationInterfaceForwardDiffExt
+   1165.8 ms  ✓ Roots → RootsForwardDiffExt
+   9059.9 ms  ✓ Distributions
+   3635.9 ms  ✓ LineSearches
+   2102.4 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
+   2832.7 ms  ✓ Distributions → DistributionsTestExt
+   3673.5 ms  ✓ MCMCDiagnosticTools
+   7076.4 ms  ✓ Optim
+ 115208.0 ms  ✓ UnicodePlots
+ 132197.5 ms  ✓ JET
+ 250950.7 ms  ✓ BAYSOL
+  156 dependencies successfully precompiled in 567 seconds. 86 already precompiled.
   23 dependencies precompiled but different versions are currently loaded (ArgTools, Base64, Dates, Downloads, JuliaSyntaxHighlighting, LibCURL, LibCURL_jll,...
   1 dependency had output during precompilation:
 
 --- step: julia packages test/fitting_tests (cold depot) ---
    Installed DelimitedFiles ─ v1.9.1
-   Installed ColorTypes ───── v0.12.1
    Installed JSON ─────────── v1.9.0
-   Installed AbstractMCMC ─── v5.17.0
    Installed Colors ───────── v0.13.1
+   Installed ColorTypes ───── v0.12.1
+   Installed AbstractMCMC ─── v5.17.0
 Precompiling packages...
-   1153.2 ms  ✓ DelimitedFiles
-   3867.9 ms  ✓ ColorTypes
-   4290.3 ms  ✓ AbstractMCMC
-    861.1 ms  ✓ ColorTypes → StyledStringsExt
-   4794.2 ms  ✓ ColorVectorSpace
-   8299.7 ms  ✓ Colors
-  13756.0 ms  ✓ JSON
-   1175.4 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
-   6514.0 ms  ✓ AdvancedHMC
-   1097.4 ms  ✓ PGFPlotsX → ColorsExt
-   3634.2 ms  ✓ CondaPkg
-   1718.5 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
-   6317.3 ms  ✓ ColorSchemes
-  73502.3 ms  ✓ XLSX
-   1886.2 ms  ✓ XLSX → StyledStringsSstsExt
-  83469.4 ms  ✓ UnicodePlots
-  25317.8 ms  ✓ BAYSOL
-  17 dependencies successfully precompiled in 131 seconds. 202 already precompiled.
+    987.4 ms  ✓ DelimitedFiles
+   3780.0 ms  ✓ ColorTypes
+   4140.0 ms  ✓ AbstractMCMC
+    824.7 ms  ✓ ColorTypes → StyledStringsExt
+   4581.6 ms  ✓ ColorVectorSpace
+   7989.6 ms  ✓ Colors
+  12619.0 ms  ✓ JSON
+    906.7 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
+   6096.0 ms  ✓ AdvancedHMC
+   1003.8 ms  ✓ PGFPlotsX → ColorsExt
+   3287.4 ms  ✓ CondaPkg
+   1626.9 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
+   6359.5 ms  ✓ ColorSchemes
+  71278.4 ms  ✓ XLSX
+   1790.7 ms  ✓ XLSX → StyledStringsSstsExt
+  81159.8 ms  ✓ UnicodePlots
+ 230848.3 ms  ✓ BAYSOL
+  17 dependencies successfully precompiled in 334 seconds. 202 already precompiled.
   23 dependencies precompiled but different versions are currently loaded (ArgTools, Base64, Dates, Downloads, JuliaSyntaxHighlighting, LibCURL, LibCURL_jll,...
 
 --- step: fit SASDMJ9 ---
@@ -542,7 +542,7 @@ Fit finished: reduced χ² = 0.86 on the measured points
   Results: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDMJ9\res.xlsx
   Figures: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDMJ9\plots/
   Log:     Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDMJ9\SASDMJ9.LOG
-Wall clock: 100.5 s
+Wall clock: 26.3 s
 $ bysl fits run SASDMJ9 --trace-compile C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\runneradmin\AppData\Loc...
 
 === fit: SASDMJ9
@@ -572,7 +572,7 @@ Fit finished: reduced χ² = 1.19 on the measured points
   Results: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAN8\res.xlsx
   Figures: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAN8\plots/
   Log:     Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAN8\SASDAN8.LOG
-Wall clock: 109.7 s
+Wall clock: 36.3 s
 $ bysl fits run SASDAN8 --trace-compile C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\runneradmin\AppData\Loc...
 
 === fit: SASDAN8
@@ -606,7 +606,7 @@ Fit finished: reduced χ² = 1.47 on the measured points
   Results: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAH5\res.xlsx
   Figures: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAH5\plots/
   Log:     Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAH5\SASDAH5.LOG
-Wall clock: 100.6 s
+Wall clock: 24.9 s
 $ bysl fits run SASDAH5 --trace-compile C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\runneradmin\AppData\Loc...
 
 === fit: SASDAH5
@@ -627,7 +627,7 @@ Fit finished: reduced χ² = 1.18 on the measured points
   Results: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDVA2\res.xlsx
   Figures: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDVA2\plots/
   Log:     Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDVA2\SASDVA2.LOG
-Wall clock: 448.2 s
+Wall clock: 309.2 s
 $ bysl fits run SASDVA2 --trace-compile C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\runneradmin\AppData\Loc...
 
 === fit: SASDVA2
@@ -651,7 +651,7 @@ Fit finished: reduced χ² = 3.17 on the measured points
   Results: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDMC6\res.xlsx
   Figures: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDMC6\plots/
   Log:     Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDMC6\SASDMC6.LOG
-Wall clock: 374.7 s
+Wall clock: 287.1 s
 $ bysl fits run SASDMC6 --trace-compile C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\runneradmin\AppData\Loc...
 
 === fit: SASDMC6
@@ -689,7 +689,7 @@ Fit finished: reduced χ² = 0.91 on the measured points
   Results: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDUX3\res_fit1.xlsx
   Figures: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDUX3\plots/
   Log:     Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDUX3\SASDUX3.LOG
-Wall clock: 870.6 s
+Wall clock: 788.1 s
 $ bysl fits run SASDUX3 --trace-compile C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\runneradmin\AppData\Loc...
 
 === fit: SASDUX3
@@ -719,7 +719,7 @@ Fit finished: reduced χ² = 0.30 on the measured points
   Results: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDX52\res.xlsx
   Figures: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDX52\plots/
   Log:     Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDX52\SASDX52.LOG
-Wall clock: 117.5 s
+Wall clock: 40.3 s
 $ bysl fits run SASDX52 --trace-compile C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\runneradmin\AppData\Loc...
 
 === fit: SASDX52
@@ -758,7 +758,7 @@ Fit finished: reduced χ² = 0.99 on the measured points
   Results: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDJ66\res_fit1.xlsx
   Figures: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDJ66\plots/
   Log:     Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDJ66\SASDJ66.LOG
-Wall clock: 97.5 s
+Wall clock: 18.9 s
 $ bysl fits run SASDJ66 --trace-compile C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\runneradmin\AppData\Loc...
 
 === fit: SASDJ66
@@ -788,7 +788,7 @@ Fit finished: reduced χ² = 1.03 on the measured points
   Results: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDP74\res.xlsx
   Figures: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDP74\plots/
   Log:     Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDP74\SASDP74.LOG
-Wall clock: 227.1 s
+Wall clock: 127.6 s
 $ bysl fits run SASDP74 --trace-compile C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\runneradmin\AppData\Loc...
 
 === fit: SASDP74
@@ -829,7 +829,7 @@ Fit finished: reduced χ² = 0.34 on the measured points
   Results: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDG44\res.xlsx
   Figures: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDG44\plots/
   Log:     Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDG44\SASDG44.LOG
-Wall clock: 121.9 s
+Wall clock: 45.4 s
 $ bysl fits run SASDG44 --trace-compile C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\runneradmin\AppData\Loc...
 
 === fit: SASDG44
@@ -902,7 +902,7 @@ Fit finished: reduced χ² = 0.85 on the measured points
   Results: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAP8\res.xlsx
   Figures: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAP8\plots/
   Log:     Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDAP8\SASDAP8.LOG
-Wall clock: 461.3 s
+Wall clock: 398.1 s
 $ bysl fits run SASDAP8 --trace-compile C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\runneradmin\AppData\Loc...
 
 === fit: SASDAP8
@@ -935,7 +935,7 @@ Fit finished: reduced χ² = 1.08 on the measured points
   Results: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDT65\res.xlsx
   Figures: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDT65\plots/
   Log:     Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDT65\SASDT65.LOG
-Wall clock: 364.1 s
+Wall clock: 280.5 s
 $ bysl fits run SASDT65 --trace-compile C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\runneradmin\AppData\Loc...
 
 === fit: SASDT65
@@ -976,32 +976,38 @@ Fit finished: reduced χ² = 1.34 on the measured points
   Results: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDTV4\res.xlsx
   Figures: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDTV4\plots/
   Log:     Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDTV4\SASDTV4.LOG
-Wall clock: 513.2 s
+Wall clock: 418.0 s
 $ bysl fits run SASDTV4 --trace-compile C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\runneradmin\AppData\Loc...
 
 === fit: SASDTV4
 $ julia --startup-file=no -C haswell --trace-compile=C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits\SASDTV4.jl --project=D:\a\BAY...
 
 --- step: fit SASDCE8 ---
-   [1.9952, 1.9954)    0
+   [0.33591, 0.33592)    0
+   [0.33593, 0.33594)    0
+
+   [1.995 , 1.9952)    0
    [1.9956, 1.9958)    0
 
-[ Info: "SASDCE8_fit1_model1_1e989069": kept ligands from the HETATM records (DOM: 4 residue(s), DTT: 4 residue(s)); they scatter with the hydrogens the file...
+   [-1.83, -1.82)    0
 
-   [1.13515, 1.1352 )    0
+[ Info: "SASDCE8_fit1_model1_1e989069": kept ligands from the HETATM records (DOM: 4 residue(s), DTT: 4 residue(s)); they scatter with the hydrogens the file...
+   [1.52e-5 , 1.522e-5)    0
+
+   [4.095, 4.1  )    0
 
 Fit finished: reduced χ² = 28.56 on the measured points
   ρₑ   0.3361  (0.336–0.3362)
   δρ₁  −0.3902  (−0.3929 – −0.3871)
   δρ₂  1.999  (1.997–2)
-  δρ₃  −1.974  (−2.048 – −1.893)
-  Checks:  converged (R̂ 1.002)
+  δρ₃  −1.974  (−2.052 – −1.894)
+  Checks:  converged (R̂ 1.004)
            no divergent transitions
            8 of 8 chains used
   Results: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDCE8\res.xlsx
   Figures: Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDCE8\plots/
   Log:     Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\results\test\fitting_tests\SASDCE8\SASDCE8.LOG
-Wall clock: 395.1 s
+Wall clock: 342.6 s
 $ bysl fits run SASDCE8 --trace-compile C:\Users\runneradmin\AppData\Local\baysol-cache\baysol-pkg-work\trace\fits --scratch C:\Users\runneradmin\AppData\Loc...
 
 === fit: SASDCE8
@@ -1276,7 +1282,7 @@ $ julia --startup-file=no -C haswell --trace-compile=C:\Users\runneradmin\AppDat
 
 --- step: tui test buffer.test.jl ---
 Test Summary:                  | Pass  Total  Time
-loadBuffer: the shared fixture |   29     29  4.1s
+loadBuffer: the shared fixture |   29     29  3.7s
 Test Summary:                             | Pass  Total  Time
 loadBuffer: missing file and empty buffer |    7      7  0.7s
 Test Summary:                                                        | Pass  Total  Time
@@ -1286,7 +1292,7 @@ loadBuffer: invalid files |   40     40  0.8s
 Test Summary:                                  | Pass  Total  Time
 the JSON reader on the shapes the buffer needs |    3      3  0.0s
 Test Summary: | Pass  Total  Time
-seedKeywords  |    7      7  4.1s
+seedKeywords  |    7      7  1.6s
 Test Summary:                                   | Pass  Total  Time
 loadBufferPh: the shared fixture and the limits |    6      6  0.0s
 Test Summary:                 | Pass  Total  Time
@@ -1294,31 +1300,31 @@ loadBufferPh: what is refused |   25     25  0.3s
 Test Summary:                          | Pass  Total  Time
 loadBufferPh: the optional temperature |   21     21  0.1s
 Test Summary:                                                         | Pass  Total  Time
-loadBuffer: a row that follows the pH (`template`) loads like any row |    3      3  0.0s
+loadBuffer: a row that follows the pH (`template`) loads like any row |    3      3  0.1s
 Test Summary:                                | Pass  Total  Time
 loadBuffer: the same solute twice is refused |    3      3  0.0s
 
 --- step: tui test cli.test.jl ---
 Test Summary:                                 | Pass  Total   Time
-a flag equals the same value in settings.json |   12     12  18.5s
+a flag equals the same value in settings.json |   12     12  16.0s
 Test Summary:                                   | Pass  Total  Time
-the ladder: a whole map, one class, off, a file |    9      9  3.8s
+the ladder: a whole map, one class, off, a file |    9      9  3.5s
 Test Summary:          | Pass  Total  Time
-a setting of one model |    8      8  4.4s
+a setting of one model |    8      8  4.6s
 Test Summary:                       | Pass  Total  Time
 precedence is flag > file > default |    5      5  0.1s
 Test Summary:                                                      | Pass  Total  Time
-every row of SETTING_KEYWORDS is a flag, and bad lines are refused |  393    393  3.1s
+every row of SETTING_KEYWORDS is a flag, and bad lines are refused |  393    393  3.3s
 Test Summary:                             | Pass  Total  Time
-the look of the plots goes into the style |    5      5  1.4s
+the look of the plots goes into the style |    5      5  1.2s
 Test Summary:                                                 | Pass  Total  Time
-the relations are checked on the settings the run starts from |    5      5  0.6s
+the relations are checked on the settings the run starts from |    5      5  0.7s
 Test Summary:                                | Pass  Total  Time
 --ladder off, then a class: that class alone |    2      2  0.0s
 Test Summary:                            | Pass  Total  Time
-runProjectCli hands runProject the flags |   10     10  1.4s
+runProjectCli hands runProject the flags |   10     10  1.5s
 Test Summary:                                                            | Pass  Total   Time
-the documented command: julia -e '...runProjectCli(ARGS)' -- PROJECT ... |    1      1  24.2s
+the documented command: julia -e '...runProjectCli(ARGS)' -- PROJECT ... |    1      1  21.7s
 
 --- step: tui test run-project.test.jl ---
 === model a-broken ===
@@ -1336,19 +1342,19 @@ Fit finished: reduced χ² = 0.06 on the measured points
            no divergent transitions
            4 of 4 chains used
   Note: chains not converged: run longer first
-Wall clock: 65.4 s
+Wall clock: 11.4 s
 model b failed: ArgumentError: no radius for the element Xx
 model a failed: ArgumentError: no radius for the element Xx
 the comparison failed: BoundsError: attempt to access 3×1 Matrix{Float64} at index [1:3, 2]
 model B failed: ArgumentError: no radius for the element Xx
 Test Summary:                          | Pass  Total  Time
-runProject: UTC time without a package |   98     98  1.6s
+runProject: UTC time without a package |   98     98  1.4s
 Test Summary:                                     | Pass  Total  Time
 runProject: a failed model is told in a few words |    4      4  0.1s
 Test Summary:                                                      | Pass  Total  Time
-runProject: a failed ladder says what its classes mean in the logs |   10     10  2.3s
+runProject: a failed ladder says what its classes mean in the logs |   10     10  1.8s
 Test Summary:                     | Pass  Total  Time
-runProject: claiming a run folder |    6      6  0.6s
+runProject: claiming a run folder |    6      6  0.5s
 Test Summary:                       | Pass  Total  Time
 runProject: the models of a project |    3      3  0.3s
 Test Summary:                                       | Pass  Total  Time
@@ -1356,15 +1362,15 @@ runProject: no models, and models kept in models.7z |    5      5  0.1s
 Test Summary:                        | Pass  Total  Time
 runProject: the data of the snapshot |   13     13  0.9s
 Test Summary:                              | Pass  Total  Time
-runProject: the plot style of the settings |   42     42  2.2s
+runProject: the plot style of the settings |   42     42  1.4s
 Test Summary:                                   | Pass  Total  Time
 runProject: no plot folder is passed to results |    3      3  0.5s
 === model crambin ===
 Test Summary:                          | Pass  Total   Time
-runProject: arguments and the live run |   15     15  52.7s
+runProject: arguments and the live run |   15     15  26.5s
 === model crambin ===   (x 10)
 Test Summary:                                              | Pass  Total   Time
-runProject: every setting is a keyword and reaches the fit |   39     39  32.1s
+runProject: every setting is a keyword and reaches the fit |   39     39  32.4s
 === model m1 ===
 === model m2 ===
 === model m3 ===
@@ -1372,7 +1378,7 @@ runProject: every setting is a keyword and reaches the fit |   39     39  32.1s
 === model m2 ===
 === model m3 ===
 Test Summary:                                         | Pass  Total  Time
-runProject: the folder, run.json and the LOG of a run |   44     44  4.0s
+runProject: the folder, run.json and the LOG of a run |   44     44  4.3s
 === model a ===
 === model b ===
 === model c ===
@@ -1383,7 +1389,7 @@ runProject: a failing model is recorded and the loop goes on |   15     15  3.5s
 === model a ===
 === model crambin ===
 Test Summary:                                  | Pass  Total  Time
-runProject: an interrupt marks the run aborted |    9      9  4.4s
+runProject: an interrupt marks the run aborted |    9      9  4.5s
 === model crambin ===
 Test Summary:             | Pass  Total  Time
 runProject: the heartbeat |    2      2  5.5s
@@ -1393,8 +1399,8 @@ runProject: the snapshot does not follow later edits |    7      7  1.5s
 === model crambin ===
 Test Summary:                                                  | Pass  Total  Time
 runProject: a claimed folder and a snapshot made by the caller |    5      5  1.5s
-Test Summary:                         | Pass  Total     Time
-runProject: the whole fit, end to end |   36     36  1m55.5s
+Test Summary:                         | Pass  Total   Time
+runProject: the whole fit, end to end |   36     36  31.6s
 === model m1 ===
 === model m2 ===
 === model m1 ===
@@ -1403,7 +1409,7 @@ runProject: the whole fit, end to end |   36     36  1m55.5s
 === model m1 ===
 === model m2 ===
 Test Summary:                              | Pass  Total   Time
-runProject: the comparison figure of a run |   35     35  12.0s
+runProject: the comparison figure of a run |   35     35  11.9s
 === model a ===
 === model b ===
 === model a ===
@@ -1445,12 +1451,12 @@ runProject: the comparison switched off, absent or failing |   20     20  10.1s
 === model A ===
 === model B ===
 Test Summary:                             | Pass  Total   Time
-runProject: the settings of single models |   73     73  26.5s
+runProject: the settings of single models |   73     73  26.8s
 === model m1 ===
 === model m2 ===
 === model m1 ===
 Test Summary:                             | Pass  Total  Time
-runProject: the project's reference curve |   21     21  3.8s
+runProject: the project's reference curve |   21     21  3.9s
 Test Summary:                                              | Pass  Total  Time
 runProject takes the keyword of every setting of the table |   67     67  0.1s
 Test Summary:                                            | Pass  Total  Time
@@ -1458,7 +1464,7 @@ the model list of a run fails at once when it is damaged |    6      6  0.2s
 
 --- step: tui test serve.test.jl ---
 Test Summary:      | Pass  Total  Time
-serve: the handoff |    8      8  0.5s
+serve: the handoff |    8      8  0.7s
 Test Summary:                | Pass  Total  Time
 serve: the cache is optional |    3      3  0.1s
 Test Summary:               | Pass  Total  Time
@@ -1472,11 +1478,11 @@ serve: a real process ends when its stdin does |    4      4  6.0s
 Test Summary:   | Pass  Total  Time
 the JSON reader |   46     46  0.6s
 Test Summary:                            | Pass  Total  Time
-settings that are not saved are defaults |  223    223  7.3s
+settings that are not saved are defaults |  223    223  5.1s
 Test Summary:      | Pass  Total  Time
-valid saved values |   52     52  1.9s
+valid saved values |   52     52  0.8s
 Test Summary:                  | Pass  Total  Time
-the problems say what is wrong |   11     11  0.5s
+the problems say what is wrong |   11     11  0.6s
 Test Summary:               | Pass  Total  Time
 a file that is not settings |   28     28  0.3s
 Test Summary:                    | Pass  Total  Time
@@ -1484,19 +1490,19 @@ rules that tie settings together |   26     26  0.7s
 Test Summary:          | Pass  Total  Time
 the settings file path |    6      6  0.3s
 Test Summary:                            | Pass  Total   Time
-fuzzing the saved value of every setting | 3435   3435  10.3s
+fuzzing the saved value of every setting | 3435   3435  10.0s
 Test Summary:                | Pass  Total  Time
 fuzzing the text of the file |  750    750  0.9s
 Test Summary:                           | Pass  Total  Time
 random garbage never crashes the reader |  400    400  0.0s
 Test Summary:                    | Pass  Total  Time
-the cases both sides judge alike | 1291   1291  2.6s
+the cases both sides judge alike | 1291   1291  2.3s
 Test Summary:                         | Pass  Total  Time
-the settings of the comparison figure |   45     45  9.3s
+the settings of the comparison figure |   45     45  8.6s
 Test Summary:                   | Pass  Total  Time
-the sizes of the terminal plots |   54     54  3.1s
+the sizes of the terminal plots |   54     54  2.9s
 Test Summary:                       | Pass  Total  Time
-which settings may differ per model |   37     37  3.5s
+which settings may differ per model |   37     37  3.6s
 Test Summary:                                        | Pass  Total  Time
 settings.json: null is no limit (the data selection) |    3      3  0.1s
 Test Summary:                                            | Pass  Total  Time
@@ -1512,7 +1518,7 @@ Fit finished: reduced χ² = 0.86 on the measured points
   Checks:  converged (R̂ 1.001)
            no divergent transitions
            8 of 8 chains used
-Wall clock: 67.0 s
+Wall clock: 11.9 s
 
    [0.33602, 0.33603)    0
    [0.33604, 0.33605)    0
@@ -1536,7 +1542,7 @@ Fit finished: reduced χ² = 1.19 on the measured points
            no divergent transitions
            8 of 8 chains used
   Note: 2 posterior modes (see the modes sheet)
-Wall clock: 138.8 s
+Wall clock: 65.7 s
 
    [0.33543 , 0.335435)    0
    [0.33559 , 0.335595)    0
@@ -1567,7 +1573,7 @@ Fit finished: reduced χ² = 1.47 on the measured points
   Checks:  converged (R̂ 1.003)
            no divergent transitions
            8 of 8 chains used
-Wall clock: 69.2 s
+Wall clock: 14.7 s
 
    [1.985 , 1.9855)    0
    [1.9855, 1.986 )    0
@@ -1600,7 +1606,7 @@ Fit finished: reduced χ² = 1.18 on the measured points
            no divergent transitions
            10 of 10 chains used
   Note: 9 posterior modes (see the modes sheet)
-Wall clock: 5329.0 s
+Wall clock: 4989.9 s
 
    [ 0.1,  0.2)    0
    [ 0.7,  0.8)    0
@@ -1905,7 +1911,7 @@ Fit finished: reduced χ² = 3.17 on the measured points
   Checks:  converged (R̂ 1.000)
            0.0 % divergent transitions
            8 of 8 chains used
-Wall clock: 412.8 s
+Wall clock: 204.3 s
 
    [0.33655, 0.33656)    0
 
@@ -1931,140 +1937,152 @@ scaffold: minimize: frame 1 of 2 (OpenMM)
 scaffold: hydrogens: frame 2 of 2 (OpenMM)
 scaffold: minimize: frame 2 of 2 (OpenMM)
 scaffold: fit: 2 structure(s) ready
-Fit finished: reduced χ² = 47.49 on the measured points
+Fit finished: reduced χ² = 46.09 on the measured points
   ρₑ   0.3355  (0.3355–0.3356)
-  δρ₁  −0.3611  (−0.3966 – −0.3292)
-  δρ₂  1.983  (1.951–1.997)
-  δρ₃  2.764  (2.708–2.795)
-  Checks:  converged (R̂ 1.001)
+  δρ₁  −0.1988  (−0.2219 – −0.178)
+  δρ₂  1.996  (1.987–1.999)
+  δρ₃  2.785  (2.756–2.795)
+  Checks:  converged (R̂ 1.003)
            no divergent transitions
            8 of 8 chains used
-Wall clock: 58.6 s
+Wall clock: 6.6 s
 
-   [0.335425, 0.33543 )    0
+   [0.335595, 0.3356  )    0
 
-   [-0.43 , -0.425)    0
+   [-0.245, -0.24 )    0
 
-   [1.918, 1.92 )    0
-   [1.92 , 1.922)    0
-   [1.924, 1.926)    0
+   [1.973, 1.974)    0
+   [1.974, 1.975)    0
+   [1.978, 1.979)    0
 
-   [2.615, 2.62 )    0
-   [2.62 , 2.625)    0
+   [0.005  , 0.00505)    0
 
-   [0.00302, 0.00304)    0
+   [-2.8, -2.6)    0
+   [ 2.2,  2.4)    0
+
+   [1.29695, 1.297  )    0
+   [1.297  , 1.29705)    0
+   [1.29885, 1.2989 )    0
 
 --- step: output variants SASDMJ9 (rendered: false) ---
 === model SASDMJ9_fit1_model1-2 ===
 Fit finished: reduced χ² = 0.86 on the measured points
-  ρₑ   0.3362  (0.3361–0.3362)
-  δρ₁  −1.119  (−1.241 – −1.031)
-  δρ₂  1.962  (1.893–1.995)
-  δρ₃  −6.97  (−10.66 – −1.907)
-  Checks:  converged (R̂ 1.002)
+  ρₑ   0.3361  (0.3361–0.3362)
+  δρ₁  −1.111  (−1.238 – −1.033)
+  δρ₂  1.962  (1.896–1.995)
+  δρ₃  −7.206  (−10.56 – −1.873)
+  Checks:  converged (R̂ 1.001)
            no divergent transitions
            8 of 8 chains used
-Wall clock: 73.2 s
+Wall clock: 11.6 s
 === model SASDMJ9_fit1_model1 ===
 Fit finished: reduced χ² = 0.86 on the measured points
-  ρₑ   0.3362  (0.3361–0.3362)
-  δρ₁  −1.119  (−1.241 – −1.031)
-  δρ₂  1.962  (1.893–1.995)
-  δρ₃  −6.97  (−10.66 – −1.907)
-  Checks:  converged (R̂ 1.002)
+  ρₑ   0.3361  (0.3361–0.3362)
+  δρ₁  −1.111  (−1.238 – −1.033)
+  δρ₂  1.962  (1.896–1.995)
+  δρ₃  −7.206  (−10.56 – −1.873)
+  Checks:  converged (R̂ 1.001)
            no divergent transitions
            8 of 8 chains used
-Wall clock: 1.4 s
+Wall clock: 1.0 s
 === model SASDMJ9_fit1_model1-2 ===
 Fit finished: reduced χ² = 0.86 on the measured points
-  ρₑ   0.3362  (0.3361–0.3362)
-  δρ₁  −1.119  (−1.241 – −1.031)
-  δρ₂  1.962  (1.893–1.995)
-  δρ₃  −6.97  (−10.66 – −1.907)
-  Checks:  converged (R̂ 1.002)
+  ρₑ   0.3361  (0.3361–0.3362)
+  δρ₁  −1.111  (−1.238 – −1.033)
+  δρ₂  1.962  (1.896–1.995)
+  δρ₃  −7.206  (−10.56 – −1.873)
+  Checks:  converged (R̂ 1.001)
            no divergent transitions
            8 of 8 chains used
-Wall clock: 1.4 s
+Wall clock: 1.0 s
 
-   [0.33628, 0.33629)    0
+   [0.33602, 0.33603)    0
+   [0.33604, 0.33605)    0
 
-   [-1.33, -1.32)    0
+   [1.835, 1.84 )    0
+   [1.84 , 1.845)    0
 
-   [1.82 , 1.825)    0
+   [1.02e-5, 1.04e-5)    0
 
 === model SASDMJ9_fit1_model1 ===
 Fit finished: reduced χ² = 0.86 on the measured points
-  ρₑ   0.3362  (0.3361–0.3362)
-  δρ₁  −1.119  (−1.241 – −1.031)
-  δρ₂  1.962  (1.893–1.995)
-  δρ₃  −6.97  (−10.66 – −1.907)
-  Checks:  converged (R̂ 1.002)
+  ρₑ   0.3361  (0.3361–0.3362)
+  δρ₁  −1.111  (−1.238 – −1.033)
+  δρ₂  1.962  (1.896–1.995)
+  δρ₃  −7.206  (−10.56 – −1.873)
+  Checks:  converged (R̂ 1.001)
            no divergent transitions
            8 of 8 chains used
-Wall clock: 1.3 s
+Wall clock: 0.9 s
 
-   [0.33628, 0.33629)    0
+   [0.33602, 0.33603)    0
+   [0.33604, 0.33605)    0
 
-   [-1.33, -1.32)    0
+   [1.835, 1.84 )    0
+   [1.84 , 1.845)    0
 
-   [1.82 , 1.825)    0
+   [1.02e-5, 1.04e-5)    0
 
 === model SASDMJ9_fit1_model1-2 ===
 Fit finished: reduced χ² = 0.86 on the measured points
-  ρₑ   0.3362  (0.3361–0.3362)
-  δρ₁  −1.119  (−1.241 – −1.031)
-  δρ₂  1.962  (1.893–1.995)
-  δρ₃  −6.97  (−10.66 – −1.907)
-  Checks:  converged (R̂ 1.002)
+  ρₑ   0.3361  (0.3361–0.3362)
+  δρ₁  −1.111  (−1.238 – −1.033)
+  δρ₂  1.962  (1.896–1.995)
+  δρ₃  −7.206  (−10.56 – −1.873)
+  Checks:  converged (R̂ 1.001)
            no divergent transitions
            8 of 8 chains used
-Wall clock: 1.4 s
+Wall clock: 0.9 s
 
-   [0.33628, 0.33629)    0
+   [0.33602, 0.33603)    0
+   [0.33604, 0.33605)    0
 
-   [-1.33, -1.32)    0
+   [1.835, 1.84 )    0
+   [1.84 , 1.845)    0
 
-   [1.82 , 1.825)    0
+   [1.02e-5, 1.04e-5)    0
 
 === model SASDMJ9_fit1_model1 ===
 Fit finished: reduced χ² = 0.86 on the measured points
-  ρₑ   0.3362  (0.3361–0.3362)
-  δρ₁  −1.119  (−1.241 – −1.031)
-  δρ₂  1.962  (1.893–1.995)
-  δρ₃  −6.97  (−10.66 – −1.907)
-  Checks:  converged (R̂ 1.002)
+  ρₑ   0.3361  (0.3361–0.3362)
+  δρ₁  −1.111  (−1.238 – −1.033)
+  δρ₂  1.962  (1.896–1.995)
+  δρ₃  −7.206  (−10.56 – −1.873)
+  Checks:  converged (R̂ 1.001)
            no divergent transitions
            8 of 8 chains used
-Wall clock: 1.4 s
+Wall clock: 0.9 s
 
-   [0.33628, 0.33629)    0
+   [0.33602, 0.33603)    0
+   [0.33604, 0.33605)    0
 
-   [-1.33, -1.32)    0
+   [1.835, 1.84 )    0
+   [1.84 , 1.845)    0
 
-   [1.82 , 1.825)    0
+   [1.02e-5, 1.04e-5)    0
 
 --- step: size (bundle) ---
-bundle 1074.9 MiB in 714 files
+bundle 1083.0 MiB in 846 files
 
 --- step: smoke (baysol version) ---
 v0.7.0 acide_désoxyribonucléique
 
 --- size ---
-total	bundle	1127083087
-archive	compressed	182468902
-component	baysol (Julia code, compiled in)	684880896
-component	Python tools (lib/pytools)	184385190
-component	Node and TUI (baysol-tui)	109703168
+total	bundle	1135631898
+archive	compressed	182876252
+component	baysol (Julia code, compiled in)	693098496
+component	Python tools (lib/pytools)	184420488
+component	Node and TUI (baysol-tui)	109704192
 component	libLLVM	78857728
 component	Julia runtime and JLL libraries (julia/)	68903424
-component	other (launcher, icon, licence)	352493
+component	other (launcher, icon, licence)	647382
 component	artifact markers (share/)	188
-kind	executable	843914752
+kind	executable	852133376
 kind	shared library	208903088
-kind	other	74262669
+kind	other	74592856
 kind	data (.json/.tsv/.7z/...)	2578
-largest	bin/baysol.exe	684880896
-largest	baysol-tui.exe	109703168
+largest	bin/baysol.exe	693098496
+largest	baysol-tui.exe	109704192
 largest	bin/libLLVM-18jl.dll	78857728
 largest	lib/pytools/baysol-pytools.exe	49330688
 largest	bin/libopenblas64_.dll	34708480
@@ -2107,12 +2125,13 @@ pyPackage	oxDNA_analysis_tools	1449032
 pyPackage	zstandard	1244160
 pyPackage	pdb2pqr	503149
 pyPackage	charset_normalizer	331776
-pyPackage	licenses	243078
+pyPackage	licenses	278376
 pyPackage	certifi	223646
 pyPackage	tacoxdna	131512
 pyPackage	propka	14415
-extra	licence files	425310
-extra	*.md files	26658
+extra	licence files	664746
+extra	*.md files	117409
+duplicateIdentical	LICENSE x4: LICENSE ; lib/licenses/julia/BAYSOL/LICENSE ; lib/licenses/julia/BAYSOLRun/LICENSE	105447
 duplicateIdentical	opc.xml x2: lib/pytools/openmm/app/data/amber14/opc.xml ; lib/pytools/openmm/app/data/amber19/opc.xml	24828
 duplicateIdentical	opc3.xml x2: lib/pytools/openmm/app/data/amber14/opc3.xml ; lib/pytools/openmm/app/data/amber19/opc3.xml	24727
 duplicateIdentical	tip4pew.xml x2: lib/pytools/openmm/app/data/amber14/tip4pew.xml ; lib/pytools/openmm/app/data/amber19/tip4pew.xml	20402
@@ -2120,7 +2139,8 @@ duplicateIdentical	tip4pfb.xml x2: lib/pytools/openmm/app/data/amber14/tip4pfb.x
 duplicateIdentical	tip3pfb.xml x2: lib/pytools/openmm/app/data/amber14/tip3pfb.xml ; lib/pytools/openmm/app/data/amber19/tip3pfb.xml	19917
 duplicateIdentical	tip3p.xml x2: lib/pytools/openmm/app/data/amber14/tip3p.xml ; lib/pytools/openmm/app/data/amber19/tip3p.xml	19391
 duplicateIdentical	spce.xml x2: lib/pytools/openmm/app/data/amber14/spce.xml ; lib/pytools/openmm/app/data/amber19/spce.xml	19076
-duplicateSameName	LICENSE x7: LICENSE ; lib/licenses/node/LICENSE ; lib/licenses/npm/xlsx/LICENSE	268645
+duplicateIdentical	LICENSE x2: lib/licenses/npm/xlsx/LICENSE ; lib/licenses/npm/xlsx/dist/LICENSE	11355
+duplicateSameName	LICENSE x14: LICENSE ; lib/licenses/julia/BAYSOL/LICENSE ; lib/licenses/julia/BAYSOLRun/LICENSE	450214
 duplicateSameName	tip4pew.xml x4: lib/pytools/openmm/app/data/amber14/tip4pew.xml ; lib/pytools/openmm/app/data/amber19/tip4pew.xml ; lib/pytools/openmm/app/data/charmm36/tip4pew.xml	73711
 duplicateSameName	spce.xml x4: lib/pytools/openmm/app/data/amber14/spce.xml ; lib/pytools/openmm/app/data/amber19/spce.xml ; lib/pytools/openmm/app/data/charmm36/spce.xml	70140
 duplicateSameName	water.xml x2: lib/pytools/openmm/app/data/charmm36/water.xml ; lib/pytools/openmm/app/data/charmm36_2024/water.xml	36280
@@ -2131,7 +2151,7 @@ duplicateSameName	tip3p-pme-b.xml x2: lib/pytools/openmm/app/data/charmm36/tip3p
 duplicateSameName	tip3p-pme-f.xml x2: lib/pytools/openmm/app/data/charmm36/tip3p-pme-f.xml ; lib/pytools/openmm/app/data/charmm36_2024/tip3p-pme-f.xml	32039
 
 --- machine ---
-cpu     	AMD EPYC 9V45 96-Core Processor                
+cpu     	INTEL(R) XEON(R) PLATINUM 8573C
 threads 	4
 buildThreads    	3
 ram     	16378 MiB
