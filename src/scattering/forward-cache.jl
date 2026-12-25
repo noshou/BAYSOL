@@ -281,7 +281,8 @@ end
 """
 The blocks of q values the static build runs in: `(blockQ, nBlocks, estBytes, freeBytes,
 headroomBytes)`, the largest block whose estimate ([`_forwardBytes`](@ref)) fits in
-`free - headroom`, or `blockQ` if given.
+`free - headroom`, or `blockQ` if given. When one q value does not fit, the garbage is
+collected once ([`_collectNow`](@ref)) and the memory is measured again.
 
 # Returns
 - `NamedTuple`-like plan with the fields above.
@@ -296,6 +297,13 @@ function _blockPlan(
     head = round(Int, headroomPct / 100 * total)
     est(b) = _forwardBytes(nAtoms, nShell, lMax, b; chunk)
     if blockQ === nothing
+        if est(1) > free - head
+            # the paused collector may hold the garbage of the earlier phases of the
+            # run: collect it and measure again before the build is refused
+            _collectNow()
+            free, total = memory()
+            head = round(Int, headroomPct / 100 * total)
+        end
         est(1) ≤ free - head ||
             throw(MemoryBudgetError(nAtoms, lMax, Q, est(1), free, head))
         b = Q
