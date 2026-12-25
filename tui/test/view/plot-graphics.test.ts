@@ -22,6 +22,7 @@ import { createRequire } from "node:module"
 import { join } from "node:path"
 import { test } from "node:test"
 import { type PlotUnit, packRun, runFolder } from "../../src/store/run/run.js"
+import { cellOfReplies } from "../../src/store/sixel/detect.js"
 import {
     cacheMatches,
     encodeSixel,
@@ -39,15 +40,19 @@ import {
     writeSixelCache,
 } from "../../src/store/sixel/sixel.js"
 import {
+    cacheServes,
     canGraphics,
     centreCells,
     chosenView,
+    compileNothingNote,
     cropImage,
     figurePairs,
     GRAPHICS_UNSUPPORTED,
     graphicsRefusal,
+    listRendered,
     maxPanCells,
     mayRender,
+    ownStems,
     PLOT_NOT_RENDERED,
     padImage,
     paperColour,
@@ -85,6 +90,38 @@ test("renderedFile: the exact name wins, else the lowest -N, any format", () => 
     assert.equal(renderedFile(["a-3.png", "a-2.svg"], "a"), "a-2.svg")
     assert.equal(renderedFile(["b.pdf"], "a"), undefined)
     assert.equal(renderedFile(["a_hist_c1.pdf"], "a"), undefined)
+})
+
+test("renderedFile: a numbered file of another model of the run is not this plot's", () => {
+    // models m1 and m1-2 of one run: only m1-2.pdf is rendered
+    const own = ["m1", "m1-2"]
+    assert.equal(renderedFile(["m1-2.pdf"], "m1", own), undefined)
+    assert.equal(renderedFile(["m1-2.pdf"], "m1-2", own), "m1-2.pdf")
+    // no run names given: the numbered file is the fallback, as before
+    assert.equal(renderedFile(["m1-2.pdf"], "m1"), "m1-2.pdf")
+    // a numbered file that is no figure of the run is still this plot's
+    assert.equal(renderedFile(["m1-3.pdf"], "m1", own), "m1-3.pdf")
+})
+
+test("m1 is still to render while only the figure of m1-2 is rendered", () => {
+    const root = tempDir("own-")
+    const m1 = unit("m1", ["m1.tex"])
+    const m12 = unit("m1-2", ["m1-2.tex"])
+    const own = ownStems([m1, m12])
+    assert.deepEqual(own, ["m1", "m1-2"])
+    const dir = runFolder(root, m1)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, "m1-2.pdf"), "")
+    assert.deepEqual(unrenderedTex(m1, listRendered(dir), own), ["m1.tex"])
+    assert.equal(mayRender(m1, root, own), true)
+    assert.deepEqual(unrenderedTex(m12, listRendered(dir), own), [])
+    assert.equal(mayRender(m12, root, own), false)
+})
+
+test("compile plots: a heading or a model without figures has no plots to compile", () => {
+    assert.equal(compileNothingNote([]), "no plots (.tex) to compile")
+    assert.equal(compileNothingNote([{ tex: [] }]), "no plots (.tex) to compile")
+    assert.equal(compileNothingNote([{ tex: ["m1.tex"] }]), "plots are already rendered")
 })
 
 test("unrenderedTex: a 1:1 map by plot name leaves nothing to render", () => {
@@ -395,6 +432,16 @@ test("judging: no sixel attribute, no cell size and no answer are all unsupporte
     assert.match(silent.reason, /did not answer/)
 })
 
+test("the cell size: the 16t reply wins, the 14t reply is divided, else none", () => {
+    const both = parseTerminalReplies(`${ESC}[6;18;9t${ESC}[4;864;720t`)
+    assert.deepEqual(cellOfReplies(both, 80, 24), { width: 9, height: 18 })
+    const area = parseTerminalReplies(`${ESC}[4;480;720t`)
+    assert.deepEqual(cellOfReplies(area, 80, 24), { width: 9, height: 20 })
+    // no columns or rows known: the text area cannot give a cell
+    assert.equal(cellOfReplies(area, 0, 0), undefined)
+    assert.equal(cellOfReplies(parseTerminalReplies(""), 80, 24), undefined)
+})
+
 // ========================================================================================
 // 7. Sixel: the encoder
 // ========================================================================================
@@ -585,6 +632,46 @@ test("the plot-type key always has a reason when the graphics view cannot open",
     for (const over of [{ hasFigures: false }, { hasStem: false }, { hasSource: false }])
         assert.equal(why(over).text, PLOT_NOT_RENDERED)
     assert.equal(PLOT_NOT_RENDERED, "plot not rendered")
+})
+
+test("the unicode note names the reason of the verdict when one is known", () => {
+    const off = { supported: false, hasFigures: true, hasStem: true, hasSource: true }
+    const reason = "the terminal did not answer"
+    const known = graphicsRefusal({ ...off, cached: false, reason })
+    assert.equal(known?.text, `${GRAPHICS_UNSUPPORTED} (${reason})`)
+    assert.equal(known?.error, true)
+    const none = graphicsRefusal({ ...off, cached: false, reason: "" })
+    assert.equal(none?.text, GRAPHICS_UNSUPPORTED)
+})
+
+test("a cache of another box or cell size does not open the graphics view", () => {
+    const made = pixelBox(80, 24, { width: 9, height: 18 })
+    const entry = {
+        header: { box: made, image: { width: 720, height: 432 }, encoder: SIXEL_ENCODER },
+        sequence: "",
+    }
+    const same = pixelBox(80, 24, { width: 9, height: 18 })
+    assert.equal(cacheServes(entry, same), true)
+    // a resized terminal wants another box: the cache of the old one serves nothing
+    const resized = pixelBox(100, 24, { width: 9, height: 18 })
+    assert.equal(cacheServes(entry, resized), false)
+    assert.equal(cacheServes(entry, undefined), false)
+    assert.equal(cacheServes(undefined, same), false)
+    const facts = {
+        supported: true,
+        hasSource: false,
+        cached: cacheServes(entry, resized),
+    }
+    assert.equal(canGraphics(facts), false)
+    assert.equal(chosenView(facts, undefined), "unicode")
+    const refusal = graphicsRefusal({
+        supported: true,
+        hasFigures: true,
+        hasStem: true,
+        hasSource: false,
+        cached: facts.cached,
+    })
+    assert.equal(refusal?.text, PLOT_NOT_RENDERED)
 })
 
 // ========================================================================================

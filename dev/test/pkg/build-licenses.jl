@@ -181,6 +181,7 @@ end
         @test read(joinpath(julia, "Fake", "LICENSE.md"), String) == "fake terms"
         @test !isfile(joinpath(julia, "Fake", "README.md"))
         @test read(joinpath(julia, "Local", "LICENSE"), String) == "local terms"
+        # a package that no depot holds is not part of the app: skipped
         ghost = joinpath(d, "ghost.toml")
         write(
             ghost,
@@ -191,13 +192,38 @@ end
             git-tree-sha1 = "$sha"
             """,
         )
+        @test P.install_julia_licenses(joinpath(d, "out2"), [ghost]; depots = [depot]) ==
+              String[]
+        # an installed package with no license file fails the build; LICENCE is a license
+        mkpath(joinpath(depot, "packages", "Bare", slug))
+        write(joinpath(depot, "packages", "Bare", slug, "README.md"), "x")
+        write(
+            joinpath(mkpath(joinpath(depot, "packages", "Brit", slug)), "LICENCE.md"),
+            "b",
+        )
+        bare = joinpath(d, "bare.toml")
+        write(
+            bare,
+            """
+            [[deps.Bare]]
+            uuid = "$uuid"
+            version = "1.0.0"
+            git-tree-sha1 = "$sha"
+
+            [[deps.Brit]]
+            uuid = "$uuid"
+            version = "1.0.0"
+            git-tree-sha1 = "$sha"
+            """,
+        )
         err = try
-            P.install_julia_licenses(joinpath(d, "out2"), [ghost]; depots = [depot])
+            P.install_julia_licenses(joinpath(d, "out3"), [bare]; depots = [depot])
         catch e
             e
         end
-        @test err isa P.ToolError && occursin("Ghost", err.message)
-        @test !isdir(joinpath(d, "out2", "lib", "licenses", "julia"))
+        @test err isa P.ToolError && occursin("Bare", err.message)
+        @test !occursin("Brit", err.message)
+        @test !isdir(joinpath(d, "out3", "lib", "licenses", "julia"))
     end
 end
 

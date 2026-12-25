@@ -48,19 +48,26 @@ export function listRendered(dir: string): string[] {
 /**
  * The rendered file of a plot, by name. A file with a `-2`, `-3`, ... suffix (see
  * `freeNames` of `run/plot-files.ts`) comes after the exact name, then the lowest number.
+ * A numbered file whose stem is a figure of the run itself (`own`) belongs to that figure,
+ * so `m1` never takes `m1-2.pdf` when `m1-2` is a plot of the run.
  *
  * @param listing - the names of the rendered files ([[listRendered]]).
  * @param stem - the plot's name in the folder (no extension).
+ * @param own - the dest stems of every figure of the run ([[ownStems]]).
  * @returns the file name, `undefined` when the plot is not rendered.
  */
-export function renderedFile(listing: readonly string[], stem: string): string | undefined {
+export function renderedFile(
+    listing: readonly string[],
+    stem: string,
+    own: readonly string[] = [],
+): string | undefined {
     for (const ext of RENDERED_ORDER) {
         const exact = listing.find((f) => f === `${stem}${ext}`)
         if (exact !== undefined) return exact
     }
     const numbered = listing
         .map((f) => ({ f, m: /^(.*)-(\d+)$/.exec(stemOf(f)) }))
-        .filter((e) => e.m !== null && e.m[1] === stem)
+        .filter((e) => e.m !== null && e.m[1] === stem && !own.includes(stemOf(e.f)))
         .sort((a, b) => Number(a.m?.[2]) - Number(b.m?.[2]))
     return numbered[0]?.f
 }
@@ -85,12 +92,18 @@ export const figurePairs = (unit: PlotUnit): FigurePair[] =>
  *
  * @param unit - the model or comparison.
  * @param listing - the names of the rendered files in its plot folder.
+ * @param own - the dest stems of every figure of the run ([[ownStems]]).
  * @returns the `.tex` paths (as in `unit.tex`) without a rendered file.
  */
-export function unrenderedTex(unit: PlotUnit, listing: readonly string[]): string[] {
-    return unit.tex.filter(
-        (rel) => renderedFile(listing, stemOf(destinationName(unit, rel))) === undefined,
-    )
+export function unrenderedTex(
+    unit: PlotUnit,
+    listing: readonly string[],
+    own: readonly string[] = [],
+): string[] {
+    return unit.tex.filter((rel) => {
+        const stem = stemOf(destinationName(unit, rel))
+        return renderedFile(listing, stem, own) === undefined
+    })
 }
 
 /**
@@ -99,10 +112,36 @@ export function unrenderedTex(unit: PlotUnit, listing: readonly string[]): strin
  *
  * @param unit - the model or comparison.
  * @param root - the plot folder (`plotRoot`).
+ * @param own - the dest stems of every figure of the run ([[ownStems]]).
  */
-export const mayRender = (unit: PlotUnit, root: string): boolean =>
+export const mayRender = (
+    unit: PlotUnit,
+    root: string,
+    own: readonly string[] = [],
+): boolean =>
     unit.tex.length > 0 &&
-    unrenderedTex(unit, listRendered(runFolder(root, unit))).length > 0
+    unrenderedTex(unit, listRendered(runFolder(root, unit)), own).length > 0
+
+/**
+ * The dest stems of the figures of every unit of a run: the names the run's own figures
+ * have in the plot folder. [[renderedFile]] uses them to tell the files of other models.
+ *
+ * @param units - every unit of the run (its models and its comparison, `plotUnit`).
+ */
+export const ownStems = (units: readonly PlotUnit[]): string[] =>
+    units.flatMap((u) => figurePairs(u).map((p) => p.dest))
+
+/**
+ * The error note of "compile plots" when nothing is compiled. A run heading or a model
+ * without `.tex` figures has no plots to compile. A model whose figures are all rendered
+ * has its plots already rendered.
+ *
+ * @param units - the units the key acts on (none for a run heading).
+ */
+export function compileNothingNote(units: readonly { tex: readonly string[] }[]): string {
+    if (units.some((u) => u.tex.length > 0)) return "plots are already rendered"
+    return "no plots (.tex) to compile"
+}
 
 // ========================================================================================
 // 2. Which figure is a plot tab
@@ -171,11 +210,29 @@ export type GraphicsFacts = { supported: boolean; hasSource: boolean; cached: bo
 export const canGraphics = (f: GraphicsFacts): boolean =>
     f.supported && (f.hasSource || f.cached)
 
+/**
+ * Does a sixel cache serve the box now wanted? Only a cache of that box at the known cell
+ * size does ([[cacheMatches]]); a cache made for another terminal size is no cache here.
+ *
+ * @param entry - the cache read for the plot, `undefined` for none.
+ * @param wanted - the box now wanted, `undefined` while the cell size is not known.
+ */
+export function cacheServes(
+    entry: SixelCacheEntry | undefined,
+    wanted: SixelBox | undefined,
+): boolean {
+    return entry !== undefined && wanted !== undefined && cacheMatches(entry.header, wanted)
+}
+
 /** The ONE note for a terminal that cannot draw sixel, wherever graphics are offered. */
 export const GRAPHICS_UNSUPPORTED = "terminal can only display unicode graphics"
 
 /** The ONE note for a plot with no rendered figure, wherever graphics are offered. */
 export const PLOT_NOT_RENDERED = "plot not rendered"
+
+/** [[GRAPHICS_UNSUPPORTED]], with the reason of the verdict when one is known. */
+const unsupportedNote = (reason: string | undefined): string =>
+    reason ? `${GRAPHICS_UNSUPPORTED} (${reason})` : GRAPHICS_UNSUPPORTED
 
 /**
  * What the plot-type key says when the graphics view cannot be shown: the key must never
@@ -183,6 +240,7 @@ export const PLOT_NOT_RENDERED = "plot not rendered"
  * graphics shows: [[GRAPHICS_UNSUPPORTED]] and [[PLOT_NOT_RENDERED]].
  *
  * @param facts.supported - the terminal draws sixel with a known cell size.
+ * @param facts.reason - why the terminal is unsupported (the verdict's reason), if known.
  * @param facts.hasFigures - the run has a figure folder and figure names for this model.
  * @param facts.hasStem - this plot tab matches one of the figures.
  * @param facts.hasSource - the figure is rendered.
@@ -191,12 +249,13 @@ export const PLOT_NOT_RENDERED = "plot not rendered"
  */
 export function graphicsRefusal(facts: {
     supported: boolean
+    reason?: string
     hasFigures: boolean
     hasStem: boolean
     hasSource: boolean
     cached: boolean
 }): { text: string; error: boolean } | undefined {
-    if (!facts.supported) return { text: GRAPHICS_UNSUPPORTED, error: true }
+    if (!facts.supported) return { text: unsupportedNote(facts.reason), error: true }
     if (!facts.hasFigures || !facts.hasStem || (!facts.hasSource && !facts.cached))
         return { text: PLOT_NOT_RENDERED, error: true }
     return undefined

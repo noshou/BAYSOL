@@ -47,9 +47,16 @@ export const PLOT_STEP = 4
  *
  * @property dir - the plot folder of the run (`<plot folder>/<run>`).
  * @property pairs - each figure's run-side name and its name in `dir` (`figurePairs`).
+ * @property own - the dest stems of every figure of the run (`ownStems`): a numbered file
+ *     of another model is never taken for this plot's figure.
  * @property writable - the sixel cache may be written to the run (it is not live).
  */
-export type Figures = { dir: string; pairs: FigurePair[]; writable: boolean }
+export type Figures = {
+    dir: string
+    pairs: FigurePair[]
+    own: readonly string[]
+    writable: boolean
+}
 
 /** The cursor, and the first row and column shown, of one sheet. */
 export type Pos = { row: number; column: number; top: number; left: number }

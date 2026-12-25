@@ -38,9 +38,11 @@ import {
 } from "../../store/run/run.js"
 import { loadScope, projectScope } from "../../store/settings/settings.js"
 import {
+    compileNothingNote,
     figurePairs,
     listRendered,
     mayRender,
+    ownStems,
     unrenderedTex,
 } from "../../store/view/view.js"
 import { cornerLabels, Frame, legendRoom } from "../../ui/frame.js"
@@ -289,6 +291,7 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
         if (current === undefined) return
         const { run } = current
         const units: PlotUnit[] = models.map((m) => plotUnit(project.dir, run, m))
+        const own = runStems(run)
         setBusy(
             what === "data"
                 ? "moving data..."
@@ -307,11 +310,14 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
                 const todo = units
                     .map((u) => ({
                         ...u,
-                        tex: unrenderedTex(u, listRendered(runFolder(root, u))),
+                        tex: unrenderedTex(u, listRendered(runFolder(root, u)), own),
                     }))
                     .filter((u) => u.tex.length > 0)
                 if (what === "compile" && todo.length === 0)
-                    throw new Error("plots are already rendered")
+                    return say(
+                        compileNothingNote(units),
+                        !units.some((u) => u.tex.length > 0),
+                    )
                 const text =
                     what === "compile"
                         ? await compilePlots(
@@ -349,6 +355,10 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
             return undefined
         }
     }
+
+    /** The dest stems of every figure of a run, its comparison included ([[ownStems]]). */
+    const runStems = (run: OpenRun): string[] =>
+        ownStems(runModels(run).map((m) => plotUnit(project.dir, run, m)))
 
     const moveChosen = (name: string | null): void => {
         const what = moving
@@ -402,11 +412,8 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
         else if (press.is(keys.moveData)) openMove("data", current.run)
         else if (press.is(keys.moveTex)) openMove("tex", current.run)
         else if (press.is(keys.moveModels)) openMove("model", current.run)
-        else if (press.is(keys.compilePlots)) {
-            if (current.kind !== "run" && !renderable)
-                return say("plots are already rendered")
+        else if (press.is(keys.compilePlots))
             filesAction("compile", current.kind === "run" ? [] : [current.model])
-        }
         else if (press.is(keys.showLog))
             nav.push(
                 <RunLogScreen
@@ -431,6 +438,7 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
                     : {
                         dir: runFolder(root, unit),
                         pairs: figurePairs(unit),
+                        own: runStems(run),
                         writable: run.state !== "live",
                     }
             nav.push(
@@ -458,7 +466,11 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
         if (current === undefined) return false
         const root = figureRoot()
         if (root === undefined) return false
-        return mayRender(plotUnit(project.dir, current.run, here), root)
+        return mayRender(
+            plotUnit(project.dir, current.run, here),
+            root,
+            runStems(current.run),
+        )
     }, [here, current, project.dir, renderTick])
     const wholeRun = current === undefined ? [] : runModels(current.run)
     const hasData = wholeRun.some((m) => m.workbook !== undefined)
