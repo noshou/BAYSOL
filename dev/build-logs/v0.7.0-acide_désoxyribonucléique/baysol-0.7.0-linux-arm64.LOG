@@ -1,11 +1,11 @@
-datetime        	2026-12-25 09:27:49 +0000
+datetime        	2026-12-26 07:53:38 +0000
 version 	v0.7.0 acide_désoxyribonucléique
 archive 	baysol-0.7.0-linux-arm64.run
-revision        	24b30b8
+revision        	75c972a
 julia   	1.12.7
 juliacStrip     	metadata
-bundleBytes     	1133611802
-archiveBytes    	238549998
+bundleBytes     	1133937285
+archiveBytes    	238055491
 macosDeploymentTarget   	none
 node    	26.13.1
 python  	3.12
@@ -16,472 +16,472 @@ juliacDebugInfo 	--debug-info=0
 
 --- stages ---
 (the runs before the last one of this build, then the last run)
-julia packages tui/julia (cold depot) ok       477.1 s   peak RAM 5638 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-julia packages test (cold depot) ok       380.8 s   peak RAM 5464 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-julia packages test/fitting_tests (cold depot) ok       292.5 s   peak RAM 5280 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-squashfuse ok        40.4 s   peak RAM n/a (no process spawned)
+julia packages tui/julia (cold depot) ok       539.4 s   peak RAM 5690 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+julia packages test (cold depot) ok       425.3 s   peak RAM 5570 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+julia packages test/fitting_tests (cold depot) ok       322.0 s   peak RAM 5226 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+squashfuse ok        50.1 s   peak RAM n/a (no process spawned)
   pytools: 3.9 MiB of unused numpy files left out
-stage pytools ok       762.8 s   peak RAM 45 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-stage tui  ok        43.6 s   peak RAM 1166 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+stage pytools ok       860.7 s   peak RAM 46 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+stage tui  ok        46.0 s   peak RAM 1185 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
   trace: 48 fits to run
-  fit SASDMJ9                          ok        25.9 s   peak RAM n/a (no process spawned)
-  fit SASDAN8                          ok       107.7 s   peak RAM n/a (no process spawned)
-  fit SASDAH5                          ok        25.0 s   peak RAM n/a (no process spawned)
-  fit SASDVA2                          ok       172.3 s   peak RAM n/a (no process spawned)
-  fit SASDMC6                          ok       328.5 s   peak RAM n/a (no process spawned)
-  fit SASDUX3                          ok       508.4 s   peak RAM n/a (no process spawned)
-  fit SASDX52                          ok        77.9 s   peak RAM n/a (no process spawned)
-  fit SASDJ66                          ok        20.5 s   peak RAM n/a (no process spawned)
-  fit SASDP74                          ok       199.2 s   peak RAM n/a (no process spawned)
-  fit SASDG44                          ok        36.0 s   peak RAM n/a (no process spawned)
-  fit SASDAP8                          ok       132.7 s   peak RAM n/a (no process spawned)
-  fit SASDT65                          ok       267.1 s   peak RAM n/a (no process spawned)
-  fit SASDTV4                          ok       829.3 s   peak RAM n/a (no process spawned)
-  fit SASDCE8                          ok       252.2 s   peak RAM n/a (no process spawned)
-  fit SYN-1BNA-bsa-rna                 ok         7.2 s   peak RAM n/a (no process spawned)
-  fit SYN-1BNA-ficoll70                ok         8.0 s   peak RAM n/a (no process spawned)
-  fit SYN-1BNA-nacl2m                  ok         5.5 s   peak RAM n/a (no process spawned)
-  fit SYN-1BNA-peg3350                 ok         6.8 s   peak RAM n/a (no process spawned)
-  fit SYN-1BNA-pll                     ok         6.8 s   peak RAM n/a (no process spawned)
-  fit SYN-1BNA-ternary                 ok         5.4 s   peak RAM n/a (no process spawned)
-  fit SYN-1BNA-tmao1m                  ok         5.4 s   peak RAM n/a (no process spawned)
-  fit SYN-1BNA-trna2                   ok         5.7 s   peak RAM n/a (no process spawned)
-  fit SYN-1CRN-dna-rna                 ok         7.3 s   peak RAM n/a (no process spawned)
-  fit SYN-1CRN-glycerol40              ok         6.7 s   peak RAM n/a (no process spawned)
-  fit SYN-1CRN-ova50                   ok         6.4 s   peak RAM n/a (no process spawned)
-  fit SYN-1CRN-peg400                  ok         7.3 s   peak RAM n/a (no process spawned)
-  fit SYN-1CRN-pva                     ok         7.3 s   peak RAM n/a (no process spawned)
-  fit SYN-1CRN-water                   ok         6.0 s   peak RAM n/a (no process spawned)
-  fit SYN-1EHZ-argtris                 ok         7.3 s   peak RAM n/a (no process spawned)
-  fit SYN-1EHZ-dnaduplex1              ok         7.7 s   peak RAM n/a (no process spawned)
-  fit SYN-1EHZ-peg-bsa                 ok         7.1 s   peak RAM n/a (no process spawned)
-  fit SYN-1EHZ-peg20000                ok         8.7 s   peak RAM n/a (no process spawned)
-  fit SYN-1EHZ-pvp                     ok         7.4 s   peak RAM n/a (no process spawned)
-  fit SYN-1EHZ-sucrose30               ok         6.1 s   peak RAM n/a (no process spawned)
-  fit SYN-1EHZ-ubq30                   ok         6.6 s   peak RAM n/a (no process spawned)
-  fit SYN-1UBQ-dextran70               ok         8.5 s   peak RAM n/a (no process spawned)
-  fit SYN-1UBQ-dna24at1                ok         7.2 s   peak RAM n/a (no process spawned)
-  fit SYN-1UBQ-imidazole300            ok         6.8 s   peak RAM n/a (no process spawned)
-  fit SYN-1UBQ-lyz20                   ok         6.5 s   peak RAM n/a (no process spawned)
-  fit SYN-1UBQ-nacl150                 ok         6.1 s   peak RAM n/a (no process spawned)
-  fit SYN-1UBQ-urea6m                  ok         6.2 s   peak RAM n/a (no process spawned)
-  fit SYN-6LYZ-bsa100                  ok         7.7 s   peak RAM n/a (no process spawned)
-  fit SYN-6LYZ-gdmcl4m                 ok         7.3 s   peak RAM n/a (no process spawned)
-  fit SYN-6LYZ-mgcl2kcl                ok         6.3 s   peak RAM n/a (no process spawned)
-  fit SYN-6LYZ-peg8000                 ok         7.5 s   peak RAM n/a (no process spawned)
-  fit SYN-6LYZ-pluronicf127            ok         7.5 s   peak RAM n/a (no process spawned)
-  fit SYN-6LYZ-rnaap24                 ok         6.6 s   peak RAM n/a (no process spawned)
-  fit SYN-6LYZ-ubq-dna                 ok         6.7 s   peak RAM n/a (no process spawned)
-  tui test buffer.test.jl              ok        15.2 s   peak RAM 543 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  tui test cli.test.jl                 ok        63.3 s   peak RAM 1402 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  tui test run-project.test.jl         ok       180.2 s   peak RAM 1159 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  tui test serve.test.jl               ok        14.8 s   peak RAM 911 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  tui test settings-file.test.jl       ok        47.5 s   peak RAM 578 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  cli run SASDMJ9                      ok        48.4 s   peak RAM 1375 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  tui run SASDMJ9                      ok        47.8 s   peak RAM 1454 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  cli run SASDAN8                      ok        71.8 s   peak RAM 1763 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  tui run SASDAN8                      ok        69.6 s   peak RAM 1847 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  cli run SASDAH5                      ok        51.5 s   peak RAM 1533 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  tui run SASDAH5                      ok        50.2 s   peak RAM 1590 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  cli run SASDVA2                      ok       933.8 s   peak RAM 3771 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  tui run SASDVA2                      ok      1006.5 s   peak RAM 3897 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  cli run SASDMC6                      ok       318.2 s   peak RAM 3210 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  tui run SASDMC6                      ok       441.5 s   peak RAM 3256 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  scaffold run                         ok       144.4 s   peak RAM 1345 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  output variants SASDMJ9 (rendered: false) ok        71.8 s   peak RAM 1378 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  trace: 2154 merged statements
-stage trace ok      6801.8 s   peak RAM 3897 MiB (measured: cgroup memory.peak, page cache included; highest of the nested steps), swap 0 MiB (measured: cgroup memory.swap.peak)
+  fit SASDMJ9                          ok        28.1 s   peak RAM n/a (no process spawned)
+  fit SASDAN8                          ok       111.0 s   peak RAM n/a (no process spawned)
+  fit SASDAH5                          ok        27.2 s   peak RAM n/a (no process spawned)
+  fit SASDVA2                          ok       180.7 s   peak RAM n/a (no process spawned)
+  fit SASDMC6                          ok       370.7 s   peak RAM n/a (no process spawned)
+  fit SASDUX3                          ok       583.2 s   peak RAM n/a (no process spawned)
+  fit SASDX52                          ok        86.0 s   peak RAM n/a (no process spawned)
+  fit SASDJ66                          ok        23.3 s   peak RAM n/a (no process spawned)
+  fit SASDP74                          ok       205.0 s   peak RAM n/a (no process spawned)
+  fit SASDG44                          ok        39.2 s   peak RAM n/a (no process spawned)
+  fit SASDAP8                          ok       144.9 s   peak RAM n/a (no process spawned)
+  fit SASDT65                          ok       285.5 s   peak RAM n/a (no process spawned)
+  fit SASDTV4                          ok       866.9 s   peak RAM n/a (no process spawned)
+  fit SASDCE8                          ok       285.3 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-bsa-rna                 ok         8.4 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-ficoll70                ok         9.0 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-nacl2m                  ok         6.3 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-peg3350                 ok         7.6 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-pll                     ok         7.9 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-ternary                 ok         6.5 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-tmao1m                  ok         6.3 s   peak RAM n/a (no process spawned)
+  fit SYN-1BNA-trna2                   ok         6.6 s   peak RAM n/a (no process spawned)
+  fit SYN-1CRN-dna-rna                 ok         8.5 s   peak RAM n/a (no process spawned)
+  fit SYN-1CRN-glycerol40              ok         8.0 s   peak RAM n/a (no process spawned)
+  fit SYN-1CRN-ova50                   ok         7.5 s   peak RAM n/a (no process spawned)
+  fit SYN-1CRN-peg400                  ok         8.8 s   peak RAM n/a (no process spawned)
+  fit SYN-1CRN-pva                     ok         8.9 s   peak RAM n/a (no process spawned)
+  fit SYN-1CRN-water                   ok         7.0 s   peak RAM n/a (no process spawned)
+  fit SYN-1EHZ-argtris                 ok         8.8 s   peak RAM n/a (no process spawned)
+  fit SYN-1EHZ-dnaduplex1              ok         9.1 s   peak RAM n/a (no process spawned)
+  fit SYN-1EHZ-peg-bsa                 ok         8.5 s   peak RAM n/a (no process spawned)
+  fit SYN-1EHZ-peg20000                ok        10.1 s   peak RAM n/a (no process spawned)
+  fit SYN-1EHZ-pvp                     ok         8.6 s   peak RAM n/a (no process spawned)
+  fit SYN-1EHZ-sucrose30               ok         7.1 s   peak RAM n/a (no process spawned)
+  fit SYN-1EHZ-ubq30                   ok         7.4 s   peak RAM n/a (no process spawned)
+  fit SYN-1UBQ-dextran70               ok         9.6 s   peak RAM n/a (no process spawned)
+  fit SYN-1UBQ-dna24at1                ok         8.8 s   peak RAM n/a (no process spawned)
+  fit SYN-1UBQ-imidazole300            ok         8.1 s   peak RAM n/a (no process spawned)
+  fit SYN-1UBQ-lyz20                   ok         7.5 s   peak RAM n/a (no process spawned)
+  fit SYN-1UBQ-nacl150                 ok         7.3 s   peak RAM n/a (no process spawned)
+  fit SYN-1UBQ-urea6m                  ok         7.0 s   peak RAM n/a (no process spawned)
+  fit SYN-6LYZ-bsa100                  ok         9.1 s   peak RAM n/a (no process spawned)
+  fit SYN-6LYZ-gdmcl4m                 ok         8.3 s   peak RAM n/a (no process spawned)
+  fit SYN-6LYZ-mgcl2kcl                ok         7.1 s   peak RAM n/a (no process spawned)
+  fit SYN-6LYZ-peg8000                 ok         8.8 s   peak RAM n/a (no process spawned)
+  fit SYN-6LYZ-pluronicf127            ok         8.8 s   peak RAM n/a (no process spawned)
+  fit SYN-6LYZ-rnaap24                 ok         7.9 s   peak RAM n/a (no process spawned)
+  fit SYN-6LYZ-ubq-dna                 ok         7.8 s   peak RAM n/a (no process spawned)
+  tui test buffer.test.jl              ok        17.3 s   peak RAM 716 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui test cli.test.jl                 ok        89.7 s   peak RAM 1669 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui test run-project.test.jl         ok       200.9 s   peak RAM 1162 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui test serve.test.jl               ok        16.1 s   peak RAM 916 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui test settings-file.test.jl       ok        51.6 s   peak RAM 580 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  cli run SASDMJ9                      ok        54.9 s   peak RAM 1374 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui run SASDMJ9                      ok        54.4 s   peak RAM 1476 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  cli run SASDAN8                      ok        78.0 s   peak RAM 1767 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui run SASDAN8                      ok        75.8 s   peak RAM 1835 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  cli run SASDAH5                      ok        58.1 s   peak RAM 1545 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui run SASDAH5                      ok        57.1 s   peak RAM 1635 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  cli run SASDVA2                      ok       938.0 s   peak RAM 3801 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui run SASDVA2                      ok      1046.4 s   peak RAM 3872 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  cli run SASDMC6                      ok       359.9 s   peak RAM 3205 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  tui run SASDMC6                      ok       472.7 s   peak RAM 3254 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  scaffold run                         ok       146.9 s   peak RAM 1330 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  output variants SASDMJ9 (rendered: false) ok        75.4 s   peak RAM 1396 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  trace: 2160 merged statements
+stage trace ok      7314.1 s   peak RAM 3872 MiB (measured: cgroup memory.peak, page cache included; highest of the nested steps), swap 0 MiB (measured: cgroup memory.swap.peak)
 handover: stopped before julia; a second job continues
 --- last run ---
-squashfuse ok         0.2 s   peak RAM n/a (no process spawned)
+squashfuse ok         0.1 s   peak RAM n/a (no process spawned)
 pytools    skipped (done before)
 tui        skipped (done before)
 trace      skipped (done before)
-  juliac (precompile, workload fits, compile, link) ok      3082.6 s   peak RAM 15064 MiB (measured: cgroup memory.peak, page cache included), swap 7778 MiB (measured: cgroup memory.swap.peak)
-  juliac: statements: 2143 compiled, 11 not
-  build paths: 744 strings overwritten in 1 file(s)
-stage julia ok      3100.8 s   peak RAM 15064 MiB (measured: cgroup memory.peak, page cache included; highest of the nested steps), swap 7778 MiB (measured: cgroup memory.swap.peak; highest of the nested steps)
-  strip: 38 libraries, 1 executables, 1049.9 MiB -> 905.1 MiB (saved 144.8 MiB)
+  juliac (precompile, workload fits, compile, link) ok      3376.6 s   peak RAM 15072 MiB (measured: cgroup memory.peak, page cache included), swap 8897 MiB (measured: cgroup memory.swap.peak)
+  juliac: statements: 2149 compiled, 11 not
+  build paths: 745 strings overwritten in 1 file(s)
+stage julia ok      3394.7 s   peak RAM 15072 MiB (measured: cgroup memory.peak, page cache included; highest of the nested steps), swap 8897 MiB (measured: cgroup memory.swap.peak; highest of the nested steps)
+  strip: 38 libraries, 1 executables, 1050.2 MiB -> 905.4 MiB (saved 144.8 MiB)
   build paths: 0 strings overwritten in 73 file(s)
   strip: 72 libraries, 2 executables, 203.3 MiB -> 176.0 MiB (saved 27.3 MiB)
-stage bundle ok        38.0 s   peak RAM 2237 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+stage bundle ok        40.0 s   peak RAM 1972 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
 size (bundle) ok         0.1 s   peak RAM n/a (no process spawned)
-glibc floor ok         0.5 s   peak RAM n/a (no process spawned)
-  build paths: no build path in the bundle (841 files read)
-build paths ok         3.6 s   peak RAM n/a (no process spawned)
-archive    ok        53.3 s   peak RAM 1341 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-unpack (shipped archive) ok         2.9 s   peak RAM 473 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-smoke (baysol version) ok         1.9 s   peak RAM 1049 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-  smoke protein: ok (12.5 s)
-  smoke dna: ok (15.2 s)
+glibc floor ok         0.6 s   peak RAM n/a (no process spawned)
+  build paths: no build path in the bundle (839 files read)
+build paths ok         3.5 s   peak RAM n/a (no process spawned)
+archive    ok        54.4 s   peak RAM 1343 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+unpack (shipped archive) ok         2.8 s   peak RAM 472 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+smoke (baysol version) ok         2.7 s   peak RAM 1092 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  smoke protein: ok (12.0 s)
+  smoke dna: ok (15.0 s)
   smoke protein-dna: ok (8.9 s)
-  smoke recipe-sec: ok (8.6 s)
-  smoke recipe-everything: ok (8.8 s)
-  smoke recipe-customs: ok (6.1 s)
-  smoke custom-solutes: ok (13.5 s)
+  smoke recipe-sec: ok (8.7 s)
+  smoke recipe-everything: ok (8.9 s)
+  smoke recipe-customs: ok (6.0 s)
+  smoke custom-solutes: ok (13.4 s)
   smoke sigma-1: ok (9.0 s)
-  smoke sigma-3-seed-fresh: ok (6.9 s)
+  smoke sigma-3-seed-fresh: ok (9.5 s)
   smoke chains-thickness: ok (7.1 s)
   smoke retry-ladder: ok (6.8 s)
   smoke plots-tex-sizes: ok (8.7 s)
-smoke fits ok       112.9 s   peak RAM 2080 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+smoke fits ok       114.7 s   peak RAM 2039 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
 smoke (frozen tools) ok        24.7 s   peak RAM 76 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
   launcher: ok (v0.7.0 acide_désoxyribonucléique)
 smoke (launcher) ok         1.6 s   peak RAM 1107 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
-cleanroom  ok       645.7 s   peak RAM n/a (no process spawned)
-total      66.4 min
+cleanroom  ok       613.0 s   peak RAM n/a (no process spawned)
+total      70.9 min
 
 --- step: julia packages tui/julia (cold depot) ---
 Precompiling packages...
- 104639.5 ms  ✓ Pkg (serial)
-  1 dependency successfully precompiled in 105 seconds
+ 121458.3 ms  ✓ Pkg (serial)
+  1 dependency successfully precompiled in 122 seconds
   Installing known registries into `~/.cache/baysol/baysol-pkg-work/depot`
        Added `General` registry to ~/.cache/baysol/baysol-pkg-work/depot/registries
    Installed InputBuffers ──────────────── v1.1.1
-   Installed Crayons ───────────────────── v4.2.0
    Installed SIMD ──────────────────────── v3.8.2
-   Installed ColorTypes ────────────────── v0.12.5
+   Installed Crayons ───────────────────── v4.2.0
    Installed FiniteDiff ────────────────── v2.33.0
+   Installed ColorTypes ────────────────── v0.12.5
+   Installed BioGenerics ───────────────── v0.1.6
    Installed SQLite ────────────────────── v1.11.0
    Installed AdvancedHMC ───────────────── v0.8.8
    Installed IrrationalConstants ───────── v0.2.7
+   Installed AbstractMCMC ──────────────── v5.18.0
    Installed Adapt ─────────────────────── v4.8.0
    Installed DiffRules ─────────────────── v1.18.0
-   Installed BioGenerics ───────────────── v0.1.6
-   Installed ZipArchives ───────────────── v2.6.1
-   Installed dlfcn_win32_jll ───────────── v1.4.2+0
-   Installed PGFPlotsX ─────────────────── v1.6.2
    Installed Rmath ─────────────────────── v0.9.0
+   Installed PGFPlotsX ─────────────────── v1.6.2
    Installed HypergeometricFunctions ───── v0.3.31
-   Installed Bumper ────────────────────── v0.7.2
    Installed ArgCheck ──────────────────── v2.5.0
    Installed ConsoleProgressMonitor ────── v0.1.2
    Installed JSON ──────────────────────── v1.13.4
    Installed JSON3 ─────────────────────── v1.14.4
    Installed StatsFuns ─────────────────── v2.3.1
    Installed Accessors ─────────────────── v0.1.46
-   Installed AbstractMCMC ──────────────── v5.18.0
-   Installed TensorCore ────────────────── v0.1.1
    Installed Preferences ───────────────── v1.6.1
+   Installed TensorCore ────────────────── v0.1.1
+   Installed ZipArchives ───────────────── v2.6.1
+   Installed dlfcn_win32_jll ───────────── v1.4.2+0
+   Installed PtrArrays ─────────────────── v1.4.0
+   Installed Bumper ────────────────────── v0.7.2
+   Installed TableTraits ───────────────── v1.0.1
    Installed LoggingExtras ─────────────── v1.2.0
    Installed DiffResults ───────────────── v1.1.0
-   Installed TableTraits ───────────────── v1.0.1
-   Installed PtrArrays ─────────────────── v1.4.0
    Installed PositiveFactorizations ────── v0.2.4
    Installed ADTypes ───────────────────── v1.24.0
    Installed SpecialFunctions ──────────── v2.9.2
-   Installed XML ───────────────────────── v0.4.10
+   Installed ProgressLogging ───────────── v0.1.6
    Installed SQLite_jll ────────────────── v3.54.1+0
 ... 155 lines left out ...
-   4721.8 ms  ✓ SparseArrays
-    454.8 ms  ✓ XML → XMLAbstractTreesExt
-    837.7 ms  ✓ CommonSubexpressions
-    467.8 ms  ✓ CodecZlib
-    737.6 ms  ✓ CodecInflate64
-    761.0 ms  ✓ WeakRefStrings
-    764.2 ms  ✓ LogExpFunctions
-    591.0 ms  ✓ DiffResults
-   2630.2 ms  ✓ ColorTypes
-    450.8 ms  ✓ ConstructionBase → ConstructionBaseLinearAlgebraExt
-   1831.2 ms  ✓ ArrayInterface
-   1947.3 ms  ✓ Missings
-    707.8 ms  ✓ DefaultApplication
-    381.4 ms  ✓ ConsoleProgressMonitor
-    614.6 ms  ✓ ProgressMeter → ProgressMeterDistributedExt
-    443.1 ms  ✓ PrecompileTools
-    663.0 ms  ✓ JLLWrappers
-    601.8 ms  ✓ LogDensityProblemsAD
-    532.0 ms  ✓ SortingAlgorithms
-   2274.2 ms  ✓ Tables
-    370.8 ms  ✓ StructUtils → StructUtilsStaticArraysCoreExt
-    719.9 ms  ✓ TerminalLoggers
-    534.4 ms  ✓ SuiteSparse
-    823.5 ms  ✓ FillArrays → FillArraysSparseArraysExt
-    558.0 ms  ✓ Adapt → AdaptSparseArraysExt
-    717.0 ms  ✓ Statistics → SparseArraysExt
-    645.4 ms  ✓ Distances → DistancesSparseArraysExt
-    528.9 ms  ✓ LogExpFunctions → LogExpFunctionsInverseFunctionsExt
-   2325.1 ms  ✓ QuadGK
-    549.8 ms  ✓ ColorTypes → StyledStringsExt
-   1130.9 ms  ✓ Gamma
-   1376.1 ms  ✓ Setfield
-    747.8 ms  ✓ ArrayInterface → ArrayInterfaceSparseArraysExt
-    479.8 ms  ✓ ArrayInterface → ArrayInterfaceFillArraysExt
-    601.3 ms  ✓ ArrayInterface → ArrayInterfaceStaticArraysCoreExt
-   3807.2 ms  ✓ ColorVectorSpace
-   3726.1 ms  ✓ Accessors
-   1231.7 ms  ✓ ADTypes
-   2027.0 ms  ✓ RecipesBase
-    481.7 ms  ✓ CommonSolve
-   6427.9 ms  ✓ Colors
-   1442.8 ms  ✓ BioSymbols
-   3857.0 ms  ✓ SIMD
-    663.8 ms  ✓ dlfcn_win32_jll
-    717.0 ms  ✓ Rmath_jll
-   1118.8 ms  ✓ OpenSpecFun_jll
-    751.4 ms  ✓ StructUtils → StructUtilsTablesExt
-  10658.7 ms  ✓ StaticArrays
-   7537.5 ms  ✓ ZipArchives
-   1095.9 ms  ✓ PDMats
-   2211.9 ms  ✓ HypergeometricFunctions
-  11620.8 ms  ✓ Parsers
-    719.4 ms  ✓ FiniteDiff
-   5179.9 ms  ✓ PGFPlotsX
-    564.1 ms  ✓ Accessors → LinearAlgebraExt
-    553.4 ms  ✓ ADTypes → ADTypesConstructionBaseExt
-   4713.0 ms  ✓ StatsBase
-    844.0 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADADTypesExt
-    700.2 ms  ✓ Peaks
-    737.4 ms  ✓ SQLite_jll
-   2578.8 ms  ✓ DifferentiationInterface
-    916.0 ms  ✓ Rmath
-    551.3 ms  ✓ StructUtils → StructUtilsDBInterfaceExt
-    735.7 ms  ✓ StaticArrays → StaticArraysStatisticsExt
-    568.9 ms  ✓ FillArrays → FillArraysStaticArraysExt
-    759.8 ms  ✓ Adapt → AdaptStaticArraysExt
-    582.8 ms  ✓ ConstructionBase → ConstructionBaseStaticArraysExt
-   2906.4 ms  ✓ SpecialFunctions
-   4387.7 ms  ✓ ColorSchemes
-    761.1 ms  ✓ Accessors → StaticArraysExt
-    793.5 ms  ✓ FillArrays → FillArraysPDMatsExt
-    523.7 ms  ✓ InlineStrings → ParsersExt
-   5154.5 ms  ✓ MarchingCubes
-   1031.3 ms  ✓ FiniteDiff → FiniteDiffSparseArraysExt
-    978.6 ms  ✓ FiniteDiff → FiniteDiffStaticArraysExt
-    655.1 ms  ✓ PGFPlotsX → ContourExt
-    821.3 ms  ✓ PGFPlotsX → ColorsExt
-    895.6 ms  ✓ BangBang
-   4670.5 ms  ✓ Roots
-   1149.2 ms  ✓ PDMats → StatsBaseExt
-  14134.4 ms  ✓ JSON3
-    815.6 ms  ✓ Peaks → PlotsExt
-   1048.2 ms  ✓ PGFPlotsX → StatsBaseExt
-   1078.9 ms  ✓ DifferentiationInterface → DifferentiationInterfaceStaticArraysExt
-    681.6 ms  ✓ DifferentiationInterface → DifferentiationInterfaceFiniteDiffExt
-    872.9 ms  ✓ DifferentiationInterface → DifferentiationInterfaceSparseArraysExt
-   3383.0 ms  ✓ SQLite
-    997.8 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADDifferentiationInterfaceExt
-    765.1 ms  ✓ DiffRules
-    883.8 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
-  21275.1 ms  ✓ JSON
-   3044.4 ms  ✓ StatsFuns
-   1122.4 ms  ✓ BangBang → BangBangStaticArraysExt
-   6595.4 ms  ✓ NearestNeighbors
-    913.0 ms  ✓ BangBang → BangBangTablesExt
-   3174.0 ms  ✓ AbstractMCMC
-   2865.0 ms  ✓ NLSolversBase
-    585.8 ms  ✓ JSON → JSONSerializationExt
-  59730.9 ms  ✓ REPL
-    555.4 ms  ✓ StatsFuns → InverseFunctionsExt
-   6178.5 ms  ✓ ForwardDiff
-   1717.1 ms  ✓ MCMCDiagnosticTools
-   2717.9 ms  ✓ LineSearches
-   4341.7 ms  ✓ AdvancedHMC
-  11050.4 ms  ✓ BioStructures
-   1112.4 ms  ✓ ForwardDiff → ForwardDiffStaticArraysExt
-   1004.9 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADForwardDiffExt
-   6161.7 ms  ✓ Distributions
-    975.5 ms  ✓ Roots → RootsForwardDiffExt
-   2967.2 ms  ✓ DifferentiationInterface → DifferentiationInterfaceForwardDiffExt
-   8899.2 ms  ✓ SetupWizard
-    863.6 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
-   3431.2 ms  ✓ Optim
-  78291.7 ms  ✓ XLSX
-    808.6 ms  ✓ XLSX → StyledStringsSstsExt
-  67858.9 ms  ✓ UnicodePlots
- 220597.0 ms  ✓ BAYSOL
-  10659.3 ms  ✓ BAYSOLRun
-  185 dependencies successfully precompiled in 365 seconds. 19 already precompiled.
+    633.7 ms  ✓ CommonSubexpressions
+   5702.4 ms  ✓ SparseArrays
+    699.9 ms  ✓ AliasTables
+    887.5 ms  ✓ CodecInflate64
+    717.2 ms  ✓ WeakRefStrings
+    923.0 ms  ✓ CodecZlib
+    749.5 ms  ✓ LogExpFunctions
+    658.8 ms  ✓ ConstructionBase → ConstructionBaseLinearAlgebraExt
+   3263.3 ms  ✓ ColorTypes
+   2096.1 ms  ✓ ArrayInterface
+    734.9 ms  ✓ DiffResults
+    569.2 ms  ✓ DefaultApplication
+   2377.8 ms  ✓ Missings
+    701.9 ms  ✓ ConsoleProgressMonitor
+    429.0 ms  ✓ ProgressMeter → ProgressMeterDistributedExt
+    377.0 ms  ✓ StructUtils → StructUtilsStaticArraysCoreExt
+    820.8 ms  ✓ JLLWrappers
+    614.1 ms  ✓ PrecompileTools
+    725.7 ms  ✓ LogDensityProblemsAD
+    725.8 ms  ✓ SortingAlgorithms
+    882.6 ms  ✓ TerminalLoggers
+   2961.0 ms  ✓ Tables
+    619.0 ms  ✓ SuiteSparse
+    731.1 ms  ✓ FillArrays → FillArraysSparseArraysExt
+    868.3 ms  ✓ Statistics → SparseArraysExt
+    718.5 ms  ✓ Adapt → AdaptSparseArraysExt
+    534.6 ms  ✓ LogExpFunctions → LogExpFunctionsInverseFunctionsExt
+    945.8 ms  ✓ Distances → DistancesSparseArraysExt
+   2679.1 ms  ✓ QuadGK
+   1267.1 ms  ✓ Gamma
+    587.8 ms  ✓ ColorTypes → StyledStringsExt
+   1749.3 ms  ✓ Setfield
+    668.5 ms  ✓ ArrayInterface → ArrayInterfaceSparseArraysExt
+    612.6 ms  ✓ ArrayInterface → ArrayInterfaceFillArraysExt
+    558.8 ms  ✓ ArrayInterface → ArrayInterfaceStaticArraysCoreExt
+    803.9 ms  ✓ dlfcn_win32_jll
+   4383.6 ms  ✓ Accessors
+    802.4 ms  ✓ Rmath_jll
+   1051.5 ms  ✓ OpenSpecFun_jll
+   5099.0 ms  ✓ ColorVectorSpace
+   1366.8 ms  ✓ ADTypes
+   2354.8 ms  ✓ RecipesBase
+    750.7 ms  ✓ CommonSolve
+   7390.4 ms  ✓ Colors
+   1710.1 ms  ✓ BioSymbols
+   4696.9 ms  ✓ SIMD
+    566.8 ms  ✓ StructUtils → StructUtilsTablesExt
+  12434.9 ms  ✓ StaticArrays
+    995.5 ms  ✓ PDMats
+   9060.3 ms  ✓ ZipArchives
+   6666.9 ms  ✓ PGFPlotsX
+   2116.3 ms  ✓ HypergeometricFunctions
+   1241.4 ms  ✓ FiniteDiff
+    923.0 ms  ✓ SQLite_jll
+    923.4 ms  ✓ Accessors → LinearAlgebraExt
+  13315.4 ms  ✓ Parsers
+    976.1 ms  ✓ Rmath
+   4440.6 ms  ✓ StatsBase
+    553.5 ms  ✓ ADTypes → ADTypesConstructionBaseExt
+    892.1 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADADTypesExt
+    988.9 ms  ✓ Peaks
+   3118.8 ms  ✓ DifferentiationInterface
+    684.8 ms  ✓ StructUtils → StructUtilsDBInterfaceExt
+   3601.6 ms  ✓ SpecialFunctions
+    880.7 ms  ✓ StaticArrays → StaticArraysStatisticsExt
+    579.9 ms  ✓ Adapt → AdaptStaticArraysExt
+   1067.8 ms  ✓ FillArrays → FillArraysStaticArraysExt
+    807.0 ms  ✓ ConstructionBase → ConstructionBaseStaticArraysExt
+    681.0 ms  ✓ Accessors → StaticArraysExt
+   4486.9 ms  ✓ ColorSchemes
+    711.1 ms  ✓ PGFPlotsX → ContourExt
+   1135.8 ms  ✓ FillArrays → FillArraysPDMatsExt
+    939.0 ms  ✓ PGFPlotsX → ColorsExt
+    793.6 ms  ✓ FiniteDiff → FiniteDiffSparseArraysExt
+    768.9 ms  ✓ FiniteDiff → FiniteDiffStaticArraysExt
+    959.5 ms  ✓ BangBang
+   3428.3 ms  ✓ SQLite
+   5862.8 ms  ✓ MarchingCubes
+    658.4 ms  ✓ InlineStrings → ParsersExt
+   6031.9 ms  ✓ Roots
+   1350.4 ms  ✓ PDMats → StatsBaseExt
+   1497.4 ms  ✓ PGFPlotsX → StatsBaseExt
+   1185.0 ms  ✓ Peaks → PlotsExt
+    732.6 ms  ✓ DifferentiationInterface → DifferentiationInterfaceStaticArraysExt
+    803.1 ms  ✓ DifferentiationInterface → DifferentiationInterfaceFiniteDiffExt
+   1128.9 ms  ✓ DifferentiationInterface → DifferentiationInterfaceSparseArraysExt
+    806.7 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADDifferentiationInterfaceExt
+    829.2 ms  ✓ DiffRules
+    844.7 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
+   4673.4 ms  ✓ StatsFuns
+  18850.7 ms  ✓ JSON3
+   1066.3 ms  ✓ BangBang → BangBangStaticArraysExt
+  23330.8 ms  ✓ JSON
+    660.4 ms  ✓ BangBang → BangBangTablesExt
+   4171.2 ms  ✓ AbstractMCMC
+   8883.3 ms  ✓ NearestNeighbors
+   3166.8 ms  ✓ NLSolversBase
+    933.5 ms  ✓ StatsFuns → InverseFunctionsExt
+   2432.3 ms  ✓ MCMCDiagnosticTools
+    561.3 ms  ✓ JSON → JSONSerializationExt
+   7262.8 ms  ✓ ForwardDiff
+  69695.5 ms  ✓ REPL
+   2779.6 ms  ✓ LineSearches
+   4565.5 ms  ✓ AdvancedHMC
+    888.5 ms  ✓ ForwardDiff → ForwardDiffStaticArraysExt
+    912.6 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADForwardDiffExt
+   2683.6 ms  ✓ DifferentiationInterface → DifferentiationInterfaceForwardDiffExt
+   6143.6 ms  ✓ Distributions
+   1185.6 ms  ✓ Roots → RootsForwardDiffExt
+  12865.4 ms  ✓ BioStructures
+   1247.6 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
+   4900.1 ms  ✓ Optim
+   8126.7 ms  ✓ SetupWizard
+  88960.2 ms  ✓ XLSX
+    991.4 ms  ✓ XLSX → StyledStringsSstsExt
+  75363.6 ms  ✓ UnicodePlots
+ 244027.8 ms  ✓ BAYSOL
+  11436.2 ms  ✓ BAYSOLRun
+  185 dependencies successfully precompiled in 409 seconds. 19 already precompiled.
   19 dependencies precompiled but different versions are currently loaded (ArgTools, Base64, Dates, Downloads, JuliaSyntaxHighlighting, LibCURL, LibCURL_jll,...
 
 --- step: julia packages test (cold depot) ---
-   Installed Compiler ───────────────── v0.1.1
-   Installed BioGenerics ────────────── v0.1.5
-   Installed Preferences ────────────── v1.6.0
    Installed OffsetArrays ───────────── v1.17.0
-   Installed Accessors ──────────────── v0.1.45
-   Installed StatsFuns ──────────────── v2.2.1
+   Installed Compiler ───────────────── v0.1.1
    Installed HypergeometricFunctions ── v0.3.30
+   Installed StatsFuns ──────────────── v2.2.1
+   Installed BioGenerics ────────────── v0.1.5
+   Installed Accessors ──────────────── v0.1.45
+   Installed Preferences ────────────── v1.6.0
    Installed AbstractMCMC ───────────── v5.16.0
    Installed StatisticalTraits ──────── v3.5.0
    Installed InlineStrings ──────────── v1.4.6
-   Installed AllocCheck ─────────────── v0.2.6
-   Installed Pidfile ────────────────── v1.3.0
-   Installed StaticArrays ───────────── v1.9.22
    Installed Tracy ──────────────────── v0.1.6
-   Installed CodeTracking ───────────── v3.0.2
-   Installed CEnum ──────────────────── v0.5.0
-   Installed ExplicitImports ────────── v1.15.0
    Installed ProgressMeter ──────────── v1.11.0
+   Installed AllocCheck ─────────────── v0.2.6
+   Installed StaticArrays ───────────── v1.9.22
+   Installed CEnum ──────────────────── v0.5.0
+   Installed Roots ──────────────────── v3.0.8
+   Installed CodeTracking ───────────── v3.0.2
+   Installed Pidfile ────────────────── v1.3.0
    Installed LegendrePolynomials ────── v0.4.5
    Installed LibTracyClient_jll ─────── v0.13.1+0
-   Installed Roots ──────────────────── v3.0.8
-   Installed IrrationalConstants ────── v0.2.6
+   Installed ExplicitImports ────────── v1.15.0
    Installed LogDensityProblemsAD ───── v1.13.1
    Installed Gamma ──────────────────── v1.2.0
-   Installed SIMD ───────────────────── v3.7.2
    Installed Missings ───────────────── v1.2.0
-   Installed LLVM ───────────────────── v9.13.2
-   Installed ColorSchemes ───────────── v3.31.0
-   Installed SpecialFunctions ───────── v2.9.0
-   Installed micromamba_jll ─────────── v2.3.1+0
    Installed CondaPkg ───────────────── v0.2.36
-   Installed JSON ───────────────────── v1.8.1
-   Installed JuliaSyntax ────────────── v1.0.2
-   Installed Revise ─────────────────── v3.17.1
+   Installed ColorSchemes ───────────── v3.31.0
+   Installed LLVM ───────────────────── v9.13.2
+   Installed IrrationalConstants ────── v0.2.6
    Installed LoweredCodeUtils ───────── v3.9.0
-   Installed WeakRefStrings ─────────── v2.0.0
+   Installed JSON ───────────────────── v1.8.1
+   Installed SIMD ───────────────────── v3.7.2
+   Installed JuliaSyntax ────────────── v1.0.2
+   Installed micromamba_jll ─────────── v2.3.1+0
+   Installed Revise ─────────────────── v3.17.1
    Installed MCMCDiagnosticTools ────── v0.3.19
-   Installed NaNMath ────────────────── v1.1.4
+   Installed WeakRefStrings ─────────── v2.0.0
    Installed Colors ─────────────────── v0.13.3
+   Installed DataStructures ─────────── v0.19.6
+   Installed Compat ─────────────────── v4.18.1
    Installed ExprTools ──────────────── v0.1.11
 ... 85 lines left out ...
-   5643.5 ms  ✓ Test
-    580.9 ms  ✓ ArrayInterface → ArrayInterfaceFillArraysExt
-    453.3 ms  ✓ DiffResults
-    619.9 ms  ✓ ConstructionBase → ConstructionBaseLinearAlgebraExt
-    570.9 ms  ✓ ArrayInterface → ArrayInterfaceStaticArraysCoreExt
-    596.0 ms  ✓ SortingAlgorithms
-    780.9 ms  ✓ LogDensityProblemsAD
-    642.1 ms  ✓ ConsoleProgressMonitor
-    966.8 ms  ✓ JLLWrappers
-    587.8 ms  ✓ PrecompileTools
-   7951.4 ms  ✓ Pkg → REPLExt
-   3116.3 ms  ✓ QuadGK
-    795.9 ms  ✓ StatisticalTraits
-    450.5 ms  ✓ StructUtils → StructUtilsStaticArraysCoreExt
-    805.2 ms  ✓ StructUtils → StructUtilsTablesExt
-   3624.0 ms  ✓ ColorTypes
-    623.0 ms  ✓ Compat → CompatLinearAlgebraExt
-    744.9 ms  ✓ LogExpFunctions → LogExpFunctionsInverseFunctionsExt
-    691.8 ms  ✓ Pidfile
-   1024.8 ms  ✓ Gamma
-   1125.9 ms  ✓ InverseFunctions → InverseFunctionsTestExt
-   2013.8 ms  ✓ AbstractFFTs → AbstractFFTsTestExt
-   1808.5 ms  ✓ Setfield
-    741.3 ms  ✓ dlfcn_win32_jll
-  23373.0 ms  ✓ JuliaSyntax
-    684.2 ms  ✓ Rmath_jll
-    855.2 ms  ✓ LibTracyClient_jll
-   4136.3 ms  ✓ Accessors
-   3780.7 ms  ✓ StatsBase
-   1998.7 ms  ✓ LLVMExtra_jll
-   1266.9 ms  ✓ micromamba_jll
-   1258.6 ms  ✓ pixi_jll
-   1092.6 ms  ✓ OpenSpecFun_jll
-    692.6 ms  ✓ CommonSolve
-    944.1 ms  ✓ ADTypes
-   2477.1 ms  ✓ RecipesBase
-   2356.0 ms  ✓ BioSymbols
-  11740.1 ms  ✓ JuliaInterpreter
-   7717.6 ms  ✓ ZipArchives
-  10507.2 ms  ✓ StaticArrays
-    976.2 ms  ✓ MLJModelInterface
-    644.4 ms  ✓ ColorTypes → StyledStringsExt
-   4135.4 ms  ✓ ColorVectorSpace
-  12445.2 ms  ✓ Parsers
-   3025.3 ms  ✓ Aqua
-   1519.7 ms  ✓ HypergeometricFunctions
-    975.6 ms  ✓ SQLite_jll
-    793.7 ms  ✓ Rmath
-   6961.4 ms  ✓ Colors
-  17273.6 ms  ✓ SIMD
-    832.6 ms  ✓ Tracy
-    698.0 ms  ✓ Accessors → LinearAlgebraExt
-    741.8 ms  ✓ Accessors → TestExt
-    712.9 ms  ✓ PDMats → StatsBaseExt
-    920.5 ms  ✓ PGFPlotsX → StatsBaseExt
-   2192.8 ms  ✓ MicroMamba
-    518.9 ms  ✓ ADTypes → ADTypesConstructionBaseExt
-   2778.4 ms  ✓ SpecialFunctions
-    563.2 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADADTypesExt
-   2544.1 ms  ✓ DifferentiationInterface
-    718.3 ms  ✓ StaticArrays → StaticArraysStatisticsExt
-    749.9 ms  ✓ FillArrays → FillArraysStaticArraysExt
-    560.9 ms  ✓ Adapt → AdaptStaticArraysExt
-    666.9 ms  ✓ ConstructionBase → ConstructionBaseStaticArraysExt
-  10281.1 ms  ✓ LLVM
-    838.5 ms  ✓ FiniteDiff → FiniteDiffStaticArraysExt
-   1125.0 ms  ✓ Accessors → StaticArraysExt
-   6274.6 ms  ✓ MarchingCubes
-  12168.7 ms  ✓ LoweredCodeUtils
-  12449.1 ms  ✓ BioStructures
-    552.0 ms  ✓ InlineStrings → ParsersExt
-   2353.7 ms  ✓ SQLite
-    937.5 ms  ✓ PGFPlotsX → ColorsExt
-   9134.0 ms  ✓ JSON
-   2037.8 ms  ✓ Peaks
-    978.5 ms  ✓ BangBang
-   5838.7 ms  ✓ ColorSchemes
-  12610.5 ms  ✓ JSON3
-    714.5 ms  ✓ DiffRules
-   1173.1 ms  ✓ LegendrePolynomials
-    468.7 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
-    690.8 ms  ✓ DifferentiationInterface → DifferentiationInterfaceStaticArraysExt
-    958.0 ms  ✓ DifferentiationInterface → DifferentiationInterfaceFiniteDiffExt
-   1008.1 ms  ✓ DifferentiationInterface → DifferentiationInterfaceSparseArraysExt
-    520.7 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADDifferentiationInterfaceExt
-   3440.1 ms  ✓ StatsFuns
-   5400.9 ms  ✓ Roots
-   6679.8 ms  ✓ NearestNeighbors
-  52261.1 ms  ✓ ExplicitImports
-   2550.5 ms  ✓ CondaPkg
-   1428.5 ms  ✓ Peaks → PlotsExt
-    919.5 ms  ✓ BangBang → BangBangStaticArraysExt
-    701.8 ms  ✓ BangBang → BangBangTablesExt
-   3082.1 ms  ✓ AbstractMCMC
-   6580.5 ms  ✓ ForwardDiff
-  20420.8 ms  ✓ Revise
-   2258.2 ms  ✓ NLSolversBase
-    543.8 ms  ✓ StatsFuns → StatsFunsInverseFunctionsExt
-    945.0 ms  ✓ ForwardDiff → ForwardDiffStaticArraysExt
-    809.8 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADForwardDiffExt
-   2038.1 ms  ✓ DifferentiationInterface → DifferentiationInterfaceForwardDiffExt
-   4061.1 ms  ✓ AdvancedHMC
-    724.8 ms  ✓ Roots → RootsForwardDiffExt
-   1023.3 ms  ✓ Revise → DistributedExt
-   2634.2 ms  ✓ LineSearches
-   6243.2 ms  ✓ Distributions
-   1083.6 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
-   6563.9 ms  ✓ Optim
-   2174.9 ms  ✓ Distributions → DistributionsTestExt
-   2854.1 ms  ✓ MCMCDiagnosticTools
-  59974.1 ms  ✓ GPUCompiler
-   1808.5 ms  ✓ AllocCheck
-  75908.1 ms  ✓ XLSX
-    791.3 ms  ✓ XLSX → StyledStringsSstsExt
-  77864.2 ms  ✓ UnicodePlots
-  91588.9 ms  ✓ JET
- 212411.9 ms  ✓ BAYSOL
-  156 dependencies successfully precompiled in 376 seconds. 86 already precompiled.
+    598.9 ms  ✓ ConstructionBase → ConstructionBaseLinearAlgebraExt
+   1348.0 ms  ✓ LogExpFunctions
+    677.0 ms  ✓ DiffResults
+    490.7 ms  ✓ ArrayInterface → ArrayInterfaceStaticArraysCoreExt
+   7016.0 ms  ✓ Test
+    502.4 ms  ✓ SortingAlgorithms
+    904.1 ms  ✓ LogDensityProblemsAD
+    476.4 ms  ✓ ConsoleProgressMonitor
+    562.0 ms  ✓ PrecompileTools
+   1051.7 ms  ✓ JLLWrappers
+    834.7 ms  ✓ StructUtils → StructUtilsTablesExt
+    835.9 ms  ✓ StructUtils → StructUtilsStaticArraysCoreExt
+   8974.3 ms  ✓ Pkg → REPLExt
+   3258.9 ms  ✓ QuadGK
+    746.9 ms  ✓ StatisticalTraits
+    546.7 ms  ✓ Compat → CompatLinearAlgebraExt
+   3357.2 ms  ✓ ColorTypes
+    519.4 ms  ✓ LogExpFunctions → LogExpFunctionsInverseFunctionsExt
+   2311.2 ms  ✓ Setfield
+   1521.1 ms  ✓ Gamma
+    743.6 ms  ✓ Pidfile
+    924.0 ms  ✓ InverseFunctions → InverseFunctionsTestExt
+   2216.8 ms  ✓ AbstractFFTs → AbstractFFTsTestExt
+   5090.8 ms  ✓ Accessors
+  26223.2 ms  ✓ JuliaSyntax
+   1169.4 ms  ✓ ADTypes
+   2207.6 ms  ✓ RecipesBase
+    882.1 ms  ✓ CommonSolve
+   5092.1 ms  ✓ StatsBase
+   2243.9 ms  ✓ BioSymbols
+  12312.9 ms  ✓ JuliaInterpreter
+  13002.5 ms  ✓ StaticArrays
+   9409.4 ms  ✓ ZipArchives
+    746.2 ms  ✓ dlfcn_win32_jll
+    920.1 ms  ✓ LibTracyClient_jll
+   1292.8 ms  ✓ Rmath_jll
+   1590.1 ms  ✓ micromamba_jll
+  12057.7 ms  ✓ Parsers
+   2151.8 ms  ✓ LLVMExtra_jll
+   1044.0 ms  ✓ OpenSpecFun_jll
+   1452.9 ms  ✓ MLJModelInterface
+   2156.9 ms  ✓ pixi_jll
+    908.9 ms  ✓ ColorTypes → StyledStringsExt
+  18208.3 ms  ✓ SIMD
+   3646.1 ms  ✓ Aqua
+    601.4 ms  ✓ Accessors → LinearAlgebraExt
+   1568.6 ms  ✓ HypergeometricFunctions
+   4634.7 ms  ✓ ColorVectorSpace
+   1133.0 ms  ✓ Accessors → TestExt
+    467.0 ms  ✓ ADTypes → ADTypesConstructionBaseExt
+   1034.9 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADADTypesExt
+    797.8 ms  ✓ PDMats → StatsBaseExt
+   2710.1 ms  ✓ DifferentiationInterface
+   1405.9 ms  ✓ PGFPlotsX → StatsBaseExt
+   6384.7 ms  ✓ Colors
+    930.9 ms  ✓ StaticArrays → StaticArraysStatisticsExt
+    985.3 ms  ✓ FillArrays → FillArraysStaticArraysExt
+    721.1 ms  ✓ Adapt → AdaptStaticArraysExt
+    924.9 ms  ✓ ConstructionBase → ConstructionBaseStaticArraysExt
+   1011.2 ms  ✓ FiniteDiff → FiniteDiffStaticArraysExt
+    983.6 ms  ✓ Accessors → StaticArraysExt
+    860.0 ms  ✓ SQLite_jll
+   1311.8 ms  ✓ Tracy
+    935.8 ms  ✓ Rmath
+   5696.7 ms  ✓ MarchingCubes
+   3120.0 ms  ✓ MicroMamba
+  13850.5 ms  ✓ BioStructures
+  13686.4 ms  ✓ LoweredCodeUtils
+    683.2 ms  ✓ InlineStrings → ParsersExt
+   3396.5 ms  ✓ SpecialFunctions
+   2153.5 ms  ✓ Peaks
+   1534.5 ms  ✓ BangBang
+  10407.0 ms  ✓ JSON
+  13514.3 ms  ✓ JSON3
+    903.8 ms  ✓ DifferentiationInterface → DifferentiationInterfaceStaticArraysExt
+   1154.5 ms  ✓ DifferentiationInterface → DifferentiationInterfaceFiniteDiffExt
+    978.8 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADDifferentiationInterfaceExt
+   1256.6 ms  ✓ DifferentiationInterface → DifferentiationInterfaceSparseArraysExt
+    926.1 ms  ✓ PGFPlotsX → ColorsExt
+  12812.8 ms  ✓ LLVM
+   6357.5 ms  ✓ Roots
+   5546.7 ms  ✓ ColorSchemes
+   3919.7 ms  ✓ SQLite
+   1388.3 ms  ✓ LegendrePolynomials
+   1265.9 ms  ✓ DiffRules
+    831.7 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
+   9110.4 ms  ✓ NearestNeighbors
+   2017.6 ms  ✓ Peaks → PlotsExt
+   3403.3 ms  ✓ StatsFuns
+   1093.0 ms  ✓ BangBang → BangBangStaticArraysExt
+  57447.7 ms  ✓ ExplicitImports
+    661.9 ms  ✓ BangBang → BangBangTablesExt
+   3471.8 ms  ✓ AbstractMCMC
+   2593.7 ms  ✓ CondaPkg
+   2609.3 ms  ✓ NLSolversBase
+   6831.0 ms  ✓ ForwardDiff
+   1002.5 ms  ✓ StatsFuns → StatsFunsInverseFunctionsExt
+  22332.0 ms  ✓ Revise
+   4846.2 ms  ✓ AdvancedHMC
+   2783.0 ms  ✓ LineSearches
+    998.4 ms  ✓ ForwardDiff → ForwardDiffStaticArraysExt
+   1009.8 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADForwardDiffExt
+    836.7 ms  ✓ Roots → RootsForwardDiffExt
+   2614.0 ms  ✓ DifferentiationInterface → DifferentiationInterfaceForwardDiffExt
+   1230.7 ms  ✓ Revise → DistributedExt
+   5785.5 ms  ✓ Distributions
+   1207.1 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
+   4287.4 ms  ✓ Optim
+   1766.7 ms  ✓ Distributions → DistributionsTestExt
+   2179.1 ms  ✓ MCMCDiagnosticTools
+  64015.5 ms  ✓ GPUCompiler
+   2160.0 ms  ✓ AllocCheck
+  85009.4 ms  ✓ XLSX
+    896.1 ms  ✓ XLSX → StyledStringsSstsExt
+  88403.6 ms  ✓ UnicodePlots
+ 102858.3 ms  ✓ JET
+ 238329.9 ms  ✓ BAYSOL
+  156 dependencies successfully precompiled in 420 seconds. 86 already precompiled.
   24 dependencies precompiled but different versions are currently loaded (ArgTools, Base64, Dates, Downloads, JuliaSyntaxHighlighting, LibCURL, LibCURL_jll,...
   1 dependency had output during precompilation:
 
 --- step: julia packages test/fitting_tests (cold depot) ---
    Installed DelimitedFiles ─ v1.9.1
    Installed JSON ─────────── v1.9.0
-   Installed AbstractMCMC ─── v5.17.0
-   Installed Colors ───────── v0.13.1
    Installed ColorTypes ───── v0.12.1
+   Installed Colors ───────── v0.13.1
+   Installed AbstractMCMC ─── v5.17.0
 Precompiling packages...
-    451.2 ms  ✓ DelimitedFiles
-   2184.0 ms  ✓ ColorTypes
-   2505.7 ms  ✓ AbstractMCMC
-    545.2 ms  ✓ ColorTypes → StyledStringsExt
-   3302.5 ms  ✓ ColorVectorSpace
-   3248.2 ms  ✓ AdvancedHMC
-    469.0 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
-    994.1 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
-   4954.0 ms  ✓ Colors
-    667.5 ms  ✓ PGFPlotsX → ColorsExt
-   7727.0 ms  ✓ JSON
-   1940.0 ms  ✓ CondaPkg
-   3691.7 ms  ✓ ColorSchemes
-  50119.7 ms  ✓ XLSX
-    815.1 ms  ✓ XLSX → StyledStringsSstsExt
-  61477.6 ms  ✓ UnicodePlots
- 217581.3 ms  ✓ BAYSOL
-  17 dependencies successfully precompiled in 290 seconds. 202 already precompiled.
+    513.1 ms  ✓ DelimitedFiles
+   2421.1 ms  ✓ ColorTypes
+    623.7 ms  ✓ ColorTypes → StyledStringsExt
+   2885.3 ms  ✓ AbstractMCMC
+   3763.8 ms  ✓ ColorVectorSpace
+    564.0 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
+   3694.3 ms  ✓ AdvancedHMC
+   1166.1 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
+   5716.0 ms  ✓ Colors
+    833.1 ms  ✓ PGFPlotsX → ColorsExt
+   8830.5 ms  ✓ JSON
+   2255.7 ms  ✓ CondaPkg
+   4097.9 ms  ✓ ColorSchemes
+  57037.4 ms  ✓ XLSX
+    911.4 ms  ✓ XLSX → StyledStringsSstsExt
+  69584.2 ms  ✓ UnicodePlots
+ 237043.0 ms  ✓ BAYSOL
+  17 dependencies successfully precompiled in 319 seconds. 202 already precompiled.
   24 dependencies precompiled but different versions are currently loaded (ArgTools, Base64, Dates, Downloads, JuliaSyntaxHighlighting, LibCURL, LibCURL_jll,...
 
 --- step: stage pytools ---
@@ -513,7 +513,7 @@ Fit finished: reduced χ² = 0.86 on the measured points
   Results: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDMJ9/res.xlsx
   Figures: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDMJ9/plots/
   Log:     ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDMJ9/SASDMJ9.LOG
-Wall clock: 19.2 s
+Wall clock: 20.7 s
 $ bysl fits run SASDMJ9 --trace-compile /home/runner/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/runner/.cache/baysol/baysol-pkg-work/trace/resu...
 
 === fit: SASDMJ9
@@ -555,7 +555,7 @@ Fit finished: reduced χ² = 1.19 on the measured points
   Results: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAN8/res.xlsx
   Figures: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAN8/plots/
   Log:     ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAN8/SASDAN8.LOG
-Wall clock: 102.5 s
+Wall clock: 105.3 s
 $ bysl fits run SASDAN8 --trace-compile /home/runner/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/runner/.cache/baysol/baysol-pkg-work/trace/resu...
 
 === fit: SASDAN8
@@ -598,7 +598,7 @@ Fit finished: reduced χ² = 1.47 on the measured points
   Results: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAH5/res.xlsx
   Figures: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAH5/plots/
   Log:     ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAH5/SASDAH5.LOG
-Wall clock: 20.1 s
+Wall clock: 21.9 s
 $ bysl fits run SASDAH5 --trace-compile /home/runner/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/runner/.cache/baysol/baysol-pkg-work/trace/resu...
 
 === fit: SASDAH5
@@ -635,7 +635,7 @@ Fit finished: reduced χ² = 1.18 on the measured points
   Results: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDVA2/res.xlsx
   Figures: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDVA2/plots/
   Log:     ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDVA2/SASDVA2.LOG
-Wall clock: 167.3 s
+Wall clock: 175.2 s
 $ bysl fits run SASDVA2 --trace-compile /home/runner/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/runner/.cache/baysol/baysol-pkg-work/trace/resu...
 
 === fit: SASDVA2
@@ -667,7 +667,7 @@ Fit finished: reduced χ² = 3.17 on the measured points
   Results: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDMC6/res.xlsx
   Figures: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDMC6/plots/
   Log:     ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDMC6/SASDMC6.LOG
-Wall clock: 323.3 s
+Wall clock: 364.7 s
 $ bysl fits run SASDMC6 --trace-compile /home/runner/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/runner/.cache/baysol/baysol-pkg-work/trace/resu...
 
 === fit: SASDMC6
@@ -708,7 +708,7 @@ Fit finished: reduced χ² = 0.91 on the measured points
   Results: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDUX3/res_fit1.xlsx
   Figures: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDUX3/plots/
   Log:     ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDUX3/SASDUX3.LOG
-Wall clock: 502.3 s
+Wall clock: 576.3 s
 $ bysl fits run SASDUX3 --trace-compile /home/runner/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/runner/.cache/baysol/baysol-pkg-work/trace/resu...
 
 === fit: SASDUX3
@@ -738,7 +738,7 @@ Fit finished: reduced χ² = 0.29 on the measured points
   Results: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDX52/res.xlsx
   Figures: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDX52/plots/
   Log:     ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDX52/SASDX52.LOG
-Wall clock: 72.3 s
+Wall clock: 79.5 s
 $ bysl fits run SASDX52 --trace-compile /home/runner/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/runner/.cache/baysol/baysol-pkg-work/trace/resu...
 
 === fit: SASDX52
@@ -778,7 +778,7 @@ Fit finished: reduced χ² = 0.99 on the measured points
   Results: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDJ66/res_fit1.xlsx
   Figures: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDJ66/plots/
   Log:     ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDJ66/SASDJ66.LOG
-Wall clock: 15.0 s
+Wall clock: 17.2 s
 $ bysl fits run SASDJ66 --trace-compile /home/runner/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/runner/.cache/baysol/baysol-pkg-work/trace/resu...
 
 === fit: SASDJ66
@@ -798,7 +798,7 @@ Fit finished: reduced χ² = 1.03 on the measured points
   Results: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDP74/res.xlsx
   Figures: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDP74/plots/
   Log:     ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDP74/SASDP74.LOG
-Wall clock: 194.1 s
+Wall clock: 198.9 s
 $ bysl fits run SASDP74 --trace-compile /home/runner/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/runner/.cache/baysol/baysol-pkg-work/trace/resu...
 
 === fit: SASDP74
@@ -845,7 +845,7 @@ Fit finished: reduced χ² = 0.34 on the measured points
   Results: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDG44/res.xlsx
   Figures: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDG44/plots/
   Log:     ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDG44/SASDG44.LOG
-Wall clock: 31.2 s
+Wall clock: 33.6 s
 $ bysl fits run SASDG44 --trace-compile /home/runner/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/runner/.cache/baysol/baysol-pkg-work/trace/resu...
 
 === fit: SASDG44
@@ -924,7 +924,7 @@ Fit finished: reduced χ² = 0.85 on the measured points
   Results: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAP8/res.xlsx
   Figures: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAP8/plots/
   Log:     ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDAP8/SASDAP8.LOG
-Wall clock: 127.9 s
+Wall clock: 139.4 s
 $ bysl fits run SASDAP8 --trace-compile /home/runner/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/runner/.cache/baysol/baysol-pkg-work/trace/resu...
 
 === fit: SASDAP8
@@ -949,7 +949,7 @@ Fit finished: reduced χ² = 1.08 on the measured points
   Results: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDT65/res.xlsx
   Figures: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDT65/plots/
   Log:     ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDT65/SASDT65.LOG
-Wall clock: 262.4 s
+Wall clock: 279.8 s
 $ bysl fits run SASDT65 --trace-compile /home/runner/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/runner/.cache/baysol/baysol-pkg-work/trace/resu...
 
 === fit: SASDT65
@@ -972,29 +972,46 @@ Fit finished: reduced χ² = 1.34 on the measured points
   Results: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDTV4/res.xlsx
   Figures: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDTV4/plots/
   Log:     ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDTV4/SASDTV4.LOG
-Wall clock: 824.5 s
+Wall clock: 861.4 s
 $ bysl fits run SASDTV4 --trace-compile /home/runner/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/runner/.cache/baysol/baysol-pkg-work/trace/resu...
 
 === fit: SASDTV4
 $ julia --startup-file=no -C neoverse-n1 --trace-compile=/home/runner/.cache/baysol/baysol-pkg-work/trace/fits/SASDTV4.jl --project=/home/runner/work/BAYSOL/...
 
 --- step: fit SASDCE8 ---
-   [1.995 , 1.9952)    0
+   [0.33628, 0.33629)    0
+
+   [-0.3955, -0.395 )    0
+
+   [1.9954, 1.9956)    0
+
+   [-1.83, -1.82)    0
+   [-1.82, -1.81)    0
 
 [ Info: "SASDCE8_fit1_model1_1e989069": kept ligands from the HETATM records (DOM: 4 residue(s), DTT: 4 residue(s)); they scatter with the hydrogens the file...
+   [1.518e-5, 1.52e-5 )    0
+   [1.52e-5 , 1.522e-5)    0
+
+   [4.095, 4.1  )    0
+
+   [1.13375, 1.1338 )    0
+   [1.1338 , 1.13385)    0
+   [1.13385, 1.1339 )    0
+   [1.1352 , 1.13525)    0
+   [1.13525, 1.1353 )    0
 
 Fit finished: reduced χ² = 28.57 on the measured points
   ρₑ   0.3361  (0.336–0.3362)
-  δρ₁  −0.3901  (−0.3928 – −0.3872)
+  δρ₁  −0.3902  (−0.3929 – −0.3871)
   δρ₂  1.999  (1.997–2)
-  δρ₃  −1.97  (−2.047 – −1.892)
-  Checks:  converged (R̂ 1.001)
+  δρ₃  −1.972  (−2.047 – −1.892)
+  Checks:  converged (R̂ 1.002)
            no divergent transitions
            8 of 8 chains used
   Results: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDCE8/res.xlsx
   Figures: ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDCE8/plots/
   Log:     ../../../.cache/baysol/baysol-pkg-work/trace/results/test/fitting_tests/SASDCE8/SASDCE8.LOG
-Wall clock: 246.8 s
+Wall clock: 279.2 s
 $ bysl fits run SASDCE8 --trace-compile /home/runner/.cache/baysol/baysol-pkg-work/trace/fits --scratch /home/runner/.cache/baysol/baysol-pkg-work/trace/resu...
 
 === fit: SASDCE8
@@ -1272,17 +1289,17 @@ $ julia --startup-file=no -C neoverse-n1 --trace-compile=/home/runner/.cache/bay
 
 --- step: tui test buffer.test.jl ---
 Test Summary:                  | Pass  Total  Time
-loadBuffer: the shared fixture |   29     29  2.8s
+loadBuffer: the shared fixture |   29     29  3.3s
 Test Summary:                             | Pass  Total  Time
-loadBuffer: missing file and empty buffer |    7      7  0.5s
+loadBuffer: missing file and empty buffer |    7      7  0.7s
 Test Summary:                                                        | Pass  Total  Time
 loadBuffer: the notes of the interface are not the loader's business |    2      2  0.0s
 Test Summary:             | Pass  Total  Time
-loadBuffer: invalid files |   40     40  0.6s
+loadBuffer: invalid files |   40     40  0.7s
 Test Summary:                                  | Pass  Total  Time
 the JSON reader on the shapes the buffer needs |    3      3  0.0s
 Test Summary: | Pass  Total  Time
-seedKeywords  |    7      7  1.1s
+seedKeywords  |    7      7  1.2s
 Test Summary:                                   | Pass  Total  Time
 loadBufferPh: the shared fixture and the limits |    6      6  0.0s
 Test Summary:                 | Pass  Total  Time
@@ -1296,25 +1313,27 @@ loadBuffer: the same solute twice is refused |    3      3  0.0s
 
 --- step: tui test cli.test.jl ---
 Test Summary:                                 | Pass  Total   Time
-a flag equals the same value in settings.json |   12     12  19.2s
+a flag equals the same value in settings.json |   12     12  20.4s
 Test Summary:                                   | Pass  Total  Time
-the ladder: a whole map, one class, off, a file |    9      9  3.7s
+the ladder: a whole map, one class, off, a file |    9      9  4.1s
 Test Summary:          | Pass  Total  Time
-a setting of one model |    8      8  5.3s
+a setting of one model |    8      8  5.7s
 Test Summary:                       | Pass  Total  Time
 precedence is flag > file > default |    5      5  0.1s
 Test Summary:                                                      | Pass  Total  Time
-every row of SETTING_KEYWORDS is a flag, and bad lines are refused |  393    393  3.9s
+every row of SETTING_KEYWORDS is a flag, and bad lines are refused |  393    393  4.3s
 Test Summary:                             | Pass  Total  Time
-the look of the plots goes into the style |    5      5  0.8s
+the look of the plots goes into the style |    5      5  0.9s
 Test Summary:                                                 | Pass  Total  Time
-the relations are checked on the settings the run starts from |    5      5  1.2s
+the relations are checked on the settings the run starts from |    5      5  1.3s
 Test Summary:                                | Pass  Total  Time
 --ladder off, then a class: that class alone |    2      2  0.0s
 Test Summary:                            | Pass  Total  Time
-runProjectCli hands runProject the flags |   10     10  2.5s
+runProjectCli hands runProject the flags |   10     10  2.6s
+Test Summary:                                                   | Pass  Total   Time
+bad input is status 2, one line on stderr that names the reason |    8      8  20.5s
 Test Summary:                                                            | Pass  Total   Time
-the documented command: julia -e '...runProjectCli(ARGS)' -- PROJECT ... |    1      1  17.2s
+the documented command: julia -e '...runProjectCli(ARGS)' -- PROJECT ... |    1      1  19.4s
 
 --- step: tui test run-project.test.jl ---
 === model a-broken ===
@@ -1333,35 +1352,35 @@ Fit finished: reduced χ² = 0.06 on the measured points
            3 of 3 chains used
   Note: chains not converged: run longer first
   Note: 3 posterior modes (see the modes sheet)
-Wall clock: 9.4 s
+Wall clock: 10.3 s
 model b failed: ArgumentError: no radius for the element Xx
 model a failed: ArgumentError: no radius for the element Xx
 the comparison failed: BoundsError: attempt to access 3×1 Matrix{Float64} at index [1:3, 2]
 model B failed: ArgumentError: no radius for the element Xx
 Test Summary:                          | Pass  Total  Time
-runProject: UTC time without a package |   98     98  0.9s
+runProject: UTC time without a package |   98     98  1.1s
 Test Summary:                                     | Pass  Total  Time
 runProject: a failed model is told in a few words |    4      4  0.1s
 Test Summary:                                                      | Pass  Total  Time
-runProject: a failed ladder says what its classes mean in the logs |   10     10  1.5s
+runProject: a failed ladder says what its classes mean in the logs |   10     10  1.6s
 Test Summary:                     | Pass  Total  Time
-runProject: claiming a run folder |    6      6  0.3s
+runProject: claiming a run folder |    6      6  0.4s
 Test Summary:                       | Pass  Total  Time
 runProject: the models of a project |    3      3  0.2s
 Test Summary:                                       | Pass  Total  Time
 runProject: no models, and models kept in models.7z |    5      5  0.1s
 Test Summary:                        | Pass  Total  Time
-runProject: the data of the snapshot |   13     13  0.7s
+runProject: the data of the snapshot |   13     13  0.8s
 Test Summary:                              | Pass  Total  Time
-runProject: the plot style of the settings |   42     42  1.0s
+runProject: the plot style of the settings |   42     42  1.1s
 Test Summary:                                   | Pass  Total  Time
-runProject: no plot folder is passed to results |    3      3  0.3s
+runProject: no plot folder is passed to results |    3      3  0.4s
 === model crambin ===
 Test Summary:                          | Pass  Total   Time
-runProject: arguments and the live run |   16     16  22.2s
+runProject: arguments and the live run |   16     16  25.8s
 === model crambin ===   (x 10)
 Test Summary:                                              | Pass  Total   Time
-runProject: every setting is a keyword and reaches the fit |   39     39  33.5s
+runProject: every setting is a keyword and reaches the fit |   39     39  36.7s
 === model m1 ===
 === model m2 ===
 === model m3 ===
@@ -1369,29 +1388,29 @@ runProject: every setting is a keyword and reaches the fit |   39     39  33.5s
 === model m2 ===
 === model m3 ===
 Test Summary:                                         | Pass  Total  Time
-runProject: the folder, run.json and the LOG of a run |   44     44  3.3s
+runProject: the folder, run.json and the LOG of a run |   44     44  3.6s
 === model a ===
 === model b ===
 === model c ===
 Test Summary:                                                | Pass  Total  Time
-runProject: a failing model is recorded and the loop goes on |   15     15  2.8s
+runProject: a failing model is recorded and the loop goes on |   15     15  3.2s
 === model a ===
 === model b ===
 === model a ===
 === model crambin ===
 Test Summary:                                  | Pass  Total  Time
-runProject: an interrupt marks the run aborted |    9      9  4.2s
+runProject: an interrupt marks the run aborted |    9      9  4.6s
 === model crambin ===
 Test Summary:             | Pass  Total  Time
-runProject: the heartbeat |    2      2  5.4s
+runProject: the heartbeat |    2      2  5.5s
 === model crambin ===
 Test Summary:                                        | Pass  Total  Time
-runProject: the snapshot does not follow later edits |    7      7  1.4s
+runProject: the snapshot does not follow later edits |    7      7  1.5s
 === model crambin ===
 Test Summary:                                                  | Pass  Total  Time
-runProject: a claimed folder and a snapshot made by the caller |    5      5  1.3s
+runProject: a claimed folder and a snapshot made by the caller |    5      5  1.5s
 Test Summary:                         | Pass  Total   Time
-runProject: the whole fit, end to end |   36     36  25.8s
+runProject: the whole fit, end to end |   36     36  28.2s
 === model m1 ===
 === model m2 ===
 === model m1 ===
@@ -1399,14 +1418,14 @@ runProject: the whole fit, end to end |   36     36  25.8s
 
 === model m1 ===
 === model m2 ===
-Test Summary:                              | Pass  Total  Time
-runProject: the comparison figure of a run |   35     35  9.9s
+Test Summary:                              | Pass  Total   Time
+runProject: the comparison figure of a run |   35     35  11.3s
 === model a ===
 === model b ===
 === model a ===
 === model b ===
 Test Summary:                                                 | Pass  Total  Time
-runProject: tableDir copies the data without replacing a file |    8      8  4.9s
+runProject: tableDir copies the data without replacing a file |    8      8  5.3s
 === model a ===
 === model b ===
 === model a ===
@@ -1421,8 +1440,8 @@ runProject: tableDir copies the data without replacing a file |    8      8  4.9
 === model b ===
 === model a ===
 === model crambin ===
-Test Summary:                                              | Pass  Total  Time
-runProject: the comparison switched off, absent or failing |   20     20  9.7s
+Test Summary:                                              | Pass  Total   Time
+runProject: the comparison switched off, absent or failing |   20     20  10.7s
 === model A ===
 === model B ===
 === model A ===
@@ -1442,12 +1461,12 @@ runProject: the comparison switched off, absent or failing |   20     20  9.7s
 === model A ===
 === model B ===
 Test Summary:                             | Pass  Total   Time
-runProject: the settings of single models |   73     73  35.9s
+runProject: the settings of single models |   73     73  40.4s
 === model m1 ===
 === model m2 ===
 === model m1 ===
 Test Summary:                             | Pass  Total  Time
-runProject: the project's reference curve |   21     21  3.4s
+runProject: the project's reference curve |   21     21  3.8s
 Test Summary:                                              | Pass  Total  Time
 runProject takes the keyword of every setting of the table |   67     67  0.1s
 Test Summary:                                            | Pass  Total  Time
@@ -1455,7 +1474,7 @@ the model list of a run fails at once when it is damaged |    6      6  0.2s
 
 --- step: tui test serve.test.jl ---
 Test Summary:      | Pass  Total  Time
-serve: the handoff |    8      8  0.4s
+serve: the handoff |    8      8  0.5s
 Test Summary:                | Pass  Total  Time
 serve: the cache is optional |    3      3  0.1s
 Test Summary:               | Pass  Total  Time
@@ -1463,41 +1482,41 @@ serve: the input ends first |    7      7  0.4s
 Test Summary:                   | Pass  Total  Time
 serve: a line that is not a run |    8      8  0.1s
 Test Summary:                                  | Pass  Total  Time
-serve: a real process ends when its stdin does |    4      4  4.3s
+serve: a real process ends when its stdin does |    4      4  4.7s
 
 --- step: tui test settings-file.test.jl ---
 Test Summary:   | Pass  Total  Time
 the JSON reader |   46     46  0.5s
 Test Summary:                            | Pass  Total  Time
-settings that are not saved are defaults |  223    223  4.0s
+settings that are not saved are defaults |  223    223  4.8s
 Test Summary:      | Pass  Total  Time
-valid saved values |   52     52  0.6s
+valid saved values |   52     52  0.7s
 Test Summary:                  | Pass  Total  Time
-the problems say what is wrong |   11     11  0.4s
+the problems say what is wrong |   11     11  0.5s
 Test Summary:               | Pass  Total  Time
-a file that is not settings |   28     28  0.2s
+a file that is not settings |   28     28  0.3s
 Test Summary:                    | Pass  Total  Time
-rules that tie settings together |   26     26  0.6s
+rules that tie settings together |   26     26  0.7s
 Test Summary:          | Pass  Total  Time
-the settings file path |    6      6  0.2s
+the settings file path |    6      6  0.3s
 Test Summary:                            | Pass  Total  Time
-fuzzing the saved value of every setting | 3435   3435  5.6s
+fuzzing the saved value of every setting | 3435   3435  6.1s
 Test Summary:                | Pass  Total  Time
-fuzzing the text of the file |  750    750  0.5s
+fuzzing the text of the file |  750    750  0.6s
 Test Summary:                           | Pass  Total  Time
 random garbage never crashes the reader |  400    400  0.1s
 Test Summary:                    | Pass  Total  Time
-the cases both sides judge alike | 1291   1291  2.3s
+the cases both sides judge alike | 1291   1291  2.5s
 Test Summary:                         | Pass  Total  Time
-the settings of the comparison figure |   45     45  8.4s
+the settings of the comparison figure |   45     45  8.9s
 Test Summary:                   | Pass  Total  Time
-the sizes of the terminal plots |   54     54  2.6s
+the sizes of the terminal plots |   54     54  2.9s
 Test Summary:                       | Pass  Total  Time
-which settings may differ per model |   37     37  3.1s
+which settings may differ per model |   37     37  3.2s
 Test Summary:                                        | Pass  Total  Time
 settings.json: null is no limit (the data selection) |    3      3  0.1s
 Test Summary:                                            | Pass  Total  Time
-the ladder reaches runModel the same way from every path |   15     15  7.9s
+the ladder reaches runModel the same way from every path |   15     15  8.2s
 
 --- step: cli run SASDMJ9 ---
 === model SASDMJ9_fit1_model1 ===
@@ -1509,7 +1528,7 @@ Fit finished: reduced χ² = 0.86 on the measured points
   Checks:  converged (R̂ 1.002)
            no divergent transitions
            8 of 8 chains used
-Wall clock: 10.0 s
+Wall clock: 11.4 s
 
    [0.33603, 0.33604)    0
 
@@ -1536,7 +1555,7 @@ Fit finished: reduced χ² = 1.19 on the measured points
            no divergent transitions
            8 of 8 chains used
   Note: 2 posterior modes (see the modes sheet)
-Wall clock: 35.9 s
+Wall clock: 36.4 s
 
    [-4.46, -4.44)    0
    [-4.4 , -4.38)    0
@@ -1563,7 +1582,7 @@ Fit finished: reduced χ² = 1.47 on the measured points
   Checks:  converged (R̂ 1.003)
            no divergent transitions
            8 of 8 chains used
-Wall clock: 12.4 s
+Wall clock: 14.4 s
 
    [1.9825, 1.983 )    0
    [1.983 , 1.9835)    0
@@ -1598,7 +1617,7 @@ Fit finished: reduced χ² = 1.19 on the measured points
            0.1 % divergent transitions
            11 of 11 chains used
   Note: 3 posterior modes (see the modes sheet)
-Wall clock: 895.1 s
+Wall clock: 894.5 s
 
    [ 0.1,  0.2)    0
    [ 1.0,  1.1)    0
@@ -1634,7 +1653,7 @@ Fit finished: reduced χ² = 3.17 on the measured points
   Checks:  converged (R̂ 1.001)
            0.0 % divergent transitions
            8 of 8 chains used
-Wall clock: 280.3 s
+Wall clock: 320.4 s
 
    [-4.6, -4.4)    0
 
@@ -1661,24 +1680,39 @@ scaffold: minimize: frame 1 of 2 (OpenMM)
 scaffold: hydrogens: frame 2 of 2 (OpenMM)
 scaffold: minimize: frame 2 of 2 (OpenMM)
 scaffold: fit: 2 structure(s) ready
-Fit finished: reduced χ² = 46.77 on the measured points
+Fit finished: reduced χ² = 47.13 on the measured points
   ρₑ   0.3355  (0.3355–0.3356)
-  δρ₁  −0.2562  (−0.2827 – −0.2302)
-  δρ₂  1.994  (1.985–1.999)
-  δρ₃  2.775  (2.724–2.795)
+  δρ₁  −0.3005  (−0.33 – −0.2694)
+  δρ₂  1.989  (1.966–1.998)
+  δρ₃  2.76  (2.659–2.794)
   Checks:  converged (R̂ 1.002)
            no divergent transitions
            8 of 8 chains used
-Wall clock: 8.5 s
+Wall clock: 8.8 s
 
+   [0.335425, 0.33543 )    0
    [0.33559 , 0.335595)    0
+   [0.3356  , 0.335605)    0
 
-   [2.635, 2.64 )    0
-   [2.65 , 2.655)    0
-   [2.66 , 2.665)    0
+   [1.924, 1.926)    0
+   [1.926, 1.928)    0
+   [1.928, 1.93 )    0
+   [1.934, 1.936)    0
+   [1.936, 1.938)    0
+   [1.938, 1.94 )    0
 
-   [1.29755, 1.2976 )    0
-   [1.2977 , 1.29775)    0
+   [2.46, 2.47)    0
+   [2.47, 2.48)    0
+   [2.48, 2.49)    0
+   [2.49, 2.5 )    0
+   [2.5 , 2.51)    0
+   [2.52, 2.53)    0
+   [2.53, 2.54)    0
+
+   [0.004  , 0.00402)    0
+
+   [ 6.0,  6.1)    0
+   [ 9.8,  9.9)    0
 
 --- step: output variants SASDMJ9 (rendered: false) ---
 === model SASDMJ9_fit1_model1-2 ===
@@ -1690,7 +1724,39 @@ Fit finished: reduced χ² = 0.86 on the measured points
   Checks:  converged (R̂ 1.002)
            no divergent transitions
            8 of 8 chains used
-Wall clock: 14.9 s
+Wall clock: 15.5 s
+=== model SASDMJ9_fit1_model1 ===
+Fit finished: reduced χ² = 0.86 on the measured points
+  ρₑ   0.3362  (0.3361–0.3362)
+  δρ₁  −1.127  (−1.238 – −1.033)
+  δρ₂  1.957  (1.892–1.995)
+  δρ₃  −7.436  (−10.59 – −1.587)
+  Checks:  converged (R̂ 1.002)
+           no divergent transitions
+           8 of 8 chains used
+Wall clock: 1.3 s
+=== model SASDMJ9_fit1_model1-2 ===
+Fit finished: reduced χ² = 0.86 on the measured points
+  ρₑ   0.3362  (0.3361–0.3362)
+  δρ₁  −1.127  (−1.238 – −1.033)
+  δρ₂  1.957  (1.892–1.995)
+  δρ₃  −7.436  (−10.59 – −1.587)
+  Checks:  converged (R̂ 1.002)
+           no divergent transitions
+           8 of 8 chains used
+Wall clock: 1.4 s
+
+   [0.33603, 0.33604)    0
+
+   [-1.34, -1.33)    0
+
+   [1.81 , 1.815)    0
+   [1.82 , 1.825)    0
+   [1.825, 1.83 )    0
+   [1.83 , 1.835)    0
+
+   [0.109, 0.11 )    0
+
 === model SASDMJ9_fit1_model1 ===
 Fit finished: reduced χ² = 0.86 on the measured points
   ρₑ   0.3362  (0.3361–0.3362)
@@ -1701,6 +1767,18 @@ Fit finished: reduced χ² = 0.86 on the measured points
            no divergent transitions
            8 of 8 chains used
 Wall clock: 1.4 s
+
+   [0.33603, 0.33604)    0
+
+   [-1.34, -1.33)    0
+
+   [1.81 , 1.815)    0
+   [1.82 , 1.825)    0
+   [1.825, 1.83 )    0
+   [1.83 , 1.835)    0
+
+   [0.109, 0.11 )    0
+
 === model SASDMJ9_fit1_model1-2 ===
 Fit finished: reduced χ² = 0.86 on the measured points
   ρₑ   0.3362  (0.3361–0.3362)
@@ -1711,50 +1789,6 @@ Fit finished: reduced χ² = 0.86 on the measured points
            no divergent transitions
            8 of 8 chains used
 Wall clock: 1.3 s
-
-   [0.33603, 0.33604)    0
-
-   [-1.34, -1.33)    0
-
-   [1.81 , 1.815)    0
-   [1.82 , 1.825)    0
-   [1.825, 1.83 )    0
-   [1.83 , 1.835)    0
-
-   [0.109, 0.11 )    0
-
-=== model SASDMJ9_fit1_model1 ===
-Fit finished: reduced χ² = 0.86 on the measured points
-  ρₑ   0.3362  (0.3361–0.3362)
-  δρ₁  −1.127  (−1.238 – −1.033)
-  δρ₂  1.957  (1.892–1.995)
-  δρ₃  −7.436  (−10.59 – −1.587)
-  Checks:  converged (R̂ 1.002)
-           no divergent transitions
-           8 of 8 chains used
-Wall clock: 1.4 s
-
-   [0.33603, 0.33604)    0
-
-   [-1.34, -1.33)    0
-
-   [1.81 , 1.815)    0
-   [1.82 , 1.825)    0
-   [1.825, 1.83 )    0
-   [1.83 , 1.835)    0
-
-   [0.109, 0.11 )    0
-
-=== model SASDMJ9_fit1_model1-2 ===
-Fit finished: reduced χ² = 0.86 on the measured points
-  ρₑ   0.3362  (0.3361–0.3362)
-  δρ₁  −1.127  (−1.238 – −1.033)
-  δρ₂  1.957  (1.892–1.995)
-  δρ₃  −7.436  (−10.59 – −1.587)
-  Checks:  converged (R̂ 1.002)
-           no divergent transitions
-           8 of 8 chains used
-Wall clock: 1.4 s
 
    [0.33603, 0.33604)    0
 
@@ -1791,56 +1825,56 @@ Wall clock: 1.3 s
 
 --- step: stage julia ---
 Precompiling packages...
-    347.4 ms  ✓ Unicode
-    399.4 ms  ✓ Printf
-   2046.5 ms  ✓ Dates
-    358.0 ms  ✓ TOML
+    341.6 ms  ✓ Unicode
+    390.1 ms  ✓ Printf
+   2028.3 ms  ✓ Dates
+    345.6 ms  ✓ TOML
   4 dependencies successfully precompiled in 3 seconds
 Precompiling packages...
-    325.6 ms  ✓ CompilerSupportLibraries_jll
+    318.8 ms  ✓ CompilerSupportLibraries_jll
   1 dependency successfully precompiled in 0 seconds
 Precompiling packages...
-    457.3 ms  ✓ Preferences
-    376.9 ms  ✓ JLLWrappers
-    437.5 ms  ✓ OpenSpecFun_jll
+    450.0 ms  ✓ Preferences
+    368.9 ms  ✓ JLLWrappers
+    433.8 ms  ✓ OpenSpecFun_jll
   3 dependencies successfully precompiled in 1 seconds. 5 already precompiled.
   4 dependencies precompiled but different versions are currently loaded (CompilerSupportLibraries_jll, Dates, Printf and TOML). Restart julia to access the ...
 Precompiling packages...
-    306.2 ms  ✓ OpenSSL_jll
+    299.6 ms  ✓ OpenSSL_jll
   1 dependency successfully precompiled in 0 seconds
 Precompiling packages...
-    373.5 ms  ✓ dlfcn_win32_jll
+    377.6 ms  ✓ dlfcn_win32_jll
   1 dependency successfully precompiled in 0 seconds. 6 already precompiled.
   5 dependencies precompiled but different versions are currently loaded (Dates, JLLWrappers, Preferences, Printf and TOML). Restart julia to access the new ...
 Precompiling packages...
-    311.3 ms  ✓ OpenLibm_jll
+    302.5 ms  ✓ OpenLibm_jll
   1 dependency successfully precompiled in 0 seconds
 Precompiling packages...
-    311.1 ms  ✓ nghttp2_jll
+    295.9 ms  ✓ nghttp2_jll
   1 dependency successfully precompiled in 0 seconds
 Precompiling packages...
-    351.2 ms  ✓ SuiteSparse_jll
+    341.4 ms  ✓ SuiteSparse_jll
   1 dependency successfully precompiled in 0 seconds
 Precompiling packages...
-    303.0 ms  ✓ MozillaCACerts_jll
+    289.4 ms  ✓ MozillaCACerts_jll
   1 dependency successfully precompiled in 0 seconds
 Precompiling packages...
-    438.7 ms  ✓ Rmath_jll
+    425.7 ms  ✓ Rmath_jll
   1 dependency successfully precompiled in 0 seconds. 6 already precompiled.
   5 dependencies precompiled but different versions are currently loaded (Dates, JLLWrappers, Preferences, Printf and TOML). Restart julia to access the new ...
 Precompiling packages...
-    316.5 ms  ✓ LibSSH2_jll
-    317.8 ms  ✓ Zlib_jll
-    314.2 ms  ✓ LibCURL_jll
+    301.9 ms  ✓ Zlib_jll
+    300.8 ms  ✓ LibSSH2_jll
+    297.3 ms  ✓ LibCURL_jll
   3 dependencies successfully precompiled in 1 seconds. 2 already precompiled.
   2 dependencies precompiled but different versions are currently loaded (OpenSSL_jll and nghttp2_jll). Restart julia to access the new versions. Otherwise, ...
 Precompiling packages...
-    456.2 ms  ✓ SQLite_jll
+    430.5 ms  ✓ SQLite_jll
   1 dependency successfully precompiled in 0 seconds. 8 already precompiled.
   7 dependencies precompiled but different versions are currently loaded (Dates, JLLWrappers, Preferences, Printf, TOML, Zlib_jll and dlfcn_win32_jll). Resta...
 
 --- step: size (bundle) ---
-bundle 1081.1 MiB in 841 files
+bundle 1081.4 MiB in 839 files
 
 --- step: smoke (baysol version) ---
 v0.7.0 acide_désoxyribonucléique
@@ -1872,13 +1906,13 @@ ok      copy the installer (0.1 s): exit 0
 ok      copy the workload (0.0 s): exit 0
 ok      home before the install (0.0 s): listed
 ok      (a) the .run without fuse3 stops (0.0 s): exit 1, names: apt-get install -y fuse3 libatomic1
-ok      (b) install what the .run names, as root (8.6 s): exit 0
+ok      (b) install what the .run names, as root (6.8 s): exit 0
 ok      (b) the .run unpacks with --keep --no-setup (1.3 s): exit 0
 ok      (f) the .run without --keep removes itself (1.4 s): removed itself after the install (exit 0)
 ok      (g) the .run with --keep keeps itself (1.4 s): kept (exit 0)
-ok      (c) baysol version in an empty home (3.4 s): first 1707 ms, next 1698 ms
+ok      (c) baysol version in an empty home (3.6 s): first 1779 ms, next 1825 ms
 ok      (d) baysol tui --help (1.9 s): the title and Usage
-ok      (d) short fit (baysol run) (13.5 s): the fit wrote its results
+ok      (d) short fit (baysol run) (13.6 s): the fit wrote its results
 ok      (h) the image mounts ro,nodev,nosuid, no device or suid file (0.2 s): ro,nodev,nosuid
 ok      (e) remove the install (0.0 s): the home is as it was
 removed ubuntu: gone
@@ -1891,14 +1925,14 @@ ok      copy the installer (0.1 s): exit 0
 ok      copy the workload (0.0 s): exit 0
 ok      home before the install (0.0 s): listed
 ok      (a) the .run without fuse3 stops (0.0 s): exit 1, names: apt-get install -y fuse3 libatomic1
-ok      (b) install what the .run names, as root (8.8 s): exit 0
+ok      (b) install what the .run names, as root (5.6 s): exit 0
 ok      (b) the .run unpacks with --keep --no-setup (1.3 s): exit 0
 ok      (f) the .run without --keep removes itself (1.4 s): removed itself after the install (exit 0)
 ok      (g) the .run with --keep keeps itself (1.4 s): kept (exit 0)
-ok      (c) baysol version in an empty home (3.4 s): first 1710 ms, next 1704 ms
+ok      (c) baysol version in an empty home (3.5 s): first 1734 ms, next 1724 ms
 ok      (d) baysol tui --help (1.9 s): the title and Usage
-ok      (d) short fit (baysol run) (13.5 s): the fit wrote its results
-ok      (h) the image mounts ro,nodev,nosuid, no device or suid file (0.3 s): ro,nodev,nosuid
+ok      (d) short fit (baysol run) (13.3 s): the fit wrote its results
+ok      (h) the image mounts ro,nodev,nosuid, no device or suid file (0.2 s): ro,nodev,nosuid
 ok      (e) remove the install (0.0 s): the home is as it was
 removed ubuntu-22.04: gone
 rootfs debian-bookworm-arm64-7f1aa0b5.tar.gz sha256 7f1aa0b5c351d0542b2066749ed47608e5873bcdd1fd14f4df6f0a05cac02f8e
@@ -1907,13 +1941,13 @@ ok      copy the installer (0.1 s): exit 0
 ok      copy the workload (0.0 s): exit 0
 ok      home before the install (0.0 s): listed
 ok      (a) the .run without fuse3 stops (0.0 s): exit 1, names: apt-get install -y fuse3 libatomic1
-ok      (b) install what the .run names, as root (1.8 s): exit 0
+ok      (b) install what the .run names, as root (1.9 s): exit 0
 ok      (b) the .run unpacks with --keep --no-setup (1.3 s): exit 0
 ok      (f) the .run without --keep removes itself (1.4 s): removed itself after the install (exit 0)
 ok      (g) the .run with --keep keeps itself (1.4 s): kept (exit 0)
-ok      (c) baysol version in an empty home (3.4 s): first 1698 ms, next 1705 ms
-ok      (d) baysol tui --help (1.9 s): the title and Usage
-ok      (d) short fit (baysol run) (13.6 s): the fit wrote its results
+ok      (c) baysol version in an empty home (3.4 s): first 1711 ms, next 1690 ms
+ok      (d) baysol tui --help (1.8 s): the title and Usage
+ok      (d) short fit (baysol run) (13.3 s): the fit wrote its results
 ok      (h) the image mounts ro,nodev,nosuid, no device or suid file (0.2 s): ro,nodev,nosuid
 ok      (e) remove the install (0.0 s): the home is as it was
 removed debian-12: gone
@@ -1923,14 +1957,14 @@ ok      copy the installer (0.1 s): exit 0
 ok      copy the workload (0.0 s): exit 0
 ok      home before the install (0.0 s): listed
 ok      (a) the .run without fuse3 stops (0.0 s): exit 1, names: tar gzip fuse3 libatomic
-ok      (b) install by the system's own means, as root (2.4 s): exit 0
+ok      (b) install by the system's own means, as root (2.9 s): exit 0
 ok      (b) the .run unpacks with --keep --no-setup (1.3 s): exit 0
 ok      (f) the .run without --keep removes itself (1.4 s): removed itself after the install (exit 0)
 ok      (g) the .run with --keep keeps itself (1.4 s): kept (exit 0)
-ok      (c) baysol version in an empty home (3.5 s): first 1764 ms, next 1724 ms
+ok      (c) baysol version in an empty home (3.5 s): first 1709 ms, next 1757 ms
 ok      (d) baysol tui --help (1.9 s): the title and Usage
-ok      (d) short fit (baysol run) (13.6 s): the fit wrote its results
-ok      (h) the image mounts ro,nodev,nosuid, no device or suid file (0.3 s): ro,nodev,nosuid
+ok      (d) short fit (baysol run) (13.4 s): the fit wrote its results
+ok      (h) the image mounts ro,nodev,nosuid, no device or suid file (0.2 s): ro,nodev,nosuid
 ok      (e) remove the install (0.0 s): the home is as it was
 removed ubi-minimal: gone
 rootfs layer-5603c40f4205cbc9.tar.gz sha256 5603c40f4205cbc9c35652e478fcf039b579a873da270a332abd02089c31f994
@@ -2009,20 +2043,20 @@ ok      (refuse) the .run stops and names glibc (0.0 s): exit 1, names glibc
 removed nixos: gone
 
 --- size ---
-total	bundle	1133611802
-archive	compressed	238549998
-component	baysol (Julia code, compiled in)	687479008
+total	bundle	1133937285
+archive	compressed	238055491
+component	baysol (Julia code, compiled in)	687806688
 component	Python tools (lib/pytools)	184584202
 component	Node and TUI (baysol-tui)	124389312
 component	libLLVM	87372272
 component	Julia runtime and JLL libraries (julia/)	48458368
-component	other (launcher, icon, licence)	1328499
+component	other (launcher, icon, licence)	1326302
 component	artifact markers (share/)	141
-kind	executable	869178536
-kind	other	157290880
+kind	executable	869506216
+kind	other	157288683
 kind	shared library	107139808
 kind	data (.json/.tsv/.7z/...)	2578
-largest	baysol	687479008
+largest	baysol	687806688
 largest	baysol-tui	124389312
 largest	julia/julia/libLLVM.so.18.1jl	87372272
 largest	lib/pytools/baysol-pytools	57310216
@@ -2069,7 +2103,7 @@ pyPackage	certifi	223646
 pyPackage	tacoxdna	131512
 pyPackage	propka	14415
 extra	licence files	615941
-extra	*.md files	117077
+extra	*.md files	114880
 duplicateIdentical	LICENSE x4: LICENSE ; lib/licenses/julia/BAYSOL/LICENSE ; lib/licenses/julia/BAYSOLRun/LICENSE	105447
 duplicateIdentical	opc.xml x2: lib/pytools/openmm/app/data/amber14/opc.xml ; lib/pytools/openmm/app/data/amber19/opc.xml	24487
 duplicateIdentical	opc3.xml x2: lib/pytools/openmm/app/data/amber14/opc3.xml ; lib/pytools/openmm/app/data/amber19/opc3.xml	24390
