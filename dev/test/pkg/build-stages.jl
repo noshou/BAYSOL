@@ -752,8 +752,8 @@ end
         "cp -a /opt/venv/lib/python$(P.PY_VERSION)/site-packages/OpenMM.libs",
         script,
     )
-    # the licenses of the parts, and none of the build tools
-    @test occursin("licenses/oxDNA.txt", script) && occursin("nuitka-*", script)
+    # the licenses of the parts (Nuitka too), and none of the other build tools
+    @test occursin("licenses/oxDNA.txt", script) && !occursin("nuitka-*", script)
     @test P.py_packages(:macos; macosx64 = true) ⊇ [P.PY_OPENMM_MACOS_X64]
     @test !("openmm==8.6.1" in P.py_packages(:macos; macosx64 = true))
     @test "openmm==8.6.1" in P.py_packages(:macos; macosx64 = false)

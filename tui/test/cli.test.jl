@@ -263,6 +263,29 @@ end
     end
 end
 
+@testset "a model file that is no structure file, a missing buffer are status 2" begin
+    problem = BAYSOLRun._modelFileProblem
+    mktempdir() do dir
+        file(name, text) = (p = joinpath(dir, name); write(p, text); p)
+        @test problem(file("a.cif", "data_x\nloop_\n_atom_site.id\n1\n")) === nothing
+        @test occursin("no structure file", problem(file("b.cif", "hello\n")))
+        @test occursin("no structure file", problem(file("c.cif", "data_x\n")))
+        @test problem(file("d.pdb", "HEADER x\nATOM      1  N   ALA A   1\n")) === nothing
+        @test problem(file("h.cif", "HEADER x\nATOM      1  N   ALA A   1\n")) === nothing
+        @test occursin("no structure file", problem(file("e.pdb", "HEADER x\n")))
+        @test occursin("not text", problem(file("f.cif", UInt8[0xff, 0xfe, 0x00])))
+        @test problem(file("g.xyz", "anything")) === nothing
+    end
+    buf = IOBuffer()
+    mktempdir() do dir
+        mkpath(joinpath(dir, "models"))
+        write(joinpath(dir, "models", "bad.cif"), "not a structure\n")
+        code = runProjectCli([dir, "--temperature", "20"]; io = buf, settings = _defaults())
+        t = String(take!(buf))
+        @test code == 2 && count('\n', strip(t)) == 0
+    end
+end
+
 @testset "the documented command: julia -e '...runProjectCli(ARGS)' -- PROJECT ..." begin
     root = normpath(joinpath(@__DIR__, "..", ".."))
     env = joinpath(root, "tui", "julia")

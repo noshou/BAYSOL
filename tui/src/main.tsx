@@ -2,7 +2,7 @@
 
 import { render } from "ink"
 import { App } from "./app.js"
-import { helpRequested, helpText } from "./core/cli-help.js"
+import { helpRequested, helpText, versionRequested } from "./core/cli-help.js"
 import { appDir, projectsDir, readSystem, version } from "./core/environment.js"
 import { startScratch } from "./core/scratch.js"
 import {
@@ -27,9 +27,16 @@ if (viewAt >= 0 && viewFile === undefined) {
     console.error("BAYSOL: --view needs a file")
     process.exit(1)
 }
-const action = helpRequested(process.argv) ? "help" : startAction(hasTerminal(), system)
+const action = (() => {
+    if (helpRequested(process.argv)) return "help"
+    if (versionRequested(process.argv)) return "version"
+    return startAction(hasTerminal(), system)
+})()
 
-if (action === "help") {
+if (action === "version") {
+    // like `help`: before the terminal is looked at
+    process.stdout.write(`${version}\n`)
+} else if (action === "help") {
     // before the terminal is looked at: the text goes to a pipe or a file as well
     process.stdout.write(helpText(version))
 } else if (action === "run") {

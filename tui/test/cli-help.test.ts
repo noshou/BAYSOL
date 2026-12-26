@@ -5,7 +5,7 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { test } from "node:test"
-import { helpRequested, helpText } from "../src/core/cli-help.js"
+import { helpRequested, helpText, versionRequested } from "../src/core/cli-help.js"
 
 test("--help and -h ask for the help text, other arguments do not", () => {
     assert.equal(helpRequested(["node", "main.js", "--help"]), true)
@@ -35,4 +35,11 @@ test("the program prints the help text and exits 0 without a terminal", () => {
     assert.equal(run.status, 0)
     assert.match(run.stdout, /Usage:/)
     assert.match(run.stdout, /--view FILE/)
+})
+
+test("--version and -V ask for the version line, other words do not", () => {
+    assert.equal(versionRequested(["node", "main.js", "--version"]), true)
+    assert.equal(versionRequested(["node", "main.js", "-V"]), true)
+    assert.equal(versionRequested(["node", "main.js", "--help"]), false)
+    assert.equal(versionRequested(["--version"]), false)
 })

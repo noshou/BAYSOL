@@ -5,7 +5,7 @@ The module `BAYSOLRun` (`baysol-run.jl`, which includes the other files).
 | file | what it does |
 | ---- | ------------ |
 | `baysol-run.jl` | `runProject`: reads the project, fits every model, writes `<project>/runs/<stamp>/` (`run.json`, the workbooks, the figures, the LOG) |
-| `cli.jl` | `runProjectCli`: `baysol run PROJECT --temperature T [--<setting> VALUE ...]`; every flag becomes a keyword of `runProject`, checked like `settings.json`; exit status 2 for bad input, 1 for a failed fit |
+| `cli.jl` | `runProjectCli`: `baysol run PROJECT --temperature T [--<setting> VALUE ...]`; every flag becomes a keyword of `runProject`, checked like `settings.json`; exit status 2 for bad input (a flag, a settings or buffer file, no model that is a structure file: `_modelFileProblem`), 1 for a failed fit |
 | `settings-file.jl` | `loadSettings`: reads and checks `settings.json` and `model-settings.json` |
 | `buffer.jl` | `loadBuffer`, `loadBufferPh`: `buffer.json` into the solutes `seedModel` takes, and the pH |
 | `model-references.jl` | `model-references.json`: the reference curve and the depositor's χ² of single models |

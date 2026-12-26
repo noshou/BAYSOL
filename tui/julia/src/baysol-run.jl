@@ -651,6 +651,33 @@ function _projectModels(project::AbstractString)
 end
 
 """
+    _modelFileProblem(path) -> Union{String,Nothing}
+
+What is wrong with a structure file, found before the run starts so that a bad file
+is refused as input and not in the middle of a fit (when no model is fine). The file
+must look like mmCIF (a `data_` block and an `_atom_site.` loop) or like PDB (an
+`ATOM` or `HETATM` record), whatever its extension says: the reader takes either.
+The scaffold inputs are checked by their own reader and are not looked at here.
+
+# Returns
+- A short sentence, or `nothing` when the file looks fine or is no `.cif`/`.pdb`.
+"""
+function _modelFileProblem(path::AbstractString)::Union{String,Nothing}
+    lowercase(splitext(path)[2]) in (".cif", ".pdb") || return nothing
+    text = try
+        read(path, String)
+    catch e
+        return "cannot be read: " * sprint(showerror, e)
+    end
+    isvalid(text) || return "is not text"
+    cif = occursin(r"^data_"m, text) && occursin(r"^_atom_site\."m, text)
+    pdb = occursin(r"^(ATOM  |HETATM)"m, text)
+    cif || pdb ||
+        return "is no structure file (no mmCIF atom_site loop, no ATOM or HETATM record)"
+    return nothing
+end
+
+"""
 What a run says when the project has no model: the folder to put them in and, when the
 project keeps them in `models.7z` (the terminal interface does), how to run it from a
 script: Julia reads plain folders only, so the models are extracted first.
@@ -1618,6 +1645,12 @@ function runProject(
             conditions = loadBufferPh(buffer)
             q, I, σ, energy = _readSnapshotData(logs)
             isempty(models) && throw(ArgumentError(_noModelsMessage(project)))
+            # one broken model fails alone and the others still run; the run is refused
+            # as bad input only when no model is a structure file
+            problems = [_modelFileProblem(m.path) for m in models]
+            all(!isnothing, problems) && throw(
+                ArgumentError("model $(basename(models[1].path)) $(problems[1])"),
+            )
             seedKw = seedKeywords(settings)
             rows = _bufferObject(buffer, String[])[:solutes]
             snapshot = _solutesSnapshot(
@@ -1737,7 +1770,8 @@ function runProject(
         catch e
             e isa InterruptException && rethrow()
             push!(st.errors, _errorText("inputs", e, catch_backtrace()))
-            if e isa ArgumentError || e isa InvalidSettingsError
+            if e isa ArgumentError || e isa InvalidSettingsError ||
+               e isa InvalidBufferError || e isa SystemError
                 inputError = replace(strip(sprint(showerror, e)), '\n' => "; ")
             end
             @error "the run cannot start: " * sprint(showerror, e)

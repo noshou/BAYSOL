@@ -80,6 +80,7 @@ export const THIRD_PARTY_PROGRAMS = [
     "oxDNA_analysis_tools (OAT)",
     "tacoxDNA",
     "OpenMM",
+    "Nuitka",
     "propka",
     "pdb2pqr",
     "numpy",

@@ -299,9 +299,10 @@ const PYTOOLS_CONVERTERS = [
     "Tiamat_oxDNA", "PDB_oxDNA", "LAMMPS_oxDNA", "XYZ_oxDNA",
 ]
 
-"The packages of the build venv whose license files are not shipped (build tools)."
+"The packages of the build venv whose license files are not shipped (build tools). Nuitka
+is not one of them: its runtime is compiled into the program, so its license ships."
 const PYTOOLS_UNSHIPPED = [
-    "nuitka", "patchelf", "ordered_set", "pip", "setuptools", "wheel",
+    "patchelf", "ordered_set", "pip", "setuptools", "wheel",
 ]
 
 "What Nuitka is told about the tools, on every system."
@@ -678,6 +679,8 @@ function pytools_notice()::String
       oxDNA_analysis_tools (OAT)           licenses/oxDNA.txt (the same repository)
       libraries inside oxDNA               licenses/oxDNA-libraries/
       tacoxDNA                             licenses/tacoxDNA.txt
+      Nuitka (its runtime is compiled into the program)
+                                           licenses/nuitka-*/
       propka, pdb2pqr, OpenMM, numpy, zstandard, scadnano and their dependencies
                                            licenses/<package>/
 
@@ -695,7 +698,8 @@ const PYTOOLS_LICENSE_IN_OXDNA = ["oxdna_analysis_tools"]
 The license files that the build of the tools must have made: the three texts, the libraries
 of oxDNA, and a folder for each of these packages.
 """
-const PYTOOLS_LICENSED = ["propka", "pdb2pqr", "openmm", "numpy", "zstandard", "scadnano"]
+const PYTOOLS_LICENSED =
+    ["propka", "pdb2pqr", "openmm", "numpy", "zstandard", "scadnano", "nuitka"]
 
 """
     check_licenses(dist) -> Nothing

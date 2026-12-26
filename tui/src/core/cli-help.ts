@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The command line of the program: `--help` and what it prints. The program is an
-// interface, so the only options are the viewer and this text.
+// The command line of the program: `--help`, `--version` and what they print. The program
+// is an interface, so the only other option is the viewer.
 
 /** The words that ask for the help text. */
 const HELP_FLAGS = ["--help", "-h"]
@@ -15,6 +15,20 @@ const HELP_FLAGS = ["--help", "-h"]
  */
 export function helpRequested(argv: string[]): boolean {
     return argv.slice(2).some((a) => HELP_FLAGS.includes(a))
+}
+
+/** The words that ask for the version line. */
+const VERSION_FLAGS = ["--version", "-V"]
+
+/**
+ * Whether the arguments ask for the version line.
+ *
+ * @param argv - the program's `process.argv`; only what follows the executable and the
+ *     script is read.
+ * @returns `true` for `--version` or `-V`.
+ */
+export function versionRequested(argv: string[]): boolean {
+    return argv.slice(2).some((a) => VERSION_FLAGS.includes(a))
 }
 
 /**
