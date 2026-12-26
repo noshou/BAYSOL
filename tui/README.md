@@ -115,7 +115,7 @@ Every other screen is smooth: the rounded logo, rounded panels, thin single-line
 All 20 themes at once, alphabetical, each with an emoji, four colour swatches and its mode: `abyssal`,
 `arboreal`, `autumn`, `citron`, `graphite`, `holograph`, `invert`, `lavender`, `luxe`, `mate`, `onigiri`,
 `pamplemousse`, `parchment`, `rose`, `syrah`, `terracotta`, `tweedia`, `ultrapink`, `ursus`, `vt100` (ten light,
-ten dark). Arrows move, Enter picks, Esc or `^t` leaves. The pick is saved by name in `theme.json` and is the
+ten dark). Arrows move, Enter picks, Esc or `^t` leaves. A damaged `theme.json` gives a note on the main menu and the default theme is used. The pick is saved by name in `theme.json` and is the
 theme of the next start; the bottom right of every screen reads `theme (^t): <name> <emoji>`.
 The program only paints cells; it never changes your terminal's own colours.
 
@@ -166,6 +166,8 @@ own settings can then differ. A name that is taken, or a folder that cannot be m
 ### The licenses
 
 BAYSOL is free software (GPL-3.0-or-later). On the main menu, press `shift+show+w`, `shift+show+c` or `shift+show+l`. `shift+show+w` shows the warranty (sections 15 to 17 of the license, then the list of programs of other authors: oxDNA, OAT, tacoxDNA, OpenMM, propka, pdb2pqr, numpy, zstandard, scadnano, Julia and its libraries, with the note that each has its own license; the list is in a checkout too), `shift+show+c` the conditions (sections 0 to 14) and `shift+show+l` the licenses of the third-party programs in the package. The last one reads `lib/pytools/licenses` of the package: `NOTICE.txt` first (what each part is and where the source of its GPL parts is), then the license files of oxDNA, tacoxDNA, OAT, propka, pdb2pqr, OpenMM and the Python packages. The build refuses a package that lacks the files of a part. A source checkout has no such folder, and the screen says so. The pager scrolls, finds with `/` and closes with `^x`.
+
+The program `baysol` prints the same texts: `baysol show w` (warranty), `baysol show c` (conditions) and `baysol show l` (the third-party licenses: `NOTICE.txt` first, then the files of `lib/pytools/licenses` and `lib/licenses`). `bysl pkg` runs `baysol show l` on the built program and fails the build when it prints no `NOTICE.txt`.
 
 ### The update notice
 
@@ -356,7 +358,7 @@ one measurement per row, no header, no comments, no unit text); your file is nev
   once there is one. `reference software` (`MultiFoXS 2-state`), `reference chi2` (the depositor's, with its method:
   `MultiFoXS 2-state 0.79`) are text prompts and `reference rescale` toggles scaling the curve onto the data by least
   squares (for a normalized fit); each change is saved at once into the entry `*` of
-  `<project>/model-references.json`. `^r` on a reference row deletes the curve after the question and clears the entry.
+  `<project>/model-references.json`. `^r` on a reference row deletes the curve after the question and clears the entry. A damaged `model-references.json` is not replaced by an empty reference: the data screen shows a note that names the file and the reason.
   The screen shows the file named by the entry `*`, else the usable file changed most recently. A run copies the
   folder, `model-settings.json` and `model-references.json` into its run folder with the other inputs (the curves
   as `reference-fit-<file>`).
@@ -701,7 +703,7 @@ Julia ends its run when its input closes, and a `running` run whose heartbeat is
 `logs` in the project menu is for **reading and restoring what a run used**; `open...` > `open runs` (below) is for
 the results workbook and plots. It lists the runs, newest first (by the instant in the name; the screens show `23:35:29:123 EST -05:00 · 2026-11-07` for the folder `23-35-29-123_EST_-0500_2026-11-07`, and runs made before this form, `yyyyMMddTHHmmssZ`, the same way with `UTC`; the zone label is the abbreviation of the zone (`EST`, `CEST`, `TRT`) when the zone has one that fits the offset of that moment, else the official name of its main city with its accents, `SãoPaulo`, `Istanbul`: never a stand-in such as `GMT`; the data come from `moment-timezone` and `@vvo/tzdb`, installed by `npm install`): the time, how it ended (`done`, `failed`,
 `aborted`, `interrupted`, `unknown` for a damaged `run.json`; `*` marks the live run, `!` an interrupted one), its
-models and its size. The list refreshes every two seconds; `project: <name>` is at the top right. **Enter** opens
+models and its size. A damaged `run.json` also shows a note that names the run and the reason, while the list has no other note. The list refreshes every two seconds; `project: <name>` is at the top right. **Enter** opens
 the run's options (`project: <name> · run: <run>` at the top right). Nothing is deleted from the logs menu: a
 run is deleted in `open...` > `open runs`.
 

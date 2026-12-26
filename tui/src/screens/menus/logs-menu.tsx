@@ -20,6 +20,7 @@ import { liveRun, type ProjectRef } from "../../store/projects/projects.js"
 import {
     bufferFacts,
     conditionsText,
+    damagedRunNotice,
     listRuns,
     prettyJson,
     RUN_FILES,
@@ -431,7 +432,11 @@ export function LogsRuns({ project }: { project: ProjectRef }): ReactNode {
         legendBack,
     ])
     const legend = confirm.question ? questionLegend(confirm.question) : keysNow
-    const shown = shownNote(confirm, note)
+    // a damaged run.json is named until the list has no other note
+    const runNotice = damagedRunNotice(runs)
+    const shown =
+        shownNote(confirm, note) ??
+        (runNotice === undefined ? undefined : { text: runNotice, error: true })
     return (
         <Frame
             design="blocky"

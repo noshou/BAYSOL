@@ -11,9 +11,29 @@
         write(joinpath(tui, "node", "LICENSE"), "node terms")
         mkpath(joinpath(tui, "npm", "react"))
         write(joinpath(tui, "npm", "react", "LICENSE"), "react terms")
+        uuid = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+        sha = "1234567890abcdef1234567890abcdef12345678"
+        depot = joinpath(d, "depot")
+        slug = Base.version_slug(Base.UUID(uuid), Base.SHA1(sha))
+        write(
+            joinpath(mkpath(joinpath(depot, "packages", "Fake", slug)), "LICENSE"),
+            "fake terms",
+        )
+        manifest = joinpath(d, "Manifest.toml")
+        write(
+            manifest,
+            """
+            manifest_format = "2.0"
+
+            [[deps.Fake]]
+            uuid = "$uuid"
+            version = "1.0.0"
+            git-tree-sha1 = "$sha"
+            """,
+        )
         out = joinpath(d, "out")
         P.install_bundle_licenses(out, tui, String[]; julia_license = julia,
-            manifests = String[])
+            manifests = [manifest], depots = [depot])
         folder = joinpath(out, "lib", "licenses")
         @test read(joinpath(folder, "julia-LICENSE.md"), String) == "julia terms"
         @test read(joinpath(folder, "node", "LICENSE"), String) == "node terms"
@@ -181,7 +201,7 @@ end
         @test read(joinpath(julia, "Fake", "LICENSE.md"), String) == "fake terms"
         @test !isfile(joinpath(julia, "Fake", "README.md"))
         @test read(joinpath(julia, "Local", "LICENSE"), String) == "local terms"
-        # a package that no depot holds is not part of the app: skipped
+        # a package that no depot holds fails the build: nothing is skipped
         ghost = joinpath(d, "ghost.toml")
         write(
             ghost,
@@ -192,8 +212,13 @@ end
             git-tree-sha1 = "$sha"
             """,
         )
-        @test P.install_julia_licenses(joinpath(d, "out2"), [ghost]; depots = [depot]) ==
-              String[]
+        err = try
+            P.install_julia_licenses(joinpath(d, "out2"), [ghost]; depots = [depot])
+        catch e
+            e
+        end
+        @test err isa P.ToolError && occursin("Ghost", err.message)
+        @test !isdir(joinpath(d, "out2", "lib", "licenses", "julia"))
         # an installed package with no license file fails the build; LICENCE is a license
         mkpath(joinpath(depot, "packages", "Bare", slug))
         write(joinpath(depot, "packages", "Bare", slug, "README.md"), "x")

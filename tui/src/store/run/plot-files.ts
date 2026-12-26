@@ -403,6 +403,27 @@ function executable(file: string): string | undefined {
 }
 
 /**
+ * The first error of a LaTeX log, as one line. A package error (`! Package fontspec
+ * Error:`) has its words on the next lines, so the first of them is added: a missing font
+ * then names the font.
+ *
+ * @param log - the text of the `.log` file.
+ * @returns the line, or `undefined` when the log holds no error line.
+ */
+export function latexProblem(log: string): string | undefined {
+    const lines = log.split("\n")
+    const at = lines.findIndex((l) => l.startsWith("!"))
+    if (at < 0) return undefined
+    const head = (lines[at] as string).trim()
+    if (!head.endsWith(":")) return head
+    const next = lines
+        .slice(at + 1, at + 6)
+        .map((l) => l.replace(/^\([^)]*\)\s*/, "").trim())
+        .find((l) => l !== "")
+    return next === undefined ? head : `${head} ${next}`
+}
+
+/**
  * Runs the compiler on one `.tex` file in `cwd`.
  *
  * @returns `undefined` when it produced the PDF, else why not (the first error line of the
@@ -438,7 +459,7 @@ function compileOne(
             } catch {
                 // no LaTeX log: the compiler's own words
             }
-            const line = /^!.*$/m.exec(log)?.[0] ?? said.trim().split("\n").pop()
+            const line = latexProblem(log) ?? said.trim().split("\n").pop()
             resolve(line || `${basename(compiler)} ended with code ${code}`)
         })
     })

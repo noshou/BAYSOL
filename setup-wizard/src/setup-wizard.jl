@@ -199,42 +199,76 @@ function writeInstall(file::AbstractString, i::Install)
     return file
 end
 
+"The start of the message of a damaged `install.json` (the wizard looks for it)."
+const DAMAGED_INSTALL = "install.json is damaged"
+
 """
     readInstall(file) -> Union{Install, Nothing}
 
 Reads an `install.json` written by [`writeInstall`](@ref).
 
 # Returns
-The [`Install`](@ref), or `nothing` if the file is missing or unreadable (a damaged file is
-treated as no file; the wizard then offers the defaults).
+The [`Install`](@ref), or `nothing` if the file is missing. A key that is missing takes its
+default, except `home` and `structureCache`, which must be there.
 
 # Exceptions
-None.
+- `ArgumentError` that names the file and the reason, when the file is not a JSON object,
+    a key has the wrong type or value (a `threads` that is no whole number of 1 or more, a
+    `packageManager` that is no text, a `dep.<id>` that is not `yes`, `no` or `later`).
+    Nothing is written over such a file.
 """
 function readInstall(file::AbstractString)
     isfile(file) || return nothing
-    text = read(file, String)
-    str(k) = (m = match(Regex("\"$k\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\""), text);
-        m === nothing ? nothing : replace(m[1], r"\\(.)" => s"\1"))
-    bool(k) = (
-        m = match(Regex("\"$k\"\\s*:\\s*(true|false)"), text);
-        m !== nothing &&
-            m[1] == "true"
-    )
-    (h, s) = (str("home"), str("structureCache"))
-    any(isnothing, (h, s)) && return nothing
-    t = match(r"\"threads\"\s*:\s*(\d+)", text)
-    deps = Dict{String,String}()
-    for m in eachmatch(r"\"dep\.([a-z0-9]+)\"\s*:\s*\"(yes|no|later)\"", text)
-        deps[String(m[1])] = String(m[2])
+    fail(why) = throw(ArgumentError("$DAMAGED_INSTALL: $file: $why"))
+    obj = try
+        _parseJson(read(file, String))
+    catch e
+        e isa ArgumentError || rethrow()
+        fail("it is not valid JSON")
     end
-    return Install(; home = h, structureCache = s,
-        desktop = bool("desktop"), desktopIcon = bool("desktopIcon"),
-        taskbarPin = bool("taskbarPin"), pathLink = bool("pathLink"),
-        threads = t === nothing ? defaultThreads() : parse(Int, t[1]),
-        opens = str("opens") in ("tui", "cli") ? str("opens") : "tui",
-        terminal = str("terminal") in MAC_TERMINAL_IDS ? str("terminal") : "auto",
-        packageManager = something(str("packageManager"), ""), deps)
+    obj isa AbstractDict || fail("the top level is not an object")
+    # the value of `k`, checked by `ok` (`what` says what it must be); `default` if absent
+    field(k, ok, what, default) = begin
+        haskey(obj, k) || return default
+        v = obj[k]
+        ok(v) || fail("`$k` is not $what")
+        return v
+    end
+    isText(v) = v isa AbstractString
+    isBool(v) = v isa Bool
+    isCount(v) = v isa Integer && v >= 1
+    required(k) =
+        haskey(obj, k) ? field(k, isText, "a text", nothing) :
+        fail("`$k` is missing")
+    deps = Dict{String,String}()
+    for k in keys(obj)
+        startswith(k, "dep.") || continue
+        occursin(r"^dep\.[a-z0-9]+$", k) || fail("`$k` is no dependency name")
+        deps[k[5:end]] = String(field(k, v -> v in DEP_ANSWERS,
+            "yes, no or later", nothing))
+    end
+    return Install(;
+        home = String(required("home")),
+        structureCache = String(required("structureCache")),
+        desktop = field("desktop", isBool, "true or false", false),
+        desktopIcon = field("desktopIcon", isBool, "true or false", false),
+        taskbarPin = field("taskbarPin", isBool, "true or false", false),
+        pathLink = field("pathLink", isBool, "true or false", false),
+        threads = Int(
+            field("threads", isCount, "a whole number of 1 or more",
+                defaultThreads()),
+        ),
+        opens = String(
+            field("opens", v -> v in ("tui", "cli"), "\"tui\" or \"cli\"",
+                "tui"),
+        ),
+        terminal = String(
+            field("terminal", v -> v in MAC_TERMINAL_IDS,
+                "a terminal of the list", "auto"),
+        ),
+        packageManager = String(field("packageManager", isText, "a text", "")),
+        deps,
+    )
 end
 
 """
@@ -243,13 +277,19 @@ end
 Whether BAYSOL has not been set up yet: no `install.json`, or a blank folder in it.
 
 # Returns
-`true` if the wizard should run before the interface.
+`true` if the wizard should run before the interface. A damaged file also gives `true`: the
+wizard then shows the damage and does not overwrite the file.
 
 # Exceptions
 None.
 """
 function needsSetup(; env = ENV, home = homedir())
-    i = readInstall(installFile(; env, home))
+    i = try
+        readInstall(installFile(; env, home))
+    catch e
+        e isa ArgumentError && startswith(e.msg, DAMAGED_INSTALL) || rethrow()
+        return true
+    end
     return i === nothing || any(isempty ∘ strip, (i.home, i.structureCache))
 end
 
@@ -1354,13 +1394,9 @@ None.
 function check(bundle::AbstractString; env = ENV, home = homedir())
     fixable, missing = String[], String[]
     cfg = installFile(; env, home)
-    i = readInstall(cfg)
+    i = readInstall(cfg)  # a damaged file throws: it is never repaired over
     if i === nothing
-        push!(
-            fixable,
-            isfile(cfg) ? "install.json is damaged: $cfg" :
-            "install.json is missing: $cfg",
-        )
+        push!(fixable, "install.json is missing: $cfg")
         i = defaultInstall(; env, home)
     end
     for (what, d) in (("projects", i.home), ("cache", i.structureCache))
@@ -2771,6 +2807,10 @@ function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
         installer || return started
         saved = readInstall(installFile(; env, home))
         return INSTALL_WRITES[] > writes && saved !== nothing ? 0 : SETUP_CANCELLED
+    catch e  # a damaged install.json: shown as an error line, the file is left as it is
+        e isa ArgumentError && startswith(e.msg, DAMAGED_INSTALL) || rethrow()
+        println(io, "  ! ", e.msg)
+        return 1
     finally  # every exit path: ^c, an error, an uninstall, a normal end
         stopClock!(ck)
         ACTIVE_CLOCK[] = nothing

@@ -1403,8 +1403,10 @@ that claims the folder itself, under its own lock, passes it as `runDir`.
     returns is that model's result, which the comparison draws.
 
 # Returns
-- `(; dir, status, models)`: the run folder, the final status as a `Symbol` (`:done`,
-    `:failed` or `:aborted`) and a `(name, status)` pair for each model.
+- `(; dir, status, models, inputError)`: the run folder, the final status as a `Symbol`
+    (`:done`, `:failed` or `:aborted`), a `(name, status)` pair for each model and, when
+    the inputs were refused (a damaged file, a bad setting), the reason as a `String`
+    (else `nothing`).
 
 # Exceptions
 - `ArgumentError` for a missing `projectDir`, a `ui` that is neither `:cli` nor `:tui`, a
@@ -1579,6 +1581,7 @@ function runProject(
     refs = Reference[]                  # the project's reference curves, from the snapshot
     dataFolder = ""                    # `TABLE_DIR`: where the data is also copied to
     status = "failed"
+    inputError = nothing                # the reason the inputs were refused, if they were
     try
         try
             models = _snapshotInputs(project, logs)
@@ -1734,6 +1737,9 @@ function runProject(
         catch e
             e isa InterruptException && rethrow()
             push!(st.errors, _errorText("inputs", e, catch_backtrace()))
+            if e isa ArgumentError || e isa InvalidSettingsError
+                inputError = replace(strip(sprint(showerror, e)), '\n' => "; ")
+            end
             @error "the run cannot start: " * sprint(showerror, e)
         end
 
@@ -1845,7 +1851,8 @@ function runProject(
         st.finished || _finish!(st, st.abortRequested ? "aborted" : status)
     end
     return (; dir, status = Symbol(st.status),
-        models = [(; name = m.name, status = Symbol(m.status)) for m in st.models])
+        models = [(; name = m.name, status = Symbol(m.status)) for m in st.models],
+        inputError)
 end
 
 end # module

@@ -466,7 +466,8 @@ function saveDepAnswers(answers::Dict{String,String}; env = ENV, home = homedir(
             structureCache = i.structureCache, desktop = i.desktop,
             desktopIcon = i.desktopIcon, taskbarPin = i.taskbarPin, pathLink = i.pathLink,
             threads = i.threads, opens = i.opens,
-            terminal = i.terminal, packageManager = i.packageManager, deps = answers),
+            terminal = i.terminal, packageManager = i.packageManager,
+            deps = filter(p -> last(p) in DEP_ANSWERS, answers)),
     )
     return true
 end

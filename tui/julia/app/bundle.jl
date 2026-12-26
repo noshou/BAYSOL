@@ -79,6 +79,44 @@ function licenseText(file::AbstractString, topic::AbstractString)::String
     return title * "\n\n" * body * "\n"
 end
 
+"""
+    thirdPartyLicenses(bundle) -> String
+
+The license files of the programs of other authors in `bundle`: `NOTICE.txt` first, then
+every file of `lib/pytools/licenses` and `lib/licenses`, each under a line with its path.
+The text is the same as the one of the terminal interface (`shift+show+l`). A checkout
+has no package: a line says so.
+"""
+function thirdPartyLicenses(bundle::AbstractString)::String
+    folders = filter(
+        isdir,
+        [
+            joinpath(bundle, "lib", "pytools", "licenses"),
+            joinpath(bundle, "lib", "licenses"),
+        ],
+    )
+    if isempty(folders)
+        return "The licenses of the third-party programs are in the package of BAYSOL,\n" *
+               "in lib/pytools/licenses and lib/licenses. This is not a package.\n"
+    end
+    files = Tuple{String,String}[]    # (folder, file), the folders in their order
+    for folder in folders, (dir, _, names) in walkdir(folder), name in names
+        push!(files, (folder, joinpath(dir, name)))
+    end
+    order(f) = (!endswith(f[2], "NOTICE.txt"), findfirst(==(f[1]), folders), f[2])
+    sort!(files; by = order)
+    parts = map(files) do (folder, path)
+        text = try
+            rstrip(replace(read(path, String), "\r\n" => "\n"))
+        catch err
+            "(this file cannot be read: $(sprint(showerror, err)))"
+        end
+        name = replace(relpath(path, folder), "\\" => "/")
+        return "=" ^ 8 * " $name " * "=" ^ 8 * "\n\n" * text
+    end
+    return join(parts, "\n\n") * "\n"
+end
+
 "The git revision this executable was built from: `bysl pkg` gives it at build time."
 const BUILD_REVISION = strip(get(ENV, "BAYSOL_BUILD_REVISION", ""))
 

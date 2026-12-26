@@ -142,8 +142,45 @@ winOr(win, other) = Platform.iswindows() ? win : other
         @test readInstall(f) == i
         @test !isfile(f * ".tmp")
         write(f, "{ not json")
-        @test readInstall(f) === nothing
+        @test_throws ArgumentError readInstall(f)
         @test readInstall(joinpath(home, "none.json")) === nothing
+    end
+    @testset "a damaged install.json fails fast and is left as it is" begin
+        d = mktempdir()
+        e = placeEnv(d)
+        ef = installFile(; env = e, home = d)
+        H = "\"home\": \"/h\", \"structureCache\": \"/s\""
+        damaged = [
+            "{ not json", "[1]", "\"text\"", "{\"home\": \"/h\"}",
+            "{$H, \"threads\": \"4\"}", "{$H, \"threads\": 2.5}",
+            "{$H, \"threads\": 0}",
+            "{$H, \"packageManager\": 3}", "{$H, \"desktop\": \"yes\"}",
+            "{$H, \"opens\": \"gui\"}", "{$H, \"dep.sixel\": \"maybe\"}",
+            "{$H, \"dep.Sixel\": \"no\"}",
+        ]
+        for text in damaged
+            mkpath(dirname(ef))
+            write(ef, text)
+            err = try
+                readInstall(ef)
+                nothing
+            catch x
+                x
+            end
+            @test err isa ArgumentError
+            @test err isa ArgumentError && occursin(ef, err.msg)
+            @test needsSetup(; env = e, home = d)
+            @test read(ef, String) == text
+        end
+        write(ef, "{$H, \"threads\": 4, \"dep.sixel\": \"no\"}")
+        @test readInstall(ef).threads == 4 && readInstall(ef).deps["sixel"] == "no"
+        write(ef, "{ not json")
+        buf = IOBuffer()
+        code = runWizard(mkpath(joinpath(d, "bundle")); io = buf, env = e, home = d,
+            clock = false, tty = () -> true)
+        @test code == 1
+        @test occursin("install.json is damaged", String(take!(buf)))
+        @test read(ef, String) == "{ not json"
     end
     bundle = mkpath(joinpath(home, "bundle"))
     write(joinpath(bundle, "baysol"), "#!/bin/sh\n")
@@ -169,8 +206,7 @@ winOr(win, other) = Platform.iswindows() ? win : other
             targets(; env = e, home = d).desktop
         Platform.ismacos() || rm(entry)
         write(installFile(; env = e, home = d), "{ broken")
-        c = check(b; env = e, home = d)
-        @test any(occursin("damaged", x) for x in c.fixable)
+        @test_throws ArgumentError check(b; env = e, home = d)
         write(installFile(; env = e, home = d), "")
         writeInstall(installFile(; env = e, home = d), i)
         c = check(b; env = e, home = d)
@@ -361,7 +397,7 @@ winOr(win, other) = Platform.iswindows() ? win : other
             @test readInstall(f) == i
         end
         write(f, replace(read(f, String), "wezterm" => "bogus"))
-        @test readInstall(f).terminal == "auto"
+        @test_throws ArgumentError readInstall(f)
         # the script run for real by zsh, with a stand-in `open` (a Julia shim) and an
         # application folder of its own
         zsh = need_tool("zsh")
@@ -1198,13 +1234,19 @@ winOr(win, other) = Platform.iswindows() ? win : other
             writeInstall(out, i)
             @test readInstall(out) == i
             @test isempty(readDepAnswers(f)) && isempty(readDepAnswers(f * ".none"))
-            # an unknown answer word is ignored, a known one is read
+            # an unknown answer word is damage, a known one is read
             write(
                 f,
                 "{\"home\":\"/h\",\"structureCache\":\"/s\"," *
                 "\"dep.latex\":\"bogus\",\"dep.sixel\":\"no\"}",
             )
-            @test readDepAnswers(f) == Dict("sixel" => "no")
+            @test_throws ArgumentError readDepAnswers(f)
+            write(
+                f,
+                "{\"home\":\"/h\",\"structureCache\":\"/s\"," *
+                "\"dep.latex\":\"later\",\"dep.sixel\":\"no\"}",
+            )
+            @test readDepAnswers(f) == Dict("latex" => "later", "sixel" => "no")
         end
         @testset "rollback restores install.json with its answers" begin
             d = mktempdir()

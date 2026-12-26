@@ -194,6 +194,8 @@ function parseCli(
             CliError(isempty(positional) ? "no project folder" : "one project folder only"),
         )
     temperature === nothing && throw(CliError("--temperature is required"))
+    temperature > -KELVIN_OFFSET ||
+        throw(CliError("--temperature must be above absolute zero (°C)"))
     if ladder !== nothing && !haskey(keywords, :ladder)
         keywords[:ladder] =
             all(c -> haskey(ladder, c) && isempty(ladder[c]), LADDER_CLASSES) ? "off" :
@@ -239,13 +241,17 @@ end
 Runs the project of the command line `args` (see `CLI_USAGE`): reads it with
 [`parseCli`](@ref) and hands it to `runner` (`runProject`).
 
+Bad input is status 2: a command line, a setting, a folder that is not there, or a
+project file that `runProject` refuses (a damaged or unknown file, a setting that is not
+valid). `refused` is the one place that prints that reason, as one line, to `io`.
+
 # Returns
 - The exit status: 0 when the run is done (or for `--help`), 1 when it failed or was
-  aborted, 2 for a command line or a setting that cannot be used (the reason goes to
-  `io`).
+  aborted, 2 for bad input (the reason goes to `io`).
 
 # Exceptions
-- Whatever `runner` throws besides an `InvalidSettingsError` (that is status 2).
+- Whatever `runner` throws besides an `InvalidSettingsError` or an `ArgumentError` (those
+  are status 2).
 """
 function runProjectCli(
     args::AbstractVector{<:AbstractString};
@@ -258,8 +264,13 @@ function runProjectCli(
             println(io, e.msg)
             return startswith(e.msg, "usage:") ? 0 : 2
         elseif e isa InvalidSettingsError
-            println(io, join(e.problems, "\n"))
-            println(io, e.hint)
+            println(io, join(e.problems, "; "))
+            return 2
+        elseif e isa ArgumentError  # runProject: a folder or an argument that is no good
+            println(io, e.msg)
+            return 2
+        elseif e isa AbstractString  # a refused input of the run (see `runProject`)
+            println(io, e)
             return 2
         end
         rethrow(e)
@@ -287,8 +298,13 @@ function runProjectCli(
             NamedTuple{Tuple(keys(p.keywords))}(Tuple(values(p.keywords)))...,
         )
     catch e
-        e isa InvalidSettingsError || rethrow()
+        # runProject refuses a missing folder or argument before it writes anything
+        e isa InvalidSettingsError || e isa ArgumentError || rethrow()
         return refused(e)
+    end
+    if result isa NamedTuple && hasproperty(result, :inputError) &&
+       result.inputError !== nothing
+        return refused(result.inputError)
     end
     status = result isa NamedTuple && hasproperty(result, :status) ? result.status : :done
     return Symbol(status) in (:failed, :aborted) ? 1 : 0

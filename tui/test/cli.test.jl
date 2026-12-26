@@ -234,6 +234,35 @@ end
     @test run(["proj", "--temperature", "20"]; r = refusing) == 2
 end
 
+@testset "bad input is status 2, one line on stderr that names the reason" begin
+    buf = IOBuffer()
+    # the real runProject: it refuses a missing folder before it writes anything
+    run(args) = runProjectCli(args; io = buf, settings = _defaults())
+    text() = String(take!(buf))
+    mktempdir() do dir
+        @test run([joinpath(dir, "none"), "--temperature", "20"]) == 2
+        @test occursin("the project folder", text())
+        @test run([dir, "--temperature", "-300"]) == 2
+        @test occursin("absolute zero", text())
+        @test run([dir, "--temperature", "20", "--run-dir", joinpath(dir, "none")]) == 2
+        @test occursin("the run folder", text())
+    end
+    # the real runProject refuses a damaged or invalid settings.json before any model
+    mktempdir() do dir
+        file = joinpath(dir, "settings.json")
+        write(file, "{ not json")
+        code = runProjectCli([dir, "--temperature", "20"]; io = buf,
+            settings = _defaults())
+        t = text()
+        @test code == 2 && occursin("settings.json", t) && count('\n', strip(t)) == 0
+        write(file, """{"screen": {"N_DRAWS": {"value": -5}}}""")
+        code = runProjectCli([dir, "--temperature", "20"]; io = buf,
+            settings = _defaults())
+        t = text()
+        @test code == 2 && occursin("N_DRAWS", t) && count('\n', strip(t)) == 0
+    end
+end
+
 @testset "the documented command: julia -e '...runProjectCli(ARGS)' -- PROJECT ..." begin
     root = normpath(joinpath(@__DIR__, "..", ".."))
     env = joinpath(root, "tui", "julia")

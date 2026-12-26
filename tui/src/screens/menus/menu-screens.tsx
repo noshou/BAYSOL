@@ -57,6 +57,7 @@ import {
     writeConcUnit,
     writeSolutes,
 } from "../../store/buffer.js"
+import { themeFileNotice } from "../../store/colour/colour.js"
 import { MAX_ROWS } from "../../store/lists.js"
 import type { Note } from "../../store/notes.js"
 import {
@@ -133,7 +134,7 @@ import {
     useNav,
     useScreenActive,
 } from "../../ui/interaction.js"
-import { ErrorText, useTheme } from "../../ui/theme.js"
+import { ErrorText, themes, useTheme } from "../../ui/theme.js"
 import { DataScreen } from "../data/data.js"
 import { ModelScreen } from "../models/models.js"
 import { NotesList } from "../notes/notes.js"
@@ -806,6 +807,21 @@ const nameTyped = 60
 type Overlay = "new" | "load" | null
 
 /**
+ * The notice of the main menu at a start: a damaged theme file and the project folders
+ * that cannot be listed, each named. The default theme stays until the file is fixed.
+ *
+ * @returns the notice, or `undefined` when both are fine.
+ */
+function startNotice(): string | undefined {
+    const known = themes.map((theme) => theme.nm)
+    const found = [
+        themeFileNotice(appDir(), known),
+        damagedProjectsNotice(projectsDir()),
+    ].filter((text): text is string => text !== undefined)
+    return found.length === 0 ? undefined : found.join("; ")
+}
+
+/**
  * The main menu: make a project, load one, open the projects folder, the global settings,
  * help and quit. A name prompt or the project list opens under the grid.
  * Deleting is not a menu option: while the `load` list is open, `^r` (or Delete) asks
@@ -818,9 +834,7 @@ export function MainMenu(): ReactNode {
     const { suspendTerminal } = useApp()
     const [overlay, setOverlay] = useState<Overlay>(null)
     const [error, setError] = useState<string>()
-    const [notice, setNotice] = useState<string | undefined>(() =>
-        damagedProjectsNotice(projectsDir()),
-    )
+    const [notice, setNotice] = useState<string | undefined>(startNotice)
     // every notice is a problem but the confirmation of a deletion
     const [noticeIsError, setNoticeIsError] = useState(true)
     const [newLegend, setNewLegend] = useState<LegendItem[]>([])

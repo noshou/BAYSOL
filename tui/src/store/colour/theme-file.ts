@@ -4,6 +4,7 @@
 
 import { join } from "node:path"
 import {
+    checkJsonFile,
     isDict,
     isFile,
     quarantine,
@@ -22,6 +23,25 @@ const themeFileName = "theme.json"
 /** The path of the theme file. */
 export function themeFile(dir: string): string {
     return join(dir, themeFileName)
+}
+
+/**
+ * Why the saved theme cannot be used. A missing file has no problem. The default theme is
+ * used then, and the notice says so.
+ *
+ * @param dir - the BAYSOL folder.
+ * @param known - the names of the themes that exist.
+ * @returns the notice that names the file and the reason, or `undefined`.
+ */
+export function themeFileNotice(dir: string, known: readonly string[]): string | undefined {
+    const checked = checkJsonFile(themeFile(dir))
+    if (checked === undefined) return undefined
+    if ("problem" in checked) return `theme.json unusable: ${checked.problem}`
+    const saved = checked.value
+    if (!isDict(saved)) return "theme.json unusable: not an object"
+    if (typeof saved.theme !== "string" || !known.includes(saved.theme))
+        return "theme.json unusable: theme must name a known theme"
+    return undefined
 }
 
 /**

@@ -35,6 +35,7 @@ import {
     destinationName,
     findCompiler,
     freeNames,
+    latexProblem,
     listOpenRuns,
     modelFiles,
     moveFiles,
@@ -562,4 +563,21 @@ test("move models: every file of models.7z, or the ones picked", async () => {
         moveFiles("model", [{ ...unit, projectDir: tempDir() }], root),
         /no models to move/,
     )
+})
+
+test("a LaTeX package error names what it says, a plain error stays one line", () => {
+    const font = [
+        "! Package fontspec Error: ",
+        '(fontspec)                The font "TeX Gyre Pagella Math" cannot be found;',
+        "(fontspec)                this may be but usually is not a fontspec bug.",
+    ].join("\n")
+    assert.equal(
+        latexProblem(`x\n${font}\ny`),
+        '! Package fontspec Error: The font "TeX Gyre Pagella Math" cannot be found;',
+    )
+    assert.equal(
+        latexProblem("a\n! Undefined control sequence.\nl.4 x"),
+        "! Undefined control sequence.",
+    )
+    assert.equal(latexProblem("no error here"), undefined)
 })

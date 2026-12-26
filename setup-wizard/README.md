@@ -97,6 +97,10 @@ On a terminal of at least 10 rows and 60 columns (and not `TERM=dumb`) a live cl
 
 `install.json`, in the per-user configuration folder, written last and atomically:
 
+A damaged `install.json` (not JSON, not an object, a key of the wrong type or value) is
+never overwritten. The wizard shows the file and the reason as an error line and stops with
+status 1. A missing file is a first run.
+
 
 | System  | Folder                                             |
 | --------- | ---------------------------------------------------- |

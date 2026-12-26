@@ -16,6 +16,7 @@
 
 import { join } from "node:path"
 import {
+    checkJsonFile,
     isDict,
     isFile,
     quarantine,
@@ -94,8 +95,44 @@ function fromEntry(entry: unknown): ModelReference {
 }
 
 /**
+ * The shape problem of a `model-references.json` value. The key `*` must hold an object,
+ * its texts must be text and `rescale` must be `true` or `false`.
+ *
+ * @returns the problem, or `undefined` when the value is fine.
+ */
+export function modelReferencesProblem(value: unknown): string | undefined {
+    if (!isDict(value)) return "not an object"
+    const entry = value[PROJECT_REFERENCE_KEY]
+    if (entry === undefined) return undefined
+    if (!isDict(entry)) return `"${PROJECT_REFERENCE_KEY}" must be an object`
+    for (const field of ["tag", "software", "refChi2", "fit"] as const) {
+        const text = entry[jsonKey[field]]
+        if (text !== undefined && typeof text !== "string" && typeof text !== "number")
+            return `${jsonKey[field]} must be text`
+    }
+    if (entry.rescale !== undefined && typeof entry.rescale !== "boolean")
+        return "rescale must be true or false"
+    return undefined
+}
+
+/**
+ * Why the project's `model-references.json` cannot be used. A missing file has no
+ * problem.
+ *
+ * @returns the notice that names the file and the reason, or `undefined`.
+ */
+export function modelReferencesNotice(projectDir: string): string | undefined {
+    const checked = checkJsonFile(modelReferencesFile(projectDir))
+    if (checked === undefined) return undefined
+    const why =
+        "problem" in checked ? checked.problem : modelReferencesProblem(checked.value)
+    return why === undefined ? undefined : `model-references.json unusable: ${why}`
+}
+
+/**
  * The project's one reference, read without a lock (a screen's read; a save re-reads under
- * the lock). A missing or unreadable file gives all unset.
+ * the lock). A missing or unreadable file gives all unset; [[modelReferencesNotice]]
+ * says why.
  *
  * @returns the reference (all unset when it has none).
  */

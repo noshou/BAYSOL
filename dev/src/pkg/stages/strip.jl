@@ -687,17 +687,16 @@ end
 
 Copies the `LICENSE*` and `COPYING*` files of every package of the Julia manifests
 `manifests` into `<out>/lib/licenses/julia/NAME/`, one folder for each package name. The
-standard libraries are skipped: the license of Julia covers them. A package that no
-depot holds is not part of the app and is skipped. A package of this repository with no
-license file of its own gets the `LICENSE` of the repository. Every package is checked
-first.
+standard libraries are skipped: the license of Julia covers them. A package of this
+repository with no license file of its own gets the `LICENSE` of the repository. Every
+package is checked first: none is skipped.
 
 # Returns
 The names of the packages that were copied.
 
 # Exceptions
-`ToolError` that lists every installed package with no license file, before anything is
-copied.
+`ToolError` that lists every package with no folder in the depots or no license
+file, and when the manifests list no package, before anything is copied.
 """
 function install_julia_licenses(out, manifests; depots = DEPOT_PATH)
     found = Dict{String,String}()    # name => folder; the first version of a name wins
@@ -708,16 +707,17 @@ function install_julia_licenses(out, manifests; depots = DEPOT_PATH)
             isdir(joinpath(Sys.STDLIB, name)) && continue
             haskey(found, name) && continue
             folder = julia_package_folder(name, first(entries), dir, depots)
-            # a package that the build depot does not hold is not part of the app
-            folder === nothing && continue
-            if isempty(package_license_files(folder))
-                own = startswith(folder, Common.root())    # a package of this repository
-                own ? (found[name] = Common.root()) : push!(missing, name)
-            else
+            if folder !== nothing && !isempty(package_license_files(folder))
                 found[name] = folder
+            elseif folder !== nothing && startswith(folder, Common.root())
+                found[name] = Common.root()    # a package of this repository
+            else
+                push!(missing, name)
             end
         end
     end
+    filter!(name -> !haskey(found, name), missing)
+    need(!isempty(found) || !isempty(missing), "the Julia manifests list no package")
     need(
         isempty(missing),
         "the Julia packages have no license file: $(join(sort!(unique(missing)), ", "))",
@@ -756,10 +756,7 @@ function install_bundle_licenses(
     out,
     tui_licenses,
     libraries;
-    manifests = [
-        joinpath(Common.root(), "Manifest.toml"),
-        joinpath(Common.root(), "tui", "julia", "Manifest.toml"),
-    ],
+    manifests = [joinpath(Common.root(), "tui", "julia", "Manifest.toml")],
     depots = DEPOT_PATH,
     kwargs...,
 )

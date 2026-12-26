@@ -137,7 +137,8 @@ fresh_user(cmd::Cmd, home::AbstractString) =
 
 Starts the built `baysol` of the bundle folder with `version` (the lightest entry that
 proves the executable, its runtime libraries and its launcher code load) and checks that
-it answers a `v<version>` line.
+it answers a `v<version>` line. Then `show l` must print the license files of the package
+(its `NOTICE.txt` first).
 
 # Returns
 True when it did.
@@ -157,6 +158,14 @@ function smoke_test(bundle::AbstractString; timeout::Real = 60)::Bool
         "the built baysol does not start (`$program version`): $(strip(text))",
     )
     println(text)
+    shown, licenses = mktempdir() do home
+        smoke_run(fresh_user(`$program show l`, home); timeout)
+    end
+    need(
+        shown && occursin("======== NOTICE.txt ========", licenses),
+        "the built baysol shows no licenses (`$program show l`): " *
+        first(strip(licenses), 300),
+    )
     return true
 end
 

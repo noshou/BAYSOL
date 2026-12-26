@@ -37,7 +37,10 @@ conditions; type `baysol show c` for details.
 usage: baysol                  the terminal interface (the setup on the first start)
        baysol tui              the terminal interface
        baysol run PROJECT --temperature T [options]
-                               a fit of a project folder (baysol run --help)
+                               a fit of a project folder (baysol run --help); exit
+                               status 0 run done, 1 a fit failed or was aborted,
+                               2 bad input (a flag, a file or a folder): one line
+                               on stderr names the file and the reason
        baysol serve            what the interface starts to have a run ready (stdin)
        baysol setup            the setup wizard: folders, shortcuts, uninstall
        baysol setup --advanced the wizard, in Advanced (repair, dependencies, folders)
@@ -48,6 +51,7 @@ usage: baysol                  the terminal interface (the setup on the first st
                                130 ^c, 1 error or no terminal
        baysol show w           the warranty
        baysol show c           the conditions to copy, change and redistribute
+       baysol show l           the licenses of the programs of other authors
        baysol version
 """
 
@@ -69,6 +73,9 @@ function baysolMain(args::Vector{String})::Int
         return 0
     elseif cmd == "show" && length(rest) == 1 && rest[1] in ("w", "c")
         print(licenseText(joinpath(bundle, "LICENSE"), rest[1]))
+        return 0
+    elseif cmd == "show" && rest == ["l"]
+        print(thirdPartyLicenses(bundle))
         return 0
     elseif cmd == "run"
         return withThreads(bundle, args) do

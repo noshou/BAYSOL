@@ -15,6 +15,7 @@ import { clampIndex, displayWidth, padWidth } from "../../core/terminal.js"
 import { liveRun, type ProjectRef } from "../../store/projects/projects.js"
 import {
     compilePlots,
+    damagedRunNotice,
     dataRoot,
     deleteRun,
     failedNote,
@@ -493,9 +494,12 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
                 hasTex && renderable && legendFor("compile plots", keys.compilePlots),
                 legendBack,
             ])
+    // a damaged run.json is named until the list has no other note
+    const runNotice = damagedRunNotice(runs)
     const shown =
         shownNote(confirm, undefined) ??
-        (busy !== undefined ? { text: busy, error: false } : note)
+        (busy !== undefined ? { text: busy, error: false } : note) ??
+        (runNotice === undefined ? undefined : { text: runNotice, error: true })
     return (
         <Frame
             title="open"

@@ -89,6 +89,7 @@ function modelNames(json: Record<string, unknown> | undefined): string[] {
  * @property live - whether the run is live (`state === "live"`).
  * @property models - the names of its models, as `run.json` lists them.
  * @property size - the bytes of the whole run: its folder and its archive.
+ * @property problem - why its `run.json` is damaged, if it is.
  */
 export type RunRow = {
     id: string
@@ -97,6 +98,7 @@ export type RunRow = {
     live: boolean
     models: string[]
     size: number
+    problem: string | undefined
 }
 
 /**
@@ -138,12 +140,12 @@ function runSize(dir: string): number {
 /** The runs of a project, newest first, tolerant of a folder that goes meanwhile. */
 export function listRuns(projectDir: string): RunRow[] {
     const rows: RunRow[] = []
-    for (const { id, dir, json } of newestRuns(projectDir)) {
+    for (const { id, dir, json, problem } of newestRuns(projectDir)) {
         const size = runSize(dir)
         if (!runExists(dir)) continue // gone while it was measured
         const state = stateOf(dir, json)
         const models = modelNames(json)
-        rows.push({ id, dir, state, live: state === "live", models, size })
+        rows.push({ id, dir, state, live: state === "live", models, size, problem })
     }
     return rows
 }
@@ -450,6 +452,7 @@ export type PlotFile = { path: string; width: number; rows: number }
  * @property compare - the comparison of the models (the `compare` entry of `run.json`,
  *     as a model named `comparison`: its workbook, plots and how it went); `undefined`
  *     when the run made none.
+ * @property problem - why its `run.json` is damaged, if it is.
  */
 export type OpenRun = {
     id: string
@@ -457,6 +460,23 @@ export type OpenRun = {
     state: RunState
     models: OpenModel[]
     compare: OpenModel | undefined
+    problem: string | undefined
+}
+
+/**
+ * The notice for the damaged `run.json` files of a run list: the first damaged run, named
+ * with its file, so the list shows it without a row of its own.
+ *
+ * @param runs - the rows or runs of the list, each with its `problem`.
+ * @returns the notice, or `undefined` if every `run.json` is fine.
+ */
+export function damagedRunNotice(
+    runs: readonly { id: string; problem: string | undefined }[],
+): string | undefined {
+    const bad = runs.find((run) => run.problem !== undefined)
+    return bad === undefined
+        ? undefined
+        : `run.json unusable in ${bad.id}: ${bad.problem}`
 }
 
 /** The name the comparison goes by in the list and in notes. */
@@ -593,7 +613,7 @@ function openCompare(
 /** The runs of a project with their models, newest first (what `open runs` lists). */
 export function listOpenRuns(projectDir: string): OpenRun[] {
     const runs: OpenRun[] = []
-    for (const { id, dir, json } of newestRuns(projectDir)) {
+    for (const { id, dir, json, problem } of newestRuns(projectDir)) {
         const state = stateOf(dir, json)
         runs.push({
             id,
@@ -601,6 +621,7 @@ export function listOpenRuns(projectDir: string): OpenRun[] {
             state,
             models: openModels(dir, json, state),
             compare: openCompare(dir, json, state),
+            problem,
         })
     }
     return runs

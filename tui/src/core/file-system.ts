@@ -84,6 +84,30 @@ export function readJson<T>(file: string, fallback: T): unknown | T {
 }
 
 /**
+ * Reads the JSON value of a file and says why it cannot be used. A damaged file is
+ * reported, never replaced by a default.
+ *
+ * @returns `undefined` when there is no file. Otherwise `{ value }` when the file is
+ *     read and parsed, or `{ problem }` with `could not be read` or `not valid JSON`.
+ */
+export function checkJsonFile(
+    file: string,
+): { value: unknown } | { problem: string } | undefined {
+    if (!isFile(file)) return undefined
+    let text: string
+    try {
+        text = readFileSync(file, "utf-8")
+    } catch {
+        return { problem: "could not be read" }
+    }
+    try {
+        return { value: parseJson(text) }
+    } catch {
+        return { problem: "not valid JSON" }
+    }
+}
+
+/**
  * The JSON text of a value as the user's files hold it: two-space indent and a final
  * newline.
  *
