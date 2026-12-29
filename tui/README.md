@@ -27,7 +27,7 @@ The short version of the same steps is in the first guide of the main README.
 **The packaged app** (a bundle with its own Julia, Node and a precompiled BAYSOL, made by `bysl pkg`) starts with its
 launcher, `baysol`. The launcher sets `BAYSOL_BUNDLE` (the folder of the app) and, from `install.json` in the per-user
 config folder, `BAYSOL_HOME`, `BAYSOL_CACHE` and `BAYSOL_THREADS` (a variable you set yourself wins). On the first start
-(no `install.json`, a terminal) it opens the **setup wizard**; later `baysol setup` opens it, and so does `^^` on
+(no `install.json`, a terminal) it opens the **setup wizard**; later `baysol setup` opens it, and so does `^]` on
 any screen. The wizard sets the projects folder, the caches, the threads per fit and the shortcuts (desktop entry,
 PATH link), repairs the shortcuts and uninstalls (the app and caches, or everything including the projects, which asks
 for the word `delete`). Nothing is written until you apply; changes apply at the next start. After an uninstall the
@@ -108,7 +108,7 @@ Every other screen is smooth: the rounded logo, rounded panels, thin single-line
 - **^t** opens the theme list on any screen (also during a run).
 - **^/** opens navigate on any screen but a run that is going: type a name and Enter goes
   there, to the chosen row (see "Navigate" below).
-- The last row of every screen shows, at the left: `setup (^^) ⚙️`, `navigate (^/) 🧭` and
+- The last row of every screen shows, at the left: `setup (^]) ⚙️`, `navigate (^/) 🧭` and
   `theme (^t) <emoji> <name>`, with a small bar `▏` between them. They never move.
 - `^s`, `^q`, `^z` and `^y` are taken by the terminal; `^m`, `^i`, `^j` arrive as Enter, Tab and Enter.
 - **Unsaved changes ask** (`discard N changes?`: Enter discards, Esc keeps) when you leave a screen with
@@ -967,7 +967,7 @@ or Space (mark); every other key is a Ctrl or a Shift key, and each key does one
 | arrows, Enter | move, select or edit; a letter on a menu picks its option |
 | `Esc` | closes what is open (prompt, list, question, pager); never quits |
 | `^x` | back one screen; never quits |
-| `^^` | the setup wizard of the packaged app (paths, repair, uninstall), on any screen; off while a run goes |
+| `^]` | the setup wizard of the packaged app (paths, repair, uninstall), on any screen; off while a run goes |
 | `q` (main menu), `^c`, `^d` | quit (`^c` and `^d` stop a running fit first) |
 | `^t` | the theme list |
 | `^/` | navigate: go to a project, a screen, a setting, a model, a run or a plot by name |

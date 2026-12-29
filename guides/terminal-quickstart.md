@@ -27,7 +27,7 @@ wizard and uninstalling) and **quit**.
 - **^/** opens navigate, on any screen but a run that is going: type part of a name and
   press Enter to go there. The cursor goes to the chosen row. A small typo is fine. See
   "Navigate" below.
-- The last row of every screen shows, at the left: `setup (^^) ⚙️`, `navigate (^/) 🧭` and
+- The last row of every screen shows, at the left: `setup (^]) ⚙️`, `navigate (^/) 🧭` and
   `theme (^t) <emoji> <name>`, with a small bar `▏` between them. They never move.
 - **^t** opens the theme list, on any screen: 20 themes (10 light, 10 dark), each with an
   emoji and its colours. Arrows move, Enter picks, Esc leaves. The theme you leave in is used at
@@ -346,7 +346,7 @@ narrows to the places that match. Enter goes there and puts the cursor on the ro
   `rho_e` and `rho e` find the same row.
 - A screen with unsaved changes asks before Navigate leaves it.
 
-`^^` opens the setup wizard from any screen, with the same question about unsaved changes.
+`^]` opens the setup wizard from any screen, with the same question about unsaved changes.
 
 ## The keys at a glance
 
@@ -358,7 +358,7 @@ narrows to the places that match. Enter goes there and puts the cursor on the ro
 | `q` (main menu), `^c`, `^d` | quit (`^c`/`^d` also stop a run) |
 | `^t` | theme list |
 | `^/` | navigate: go to a project, a screen, a setting, a model, a run, a plot |
-| `^^` | the setup wizard of the packaged app (any screen; off while a run goes) |
+| `^]` | the setup wizard of the packaged app (any screen; off while a run goes) |
 | `^w` | save every change on the screen |
 | `^u` | undo |
 | `^r` | remove or delete the highlighted item (asks first); reset a group of settings |

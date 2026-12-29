@@ -77,10 +77,10 @@ test("navigate key: ^/ arrives as Ctrl and the underscore, and is written ^/", (
     assert.equal(keyPress("_", noFlags).is(keys.navigate), false)
 })
 
-test("the setup key is ^^ and navigate key is ^/", () => {
-    assert.equal(keys.setup.label, "^^")
+test("the setup key is ^] and navigate key is ^/", () => {
+    assert.equal(keys.setup.label, "^]")
     assert.equal(keys.navigate.label, "^/")
-    assert.equal(keyPress("^", { ...noFlags, ctrl: true }).is(keys.setup), true)
+    assert.equal(keyPress("]", { ...noFlags, ctrl: true }).is(keys.setup), true)
 })
 
 test("keyLabels: space between keys, runs written together", () => {

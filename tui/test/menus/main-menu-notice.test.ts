@@ -60,7 +60,7 @@ test("at 80 x 24 a setup problem is a popup, the footer stays", async () => {
     const { app, input, frame } = startApp()
     await until(() => frame().some((line) => line.includes("setup (")), "the menu")
     const before = frame()
-    input.write("\x1e")
+    input.write("\x1d")
     await sleep(120)
     const noticed = () => frame().some((line) => line.includes("the setup wizard"))
     await until(noticed, "the notice")

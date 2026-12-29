@@ -500,7 +500,7 @@ export const keys = {
     openList:  shiftKey("h"),
 
     /** The setup wizard of the packaged app (on every screen). */
-    setup:     ctrlKey("^"),
+    setup:     ctrlKey("]"),
 
     /** Reset an unusable file (a landing page). */
     reset:     shiftKey("z"),

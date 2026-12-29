@@ -74,7 +74,7 @@ const ITEM_GAP = 3
 
 /**
  * The last row of the screen. At the left, the three things that work on every screen:
- * `setup (^^)`, `navigate (^/)` and `theme (^t): <name>`, in this order, with a small bar
+ * `setup (^])`, `navigate (^/)` and `theme (^t): <name>`, in this order, with a small bar
  * (`DIVIDER`) between two of them and `ITEM_GAP` columns from one to the next. At the
  * right end, the logo and the live clock ([[CLOCK_MAX_CELLS]] cells, fixed width, one
  * space of gap). The clock is dropped, never the three items, when the
@@ -162,7 +162,7 @@ export function App({ viewFile }: { viewFile?: string }): ReactNode {
         })
     }
 
-    // `^t` opens the picker, `^/` navigate, `^^` the setup wizard; while one of the
+    // `^t` opens the picker, `^/` navigate, `^]` the setup wizard; while one of the
     // popups is open it is the only thing that listens
     const asking = settingUp !== undefined || setupProblem !== undefined
     const popup = picking || finding || asking
