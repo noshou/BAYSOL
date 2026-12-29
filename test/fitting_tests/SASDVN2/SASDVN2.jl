@@ -31,15 +31,15 @@ const _DATA_PATH   = joinpath(_FIXTURE_DIR, "experimental_data", "SASDVN2.dat")
 # 2 s, 0.65 ml/min on a Shodex 803 column, up to 5 mg/ml. The measured protein is
 # deliberately NOT a solute (see BulkElectronDensity.Solute).
 #
-# THE ENSEMBLE IS NOT FITTED. The three SASBDB fits are MultiFoXS multi-state fits of one
-# curve: fit1 one conformer (FoXS chi² 0.814083), fit2 two (0.816708), fit3 three
-# (0.813946); the curve a depositor's fit file holds is the weighted AVERAGE of the
-# conformers' curves. BAYSOL has no mixture likelihood: every run below fits ONE conformer
-# alone against the whole curve, and the FoXS ensemble curve of its fit is drawn as the
-# reference (it is not a single-structure fit, so its chi² is not comparable with a
-# member's). All six files SASBDB serves are run; fit2_model2 and fit3_model2 are
-# byte-identical files (same md5), so those two runs fit the same structure and differ
-# only in the reference curve.
+# THE SCAFFOLD_FRAMES IS NOT FITTED. The three SASBDB fits are MultiFoXS multi-state
+# fits of one curve: fit1 one conformer (FoXS chi² 0.814083), fit2 two (0.816708),
+# fit3 three (0.813946); the curve a depositor's fit file holds is the weighted
+# AVERAGE of the conformers' curves. BAYSOL has no mixture likelihood: every run
+# below fits ONE conformer alone against the whole curve, and the FoXS ensemble
+# curve of its fit is drawn as the reference (it is not a single-structure fit, so
+# its chi² is not comparable with a member's). All six files SASBDB serves are
+# run; fit2_model2 and fit3_model2 are byte-identical files (same md5), so those
+# two runs fit the same structure and differ only in the reference curve.
 #
 # What the model files contain (read from the .pdb): each has one MODEL record, chain B,
 # residues 1-211 numbered from 1 (the deposited sequence in full, no gaps, checked
@@ -82,7 +82,7 @@ checkQAngstrom(qvals)
 # :paper (acetate pH 4.0, arginine, glutamic acid) or :sasbdb (HEPES pH 7.4)
 const BUFFER = :paper
 
-const PH, σ_PH      = BUFFER === :paper ? 4.0 : 7.4, PH_METER_SIGMA
+const PH, σ_pH      = BUFFER === :paper ? 4.0 : 7.4, PH_METER_SIGMA
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.127   # ≈ 11001 eV, from the stated 0.1127 nm
 const TEMPERATURE_C = 20.0   # SASBDB cell temperature
 
@@ -112,7 +112,7 @@ const TEMPERATURE_C = 20.0   # SASBDB cell temperature
 # coefficient of a monovalent ion (A = 0.509) at the self-consistent ionic strength
 # I = 0.401 M (γ₁ = 0.731), as in SASDRJ8. Result: Cl⁻ = 54.84 mM in addition to the 300
 # mM of NaCl (64.0 mM without the Davies correction). σ = 12.9 mM combines, in
-# quadrature, σ_PH = 0.1 (6.9 mM), the glutamic acid side-chain pK ±0.05 (2.8 mM), 30 %
+# quadrature, σ_pH = 0.1 (6.9 mM), the glutamic acid side-chain pK ±0.05 (2.8 mM), 30 %
 # of the Davies shift (2.8 mM), ±2 % on the arginine and glutamic acid (2.0 and 0.9 mM),
 # the other pKs (0.3 mM) and 10 mM for the titrant assumption (acetate added as sodium
 # acetate instead would raise Cl⁻ by 20 mM). Glycerol 1 % v/v: 10 mL/L · 1.2613 g/mL /
@@ -201,7 +201,7 @@ function seedSasdvn2(run)
 
     s = BAYSOL.seedModel(
         LocalPathSource(joinpath(_FIXTURE_DIR, run.pdb)), ENERGY_EV, qFit, iFit,
-        σ_fit, PH, σ_PH, SOLUTES;
+        σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

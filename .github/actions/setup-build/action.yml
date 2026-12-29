@@ -13,6 +13,14 @@ runs:
       run: |
         echo "JULIA_CPU_TARGET=haswell" >> "$GITHUB_ENV"
         echo "OPENBLAS_CORETYPE=Haswell" >> "$GITHUB_ENV"
+    # the Linux arm64 runners are of more than one kind (Sys.CPU_NAME neoverse-n2 or
+    # generic): one code target and one BLAS kernel that every kind runs, as on x86-64
+    - name: One code target (Linux arm64)
+      if: runner.os == 'Linux' && runner.arch == 'ARM64'
+      shell: bash
+      run: |
+        echo "JULIA_CPU_TARGET=neoverse-n1" >> "$GITHUB_ENV"
+        echo "OPENBLAS_CORETYPE=NEOVERSEN1" >> "$GITHUB_ENV"
     - uses: julia-actions/setup-julia@v2
       with:
         version: '1.12'
@@ -21,7 +29,8 @@ runs:
         # a new name for each code target: no depot of another target is restored
         cache-name: >-
           julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};target=${{
-          runner.arch == 'X64' && 'haswell' || 'native' }}
+          runner.arch == 'X64' && 'haswell' ||
+          (runner.os == 'Linux' && 'neoverse-n1' || 'native') }}
     - uses: actions/setup-node@v4
       with:
         node-version: '24'

@@ -90,9 +90,9 @@ test("tuples know their parts, sets their choices", () => {
     assert.equal(size.isRecord, true)
     assert.deepEqual(size.partNames, ["width", "height"])
     assert.deepEqual(size.partKinds, ["int", "int"])
-    const band = catalog.require("PLOT_COLOUR_BAND")
-    assert.equal(band.isRecord, false)
-    assert.deepEqual(band.partKinds, ["colour", "float"])
+    const hist = catalog.require("PLOT_COLOUR_HIST")
+    assert.equal(hist.isRecord, false)
+    assert.deepEqual(hist.partKinds, ["colour", "float"])
     assert.deepEqual(catalog.require("FIGURES_FORMATS").choices, ["pdf", "png", "svg"])
 })
 
@@ -225,10 +225,10 @@ test("numbers: a float setting takes a whole number and refuses what is not fini
 })
 
 test("yes/no", () => {
-    assert.equal(kept("FIGURES_TEX", true), true)
-    assert.equal(kept("FIGURES_TEX", false), false)
+    assert.equal(kept("FIGURES_WRITE_TEX", true), true)
+    assert.equal(kept("FIGURES_WRITE_TEX", false), false)
     for (const bad of [null, 0, 1, "true", [true], {}])
-        assert.equal(kept("FIGURES_TEX", bad), "must be true or false")
+        assert.equal(kept("FIGURES_WRITE_TEX", bad), "must be true or false")
 })
 
 test("fonts are the math fonts or the text fonts", () => {
@@ -333,9 +333,9 @@ test("tuples: arrays, pairs of colour and opacity, objects", () => {
     assert.equal(kept("CHAIN_START_RADII", { a: 1 }), "must have 3 parts")
     assert.equal(kept("CHAIN_START_RADII", ["a", 1, 2]), "a part must be a finite number")
     assert.equal(kept("CHAIN_START_RADII", [1, 2, null]), "a part must be a finite number")
-    assert.deepEqual(kept("PLOT_COLOUR_BAND", ["blue", 1]), ["blue", 1])
-    assert.equal(kept("PLOT_COLOUR_BAND", ["nope", 0.5]), "a part must be a colour")
-    assert.equal(kept("PLOT_COLOUR_BAND", [0.5, "red"]), "a part must be a colour")
+    assert.deepEqual(kept("PLOT_COLOUR_HIST", ["blue", 1]), ["blue", 1])
+    assert.equal(kept("PLOT_COLOUR_HIST", ["nope", 0.5]), "a part must be a colour")
+    assert.equal(kept("PLOT_COLOUR_HIST", [0.5, "red"]), "a part must be a colour")
     assert.deepEqual(kept("PLOT_PREVIEW_SIZE", { height: 24, width: 80 }), {
         width: 80,
         height: 24,
@@ -392,13 +392,13 @@ test("ranges: pairs of q with 0 <= lo < hi, any number, may overlap", () => {
 })
 
 test("chains: unique single characters, case counts, none is all", () => {
-    assert.deepEqual(kept("CHAINS", []), [])
-    assert.deepEqual(kept("CHAINS", ["B", "A", "a", "1"]), ["B", "A", "a", "1"])
-    assert.equal(kept("CHAINS", ["A", "A"]), "must not repeat a chain")
+    assert.deepEqual(kept("STRUCTURE_CHAINS", []), [])
+    assert.deepEqual(kept("STRUCTURE_CHAINS", ["B", "A", "a", "1"]), ["B", "A", "a", "1"])
+    assert.equal(kept("STRUCTURE_CHAINS", ["A", "A"]), "must not repeat a chain")
     for (const bad of [["AB"], [""], [" "], ["\t"], ["A", 1], [null]])
-        assert.equal(kept("CHAINS", bad), "each chain must be one character")
+        assert.equal(kept("STRUCTURE_CHAINS", bad), "each chain must be one character")
     for (const bad of ["A", null, {}])
-        assert.equal(kept("CHAINS", bad), "must be a list of chain ids")
+        assert.equal(kept("STRUCTURE_CHAINS", bad), "must be a list of chain ids")
 })
 
 const rule = (r: Relation): Relation => r

@@ -264,8 +264,8 @@ In θ-space, the Beta priors plus the Jacobian give
 # Arguments
 - `ξ::SVector{4,<:Real} = (ρₑ, δρ₁, δρ₂, δρ₃)`: the physical fit
     parameters, in ξ-space. ρₑ > 0; δρ₁, δρ₂ ∈ (-10, 2); δρ₃ ∈ (L₃, L₃ + W₃).
-- `p::ξ_priors`: supplies (L, W) = (`p.δρ₁Prior.μ`, `p.δρ₁Prior.σ`) (and δρ₂'s) and
-    (L₃, W₃) = (`p.δρ₃Prior.μ`, `p.δρ₃Prior.σ`).
+- `p::ξ_priors`: supplies (L, W) = (`p.δρ₁_prior.μ`, `p.δρ₁_prior.σ`) (and δρ₂'s) and
+    (L₃, W₃) = (`p.δρ₃_prior.μ`, `p.δρ₃_prior.σ`).
 
 # Returns
 - `θ::SVector{4,<:Real} = (a, t₁, t₂, t₃)`: the unconstrained ℝ⁴ vector.
@@ -276,9 +276,9 @@ In θ-space, the Beta priors plus the Jacobian give
 """
 function Θ(ξ::SVector{4,<:Real}, p::ξ_priors)
     a  = log(ξ[1])
-    t₁ = logit((ξ[2] - p.δρ₁Prior.μ) / p.δρ₁Prior.σ)
-    t₂ = logit((ξ[3] - p.δρ₂Prior.μ) / p.δρ₂Prior.σ)
-    t₃ = logit((ξ[4] - p.δρ₃Prior.μ) / p.δρ₃Prior.σ)
+    t₁ = logit((ξ[2] - p.δρ₁_prior.μ) / p.δρ₁_prior.σ)
+    t₂ = logit((ξ[3] - p.δρ₂_prior.μ) / p.δρ₂_prior.σ)
+    t₃ = logit((ξ[4] - p.δρ₃_prior.μ) / p.δρ₃_prior.σ)
     θ  = SVector{4}(a, t₁, t₂, t₃)
     return θ, logjac(θ, p)
 end
@@ -307,9 +307,9 @@ Inverse of [`Θ`](@ref): θ-space (unconstrained ℝ⁴) back to ξ-space.
 function Ξ(θ::SVector{4,<:Real}, p::ξ_priors)
     return SVector{4}(
         exp(θ[1]),
-        p.δρ₁Prior.μ + p.δρ₁Prior.σ * logistic(θ[2]),
-        p.δρ₂Prior.μ + p.δρ₂Prior.σ * logistic(θ[3]),
-        p.δρ₃Prior.μ + p.δρ₃Prior.σ * logistic(θ[4]),
+        p.δρ₁_prior.μ + p.δρ₁_prior.σ * logistic(θ[2]),
+        p.δρ₂_prior.μ + p.δρ₂_prior.σ * logistic(θ[3]),
+        p.δρ₃_prior.μ + p.δρ₃_prior.σ * logistic(θ[4]),
     )
 end
 
@@ -331,14 +331,14 @@ the same as the `corr` that [`Θ`](@ref) returns for ξ = Ξ(θ):
 
 # Arguments
 - `θ::SVector{4,<:Real} = (a, t₁, t₂, t₃)`.
-- `p::ξ_priors`: supplies W = `p.δρ₁Prior.σ`, `p.δρ₂Prior.σ` and W₃ = `p.δρ₃Prior.σ`.
+- `p::ξ_priors`: supplies W = `p.δρ₁_prior.σ`, `p.δρ₂_prior.σ` and W₃ = `p.δρ₃_prior.σ`.
 
 # Returns
 - `Real`: the log-Jacobian.
 """
 logjac(θ::SVector{4,<:Real}, p::ξ_priors) =
-    θ[1] + _tLogjac(θ[2], p.δρ₁Prior.σ) + _tLogjac(θ[3], p.δρ₂Prior.σ) +
-    _tLogjac(θ[4], p.δρ₃Prior.σ)
+    θ[1] + _tLogjac(θ[2], p.δρ₁_prior.σ) + _tLogjac(θ[3], p.δρ₂_prior.σ) +
+    _tLogjac(θ[4], p.δρ₃_prior.σ)
 
 logjac(θ::SVector{5,<:Real}, p::ξ_priors) =
     logjac(SVector{4}(θ[1], θ[2], θ[3], θ[4]), p) +
@@ -403,7 +403,7 @@ The prior matters only when c1 is sampled ([`sampleC1`](@ref)).
 - `ArgumentError` if `lo ≥ hi`.
 """
 function withC1Prior(p::ξ_priors, lo::Real, hi::Real)::ξ_priors
-    return ξ_priors(p.ρₑPrior, p.δρ₁Prior, p.δρ₂Prior, p.δρ₃Prior, c1Prior(lo, hi))
+    return ξ_priors(p.ρₑ_prior, p.δρ₁_prior, p.δρ₂_prior, p.δρ₃_prior, c1Prior(lo, hi))
 end
 
 """
@@ -416,10 +416,10 @@ Generates an initial physical parameter vector ξ₀, one draw from each prior.
 - `ξ₀::SVector{4,<:Real} = (ρₑ, δρ₁, δρ₂, δρ₃)`.
 """
 function _ξ₀(p::ξ_priors, rng::AbstractRNG = Random.default_rng())::SVector{4,<:Real}
-    ρₑ = rand(rng, p.ρₑPrior)
-    δρ₁ = rand(rng, p.δρ₁Prior)
-    δρ₂ = rand(rng, p.δρ₂Prior)
-    δρ₃ = rand(rng, p.δρ₃Prior)
+    ρₑ = rand(rng, p.ρₑ_prior)
+    δρ₁ = rand(rng, p.δρ₁_prior)
+    δρ₂ = rand(rng, p.δρ₂_prior)
+    δρ₃ = rand(rng, p.δρ₃_prior)
     return SVector(ρₑ, δρ₁, δρ₂, δρ₃)
 end
 
@@ -466,11 +466,11 @@ uₖ ~ Beta(α, β):
     θ-space prior mean and standard deviation.
 """
 function θ_prior_moments(p::ξ_priors)::Tuple{SVector{4,Float64},SVector{4,Float64}}
-    μ₁, σ₁ = _logitMoments(p.δρ₁Prior.ρ)
-    μ₂, σ₂ = _logitMoments(p.δρ₂Prior.ρ)
-    μ₃, σ₃ = _logitMoments(p.δρ₃Prior.ρ)
-    μ = SVector(p.ρₑPrior.μ, μ₁, μ₂, μ₃)
-    σ = SVector(p.ρₑPrior.σ, σ₁, σ₂, σ₃)
+    μ₁, σ₁ = _logitMoments(p.δρ₁_prior.ρ)
+    μ₂, σ₂ = _logitMoments(p.δρ₂_prior.ρ)
+    μ₃, σ₃ = _logitMoments(p.δρ₃_prior.ρ)
+    μ = SVector(p.ρₑ_prior.μ, μ₁, μ₂, μ₃)
+    σ = SVector(p.ρₑ_prior.σ, σ₁, σ₂, σ₃)
     return μ, σ
 end
 
@@ -486,7 +486,7 @@ Affine map from θ-space to a prior-standardized z-space, z = (θ − μ) / σ, 
 
 Under the prior, each z coordinate is roughly standard Normal, so the MAP search sees O(1)
 scales throughout. NUTS samples a further whitened coordinate w, with z = ẑ + S·w (inverse:
-[`_θ_of_w`](@ref)). The Jacobian `Πσ_i` is constant, so it is left out of the log density.
+[`_θ_of_w`](@ref)). The Jacobian `∏ᵢ σᵢ` is constant, so it is left out of the log density.
 
 # Arguments
 - `θ::SVector{N,<:Real}`: a θ-space point.

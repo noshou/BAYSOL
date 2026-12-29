@@ -41,7 +41,13 @@ function make_archive(
         installer = joinpath(bundle, MACOS_INSTALLER_NAME)
         write(installer, MACOS_INSTALLER)
         chmod(installer, 0o755)
-        need(run(dmg_create_command(archive, bundle)), "hdiutil did not write the image")
+        made = run(dmg_create_command(archive, bundle))
+        free = made ? nothing : free_disk_mib(work)
+        need(
+            made,
+            "hdiutil did not write the image (free disk now: " *
+            (free === nothing ? "unknown" : "$free MiB") * ")",
+        )
     elseif os === :windows
         compiler = makensis(os)
         need(
@@ -137,7 +143,8 @@ fresh_user(cmd::Cmd, home::AbstractString) =
 
 Starts the built `baysol` of the bundle folder with `version` (the lightest entry that
 proves the executable, its runtime libraries and its launcher code load) and checks that
-it answers a `v<version>` line.
+it answers a `v<version>` line. Then `show l` must print the license files of the package
+(its `NOTICE.txt` first).
 
 # Returns
 True when it did.
@@ -157,6 +164,14 @@ function smoke_test(bundle::AbstractString; timeout::Real = 60)::Bool
         "the built baysol does not start (`$program version`): $(strip(text))",
     )
     println(text)
+    shown, licenses = mktempdir() do home
+        smoke_run(fresh_user(`$program show l`, home); timeout)
+    end
+    need(
+        shown && occursin("======== NOTICE.txt ========", licenses),
+        "the built baysol shows no licenses (`$program show l`): " *
+        first(strip(licenses), 300),
+    )
     return true
 end
 
@@ -164,10 +179,12 @@ end
     tui_help_ok(text) -> Bool
 
 Whether `text` is what `baysol-tui --help` prints: the `BAYSOL v<version>` title line and
-the `Usage:` heading (`tui/src/core/cli-help.ts`).
+the `Usage:` heading (`tui/src/core/cli-help.ts`), then the line `fuzzy matcher: ready` of
+`tui/src/main.tsx`: the packed program loaded the WebAssembly of the fuzzy matcher.
 """
 tui_help_ok(text::AbstractString)::Bool =
-    occursin(r"BAYSOL v\d", text) && occursin("Usage:", text)
+    occursin(r"BAYSOL v\d", text) && occursin("Usage:", text) &&
+    occursin("fuzzy matcher: ready", text)
 
 """
     smoke_tui(bundle; timeout = 60, run = smoke_run) -> Bool

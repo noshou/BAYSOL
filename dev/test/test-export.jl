@@ -62,6 +62,13 @@ end
     @test [r["name"] for r in X.script_solutes(fit1)] == ["urea"]
 end
 
+@testset "the seed of a fit reaches the settings of its project" begin
+    section = (; rows = ["rngSeed" => "5", "ph" => "7.0"])
+    @test X.seed_of(section) == 5
+    @test X.seed_of((; rows = ["ph" => "7.0"])) == 0
+    @test X.seed_of((; rows = ["rngSeed" => "x"])) == 0
+end
+
 @testset "the sampler overrides of a script reach settings.json" begin
     @test X.script_overrides("res = BAYSOL.runModel(s, n, m)") == Dict()
     o = X.script_overrides(

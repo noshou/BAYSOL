@@ -11,10 +11,11 @@ import { Box, Text } from "ink"
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react"
 import { LOGS_FLOW } from "../../core/environment.js"
 import { messageOf } from "../../core/file-system.js"
-import { clampIndex, displayWidth, padWidth, truncate } from "../../core/terminal.js"
+import { clampIndex, displayWidth, padWidth } from "../../core/terminal.js"
 import { liveRun, type ProjectRef } from "../../store/projects/projects.js"
 import {
     compilePlots,
+    damagedRunNotice,
     dataRoot,
     deleteRun,
     failedNote,
@@ -38,9 +39,11 @@ import {
 } from "../../store/run/run.js"
 import { loadScope, projectScope } from "../../store/settings/settings.js"
 import {
+    compileNothingNote,
     figurePairs,
     listRendered,
     mayRender,
+    ownStems,
     unrenderedTex,
 } from "../../store/view/view.js"
 import { cornerLabels, Frame, legendRoom } from "../../ui/frame.js"
@@ -156,8 +159,7 @@ export function openRowText(
     stampWidth: number = LOGS_FLOW.list.stampWidth,
 ): { text: string; status: string } {
     if (row.kind === "run") return { text: runDisplay(row.run.id), status: row.run.state }
-    // a model that has settings of its own is marked
-    const label = row.model.name + (row.model.overrides.length > 0 ? " *" : "")
+    const label = row.model.name
     const name = row.nested
         ? `  ${label}`
         : `${(row.kind === "compare" ? "" : runDisplay(row.run.id)).padEnd(stampWidth)} ` +
@@ -290,6 +292,7 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
         if (current === undefined) return
         const { run } = current
         const units: PlotUnit[] = models.map((m) => plotUnit(project.dir, run, m))
+        const own = runStems(run)
         setBusy(
             what === "data"
                 ? "moving data..."
@@ -308,11 +311,14 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
                 const todo = units
                     .map((u) => ({
                         ...u,
-                        tex: unrenderedTex(u, listRendered(runFolder(root, u))),
+                        tex: unrenderedTex(u, listRendered(runFolder(root, u)), own),
                     }))
                     .filter((u) => u.tex.length > 0)
                 if (what === "compile" && todo.length === 0)
-                    throw new Error("plots are already rendered")
+                    return say(
+                        compileNothingNote(units),
+                        !units.some((u) => u.tex.length > 0),
+                    )
                 const text =
                     what === "compile"
                         ? await compilePlots(
@@ -350,6 +356,10 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
             return undefined
         }
     }
+
+    /** The dest stems of every figure of a run, its comparison included ([[ownStems]]). */
+    const runStems = (run: OpenRun): string[] =>
+        ownStems(runModels(run).map((m) => plotUnit(project.dir, run, m)))
 
     const moveChosen = (name: string | null): void => {
         const what = moving
@@ -403,11 +413,8 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
         else if (press.is(keys.moveData)) openMove("data", current.run)
         else if (press.is(keys.moveTex)) openMove("tex", current.run)
         else if (press.is(keys.moveModels)) openMove("model", current.run)
-        else if (press.is(keys.compilePlots)) {
-            if (current.kind !== "run" && !renderable)
-                return say("plots are already rendered")
+        else if (press.is(keys.compilePlots))
             filesAction("compile", current.kind === "run" ? [] : [current.model])
-        }
         else if (press.is(keys.showLog))
             nav.push(
                 <RunLogScreen
@@ -432,6 +439,7 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
                     : {
                         dir: runFolder(root, unit),
                         pairs: figurePairs(unit),
+                        own: runStems(run),
                         writable: run.state !== "live",
                     }
             nav.push(
@@ -459,7 +467,11 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
         if (current === undefined) return false
         const root = figureRoot()
         if (root === undefined) return false
-        return mayRender(plotUnit(project.dir, current.run, here), root)
+        return mayRender(
+            plotUnit(project.dir, current.run, here),
+            root,
+            runStems(current.run),
+        )
     }, [here, current, project.dir, renderTick])
     const wholeRun = current === undefined ? [] : runModels(current.run)
     const hasData = wholeRun.some((m) => m.workbook !== undefined)
@@ -482,15 +494,12 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
                 hasTex && renderable && legendFor("compile plots", keys.compilePlots),
                 legendBack,
             ])
-    // a model with settings of its own says which, when nothing else is to be said
-    const own = current?.kind === "model" ? current.model.overrides : []
-    const hint =
-        own.length > 0
-            ? { text: truncate(`overrides: ${own.join(", ")}`, noteRoom), error: false }
-            : undefined
+    // a damaged run.json is named until the list has no other note
+    const runNotice = damagedRunNotice(runs)
     const shown =
         shownNote(confirm, undefined) ??
-        (busy !== undefined ? { text: busy, error: false } : (note ?? hint))
+        (busy !== undefined ? { text: busy, error: false } : note) ??
+        (runNotice === undefined ? undefined : { text: runNotice, error: true })
     return (
         <Frame
             title="open"

@@ -8,7 +8,7 @@ using Printf: Printf
 using ..Platform: Platform
 using Base.ScopedValues: ScopedValue, with
 
-export license_label, project_license, rm_tree, split_lines, run_step, fit_flags, fit_env,
+export license_label, project_license, split_lines, run_step, fit_flags, fit_env,
     git_output, dispatch, cache_root,
     clear_cache!,
     manifest_entries, track_cache, register_cache,
@@ -18,7 +18,7 @@ export license_label, project_license, rm_tree, split_lines, run_step, fit_flags
     split_args, take_threads, sh, run_cmd, find_julia, git, num_str, fmt, FIT_DIR,
     SYNTHETIC_DIR, synthetic_ids,
     check_folders, check_specs, ids, tags_of, script_of, specs_of, single_run,
-    list_fits, resolve_rev, latest_release, baseline_for, git_bytes, as_number
+    list_fits, resolve_rev, latest_release, git_bytes, as_number
 
 """
 An error a tool reports as a plain message with an exit `status` (1 for a failed run, 2
@@ -458,19 +458,26 @@ end
 
 # A marginal fit follows the processor: one seed converges on one runner of GitHub and not
 # on the next. So the tools run every x86-64 fit with one code target and one BLAS kernel.
-# All x86-64 runners have them.
+# All x86-64 runners have them. The Linux arm64 runners of GitHub are of more than one kind
+# (`Sys.CPU_NAME` was `neoverse-n2` on one and `generic` on another, 2026-12-22), and a
+# marginal fit followed the kind: so Linux arm64 takes one code target (Neoverse N1, which
+# every kind runs) and its BLAS kernel as well.
 
-"The `julia` flags of a process that fits: one code target on x86-64."
-fit_flags(arch::Symbol = Platform.arch()) =
-    arch === :x86_64 ? ["-C", "haswell"] : String[]
+"The `julia` flags of a process that fits: one code target on x86-64 and Linux arm64."
+fit_flags(arch::Symbol = Platform.arch(), os::Symbol = Platform.os()) =
+    arch === :x86_64 ? ["-C", "haswell"] :
+    arch === :aarch64 && os === :linux ? ["-C", "neoverse-n1"] : String[]
 
 """
-The environment of a process that fits. On x86-64: one BLAS kernel, and package images
-built for the same code target (an image built for another target changes the last digits).
+The environment of a process that fits. On x86-64 and Linux arm64: one BLAS kernel, and
+package images built for the same code target (an image built for another target changes
+the last digits).
 """
-fit_env(arch::Symbol = Platform.arch()) =
+fit_env(arch::Symbol = Platform.arch(), os::Symbol = Platform.os()) =
     arch === :x86_64 ?
     ["OPENBLAS_CORETYPE" => "Haswell", "JULIA_CPU_TARGET" => "haswell"] :
+    arch === :aarch64 && os === :linux ?
+    ["OPENBLAS_CORETYPE" => "NEOVERSEN1", "JULIA_CPU_TARGET" => "neoverse-n1"] :
     Pair{String,String}[]
 
 # --- git
@@ -534,34 +541,7 @@ function latest_release()
     return i === nothing ? nothing : String(tags[i])
 end
 
-"""
-    baseline_for(tag) -> Union{Nothing,String}
-
-The newest benchmark baseline recorded for release `tag`: the last (by name) of
-`test/baselines/<tag>*.json`, or `nothing`.
-"""
-function baseline_for(tag)
-    dir = in_root("test", "baselines")
-    isdir(dir) || return nothing
-    found = sort(filter(f -> startswith(f, tag) && endswith(f, ".json"), readdir(dir)))
-    return isempty(found) ? nothing : joinpath(dir, last(found))
-end
-
 # --- files
-
-"""
-    rm_tree(dir)
-
-Removes the benchmark's throwaway directory `dir` and everything in it, never following a
-symbolic link: a link is unlinked and its target left alone (the cold state's depot is
-made of links into the real one).
-"""
-function rm_tree(dir::AbstractString)
-    startswith(basename(rstrip(dir, '/')), "baysol-bench-") ||
-        throw(ToolError("rm_tree: refusing to delete $dir", 1))
-    isdir(dir) && rm(dir; recursive = true, force = true)
-    return nothing
-end
 
 # --- the fitting tests under test/fitting_tests/
 

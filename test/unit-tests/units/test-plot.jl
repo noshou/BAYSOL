@@ -49,10 +49,9 @@ function syntheticResult(; nDraws = 300, withMap = true, seed = 1)
         "zSlvntEDns" => 0.1, "zDeltaRho1" => 0.2, "zDeltaRho2" => -0.3,
         "zDeltaRho3" => 0.4)
     qparams = Dict{String,Any}(
-        k => Dict("quantiles" => (v - 0.1, v + 0.1), "bounds" => (v - 0.2, v + 0.2),
+        k => Dict("quantiles" => (v - 0.1, v + 0.1),
             "z" => (-1.0, 1.0)) for (k, v) in mapp if !startswith(k, "z_"))
-    curves = Dict("bounds" => hcat(q, iTrue .* 0.97, iTrue .* 1.05),
-        "quantiles" => hcat(q, iTrue .* 0.99, iTrue .* 1.03))
+    curves = Dict("quantiles" => hcat(q, iTrue .* 0.99, iTrue .* 1.03))
     result = (fit, 0.0, withMap ? (mapp, hcat(q, iTrue .* 1.01)) : nothing,
         withMap ? (qparams, curves) : nothing)
     return result, (q, I, σ), iTrue
@@ -132,7 +131,8 @@ end
         @test all(c.errLo .< c.I .< c.errHi) && all(c.errLo .> 0)
         @test all(@. abs(sqrt(c.errLo * c.errHi) / c.I - 1) < 1e-12)  # centred in log
         @test c.ylim == (minimum(c.I) * 0.7, maximum(c.I) * 1.3)
-        @test all(c.band.lo .≥ minimum(c.I) / 2)
+        @test all(c.quant.lo .≥ minimum(c.I) / 2)
+        @test !hasproperty(c, :band)                  # the I(q) figure has no band
         @test c.map !== nothing && all(c.map.I .> 0)
         # a non-positive model value is a gap, not an error
         result2, data2, _ = syntheticResult()
@@ -141,16 +141,18 @@ end
         # no MAP, no quantiles
         none, d, _ = syntheticResult(withMap = false)
         cn = _curveData(none, d, PlotStyle())
-        @test cn.map === nothing && cn.band === nothing && cn.quant === nothing
+        @test cn.map === nothing && cn.quant === nothing
         @test _residualData(none, d, PlotStyle()) === nothing
         @test_throws ArgumentError _curveData(result, (q, -abs.(I), σ), PlotStyle())
     end
 
-    @testset "_residualData: data minus MAP, band minus MAP" begin
+    @testset "_residualData: data minus MAP, quantiles minus MAP" begin
         result, (q, I, σ), iTrue = syntheticResult()
         r = _residualData(result, (q, I, σ), PlotStyle())
         @test r.resid ≈ I .- 1.01 .* iTrue
-        @test r.band.lo ≈ 0.97 .* iTrue .- 1.01 .* iTrue
+        @test r.quant.lo ≈ 0.99 .* iTrue .- 1.01 .* iTrue
+        @test r.quant.hi ≈ 1.03 .* iTrue .- 1.01 .* iTrue
+        @test !hasproperty(r, :band)
         lo, hi = extrema(r.resid)
         @test r.ylim[1] ≈ lo - 0.3 * (hi - lo) && r.ylim[2] ≈ hi + 0.3 * (hi - lo)
     end
@@ -235,7 +237,14 @@ end
             tex = read(joinpath(dir, "plots", "res_x.tex"), String)
             @test occursin("\\begin{axis}", tex) &&
                   occursin("\\definecolor{bsmap}{RGB}{220,20,60}", tex)
-            @test occursin("name path={bslo}", tex) && occursin("fill between", tex)
+            # the I(q) figure: data and the MAP curve only, no band, no quantile curves
+            @test !occursin("fill between", tex) && !occursin("densely dotted", tex)
+            @test !occursin("bounds", tex) && !occursin("quantiles", tex)
+            # the residuals figure: one shade between the quantile curves, no dotted curves
+            rtex = read(joinpath(dir, "plots", "res_x_residuals.tex"), String)
+            @test occursin("name path={bslo}", rtex) && occursin("fill between", rtex)
+            @test occursin("posterior quantiles", rtex) && !occursin("bounds", rtex)
+            @test !occursin("densely dotted", rtex)
             # the error bars ride on an invisible plot: `only marks` would leave a pale
             # default-sized marker on every point
             @test occursin("draw={none}", tex) && !occursin("only marks, mark={none}", tex)
@@ -257,7 +266,7 @@ end
             d = xf["data"][:]
             @test string.(d[1, :]) == ["q", "I", "sigma"] && size(d, 1) == length(q) + 1
             @test string.(xf["model"][:][1, :]) ==
-                  ["q", "I_map", "quantileLo", "quantileHi", "boundLo", "boundHi"]
+                  ["q", "I_map", "quantileLo", "quantileHi"]
             # a histogram's sheet: its bins and counts, which add up to the non-divergent
             # draws
             h = xf["hist_rhoE"][:]
@@ -338,7 +347,7 @@ end
                 @test occursin(s, out)
             end
             @test occursin("fit   χ² = 1.1", out) && occursin("residuals   χ² = 1.1", out)
-            # the bounds and the reference curves are for the .tex only
+            # the residual shade and the reference curves are for the .tex only
             @test !occursin("bounds", out) && !occursin("comparison", out)
             @test !occursin("CRYSOL", out)
             io = IOBuffer()
@@ -449,7 +458,7 @@ end
             @test m[2, 1] == "logDensity" && m[end, 1] == "chi2"
             q = xf["quantiles2sigma"][:]
             @test string.(q[1, :]) ==
-                  ["parameter", "quantileLo", "quantileHi", "boundLo", "boundHi"]
+                  ["parameter", "quantileLo", "quantileHi"]
             @test size(q, 1) == 1 + nk
             # the four parameters with a prior have z-scores
             z = xf["stdevFromPrior"][:]
@@ -690,12 +699,12 @@ end
         P = BAYSOL.Pipeline
         @test PlotStyle().xtickAngle == P.PLOT_XTICK_ANGLE == 45.0
         @test PlotStyle().lwTick == P.PLOT_LW_MAJOR_TICK
-        @test PlotStyle().minorTicks == P.PLOT_LINMIN_TICKS
+        @test PlotStyle().minorTicks == P.PLOT_MINOR_TICKS_LINEAR
         @test PlotStyle().lwMinorTick == P.PLOT_LW_MINOR_TICK
-        @test PlotStyle().colorTick == P.PLOT_TICK_COLOUR
+        @test PlotStyle().colorTick == P.PLOT_COLOUR_TICK
         @test PlotStyle().colorAxis == P.PLOT_COLOUR_AXIS
-        @test PlotStyle().colorBg == P.PLOT_BG_COLOUR
-        @test PlotStyle().colorText == P.PLOT_TEXT_COLOUR
+        @test PlotStyle().colorBg == P.PLOT_COLOUR_BG
+        @test PlotStyle().colorText == P.PLOT_COLOUR_TEXT
         @test PlotStyle().xtickLabelPadPt == P.PLOT_XTICK_LABEL_PAD_PT
         @test PlotStyle().sizeCm == P.PLOT_WIDTH_HEIGHT_CM == (16.0, 11.0)
         result, data, iTrue = syntheticResult()
@@ -754,28 +763,36 @@ end
         end
     end
 
-    @testset "a histogram's legend: MAP (solid) and μ (dotted), with their values" begin
+    @testset "a histogram's legend: MAP, mode (dotted) and mean (dashed), with values" begin
         P = BAYSOL.Pipeline
         @test P._texNumber(-5.4871) == "-5.487" && P._texNumber(0.0) == "0"
         @test P._texNumber(6.2e-6) == "6.2\\times10^{-6}"
-        # μ is the middle of the tallest bin; the skewness says where the tail is
+        # the mode is the middle of the tallest bin; the skewness says where the tail is
         h = (; edges = [0.0, 1.0, 2.0, 3.0, 4.0], counts = [1, 5, 2, 1])
         @test P._histMode(h) == 1.5 && P._histSkew(h) > 0
         @test P._histSkew((; edges = h.edges, counts = reverse(h.counts))) < 0
-        # a narrow posterior prints more digits, so that MAP and μ differ
+        # a narrow posterior prints more digits, so that MAP, mode and mean differ
         @test P._texNumber(0.336153; sigfigs = 6) == "0.336153"
         result, data, _ = syntheticResult()
         mktempdir() do dir
             results(result, data; dir, preview = false)
             src = read(joinpath(dir, "plots", "res_hist_deltaRho3.tex"), String)
-            # the two lines, the MAP value in its own colour, μ dotted, both in the legend
+            hs = _histogramData(result, PlotStyle())
+            # the two lines, the MAP value in its own colour, the
+            # mode dotted, the mean dashed, all in the legend
             @test occursin("\\addlegendentry {\$\\mathrm{MAP} = -1.0\$}", src)
-            @test occursin("\\addlegendentry {\$\\mu = ", src)
+            @test occursin("\\addlegendentry {\$\\mathrm{mode} = ", src)
+            @test !occursin("\\mu = ", src)
+            # the mean line is the mean of the draws, which the legend value shows
+            avg = sum(hs[4].draws) / length(hs[4].draws)
+            m = match(r"mathrm\{mean\} = ([-0-9.]+)", src)
+            @test m !== nothing && isapprox(parse(Float64, m[1]), avg; rtol = 1e-3)
+            @test occursin("dashed", src)
             @test occursin("dotted", src) && occursin("draw=bstext, fill=bsbg", src)
             @test occursin("legend pos={north", src)
             # only the histograms carry them
             fit = read(joinpath(dir, "plots", "res.tex"), String)
-            @test !occursin("\\mu = ", fit) && !occursin("mathrm{MAP} =", fit)
+            @test !occursin("mathrm{mode} = ", fit) && !occursin("mathrm{MAP} =", fit)
         end
     end
 
@@ -934,10 +951,10 @@ end
             @test files[2] == joinpath(dir, "run_compare.tsv")
             @test sort(readdir(dir)) == ["plots", "run_compare.tsv"]    # no .part left
             tex = read(files[1], String)
-            # the model's colour is defined, the band of a single model is drawn, the
+            # the model's colour is defined, no band is drawn, the
             # reference is dashed in the reference colour with its marker, in the legend
             @test occursin("\\definecolor{bscompare1}{RGB}{213,94,0}", tex)
-            @test occursin("fill between", tex) && occursin("bounds", tex)
+            @test !occursin("fill between", tex) && !occursin("bounds", tex)
             @test occursin("m1 (MAP)", tex) && occursin("CRYSOL fit1", tex)
             @test occursin("mark={o}", tex) && occursin("dashed", tex)
             @test occursin("mark repeat={", tex) && occursin("error bars/y dir", tex)
@@ -971,7 +988,7 @@ end
                 references = refs, dir, style, preview = false)
             tex = read(files[1], String)
             # the third model has the first colour again, the third reference the first
-            # marker; the bands of several models are left out
+            # marker; no model has a band
             @test occursin("\\definecolor{bscompare1}{RGB}{255,0,0}", tex)
             @test occursin("\\definecolor{bscompare2}{RGB}{0,255,0}", tex)
             @test occursin("\\definecolor{bscompare3}{RGB}{255,0,0}", tex)

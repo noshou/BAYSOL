@@ -2,10 +2,17 @@
 
 """
 Adds hydrogens to structures with pdb2pqr and propka3, run as subprocesses.
+
+References:
+- PROPKA3: Olsson et al. (2011), doi:10.1021/ct100578z
+- PDB2PQR: Dolinsky et al. (2004), doi:10.1093/nar/gkh381
+- PDB2PQR web server, AMBER names: Dolinsky et al. (2007), doi:10.1093/nar/gkm276
 """
 module Hydrogenator
 
 using FastClosures: @closure
+using JSON3: JSON3
+using SHA: sha256
 using ..Runtime: Lazy, force, KeyedCache
 using ..MolecularStructure:
     _storeDir, component, ComponentError, AMBER_NUCLEIC_NAMES, WATER_NAMES,
@@ -198,10 +205,13 @@ include("propka.jl")
 include("pdb2pqr.jl")
 include("modified.jl")
 include("incomplete.jl")
-include("chain-ends.jl")
+include("nonnucleotide-chain-ends.jl")
 include("balance.jl")
 include("content.jl")
 include("cif-bridge.jl")
+include("params.jl")
+include("scaffold-python-programs.jl")
+include("scaffold-to-atomistic.jl")
 
 export propkaPkas, PropkaError, resolveHydrogens, Pdb2pqrError,
     TitrationMethod, Propka, NoTitration, FORCE_FIELDS, DEFAULT_FORCE_FIELD

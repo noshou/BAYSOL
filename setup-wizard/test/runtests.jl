@@ -78,10 +78,15 @@ winOr(win, other) = Platform.iswindows() ? win : other
         @test d.opens == "tui" && d.terminal == "auto" && d.threads == defaultThreads()
         # the checklist offers exactly the shortcuts of the system, defaults ticked
         for os in (:linux, :macos, :windows)
-            offered = first.(SetupWizard.shortcutChoices(os))
+            offered = first.(
+                SetupWizard.shortcutChoices(
+                    os;
+                    env = Dict("XDG_CURRENT_DESKTOP" => "GNOME"),
+                ),
+            )
             @test :desktop in offered && :desktopIcon in offered
             @test (:pathLink in offered) == (os != :windows)
-            @test (:taskbarPin in offered) == (os != :windows)
+            @test (:taskbarPin in offered) == (os != :windows)  # GNOME, Dock
         end
         # the whole default Install survives the file
         f = joinpath(mktempdir(), "install.json")
@@ -142,8 +147,45 @@ winOr(win, other) = Platform.iswindows() ? win : other
         @test readInstall(f) == i
         @test !isfile(f * ".tmp")
         write(f, "{ not json")
-        @test readInstall(f) === nothing
+        @test_throws ArgumentError readInstall(f)
         @test readInstall(joinpath(home, "none.json")) === nothing
+    end
+    @testset "a damaged install.json fails fast and is left as it is" begin
+        d = mktempdir()
+        e = placeEnv(d)
+        ef = installFile(; env = e, home = d)
+        H = "\"home\": \"/h\", \"structureCache\": \"/s\""
+        damaged = [
+            "{ not json", "[1]", "\"text\"", "{\"home\": \"/h\"}",
+            "{$H, \"threads\": \"4\"}", "{$H, \"threads\": 2.5}",
+            "{$H, \"threads\": 0}",
+            "{$H, \"packageManager\": 3}", "{$H, \"desktop\": \"yes\"}",
+            "{$H, \"opens\": \"gui\"}", "{$H, \"dep.sixel\": \"maybe\"}",
+            "{$H, \"dep.Sixel\": \"no\"}",
+        ]
+        for text in damaged
+            mkpath(dirname(ef))
+            write(ef, text)
+            err = try
+                readInstall(ef)
+                nothing
+            catch x
+                x
+            end
+            @test err isa ArgumentError
+            @test err isa ArgumentError && occursin(ef, err.msg)
+            @test needsSetup(; env = e, home = d)
+            @test read(ef, String) == text
+        end
+        write(ef, "{$H, \"threads\": 4, \"dep.sixel\": \"no\"}")
+        @test readInstall(ef).threads == 4 && readInstall(ef).deps["sixel"] == "no"
+        write(ef, "{ not json")
+        buf = IOBuffer()
+        code = runWizard(mkpath(joinpath(d, "bundle")); io = buf, env = e, home = d,
+            clock = false, tty = () -> true)
+        @test code == 1
+        @test occursin("install.json is damaged", String(take!(buf)))
+        @test read(ef, String) == "{ not json"
     end
     bundle = mkpath(joinpath(home, "bundle"))
     write(joinpath(bundle, "baysol"), "#!/bin/sh\n")
@@ -169,8 +211,7 @@ winOr(win, other) = Platform.iswindows() ? win : other
             targets(; env = e, home = d).desktop
         Platform.ismacos() || rm(entry)
         write(installFile(; env = e, home = d), "{ broken")
-        c = check(b; env = e, home = d)
-        @test any(occursin("damaged", x) for x in c.fixable)
+        @test_throws ArgumentError check(b; env = e, home = d)
         write(installFile(; env = e, home = d), "")
         writeInstall(installFile(; env = e, home = d), i)
         c = check(b; env = e, home = d)
@@ -181,7 +222,7 @@ winOr(win, other) = Platform.iswindows() ? win : other
     end
     @testset "desktop icon, pin lists, new icon" begin
         d = mktempdir()
-        e = merge(placeEnv(d), Dict("XDG_CURRENT_DESKTOP" => "KDE"))
+        e = merge(placeEnv(d), Dict("XDG_CURRENT_DESKTOP" => "XFCE"))
         @test desktopDir(; env = e, home = d) == joinpath(d, "Desktop")
         if Platform.islinux()
             mkpath(joinpath(d, "cfg"))
@@ -199,7 +240,9 @@ winOr(win, other) = Platform.iswindows() ? win : other
             log = applyInstall(i, b; env = e, home = d)  # no Desktop folder yet
             t = targets(; env = e, home = d)
             @test any(occursin("desktop icon skipped", x) for x in log)
-            @test any(occursin("not GNOME", x) for x in log)  # KDE: told, not pinned
+            # another desktop: the line says so, nothing
+            # is pinned (a real shell is never asked)
+            @test any(occursin("taskbar pin", x) for x in log)
             @test isfile(t.desktop)  # a pin needs the menu entry
             mkpath(dirname(t.icon))
             applyInstall(i, b; env = e, home = d)
@@ -361,7 +404,7 @@ winOr(win, other) = Platform.iswindows() ? win : other
             @test readInstall(f) == i
         end
         write(f, replace(read(f, String), "wezterm" => "bogus"))
-        @test readInstall(f).terminal == "auto"
+        @test_throws ArgumentError readInstall(f)
         # the script run for real by zsh, with a stand-in `open` (a Julia shim) and an
         # application folder of its own
         zsh = need_tool("zsh")
@@ -697,13 +740,44 @@ winOr(win, other) = Platform.iswindows() ? win : other
             @test d.structureCache == joinpath(home, "d", "baysol-cache", "_structures")
         end
     end
+    @testset "editInstall: the pin item follows the desktop" begin
+        S = SetupWizard
+        cur = S.defaultInstall(; env, home)
+        ask(io, q, d) = d  # Enter on every question
+        for (desk, offered) in (("GNOME", true), ("KDE", false), ("", false))
+            shown = Ref(String[])
+            pick = (title, m) -> (shown[] = collect(m.options); [1])
+            i = S.editInstall(IOBuffer(), cur; env = Dict("XDG_CURRENT_DESKTOP" => desk),
+                os = :linux, ask, pick)
+            @test any(startswith("Pin to taskbar"), shown[]) == offered
+            @test !i.taskbarPin  # unticked: the pin stays off
+        end
+        # an old saved pin on KDE is kept in the file, listed nowhere, and ignored
+        old = S._copy(cur; taskbarPin = true)
+        kde = Dict("XDG_CURRENT_DESKTOP" => "KDE")
+        io = IOBuffer()
+        S.describeInstall(io, old; os = :linux, env = kde)
+        @test !occursin("taskbar pin", String(take!(io)))
+        # the flow says where to pin by hand when the desktop has no method
+        io = IOBuffer()
+        S._pinAdvice(io, kde, :linux)
+        @test occursin(S.NO_PIN_NOTE, String(take!(io)))
+        S._pinAdvice(io, Dict("XDG_CURRENT_DESKTOP" => "GNOME"), :linux)
+        S._pinAdvice(io, kde, :macos)
+        @test isempty(take!(io))
+    end
     @testset "PATH link is offered except on Windows" begin
-        fields(os) = first.(SetupWizard.shortcutChoices(os))
+        gnome = Dict("XDG_CURRENT_DESKTOP" => "GNOME")
+        fields(os; env = gnome) = first.(SetupWizard.shortcutChoices(os; env))
         @test fields(:linux) == [:desktop, :desktopIcon, :taskbarPin, :pathLink]
         @test fields(:windows) == [:desktop, :desktopIcon]  # no pin interface
+        # a Linux desktop with no safe method: no pin item, the rest stays
+        kde = Dict("XDG_CURRENT_DESKTOP" => "KDE")
+        @test fields(:linux; env = kde) == [:desktop, :desktopIcon, :pathLink]
         @test fields(:macos) == [:desktop, :desktopIcon, :taskbarPin, :pathLink]  # Dock
         @test !any(occursin("GNOME", last(c)) for c in SetupWizard.shortcutChoices(:macos))
-        @test SetupWizard.shortcutChoices() == SetupWizard.shortcutChoices(Platform.os())
+        @test SetupWizard.shortcutChoices(; env = gnome) ==
+              SetupWizard.shortcutChoices(Platform.os(); env = gnome)
     end
     @testset "_removeBundle: refusals, real removal, the PowerShell command" begin
         scratch = mktempdir()
@@ -958,6 +1032,31 @@ winOr(win, other) = Platform.iswindows() ? win : other
                 which = fakeWhich("WezTerm.app"), dims = big)
             @test only(r).found && occursin("WezTerm is installed", only(r).detail)
         end
+        @testset "OpenCL driver" begin
+            loader = SetupWizard.OPENCL_LOADERS[1]
+            has(paths...) = p -> p in paths
+            det(os; exists = has(), icds = () -> String[], env = Dict{String,String}()) =
+                SetupWizard._detectOpenCL(env, os; exists, icds)
+            # Linux: the loader and one vendor file; either alone is not enough
+            @test det(:linux; exists = has(loader), icds = () -> ["nvidia.icd"]).found
+            r = det(:linux; exists = has(loader))
+            @test !r.found && occursin("no driver file", r.detail)
+            r = det(:linux; icds = () -> ["mesa.icd"])
+            @test !r.found && occursin("libOpenCL.so.1", r.detail)
+            @test !det(:linux).found
+            # a missing vendor folder gives no file, not an error
+            @test SetupWizard._icdFiles("/no/such/folder") == String[]
+            # Windows: OpenCL.dll in System32 of the system folder
+            dll = joinpath("D:/Win", "System32", "OpenCL.dll")
+            env = Dict("SystemRoot" => "D:/Win")
+            @test det(:windows; exists = has(dll), env).found
+            @test !det(:windows; env).found
+            # the item applies to Linux and Windows, and a Linux manager brings the loader
+            item = only(i for i in items if i.id == "opencl")
+            @test item.level == :optional && item.hint
+            @test Set(item.oses) == Set([:linux, :windows])
+            @test haskey(item.tools, :linux)
+        end
         @testset "Terminal font on macOS" begin
             font = only(i for i in items if i.id == "font")
             mac = Dict("TERM_PROGRAM" => "Apple_Terminal")
@@ -1118,9 +1217,10 @@ winOr(win, other) = Platform.iswindows() ? win : other
             h = joinpath(d, "h")
             i = Install(; home = h, structureCache = joinpath(d, "s"), threads = 2)
             writeInstall(file, i)
+            two = filter(i -> i.id in ("latex", "sixel"), items)    # the asked items
             empty!(asks)
             # latex: Windows has no route (a note); sixel: winget route, Yes
-            run1([1])
+            run1([1]; items = two)
             @test length(asks) == 1
             @test readDepAnswers(file) == Dict("latex" => "later", "sixel" => "yes")
             @test length(ran) == 1
@@ -1129,7 +1229,7 @@ winOr(win, other) = Platform.iswindows() ? win : other
             @test occursin("\"dep.latex\": \"later\"", read(file, String))
             # asked again for a missing item after "yes" (sixel is still not detected here)
             empty!(asks)
-            run1([2])  # sixel: No
+            run1([2]; items = two)  # sixel: No
             @test length(asks) == 1
             @test readDepAnswers(file) == Dict("latex" => "later", "sixel" => "no")
             # the first run does not ask "no" again
@@ -1172,13 +1272,19 @@ winOr(win, other) = Platform.iswindows() ? win : other
             writeInstall(out, i)
             @test readInstall(out) == i
             @test isempty(readDepAnswers(f)) && isempty(readDepAnswers(f * ".none"))
-            # an unknown answer word is ignored, a known one is read
+            # an unknown answer word is damage, a known one is read
             write(
                 f,
                 "{\"home\":\"/h\",\"structureCache\":\"/s\"," *
                 "\"dep.latex\":\"bogus\",\"dep.sixel\":\"no\"}",
             )
-            @test readDepAnswers(f) == Dict("sixel" => "no")
+            @test_throws ArgumentError readDepAnswers(f)
+            write(
+                f,
+                "{\"home\":\"/h\",\"structureCache\":\"/s\"," *
+                "\"dep.latex\":\"later\",\"dep.sixel\":\"no\"}",
+            )
+            @test readDepAnswers(f) == Dict("latex" => "later", "sixel" => "no")
         end
         @testset "rollback restores install.json with its answers" begin
             d = mktempdir()
@@ -1280,7 +1386,38 @@ winOr(win, other) = Platform.iswindows() ? win : other
         S.ACTIVE_CLOCK[] = nothing
         stopClock!(c3)
         @test S._quiet(() -> 7) == 7
+        # a nested pause does not wake the clock before the outer one ends
+        c4 = fake((24, 80))
+        S.ACTIVE_CLOCK[] = c4
+        S._quiet() do
+            S._quiet(() -> nothing)
+            @test c4.paused
+        end
+        @test !c4.paused
+        S.ACTIVE_CLOCK[] = nothing
+        stopClock!(c4)
     end
+    @testset "the clock shows in the main menu only" begin
+        S = SetupWizard
+        out = IOBuffer()
+        clock = nothing
+        seen = Tuple{String,Bool}[]  # (menu title, paused when the menu was asked)
+        mk(io) = (clock = startClock(io; size = () -> (24, 80), interval = 3600))
+        answers = [3, 4]  # the main menu: Uninstall, then Quit; the submenu: Back
+        menu = function (title, m)
+            push!(seen, (title, S.ACTIVE_CLOCK[].paused))
+            return title == "Choose:" ? popfirst!(answers) : 3
+        end
+        home = mktempdir()
+        env = Dict("HOME" => home, "XDG_CONFIG_HOME" => joinpath(home, "cfg"),
+            "XDG_DATA_HOME" => joinpath(home, "data"))
+        S.runWizard(mktempdir(); io = out, env, home, tty = () -> true, menu, clock = mk,
+            launch = false, checkUpdate = _ -> nothing)
+        @test [t for (t, _) in seen] == ["Choose:", "Uninstall:", "Choose:"]
+        @test [p for (_, p) in seen] == [false, true, false]  # ticks in the main menu only
+        @test istaskdone(clock.task) && S.ACTIVE_CLOCK[] === nothing
+    end
+
     @testset "icon" begin
         S = SetupWizard
         @test allequal(length.(S.ICON_CELLS))
@@ -1331,8 +1468,8 @@ winOr(win, other) = Platform.iswindows() ? win : other
             favs = ["a.desktop", "b.desktop"]
             sets = Vector{Vector{String}}()
             pin() = S._pin!(Function[], Dict("XDG_CURRENT_DESKTOP" => "ubuntu:GNOME");
-                os = :linux, favorites = () -> copy(favs),
-                setFavorites = l -> (favs = l; push!(sets, l)))
+                os = :linux, favorites = _ -> copy(favs),
+                setFavorites = (l, _) -> (favs = l; push!(sets, l)))
             @test pin() == "pinned to the taskbar"
             @test favs == ["a.desktop", "b.desktop", "baysol.desktop"]
             @test occursin("already", pin()) && length(sets) == 1  # no second write
@@ -1344,24 +1481,48 @@ winOr(win, other) = Platform.iswindows() ? win : other
             j = Function[]
             favs = ["a.desktop"]
             S._pin!(j, Dict("XDG_CURRENT_DESKTOP" => "GNOME"); os = :linux,
-                favorites = () -> copy(favs), setFavorites = l -> (favs = l))
+                favorites = _ -> copy(favs), setFavorites = (l, _) -> (favs = l))
             rollback!(j)
             @test favs == ["a.desktop"]
             # other systems and desktops: no write at all
-            nowrite(l) = error("must not write")
+            nowrite(l, _...) = error("must not write")
             gnome = Dict("XDG_CURRENT_DESKTOP" => "GNOME")
-            kde = Dict("XDG_CURRENT_DESKTOP" => "KDE")
+            xfce = Dict("XDG_CURRENT_DESKTOP" => "XFCE")
             @test occursin(
                 "Windows has no interface",
                 S._pin!(Function[], gnome;
-                    os = :windows, favorites = () -> String[], setFavorites = nowrite),
+                    os = :windows, favorites = _ -> String[], setFavorites = nowrite),
             )
             @test occursin(
-                "not GNOME",
-                S._pin!(Function[], kde;
-                    os = :linux, favorites = () -> String[], setFavorites = nowrite),
+                "no taskbar pin here",
+                S._pin!(Function[], xfce;
+                    os = :linux, favorites = _ -> String[], setFavorites = nowrite),
             )
+            # KDE Plasma and every desktop out of the table: no pin, no write, no error
+            for name in ("KDE", "XFCE", "X-Cinnamon", "MATE", "LXQt", "")
+                env = Dict("XDG_CURRENT_DESKTOP" => name)
+                @test !S.pinSupported(env; os = :linux)
+                @test S._pin!(Function[], env; os = :linux, favorites = _ -> String[],
+                    setFavorites = nowrite) == S.NO_PIN_NOTE
+            end
+            @test !S.pinSupported(Dict{String,String}(); os = :linux)
+            # an old saved `taskbarPin = true` on KDE: the install goes on, with a line
+            kde = Dict("XDG_CURRENT_DESKTOP" => "KDE")
+            @test occursin("menu entry", S._pin!(Function[], kde; os = :linux))
+            # the table: GNOME, in any place of the list, in any case
+            @test S.pinSupported(Dict("XDG_CURRENT_DESKTOP" => "ubuntu:GNOME"); os = :linux)
+            @test S.pinSupported(Dict("XDG_CURRENT_DESKTOP" => "gnome-classic:gnome");
+                os = :linux)
+            @test !S.pinSupported(Dict("XDG_CURRENT_DESKTOP" => "GNOME"); os = :windows)
+            @test S.pinSupported(Dict{String,String}(); os = :macos)
+            @test S.PIN_DESKTOPS["gnome"] ==
+                  (schema = "org.gnome.shell", key = "favorite-apps")
+            # uninstall on a desktop out of the table: nothing is touched
+            if Platform.islinux()
+                @test S._unpin(mktempdir(); env = kde) === nothing
+            end
         end
+
         @testset "Linux menu entry and Desktop file: stale ones replaced" begin
             d = mktempdir()
             apps, desk = joinpath(d, "apps"), joinpath(d, "Desktop")

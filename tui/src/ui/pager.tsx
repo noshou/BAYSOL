@@ -18,6 +18,7 @@ import {
 import { type LegendItem, legendFor, legendOf, moveLegend } from "./grid.js"
 import { Prompt } from "./input.js"
 import { type KeyInput, keys, scrollWindow } from "./interaction.js"
+import { containsMatch } from "./match.js"
 import { useTheme } from "./theme.js"
 
 // ========================================================================================
@@ -44,7 +45,9 @@ export const pageLegend = {
 } as const
 
 /**
- * The lines that contain a text, case-insensitively.
+ * The lines that hold a text, case-insensitively: the text as it is, or each word of it
+ * in any order (the correct matches of [[containsMatch]]; a typo match is not one, so
+ * next and previous match never stop on a line that only looks like the text).
  *
  * @param lines - the lines.
  * @param text - what is searched; an empty text finds nothing.
@@ -53,7 +56,13 @@ export const pageLegend = {
 export function findLines(lines: readonly string[], text: string): number[] {
     if (text === "") return []
     const wanted = text.toLowerCase()
-    return lines.flatMap((line, i) => (line.toLowerCase().includes(wanted) ? [i] : []))
+    // a text with a sign (`a.b`, `x=1`) is searched as it is; only plain words go by word
+    const words = /^[\p{L}\p{N} ]*[\p{L}\p{N}][\p{L}\p{N} ]*$/u.test(text)
+    return lines.flatMap((line, i) =>
+        line.toLowerCase().includes(wanted) || (words && containsMatch(text, line))
+            ? [i]
+            : [],
+    )
 }
 
 /**

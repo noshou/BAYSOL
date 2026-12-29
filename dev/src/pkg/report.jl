@@ -22,6 +22,9 @@ The steps run so far as `name => log path`, in the order they started: what the 
 """
 const STEP_LOGS = Pair{String,String}[]
 
+"True while a stage shows the time of each of its steps (the trace stage: its units)."
+const STEP_TERMINAL = Ref(false)
+
 """
 The file `<work>/history.tsv` that keeps the report lines (`R<TAB>line`) and steps
 (`S<TAB>name<TAB>log`) of every run of one work folder, so that the build log of a resumed
@@ -155,7 +158,7 @@ function step(name::AbstractString, f; top::Bool = false, pattern = PROBLEM_LINE
         (mem *= ", " * monitor_text(mfig, mon.period))
     line = string(top ? "" : "  ", rpad(name, top ? 10 : 36), ok ? " ok    " : " FAIL  ",
         lpad(round(time() - t0; digits = 1), 8), " s", mem)
-    note(line; terminal = top || !ok)
+    note(line; terminal = top || !ok || STEP_TERMINAL[])
     if !ok
         for l in problems(path, pattern)
             note("      " * l; terminal = true)

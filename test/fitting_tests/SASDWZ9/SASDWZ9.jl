@@ -55,7 +55,7 @@ iPepsiFit = Float64.(raw[:, 4])   # Pepsi-SAXS's own fitted curve, for the compa
 # (Shih et al. 2022, J. Appl. Crystallogr. 55:340-352, cited as ref. 62 in
 # the paper for the beamline itself).
 
-const PH, σ_PH = 6.8, PH_METER_SIGMA
+const PH, σ_pH = 6.8, PH_METER_SIGMA
 
 # ≈ 15000 eV, from SASBDB's stated 0.08266 nm wavelength
 const ENERGY_EV     = HC_EV_ANGSTROM / 0.8266
@@ -85,7 +85,7 @@ const SERF1A_MOLARITY_σ = MOLARITY_REL_SIGMA * SERF1A_MOLARITY   # σ not state
 # Phys. Chem. Ref. Data 31, 231, DOI 10.1063/1.1416902; 7.198, ΔH 3.6 kJ/mol, ΔCp −230
 # J/K/mol) at 22 °C (pH set at room temperature), Davies-corrected at I ≈ 0.060 M, giving
 # an effective pK2' ≈ 6.93. This replaces the earlier flat pKa2 = 7.2, which ignored ionic
-# strength. σ combines σ_PH, ±3 °C, ±0.02 pK, 30 % of the Davies shift and ±2 % on C.
+# strength. σ combines σ_pH, ±3 °C, ±0.02 pK, 30 % of the Davies shift and ±2 % on C.
 #
 # 0.02% NaN3 (w/v) = 0.2 g/L; MW(NaN3) = 65.01 g/mol => ≈ 3.08 mM.
 #
@@ -138,7 +138,7 @@ function seedSasdwz9()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

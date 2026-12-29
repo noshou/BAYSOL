@@ -7,7 +7,7 @@
           (; libjulia = joinpath("/o", "julia"), private = joinpath("/o", "julia", "julia"))
     @test P.runtime_layout("/o", :macos) == P.runtime_layout("/o", :linux)
     # Windows: every DLL beside the exe, in bin (no RUNPATH, `juliac --relative-rpath` is
-    # refused; Julia looks for the artifact folders in ../share of the folder of libjulia)
+    # refused; Julia looks for the artifact folders in ../part of the folder of libjulia)
     bin = joinpath("/o", "bin")
     @test P.runtime_layout("/o", :windows) == (; libjulia = bin, private = bin)
     @test P.juliac_flags(:windows) == String[]
@@ -75,9 +75,12 @@ end
     @test !("patchelf" in P.py_packages(:windows)) && !("patchelf" in P.py_packages(:macos))
     @test all(p -> p in P.py_packages(:linux), P.py_packages(:windows))
     @test "nuitka==4.3.5" in P.py_packages(:windows)
-    # a C compiler is a Linux and macOS requirement: juliac downloads MinGW-w64 on Windows
-    @test !("gcc" in P.preflight_programs(:windows))
+    # the pytools stage builds oxpy (the oxDNA binding) and
+    # OAT with MinGW-w64 and cmake on Windows, cmake on macOS
+    @test all(in(P.preflight_programs(:windows)), ("gcc", "g++", "cmake", "mingw32-make"))
     @test "gcc" in P.preflight_programs(:linux) && "gcc" in P.preflight_programs(:macos)
+    @test "cmake" in P.preflight_programs(:macos)
+    @test !("cmake" in P.preflight_programs(:linux))
     mktempdir() do d
         bin = mkpath(joinpath(d, ".bin"))
         write(joinpath(bin, "esbuild"), "#!/bin/sh")
@@ -372,7 +375,48 @@ end
         write(joinpath(results, "test", "fitting_tests", "A", "res.xlsx"), "")
         @test !P.fit_pending(fits, results, "A")            # both: done
         @test P.fit_pending(fits, results, "B")
+        # a fit of another job (a trace part): marker and `.part`, and no workbook
+        write(joinpath(fits, "B.done"), "")
+        @test P.fit_pending(fits, results, "B")
+        write(joinpath(fits, "B.part"), "")
+        @test !P.fit_pending(fits, results, "B")
+        @test P.fit_pending(fits, results, "C")             # `.part` alone is no marker
+        write(joinpath(fits, "C.part"), "")
+        @test P.fit_pending(fits, results, "C")
     end
+end
+
+@testset "trace parts: the variable, the units and who runs what" begin
+    @test P.trace_part(Dict{String,String}()) === nothing
+    @test P.trace_part(Dict("BAYSOL_TRACE_PART" => "2/4")) == (2, 4)
+    for bad in ("0/4", "5/4", "2", "a/b", "2/0", "1/2/3", " 1/2")
+        @test_throws Exception P.trace_part(Dict("BAYSOL_TRACE_PART" => bad))
+    end
+    # the parts of the same units are the same in every job, and each unit is in one
+    units = [("a", 5.0), ("b", 3.0), ("c", 3.0), ("d", 1.0), ("e", 1.0)]
+    owner = P.split_units(units, 2)
+    @test owner == P.split_units(reverse(units), 2)
+    @test sort(collect(keys(owner))) == ["a", "b", "c", "d", "e"]
+    load = [sum(s for (n, s) in units if owner[n] == k) for k in 1:2]
+    @test abs(load[1] - load[2]) <= 2.0
+    @test P.split_units(units, 1) == Dict(n => 1 for (n, _) in units)
+    # the real units: every one is in exactly one part, except the workload fits
+    real = P.trace_units()
+    names = first.(real)
+    @test length(unique(names)) == length(names)
+    @test "cli run SASDVA2" in names && "tui run SASDVA2" in names
+    @test "scaffold run" in names && "output variants" in names
+    @test any(startswith("tui test "), names) && any(startswith("fit "), names)
+    parts = [P.part_owner((k, P.TRACE_PARTS); units = real) for k in 1:P.TRACE_PARTS]
+    everywhere = Set("fit $id" for id in P.WORKLOAD)
+    for n in names
+        @test count(f -> f(n), parts) == (n in everywhere ? P.TRACE_PARTS : 1)
+    end
+    # the two slow project runs are in two parts, so neither waits for the other
+    @test findfirst(f -> f("cli run SASDVA2"), parts) !=
+          findfirst(f -> f("tui run SASDVA2"), parts)
+    @test_throws ArgumentError parts[1]("not a unit")
+    @test P.part_owner(nothing)("anything")
 end
 
 @testset "trace fits: a failed fit fails the stage unless its c1 saturated" begin

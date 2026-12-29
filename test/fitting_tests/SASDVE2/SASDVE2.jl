@@ -95,7 +95,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH = 7.0, PH_METER_SIGMA   # SASBDB: pH 7.0 (no pH uncertainty stated)
+const PH, σ_pH = 7.0, PH_METER_SIGMA   # SASBDB: pH 7.0 (no pH uncertainty stated)
 
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.34   # ≈ 9252 eV, from SASBDB's wavelength 1.34 Å
 const TEMPERATURE_C = 20.0   # SASBDB cell temperature (storage 23.0 °C)
@@ -119,7 +119,7 @@ const TEMPERATURE_C = 20.0   # SASBDB cell temperature (storage 23.0 °C)
 # no separate "sodium" entry). Without the activity correction x would be 0.382 (38.2 mM
 # Na₂HPO₄), so the correction matters at this ionic strength; Davies is at the edge of its
 # range there and PEG changes the activities, so σ is 10 mM for each species (a pH shift of
-# ±0.1 would move the split by about ±0.05 M; σ_PH enters the model separately).
+# ±0.1 would move the split by about ±0.05 M; σ_pH enters the model separately).
 # The pH is taken as set at the 20 °C measurement temperature.
 #
 # PEG: SASBDB says "10 % (w/v) PEG 2000 (w/v)" and states that this is the final
@@ -179,7 +179,7 @@ function seedSasdve2()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

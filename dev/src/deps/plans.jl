@@ -228,16 +228,33 @@ const ITEMS = Item[
                 route = "tar is part of macOS (bsdtar); the tests use GNU tar options",
             ),
             linux = pkg_plan(os, "tar"))),
-    Item("gcc", "a C compiler (`bysl pkg` preflight; juliac links with it)", true,
+    Item("gcc",
+        "a C compiler (`bysl pkg` preflight; juliac links with it; the `pytools` " *
+        "stage builds oxpy and OAT with it, on Windows with MinGW-w64: `g++` and " *
+        "`mingw32-make` too)", true,
         () -> detect_program("gcc"; version = ("--version",),
-            hints = joinpath.(program_files(), "mingw64", "bin")),
+            hints = Platform.tool_dirs()),
         os -> per(os;
             windows = pkg_plan(os, "gcc";
-                route = "MinGW-w64 gcc; open a new shell afterwards so the PATH is updated",
+                route = "MinGW-w64 (UCRT) with MSYS2, no administrator rights: " *
+                        "`C:\\msys64\\usr\\bin\\pacman -S --needed " *
+                        "mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-make " *
+                        "mingw-w64-ucrt-x86_64-cmake`; the build finds " *
+                        "`C:\\msys64\\ucrt64\\bin` by itself, no PATH change",
             ),
             macos = Plan(; commands = [["xcode-select", "--install"]],
                 route = "the command line tools; gcc is Apple's clang"),
             linux = pkg_plan(os, "gcc"))),
+    Item("cmake", "cmake (the `pytools` stage of `bysl pkg` builds oxpy with it)", true,
+        () -> detect_program("cmake"; version = ("--version",),
+            hints = Platform.tool_dirs()),
+        os -> per(os;
+            windows = pkg_plan(os, "cmake";
+                route = "or with MSYS2 (see the gcc item): " *
+                        "`pacman -S mingw-w64-ucrt-x86_64-cmake`",
+            ),
+            macos = pkg_plan(os, "cmake"));
+        oses = [:windows, :macos]),
     Item("llvm-strip",
         "LLVM's strip, the one strip tool of `bysl pkg` (the preflight " *
         "stops without it)", true,

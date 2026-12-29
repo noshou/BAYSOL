@@ -55,7 +55,7 @@ checkQAngstrom(qvals)
 # in the file header), a Pepsi-SAXS-style output whose header ("Convex: Concave: Inner:")
 # is the depositor's own contrast tool, as in SASDU29.
 
-const PH, σ_PH = 6.5, PH_METER_SIGMA
+const PH, σ_pH = 6.5, PH_METER_SIGMA
 
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.23981   # ≈ 10000 eV, from the stated 0.123981 nm
 const TEMPERATURE_C = 20.0                    # 20 °C, SASBDB (cell)
@@ -67,7 +67,7 @@ const TEMPERATURE_C = 20.0                    # 20 °C, SASBDB (cell)
 # (22 ± 3 °C), which fixes the counter-ion amount whatever the measurement temperature.
 # pK(T) from Goldberg, Kishore & Lennen 2002 (J. Phys. Chem. Ref. Data 31, 231, DOI
 # 10.1063/1.1416902; HEPES 7.564, ΔH 21.0 kJ/mol); the fraction is Davies-corrected at
-# I ≈ 0.102 M. σ combines σ_PH, ±3 °C, ±0.02 pK, 30 % of the Davies shift, and ±2 % on C.
+# I ≈ 0.102 M. σ combines σ_pH, ±3 °C, ±0.02 pK, 30 % of the Davies shift, and ±2 % on C.
 # Only the counter-ion is modelled; the volume change of the buffer's own (de)protonation
 # is not. Titrant: not stated; NaOH for Good's buffers.
 const SOLUTES = Solute[
@@ -112,7 +112,7 @@ function seedSasdk94Fit1()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

@@ -84,6 +84,30 @@ export function readJson<T>(file: string, fallback: T): unknown | T {
 }
 
 /**
+ * Reads the JSON value of a file and says why it cannot be used. A damaged file is
+ * reported, never replaced by a default.
+ *
+ * @returns `undefined` when there is no file. Otherwise `{ value }` when the file is
+ *     read and parsed, or `{ problem }` with `could not be read` or `not valid JSON`.
+ */
+export function checkJsonFile(
+    file: string,
+): { value: unknown } | { problem: string } | undefined {
+    if (!isFile(file)) return undefined
+    let text: string
+    try {
+        text = readFileSync(file, "utf-8")
+    } catch {
+        return { problem: "could not be read" }
+    }
+    try {
+        return { value: parseJson(text) }
+    } catch {
+        return { problem: "not valid JSON" }
+    }
+}
+
+/**
  * The JSON text of a value as the user's files hold it: two-space indent and a final
  * newline.
  *
@@ -294,6 +318,14 @@ const LOCK_RETRY_MS = 25
 /** A lock nobody has refreshed for this long belongs to a dead process (ms). */
 const LOCK_STALE_MS = 10000
 
+/**
+ * The error codes that mean "another copy holds the lock now". `ELOCKED` is the library's
+ * own. On Windows the folder of a lock that another copy just released can stay for a
+ * moment as "delete pending": `mkdir` or `stat` then fails with `EPERM`, `EACCES` or
+ * `EBUSY`. All four are retried until the wait ends.
+ */
+const LOCK_BUSY_CODES = new Set(["ELOCKED", "EPERM", "EACCES", "EBUSY"])
+
 /** What [[withFileLock]] sleeps on: a cell nobody ever changes. */
 const sleepCell = new Int32Array(new SharedArrayBuffer(4))
 
@@ -342,8 +374,11 @@ function acquireLock(file: string, options: FolderOptions): () => void {
         try {
             return lockSync(file, { realpath: false, stale: LOCK_STALE_MS })
         } catch (error) {
-            if ((error as { code?: string }).code !== "ELOCKED") throw error
-            if (Date.now() >= deadline) throw new FileInUseError(file)
+            const code = (error as { code?: string }).code
+            if (code === undefined || !LOCK_BUSY_CODES.has(code)) throw error
+            if (Date.now() >= deadline) {
+                throw code === "ELOCKED" ? new FileInUseError(file) : error
+            }
             sleepSync(LOCK_RETRY_MS)
         }
     }
@@ -492,13 +527,37 @@ export const DATA_EXTENSIONS: readonly string[] = [
     "rad", "saxs",
 ]
 
-/** The pickers by kind: models (several `.cif`/`.pdb`), the buffer's sequence file (ONE,
- * FASTA or FASTQ) and a project's measured curve (ONE text file or `.xlsx`). */
+/** The extensions of an oxDNA configuration or trajectory (Julia's rule). */
+export const CONFIGURATION_EXTENSIONS: readonly string[] = ["dat", "oxdna", "conf"]
+
+/**
+ * The extensions a model file may have (lower case, no dot; Julia's rule): a structure
+ * (`.cif`, `.pdb`), a scaffold file, or an oxDNA configuration, whose `.top` file is taken
+ * from beside it.
+ */
+export const MODEL_EXTENSIONS: readonly string[] = [
+    "cif",
+    "pdb",
+    "json",
+    "sc",
+    "scadnano",
+    "cndo",
+    "rpoly",
+    "ma",
+    "dnajson",
+    "lammps",
+    "lmp",
+    "xyz",
+    ...CONFIGURATION_EXTENSIONS,
+]
+
+/** The pickers by kind: models (several of [[MODEL_EXTENSIONS]]), the buffer's sequence
+ * file (ONE, FASTA or FASTQ) and a project's measured curve (ONE text file or `.xlsx`). */
 const pickerSpecs = {
     structure: {
         title: "Choose models",
-        label: "Structure files",
-        exts: ["cif", "pdb"],
+        label: "Structure and scaffold files",
+        exts: [...MODEL_EXTENSIONS],
         multiple: true,
     },
     sequence: {

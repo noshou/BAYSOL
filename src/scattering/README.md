@@ -46,7 +46,7 @@ Each displaced-solvent dummy of volume `V_j` is a Gaussian whose Fourier transfo
 F_j(q;c1Factor)=V_j e^{-q^2V_j^{2/3}/4\pi}\cdot c1Factor^3\exp\!\Big(-q^2\frac{(c1Factor^2-1)V_j^{2/3}}{4\pi}\Big)
 ```
 
-CRYSOL replaces `V_j^{2/3}` in the second factor by one common value `(4π/3)^{2/3} r_m²`, which moves it out of the atom sum and gives the envelope `excludedVolumeFactor`:
+CRYSOL (Svergun et al. (1995), [doi:10.1107/s0021889895007047](https://doi.org/10.1107/s0021889895007047)) replaces `V_j^{2/3}` in the second factor by one common value `(4π/3)^{2/3} r_m²`, which moves it out of the atom sum and gives the envelope `excludedVolumeFactor`:
 
 ```math
 g(q;c1Factor)=c1Factor^3\exp\!\big(-q^2 (c1Factor^2-1)\,\kappa_{EV}\, rM^2\big),\qquad

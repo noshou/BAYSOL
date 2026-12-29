@@ -4,7 +4,8 @@ include(joinpath(@__DIR__, "..", "testsetup.jl"))
 
 using BAYSOL: Geometry
 using BAYSOL.Geometry: sasa
-using BAYSOL.Geometry: SHELL_MIN_POINTS, SHELL_SAMPLE, PROBE_RADIUS, SASA_N_OCC
+using BAYSOL.Geometry:
+    SHELL_MIN_POINTS, SHELL_SURFACE_DIRS, PROBE_RADIUS, SASA_EARLY_EXIT_DIRS
 using BAYSOL.Geometry: blocked
 using BAYSOL.MolecularStructure: MolecularStructure
 
@@ -36,7 +37,7 @@ sasaTotal(mol; kwargs...) = sum(Geometry.sasa(mol; kwargs...)[2])
 
 """
 Relative tolerance on the analytic two-sphere-cap area. The cloud samples
-`SHELL_SAMPLE` = 256 quasi-random directions per atom; the measured worst error
+`SHELL_SURFACE_DIRS` = 256 quasi-random directions per atom; the measured worst error
 over the eight separations below is 0.92 %, so 3 % leaves ~3x headroom.
 """
 const SASA_CAP_RTOL = 0.03
@@ -52,9 +53,9 @@ Exposed area of one of two equal spheres of expanded radius ρ whose centres are
 sasaCapExposed(ρ, d) = 4π * ρ^2 - 2π * ρ * (ρ - d / 2)
 
 """
-Most accessible area the witness pass (`SASA_N_OCC`) may lose: the shell
+Most accessible area the witness pass (`SASA_EARLY_EXIT_DIRS`) may lose: the shell
 sampling's own measured worst error on the analytic two-sphere cap below (0.92 %), the
-budget `SASA_N_OCC` was chosen against.
+budget `SASA_EARLY_EXIT_DIRS` was chosen against.
 """
 const SASA_WITNESS_LOSS_MAX = 0.0092
 
@@ -233,7 +234,7 @@ const SASA_WITNESS_LOSS_MAX = 0.0092
         # both atoms are coincident; the larger engulfs the smaller, so at most
         # one atom's worth of points can survive
         @test size(pc, 2) == length(ac)
-        @test size(pc, 2) ≤ SHELL_SAMPLE
+        @test size(pc, 2) ≤ SHELL_SURFACE_DIRS
 
         # Total cloud area tracks the analytic exposed area of two overlapping
         # equal spheres (radius 1.5 + probe, centres 2.0 apart).
@@ -275,7 +276,7 @@ const SASA_WITNESS_LOSS_MAX = 0.0092
         rads = MolecularStructure.radii(m)
         rmax = MolecularStructure.rMax(m)
         tree = MolecularStructure.neighbourTree(m)
-        pmap = BAYSOL.Geometry.plasticPoints(SHELL_SAMPLE)
+        pmap = BAYSOL.Geometry.plasticPoints(SHELL_SURFACE_DIRS)
 
         # reference: every direction through the per-point `blocked` test
         refCounts = map(axes(xyz, 2)) do i
@@ -287,8 +288,8 @@ const SASA_WITNESS_LOSS_MAX = 0.0092
                         (xyz[1, i] + ρ * u[1], xyz[2, i] + ρ * u[2], xyz[3, i] + ρ * u[3]),
                         cand, xyz, rads, probe, i), pmap)
         end
-        @test any(==(0), refCounts) && any(==(SHELL_SAMPLE), refCounts) &&
-              any(c -> 0 < c < SHELL_SAMPLE, refCounts)
+        @test any(==(0), refCounts) && any(==(SHELL_SURFACE_DIRS), refCounts) &&
+              any(c -> 0 < c < SHELL_SURFACE_DIRS, refCounts)
 
         # witness pass off (nOcc = nPts): exactly the reference
         _, _, _, c0 = Geometry._sasaLoop(
@@ -298,13 +299,13 @@ const SASA_WITNESS_LOSS_MAX = 0.0092
             rmax,
             pmap,
             probe,
-            SHELL_SAMPLE,
-            SHELL_SAMPLE,
+            SHELL_SURFACE_DIRS,
+            SHELL_SURFACE_DIRS,
         )
         @test c0 == refCounts
 
-        # witness pass on: an atom bails iff none of its first SASA_N_OCC directions is
-        # open, and every other atom is unchanged
+        # witness pass on: an atom bails iff none of its first SASA_EARLY_EXIT_DIRS
+        # directions is open, and every other atom is unchanged
         _, _, _, c1 = Geometry._sasaLoop(
             tree,
             xyz,
@@ -312,8 +313,8 @@ const SASA_WITNESS_LOSS_MAX = 0.0092
             rmax,
             pmap,
             probe,
-            SHELL_SAMPLE,
-            SASA_N_OCC,
+            SHELL_SURFACE_DIRS,
+            SASA_EARLY_EXIT_DIRS,
         )
         for i in axes(xyz, 2)
             ρ = rads[i] + probe
@@ -322,7 +323,7 @@ const SASA_WITNESS_LOSS_MAX = 0.0092
                 u ->
                     !blocked(
                         (xyz[1, i] + ρ * u[1], xyz[2, i] + ρ * u[2], xyz[3, i] + ρ * u[3]),
-                        cand, xyz, rads, probe, i), pmap[1:SASA_N_OCC])
+                        cand, xyz, rads, probe, i), pmap[1:SASA_EARLY_EXIT_DIRS])
             @test c1[i] == (openPrefix ? refCounts[i] : 0)
         end
     end
@@ -331,11 +332,11 @@ const SASA_WITNESS_LOSS_MAX = 0.0092
         # One large atom (r = 2.0, 3.48 = largest on file, 5.0) on the face of a dense
         # lattice, swept through the depths where only a sliver of it is exposed: the
         # regime where an exposed atom can have no open point among its first
-        # SASA_N_OCC directions and bail. Compares every case against the pass turned
-        # off (nOcc = nPts) and logs the lost area. (`surfaceAtomCases`,
+        # SASA_EARLY_EXIT_DIRS directions and bail. Compares every case against the
+        # pass turned off (nOcc = nPts) and logs the lost area. (`surfaceAtomCases`,
         # `jitteredLattice` come from test/unit-tests/geometry.jl.)
         probe = 1.4
-        pmap = BAYSOL.Geometry.plasticPoints(SHELL_SAMPLE)
+        pmap = BAYSOL.Geometry.plasticPoints(SHELL_SURFACE_DIRS)
         # large atom's area, pass off / on
         area = Dict(r => [0.0, 0.0] for (_, r) in SURFACE_ATOM_RADII)
         # exposed, sliver (≤ 5 %), bailed cases
@@ -348,16 +349,18 @@ const SASA_WITNESS_LOSS_MAX = 0.0092
             rads          = MolecularStructure.radii(m)
             rmax          = MolecularStructure.rMax(m)
             tree          = MolecularStructure.neighbourTree(m)
-            args          = (tree, xyz, rads, rmax, pmap, probe, SHELL_SAMPLE)
-            _, _, _, cOff = Geometry._sasaLoop(args..., SHELL_SAMPLE)
-            _, _, _, cOn  = Geometry._sasaLoop(args..., SASA_N_OCC)
-            w             = [4π * (r + probe)^2 / SHELL_SAMPLE for r in rads]
+            args          = (tree, xyz, rads, rmax, pmap, probe, SHELL_SURFACE_DIRS)
+            _, _, _, cOff = Geometry._sasaLoop(args..., SHELL_SURFACE_DIRS)
+            _, _, _, cOn  = Geometry._sasaLoop(args..., SASA_EARLY_EXIT_DIRS)
+            w             = [4π * (r + probe)^2 / SHELL_SURFACE_DIRS for r in rads]
 
             # the pass only ever drops a whole atom, and only one whose true exposure is
-            # within the rule-of-three bound of SASA_N_OCC
+            # within the rule-of-three bound of SASA_EARLY_EXIT_DIRS
             @test all(i -> cOn[i] == cOff[i] || cOn[i] == 0, eachindex(cOn))
             @test all(
-                i -> cOn[i] == cOff[i] || cOff[i] / SHELL_SAMPLE ≤ 3 / SASA_N_OCC,
+                i ->
+                    cOn[i] == cOff[i] ||
+                    cOff[i] / SHELL_SURFACE_DIRS ≤ 3 / SASA_EARLY_EXIT_DIRS,
                 eachindex(cOn),
             )
 
@@ -368,7 +371,7 @@ const SASA_WITNESS_LOSS_MAX = 0.0092
             a[1] += cOff[end] * w[end]
             a[2] += cOn[end] * w[end]
             cOff[end] > 0 && (n[1] += 1)
-            0 < cOff[end] ≤ 0.05 * SHELL_SAMPLE && (n[2] += 1)
+            0 < cOff[end] ≤ 0.05 * SHELL_SURFACE_DIRS && (n[2] += 1)
             cOff[end] > 0 && cOn[end] == 0 && (n[3] += 1)
         end
         for (_, r) in SURFACE_ATOM_RADII
@@ -411,8 +414,9 @@ const SASA_WITNESS_LOSS_MAX = 0.0092
         # every keyword at its constant is the default
         same = Geometry.sasa(
             m; shellAreaPerPoint = Geometry.SHELL_AREA_PER_POINT,
-            shellMinPoints = SHELL_MIN_POINTS, shellSample = SHELL_SAMPLE,
-            sasaNOcc = SASA_N_OCC, beadRayRange = Geometry.BEAD_RAY_RANGE,
+            shellMinPoints = SHELL_MIN_POINTS, shellSurfaceDirs = SHELL_SURFACE_DIRS,
+            sasaEarlyExitDirs = SASA_EARLY_EXIT_DIRS,
+            beadRayRange = Geometry.BEAD_RAY_RANGE,
             beadRayDirs = Geometry.BEAD_RAY_DIRS,
         )
         @test same == base
@@ -425,10 +429,10 @@ const SASA_WITNESS_LOSS_MAX = 0.0092
             Geometry.sasa(m; shellAreaPerPoint = 1e6, shellMinPoints = 70),
         ) ==
               70
-        # the directions per atom, and the witness pass (off at sasaNOcc == shellSample:
-        # it can only add area)
-        @test Geometry.sasa(m; shellSample = 128)[1] != base[1]
-        full = Geometry.sasa(m; sasaNOcc = SHELL_SAMPLE)
+        # the directions per atom, and the witness pass (off at
+        # sasaEarlyExitDirs == shellSurfaceDirs: it can only add area)
+        @test Geometry.sasa(m; shellSurfaceDirs = 128)[1] != base[1]
+        full = Geometry.sasa(m; sasaEarlyExitDirs = SHELL_SURFACE_DIRS)
         @test sum(full[2]) ≥ sum(base[2]) - 1e-9
         # no bead has a neighbour within a vanishing range: all are open surface
         @test all(==(Geometry.CONVEX), Geometry.sasa(m; beadRayRange = 1e-3)[3])
@@ -436,7 +440,8 @@ const SASA_WITNESS_LOSS_MAX = 0.0092
         # the limits of the settings
         for bad in (
             (; shellAreaPerPoint = 0.0), (; shellMinPoints = 0),
-            (; shellSample = 0), (; sasaNOcc = SHELL_SAMPLE + 1), (; sasaNOcc = 0),
+            (; shellSurfaceDirs = 0), (; sasaEarlyExitDirs = SHELL_SURFACE_DIRS + 1),
+            (; sasaEarlyExitDirs = 0),
             (; beadRayRange = 0.0), (; beadRayDirs = 0),
         )
             @test_throws DomainError Geometry.sasa(m; bad...)

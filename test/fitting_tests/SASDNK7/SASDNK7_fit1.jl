@@ -45,7 +45,7 @@ checkQAngstrom(qvals)
 #             with 249 hydrogens, plus two K⁺ ions as HETATM residues "K" (residues 30 and
 #             31; 718 atoms in all); deposited with the CRYSOL fit1 (χ² 1.391)
 
-const PH, σ_PH = 8.0, PH_METER_SIGMA
+const PH, σ_pH = 8.0, PH_METER_SIGMA
 
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.5   # ≈ 8265.6 eV, from the stated 0.15 nm
 const TEMPERATURE_C = 25.0                   # 25 °C, SASBDB
@@ -57,7 +57,7 @@ const TEMPERATURE_C = 25.0                   # 25 °C, SASBDB
 # 47.45 kJ/mol). The pH is taken as set at room temperature (22 ± 3 °C), which fixes the
 # counter-ion amount whatever the measurement temperature. pK(T) from Goldberg, Kishore &
 # Lennen 2002 (J. Phys. Chem. Ref. Data 31, 231, DOI 10.1063/1.1416902) pK/ΔH/ΔCp; the
-# fraction is Davies-corrected at I ≈ 0.062 M. σ combines σ_PH, ±3 °C, ±0.02 pK, 30 % of
+# fraction is Davies-corrected at I ≈ 0.062 M. σ combines σ_pH, ±3 °C, ±0.02 pK, 30 % of
 # the Davies shift, and ±2 % on C. Only the counter-ion is modelled; the volume change of
 # the buffer's own (de)protonation is not. Titrant: not stated; HCl for amine bases (Tris,
 # imidazole, histidine), NaOH for Good's buffers.
@@ -108,7 +108,7 @@ function seedSasdnk7Fit1()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

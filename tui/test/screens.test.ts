@@ -178,11 +178,11 @@ test("a tuple is one line of comma-separated parts, checked as a whole", () => {
     assert.deepEqual(parseSetting(size, "80, .5"), {
         error: "height: a whole number, please",
     })
-    const band = def("PLOT_COLOUR_BAND")
-    assert.deepEqual(parseSetting(band, "Red, 0.5"), { value: ["red", 0.5] })
-    assert.deepEqual(parseSetting(band, "#00FF00, 0.5"), { value: ["#00FF00", 0.5] })
+    const hist = def("PLOT_COLOUR_HIST")
+    assert.deepEqual(parseSetting(hist, "Red, 0.5"), { value: ["red", 0.5] })
+    assert.deepEqual(parseSetting(hist, "#00FF00, 0.5"), { value: ["#00FF00", 0.5] })
     // the colour must exist (the opacity rule is checked at the save)
-    assert.ok("error" in parseSetting(band, "nocolour, 0.5"))
+    assert.ok("error" in parseSetting(hist, "nocolour, 0.5"))
 })
 
 test("optional numbers: blank, auto or none is not given", () => {
@@ -223,7 +223,7 @@ test("ranges are lo-hi pairs separated by commas; none or blank is no range", ()
 })
 
 test("chains are letters or digits, split by commas, spaces or nothing", () => {
-    const c = def("CHAINS")
+    const c = def("STRUCTURE_CHAINS")
     for (const text of ["A B", "A,B", "AB", " A , B ", "A, B"])
         assert.deepEqual(parseSetting(c, text), { value: ["A", "B"] }, text)
     assert.deepEqual(parseSetting(c, "Ab"), { value: ["A", "b"] })
@@ -240,40 +240,39 @@ test("chains are letters or digits, split by commas, spaces or nothing", () => {
 test("a tuple with a colour part is edited part by part and checked as a whole", () => {
     for (const name of [
         "PLOT_COLOUR_ERRORBAR",
-        "PLOT_COLOUR_BAND",
         "PLOT_COLOUR_BAND_RESID",
         "PLOT_COLOUR_HIST",
     ])
         assert.ok(hasColourPart(def(name)), name)
     for (const name of ["PLOT_WIDTH_HEIGHT_CM", "PLOT_PREVIEW_SIZE", "N_ADAPT"])
         assert.ok(!hasColourPart(def(name)), name)
-    const band = def("PLOT_COLOUR_BAND")
-    assert.deepEqual(tupleParts(band, ["darkorange", 0.15]), ["darkorange", 0.15])
+    const hist = def("PLOT_COLOUR_HIST")
+    assert.deepEqual(tupleParts(hist, ["darkorange", 0.6]), ["darkorange", 0.6])
     // the colour part is a name, a code or a notation; the other part a number
-    assert.deepEqual(finishTuple(band, ["Sky Blue", 0.5]), { value: ["skyblue", 0.5] })
-    assert.deepEqual(finishTuple(band, ["#0AF", 1]), { value: ["#0AF", 1] })
-    assert.deepEqual(finishTuple(band, ["nocolour", 0.5]), {
+    assert.deepEqual(finishTuple(hist, ["Sky Blue", 0.5]), { value: ["skyblue", 0.5] })
+    assert.deepEqual(finishTuple(hist, ["#0AF", 1]), { value: ["#0AF", 1] })
+    assert.deepEqual(finishTuple(hist, ["nocolour", 0.5]), {
         error: "a part must be a colour",
     })
     // a colour Julia does not read by name is kept as #rrggbb
-    assert.deepEqual(finishTuple(band, ["nunavut yellow", 0.5]), {
+    assert.deepEqual(finishTuple(hist, ["nunavut yellow", 0.5]), {
         value: ["#e7a615", 0.5],
     })
     assert.deepEqual(parsePart("float", "0.25"), { value: 0.25 })
     assert.ok("error" in parsePart("float", "x"))
     assert.ok("error" in parsePart("int", "0.5"))
     // the stored shape is unchanged: an array of [colour, number]
-    assert.ok(Array.isArray(tupleOf(band, ["red", 0.3])))
+    assert.ok(Array.isArray(tupleOf(hist, ["red", 0.3])))
     assert.deepEqual(tupleOf(def("PLOT_PREVIEW_SIZE"), [70, 18]), { width: 70, height: 18 })
 })
 
 test("valueText and swatchColour", () => {
     assert.equal(valueText(def("FIGURES_FORMATS"), ["pdf", "png"]), "pdf png")
     assert.equal(valueText(def("PLOT_PREVIEW_SIZE"), { width: 70, height: 18 }), "70, 18")
-    const band = def("PLOT_COLOUR_BAND")
-    assert.equal(valueText(band, ["darkorange", 0.15]), "darkorange, 0.15")
+    const hist = def("PLOT_COLOUR_HIST")
+    assert.equal(valueText(hist, ["darkorange", 0.6]), "darkorange, 0.6")
     assert.equal(valueText(def("N_ADAPT"), 1000), "1000")
-    assert.equal(swatchColour(def("PLOT_COLOUR_BAND"), ["darkorange", 0.15]), "darkorange")
+    assert.equal(swatchColour(def("PLOT_COLOUR_HIST"), ["darkorange", 0.6]), "darkorange")
     assert.equal(swatchColour(def("N_ADAPT"), 1000), undefined)
 })
 

@@ -68,7 +68,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH      = 7.5, PH_METER_SIGMA
+const PH, σ_pH      = 7.5, PH_METER_SIGMA
 const ENERGY_EV     = HC_EV_ANGSTROM / 0.99   # wavelength 0.99 Å
 const TEMPERATURE_C = 20.0
 
@@ -139,7 +139,7 @@ function seedSasdhm8(run)
 
     s = BAYSOL.seedModel(
         LocalPathSource(joinpath(_FIXTURE_DIR, run.pdb)), ENERGY_EV, qFit, iFit,
-        σ_fit, PH, σ_PH, SOLUTES;
+        σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

@@ -8,11 +8,11 @@
 # `BulkElectronDensity` internal dispatch surface (`_common2target`, backend markers).
 #
 # Data provenance for every hardcoded number below: `_ρₑ_w` reference values
-# are a re-derivation of the published Kell (1975) density equation plus the same
-# ideal mass-density -> electron-density conversion BulkElectronDensity uses. Protein
-# values are hand-derived closed forms from `protein/protein.json`/
-# `protein/ionization.json` (Lee et al. 2008, DOI 10.1016/j.bpc.2008.02.009) as they
-# stood when this file was written.
+# are a re-derivation of the published Kell (1975) density equation
+# (doi:10.1021/je60064a005) plus the same ideal mass-density -> electron-density
+# conversion BulkElectronDensity uses. Protein values are hand-derived closed
+# forms from `protein/protein.json`/`protein/ionization.json` (Lee et al. (2008),
+# doi:10.1016/j.bpc.2008.02.009) as they stood when this file was written.
 
 include(joinpath(@__DIR__, "..", "testsetup.jl"))
 
@@ -54,9 +54,9 @@ end
             (100.0, 0.3203616422488662, 6.685596639472695e-6),
             (150.0, 0.30647748126647417, 6.6855966394726945e-6),
         ]
-        for (t, ρe_expected, uExpected) in ref
+        for (t, ρₑ_expected, uExpected) in ref
             ρe, u = IFACE._ρₑ_w(t)
-            @test close_(ρe, ρe_expected; atol = 1e-3 * DEFAULT_ATOL)
+            @test close_(ρe, ρₑ_expected; atol = 1e-3 * DEFAULT_ATOL)
             @test close_(u, uExpected; atol = 1e-6 * DEFAULT_ATOL)
         end
     end
@@ -73,15 +73,15 @@ end
     end
 
     @testset "_ρₑ_w: density maximum near 3.98 C" begin
-        ρe_0  = IFACE._ρₑ_w(0.0)[1]
-        ρe_4  = IFACE._ρₑ_w(3.984)[1]
-        ρe_10 = IFACE._ρₑ_w(10.0)[1]
-        @test ρe_4 > ρe_0
-        @test ρe_4 > ρe_10
+        ρₑ_0  = IFACE._ρₑ_w(0.0)[1]
+        ρₑ_4  = IFACE._ρₑ_w(3.984)[1]
+        ρₑ_10 = IFACE._ρₑ_w(10.0)[1]
+        @test ρₑ_4 > ρₑ_0
+        @test ρₑ_4 > ρₑ_10
         # monotonically decreasing above the maximum, matching the real
         # density curve out to the boiling point and beyond (the equation is
         # only nominally valid to 150 C at 1 atm, but is still smooth there).
-        prev = ρe_4
+        prev = ρₑ_4
         for t in 5.0:5.0:150.0
             cur = IFACE._ρₑ_w(t)[1]
             @test cur < prev
@@ -126,7 +126,8 @@ end
 
     @testset "ϕ°(pH, seq): non-ionizable single/short sequences are pH-independent" begin
         # G contributes nothing beyond the shared backbone (its own V0/e are 0
-        # by Lee et al.'s glycine-relative convention); A is a simple
+        # by the glycine-relative convention of Lee et al. (2008),
+        # doi:10.1016/j.bpc.2008.02.009); A is a simple
         # non-ionizable side chain. Every residue adds one backbone unit
         # (37.4 cm3/mol, 30 e); the chain adds one water's worth of electrons
         # (10 e) exactly once, regardless of length.
@@ -387,7 +388,7 @@ end
         @test P("PEG n=22")[2] ≈ 19.24 + 36.73 * 22
         @test P("PEG n=22")[1] == 24 * 22 + 10
         @test_throws ArgumentError P("PEG n=1")
-        # Senkow et al. 2002 (10.1039/b204404h): L64 2560, F68 7121, L35 1678 at 25 °C
+        # Senkow et al. (2002), doi:10.1039/b204404h: L64 2560, F68 7121, L35 1678 at 25 °C
         for (nEO, nPO, v) in ((26, 30, 2560.0), (150, 30, 7121.0), (22, 16, 1678.0))
             Z, V, σ = P("Pluronic nEO=$nEO nPO=$nPO")
             @test abs(V - v) < 2σ
@@ -427,7 +428,8 @@ end
         for (n, v) in ((6, 601.5), (7, 710.0), (8, 803.0))
             @test abs(P("cyclodextrin n=$n")[2] - v) < 2P("cyclodextrin n=$n")[3]
         end
-        # Szymczyk & Taraba 2016: Triton X-114 (7.5 EO) micelle 516.6
+        # Szymczyk and Taraba (2017), doi:10.1016/j.chemphys.2016.11.015:
+        # Triton X-114 (7.5 EO) micelle 516.6
         _, V, σ = P("Triton nEO=7.5")
         @test abs(V - 516.6) < 1e-9 && σ > 0
         @test P("Triton nEO=9.5")[1] == 342
@@ -831,13 +833,13 @@ end
         # V(solution) ~= V0(water) + sum(n_i * V0_i) at infinite dilution. 20 mM Tris +
         # 150 mM NaCl + 1 mM DTT is a realistic, non-trivial SAXS buffer; the whole
         # perturbation on top of 1 L of pure water should be a small, positive number
-        ρe_w25 = IFACE._ρₑ_w(25.0)[1]
+        ρₑ_w25 = IFACE._ρₑ_w(25.0)[1]
         # Invert rho_e_w = AVOGADRO*10/(1e27*v) for v (in "1e-3 m3/mol" units
         # per the source's own comment on that line), then convert to cm3/mol:
         # 1e27*v is in A^3/mol, and 1 A^3 = 1e-24 cm3, so v0_water_cm3_per_mol
         # = (1e27*v) * 1e-24 = 1e3*v = AVOGADRO*10/(1e24*rho_e_w25).
         v0Water =
-            AVOGADRO * WATER_ELECTRONS / (ANGSTROM3_PER_LITER / CM3_PER_LITER * ρe_w25)
+            AVOGADRO * WATER_ELECTRONS / (ANGSTROM3_PER_LITER / CM3_PER_LITER * ρₑ_w25)
         # textbook molar volume of water, ~18.07 cm3/mol
         @test close_(v0Water, 18.0687; atol = 1e-3)
 

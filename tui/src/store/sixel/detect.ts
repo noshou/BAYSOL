@@ -143,12 +143,13 @@ export type DetectStreams = {
  * for up to `timeoutMs`, so call it when no one else reads stdin (before Ink starts, or
  * while it is paused); typed keys that arrive meanwhile are lost.
  *
- * @param timeoutMs - how long to wait for the DA1 reply (default 400 ms).
+ * @param timeoutMs - the longest wait for the DA1 reply (default 1500 ms). A reply that
+ *     comes sooner ends the wait at once, so a fast terminal is not slowed.
  * @param streams - the stdin/stdout pair (default: the process's).
  * @returns the verdict (see [[SixelSupport]]).
  */
 export async function detectSixel(
-    timeoutMs = 400,
+    timeoutMs = 1500,
     streams: DetectStreams = { stdin: process.stdin, stdout: process.stdout },
 ): Promise<SixelSupport> {
     const { stdin, stdout } = streams

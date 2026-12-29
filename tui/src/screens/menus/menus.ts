@@ -15,6 +15,7 @@ export {
 
 export {
     BufferLanding,
+    jumpEntries,
     MainMenu,
     mainMenuSpec,
     ProjectMenu,

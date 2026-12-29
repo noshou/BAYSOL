@@ -200,7 +200,7 @@ export class SettingDef {
  */
 export const runLevelSettings: readonly string[] = [
     "TABLE_SIGFIGS",
-    "FIGURES_TEX",
+    "FIGURES_WRITE_TEX",
     "FIGURES_COMPILE",
     "FIGURES_FORMATS",
     "FIGURES_DPI",

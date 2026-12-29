@@ -1,7 +1,7 @@
 name = "SetupWizard"
 entryfile = "src/setup-wizard.jl"
 uuid = "4b0c7a52-3f0e-4d52-9a6e-6a1f0d2c8e11"
-version = "0.6.1"
+version = "0.7.0"
 
 [deps]
 Downloads = "f43a241f-c20a-4ad4-852c-f6b1247861c6"

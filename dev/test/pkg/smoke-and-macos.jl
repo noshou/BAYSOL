@@ -22,8 +22,11 @@ end
 
 Usage:
     baysol-tui
+
+fuzzy matcher: ready
 "
     @test P.tui_help_ok(help)
+    @test !P.tui_help_ok(replace(help, "ready" => "not available (no file)"))
     @test !P.tui_help_ok("")
     @test !P.tui_help_ok("Usage: only")
     @test !P.tui_help_ok("BAYSOL v0.5.1 and no heading")

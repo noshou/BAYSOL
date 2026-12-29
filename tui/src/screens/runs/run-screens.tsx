@@ -13,6 +13,7 @@ import {
     type RunSession,
     runDisplay,
 } from "../../store/run/run.js"
+import { stageLine } from "../../store/run/stages.js"
 import { Frame } from "../../ui/frame.js"
 import { type LegendItem, legendFor } from "../../ui/grid.js"
 import {
@@ -119,7 +120,7 @@ export function RunScreen({ session }: { session: RunSession }): ReactNode {
 
     const shown = visibleTail(
         view.lines,
-        rows - RUN_PANEL_ROWS,
+        rows - RUN_PANEL_ROWS - (view.stages === undefined ? 0 : 1),
         columns - RUN_PANEL_COLUMNS,
     )
     const legend = ended ? [BACK_LEGEND] : view.phase === "running" ? [ABORT_LEGEND] : []
@@ -135,6 +136,13 @@ export function RunScreen({ session }: { session: RunSession }): ReactNode {
             noteIsError={view.phase === "failed"}
         >
             <Panel flexDirection="column" flexGrow={1} paddingX={1}>
+                {view.stages !== undefined && (
+                    <Box height={1}>
+                        <Text color={theme.mt} wrap="truncate">
+                            {stageLine(view.stages)}
+                        </Text>
+                    </Box>
+                )}
                 {shown.length === 0 ? (
                     <Text color={theme.mt}>{waitingLine(process.env)}</Text>
                 ) : (

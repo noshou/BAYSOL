@@ -112,7 +112,7 @@ end
 # Trees whose entries are named by an identifier (fitting-test and synthetic entry IDs,
 # deposited-data folders), by an outside convention, or not source. They are skipped.
 const NAME_SKIP_DIRS = (
-    "test/fitting_tests", "test/synthetic_tests", "test/fixtures", "test/baselines",
+    "test/fitting_tests", "test/synthetic_tests", "test/fixtures",
     "test/.CondaPkg", "docs/build",
 )
 const NAME_ROOTS = ("src", "dev", "docs", "test", "tui", "setup-wizard")

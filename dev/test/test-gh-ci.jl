@@ -545,10 +545,13 @@ end
         @test occursin("uses: ./.github/workflows/system.yml", block)
     end
     # a system goes on at once: its jobs depend on its own jobs only, not on a matrix
-    @test !occursin("matrix", sys) && !occursin("needs.plan", sys)
-    @test occursin("    needs: build\n", sys) &&
+    # (the one matrix is the four trace parts of a system, not the systems)
+    @test count("matrix:", sys) == 1 && occursin("matrix:\n        part:", sys)
+    @test !occursin("needs.plan", sys)
+    @test occursin("    needs: [build, tools]\n", sys) &&
+          occursin("    needs: [build, tools, trace]\n", sys) &&
           occursin("    needs: [build, continue]\n", sys) &&
-          occursin("    needs: [build, continue, finish]\n", sys)
+          occursin("    needs: [build, trace, continue, finish]\n", sys)
     @test !occursin(r"\n    needs: plan\n(?s:.*)\n  build:", ci)
 end
 
@@ -724,6 +727,7 @@ end
     @test GhCi.system_done("windows-x64", build_only; builds = false)
     @test GhCi.wanted_jobs(["windows-x64"]) ==
           ["windows-x64", "continue windows-x64", "finish windows-x64",
+        "tests windows-x64", "tools windows-x64", ["trace windows-x64 $k" for k in 1:4]...,
         "clean windows-x64"]
     @test GhCi.wanted_jobs(["windows-x64"]; builds = false) == ["windows-x64"]
     rows = GhCi.summary_rows(["windows-x64"], build_only; builds = false)
@@ -868,6 +872,93 @@ end
     status, out = run_tool("gh-ci", "linux-x64", "--fit", "A1", "--seeds", join(0:39, ","),
         "--dry-run")
     @test status == 0
+end
+
+@testset "the tests job runs beside the build and counts for the system" begin
+    # the jobs go through JSON, as `gh run view` gives them
+    as_jobs(js) = JSON3.read(JSON3.write(js))
+    build = job("linux-x64", "completed", "success")
+    later = [job("continue linux-x64", "completed", "skipped"),
+        job("finish linux-x64", "completed", "skipped")]
+    result(tests) = GhCi.build_result(as_jobs(vcat([build], later, tests)), "linux-x64")
+    done(tests) = GhCi.system_done("linux-x64", as_jobs(vcat([build], later, tests)))
+    ok = job("tests linux-x64", "completed", "success")
+    bad = job("tests linux-x64", "completed", "failure";
+        steps = [step("CI run (tools and tests)", "completed", "failure")])
+    # no tests job (a run with its own options), or a skipped one: only the build counts
+    @test result([]) == "ok" && done([])
+    @test result([job("tests linux-x64", "completed", "skipped")]) == "ok"
+    @test result([ok]) == "ok" && done([ok])
+    # a failed test fails the system, whatever the build did
+    @test result([bad]) == "FAILED (CI run (tools and tests))"
+    @test done([bad])
+    # the work is not over while the tests run
+    running = job("tests linux-x64", "in_progress", nothing)
+    @test !done([running])
+    @test GhCi.system_job_names("linux-x64") ==
+          ["linux-x64", ["trace linux-x64 $k" for k in 1:4]..., "continue linux-x64",
+        "finish linux-x64", "tests linux-x64", "tools linux-x64", "clean linux-x64"]
+    # the name of a skipped job keeps the template: it maps to the system
+    skipped = job("linux-x64 / tests \${{ inputs.name }}", "completed", "skipped")
+    @test GhCi.text(GhCi.plain_jobs(as_jobs([skipped]))[1][:name]) == "tests linux-x64"
+end
+
+@testset "the trace jobs follow the build and end the work when one fails" begin
+    as_jobs(js) = JSON3.read(JSON3.write(js))
+    build = job("linux-x64", "completed", "success")
+    later = [job("continue linux-x64", "completed", "success"),
+        job("finish linux-x64", "completed", "skipped")]
+    part(k, status, conclusion) = job("trace linux-x64 $k", status, conclusion)
+    parts(c...) = [part(k, "completed", x) for (k, x) in enumerate(c)]
+    result(js) = GhCi.build_result(as_jobs(vcat([build], js, later)), "linux-x64")
+    done(js) = GhCi.system_done("linux-x64", as_jobs(vcat([build], js, later)))
+    good = parts("success", "success", "success", "success")
+    @test result(good) == "ok" && done(good)
+    @test GhCi.TRACE_JOBS == 4
+    # a failed trace job fails the system, and the work on it is over
+    one_bad = parts("success", "failure", "success", "success")
+    @test startswith(result(one_bad), "FAILED")
+    @test done([one_bad[1], one_bad[2]])
+    # the work is not over while a trace job runs
+    @test !done([good[1], part(2, "in_progress", nothing)])
+    # a skipped matrix (a run with its own options) has one template name and no failure
+    template = job("linux-x64 / trace \${{ inputs.name }} \${{ matrix.part }}",
+        "completed", "skipped")
+    plain = GhCi.plain_jobs(as_jobs([template]))
+    @test GhCi.text(plain[1][:name]) == "trace linux-x64 \${{ matrix.part }}"
+    @test result(plain) == "ok" && done(plain)
+    # the controller follows the four trace jobs of each system
+    wanted = GhCi.wanted_jobs(["linux-x64"])
+    @test all(("trace linux-x64 $k" in wanted) for k in 1:4)
+    @test isempty(GhCi.trace_jobs([], "linux-x64"))
+    # the workflow runs the same number of parts as the build tool splits the units
+    root = dirname(dirname(dirname(@__FILE__)))
+    yml = read(joinpath(root, ".github", "workflows", "system.yml"), String)
+    matrix = match(r"matrix:\s*\n\s*part: \[([0-9, ]+)\]", yml)
+    @test matrix !== nothing
+    @test parse.(Int, split(matrix[1], ", ")) == collect(1:GhCi.TRACE_JOBS)
+    @test occursin("BAYSOL_TRACE_PART: \${{ matrix.part }}/$(GhCi.TRACE_JOBS)", yml)
+    @test occursin("handover_at || 'pytools'", yml)
+end
+
+@testset "the tools job runs beside the build; its failure fails the system" begin
+    as_jobs(js) = JSON3.read(JSON3.write(js))
+    build = job("linux-x64", "completed", "success")
+    good = [job("trace linux-x64 $k", "completed", "success") for k in 1:4]
+    later = [job("continue linux-x64", "completed", "success"),
+        job("finish linux-x64", "completed", "skipped")]
+    jobs(tools) = as_jobs(vcat([build, tools], good, later))
+    ok = job("tools linux-x64", "completed", "success")
+    @test GhCi.build_result(jobs(ok), "linux-x64") == "ok"
+    bad = job("tools linux-x64", "completed", "failure")
+    @test startswith(GhCi.build_result(jobs(bad), "linux-x64"), "FAILED")
+    # the work is not over while the tools job runs
+    @test !GhCi.system_done(
+        "linux-x64",
+        jobs(job("tools linux-x64", "in_progress", nothing)),
+    )
+    @test "tools linux-x64" in GhCi.system_job_names("linux-x64")
+    @test "tools linux-x64" in GhCi.wanted_jobs(["linux-x64"])
 end
 
 end # module TGhCi

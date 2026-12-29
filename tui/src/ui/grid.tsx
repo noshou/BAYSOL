@@ -773,7 +773,8 @@ export type TaskbarItem = { label: string; key: Hotkey; onPress: () => void }
  *
  * @property spec - the menu: its options and art.
  * @property header - what goes above the grid (the logo, a title).
- * @property corners - the last line of the menu: one text at the left, one at the right.
+ * @property corners - the last line of the menu: a text at the left, one in the middle
+ *     (centred) and one at the right.
  * @property onChoose - called when an option is chosen, by Enter or by its hotkey.
  * @property taskbar - extra actions that apply right now, shown beside the move hint,
  *     each a hotkey of the menu. The room is always reserved, so the grid never moves.
@@ -798,7 +799,7 @@ export type TaskbarItem = { label: string; key: Hotkey; onPress: () => void }
 type GridMenuProps<N extends MenuOptions> = {
     spec:      MenuSpec<N>
     header?:   ReactNode
-    corners?:  [string, string]
+    corners?:  [string, string, string]
     onChoose:  (name: N) => void
     taskbar?:  TaskbarItem[]
     taskbarNote?: string
@@ -1004,13 +1005,20 @@ export function GridMenu<N extends MenuOptions>(props: GridMenuProps<N>): ReactN
                 )}
             </Box>
 
-            {/* above the footer line, one row apart: its hint at the left, the theme at
-                the right */}
+            {/* above the footer line, one row apart: the left text at the left, the
+                middle text centred (the side boxes take the same room), the right text
+                at the right */}
             {corners && (
-                <Box width="100%" justifyContent="space-between" flexShrink={0}>
-                    {corners.map((text) => (
-                        <Text key={text} color={theme.mt}> {text} </Text>
-                    ))}
+                <Box width="100%" flexShrink={0}>
+                    <Box flexGrow={1} flexBasis={0} justifyContent="flex-start">
+                        <Text color={theme.mt}> {corners[0]} </Text>
+                    </Box>
+                    <Box justifyContent="center">
+                        <Text color={theme.mt}> {corners[1]} </Text>
+                    </Box>
+                    <Box flexGrow={1} flexBasis={0} justifyContent="flex-end">
+                        <Text color={theme.mt}> {corners[2]} </Text>
+                    </Box>
                 </Box>
             )}
             {corners && <Box height={gapRows} flexShrink={0} />}

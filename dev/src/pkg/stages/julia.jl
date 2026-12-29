@@ -408,7 +408,8 @@ function relink_macos(files; runner = rc)
     end
     for f in files
         base = basename(f)
-        isfile(f) && chmod(f, filemode(f) | 0o200)      # artifact libraries are read-only
+        # artifact libraries are read-only; chmod of a writable file would drop its ACL
+        isfile(f) && filemode(f) & 0o200 == 0 && chmod(f, filemode(f) | 0o200)
         id =
             startswith(base, r"libjulia-(internal|codegen)") ? ["-id", "@rpath/$base"] :
             String[]

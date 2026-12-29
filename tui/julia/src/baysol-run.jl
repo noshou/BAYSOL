@@ -29,8 +29,8 @@ using Printf: @sprintf
 import BAYSOL.Pipeline: seedModel, runModel, results, compareResults, writeLog,
     printSummary, PlotStyle, Reference, InvalidSettingsError, seedKeywords,
     runKeywords, resultsKeywords, SETTING_KEYWORDS, REFERENCE_EXTENSIONS,
-    FIGURES_COMPILE, FIGURES_COMPILER, FIGURES_DIR, FIGURES_FORMATS, FIGURES_TEX,
-    TABLE_DIR, TABLE_SIGFIGS, VAL_SIGMA, N_ADAPT, N_DRAWS, PLOT_COMPARE,
+    FIGURES_COMPILE, FIGURES_COMPILER, FIGURES_DIR, FIGURES_FORMATS, FIGURES_WRITE_TEX,
+    TABLE_DIR, TABLE_SIGFIGS, INTERVAL_SIGMA, N_ADAPT, N_DRAWS, PLOT_COMPARE,
     LADDER_CLASSES,
     _SETTINGS_KEYWORD_HINT, _applyKeywords!, _bad, _checkedValue, _isNullable,
     _logCell, _logRevision, _plainText, _logStamp, _logVersion, _need, _readReference,
@@ -41,6 +41,7 @@ import BAYSOL.Pipeline: seedModel, runModel, results, compareResults, writeLog,
 # The settings files, the buffer and the references of single models: the other files of
 # this module (`settings-file.jl` first, the others read JSON with its reader).
 include("settings-file.jl")
+include("scaffold-model-sources.jl")
 include("buffer.jl")
 include("model-references.jl")
 include("cli.jl")
@@ -621,15 +622,17 @@ end
 
 """
 The models of a project folder, `(name, path)` in file order: the `.cif` and `.pdb` files
-of `<project>/models/` (any case of the extension), named by their file stem; a stem that is
+and the scaffold inputs (`isScaffoldInput`) of `<project>/models/` (any case of the
+extension), named by their file stem; a stem that is
 taken, or that the run's own folders use (`RUN_RESERVED_NAMES`), gets `-2`, `-3`, ...
 """
 function _projectModels(project::AbstractString)
     folder = joinpath(project, "models")
     isdir(folder) || return Tuple{String,String}[]
-    files = sort(
-        filter(f -> lowercase(splitext(f)[2]) in (".cif", ".pdb"), readdir(folder)),
-    )
+    model(f) =
+        lowercase(splitext(f)[2]) in (".cif", ".pdb") ||
+        isScaffoldInput(joinpath(folder, f))
+    files = sort(filter(f -> isfile(joinpath(folder, f)) && model(f), readdir(folder)))
     used = Set{String}(RUN_RESERVED_NAMES)
     out = Tuple{String,String}[]
     for f in files
@@ -645,6 +648,33 @@ function _projectModels(project::AbstractString)
         push!(out, (name, abspath(path)))
     end
     return out
+end
+
+"""
+    _modelFileProblem(path) -> Union{String,Nothing}
+
+What is wrong with a structure file, found before the run starts so that a bad file
+is refused as input and not in the middle of a fit (when no model is fine). The file
+must look like mmCIF (a `data_` block and an `_atom_site.` loop) or like PDB (an
+`ATOM` or `HETATM` record), whatever its extension says: the reader takes either.
+The scaffold inputs are checked by their own reader and are not looked at here.
+
+# Returns
+- A short sentence, or `nothing` when the file looks fine or is no `.cif`/`.pdb`.
+"""
+function _modelFileProblem(path::AbstractString)::Union{String,Nothing}
+    lowercase(splitext(path)[2]) in (".cif", ".pdb") || return nothing
+    text = try
+        read(path, String)
+    catch e
+        return "cannot be read: " * sprint(showerror, e)
+    end
+    isvalid(text) || return "is not text"
+    cif = occursin(r"^data_"m, text) && occursin(r"^_atom_site\."m, text)
+    pdb = occursin(r"^(ATOM  |HETATM)"m, text)
+    cif || pdb ||
+        return "is no structure file (no mmCIF atom_site loop, no ATOM or HETATM record)"
+    return nothing
 end
 
 """
@@ -707,11 +737,36 @@ function _snapshotInputs(project::AbstractString, dir::AbstractString)
         ]
         _writeJsonAtomic(file, entries)
     end
-    return [
+    return _readModelList(file)
+end
+
+"""
+    _readModelList(file) -> Vector{NamedTuple}
+
+The models listed in the `models.json` of a run: name, path, size and SHA-256 of each.
+
+# Exceptions
+`ArgumentError` with the file name when the text is not JSON, is not a list, or an entry
+lacks a key or has a value of the wrong type.
+"""
+function _readModelList(file::AbstractString)
+    fail(why) = throw(ArgumentError("$(basename(file)) of the run is damaged: $why"))
+    list = try
+        JSON3.read(read(file, String))
+    catch
+        fail("it is not valid JSON")
+    end
+    list isa JSON3.Array || fail("it is not a list")
+    return map(list) do e
+        e isa JSON3.Object || fail("an entry is not an object")
+        get(e, :name, nothing) isa AbstractString &&
+        get(e, :path, nothing) isa AbstractString &&
+        get(e, :size, nothing) isa Integer &&
+        get(e, :sha256, nothing) isa AbstractString ||
+            fail("an entry needs name, path, size and sha256")
         (; name = String(e.name), path = String(e.path), size = Int(e.size),
             sha256 = String(e.sha256))
-        for e in JSON3.read(read(file, String))
-    ]
+    end
 end
 
 "The SHA-256 of the file `path`, as lower-case hexadecimal."
@@ -1003,7 +1058,7 @@ function _runModel!(st, rec, inputs, cfg, tee)
     s = inputs
     _LAST_LOG[] = nothing      # so a failure before `seedModel` finds no stale statistics
     seed = seedModel(
-        MolecularStructure.LocalPathSource(rec.path), s.energy, s.q, s.I, s.σ, s.pH,
+        _moleculeSource(rec, cfg), s.energy, s.q, s.I, s.σ, s.pH,
         s.σ_pH, s.solutes;
         s.seedKw..., t = cfg.temperature,
     )
@@ -1271,7 +1326,7 @@ the file. A model is fitted with the settings of the project (the defaults, then
 of strength is the `modelSettings` keyword, the file, the keywords of the call,
 `settings.json`, the default. Every setting that belongs to one fit may be given for a
 model (the data selection, the structure, the model, shell, bead and prior settings, the
-sampler, `LMAX`, `RNG_SEED`, `VAL_SIGMA`, `TARGET_ACCEPT`, `N_CHAINS`, `N_ADAPT`,
+sampler, `LMAX`, `RNG_SEED`, `INTERVAL_SIGMA`, `TARGET_ACCEPT`, `N_CHAINS`, `N_ADAPT`,
 `N_DRAWS`, ...), not the settings of the whole run (`PLOT_*`, `TABLE_SIGFIGS`,
 `FIGURES_*`: `RUN_LEVEL_SETTINGS`), which are refused with an
 [`InvalidSettingsError`](@ref) that names the setting and the model. An invalid or
@@ -1314,7 +1369,7 @@ that claims the folder itself, under its own lock, passes it as `runDir`.
     one.
 - `nSamples`, `nAdapt`, `sigma`, `rngSeed`, `nChains`, `retry`: for
     [`runModel`](@ref); by default the settings `N_ADAPT + N_DRAWS`, `N_ADAPT`,
-    `VAL_SIGMA`, `RNG_SEED` and `N_CHAINS` of the project's `settings.json`, and the
+    `INTERVAL_SIGMA`, `RNG_SEED` and `N_CHAINS` of the project's `settings.json`, and the
     default of `retry`. `rngSeed = :settings` (the default) takes the setting, an integer
     that value and `nothing` a fresh seed (which each model's LOG records).
 - `addHydrogens = nothing`, `lMax = :settings`: for [`seedModel`](@ref); by default the
@@ -1331,8 +1386,8 @@ that claims the folder itself, under its own lock, passes it as `runDir`.
         the data of the project, `data.json`, does not hold them yet);
     - for [`seedModel`](@ref): `thickness`, `probe`, `κ_δρ₁₂`, `κ_δρ₃`,
         `pmvFallbackUncert`, `bounds_δρ₁₂`, `mode_δρ₁₂`, `φ_max`, `exclVolCorrBounds`,
-        `exclVolCorrEps`, `shellAreaPerPoint`, `shellMinPoints`, `shellSample`,
-        `sasaNOcc`, `beadRayRange`, `beadRayDirs`, `memoryHeadroom` (percent of the
+        `exclVolCorrPad`, `shellAreaPerPoint`, `shellMinPoints`, `shellSurfaceDirs`,
+        `sasaEarlyExitDirs`, `beadRayRange`, `beadRayDirs`, `memoryHeadroom` (percent of the
         machine's memory kept free during the scattering build; the
         [`seedKeywords`](@ref));
     - for [`runModel`](@ref): `nDraws` (`N_DRAWS`; `nSamples` wins if given), `δ`,
@@ -1341,7 +1396,7 @@ that claims the folder itself, under its own lock, passes it as `runDir`.
         a JSON text of either, the path of a JSON file, `true` or `false`; see `LADDER`),
         `optimumChainCap`,
         `optimumMinChains`, `optimumChainRadius`, `optimumChainFraction`,
-        `mapMaxIter`, `mapNStarts`, `mapFSuccessive`, `mapOptimaKept`,
+        `mapMaxIter`, `mapNStarts`, `mapStopIters`, `mapOptimaKept`,
         `mapJitterRadii`, `mapJitterDirections`, `mapJitterMaxOptima`,
         `mapJitterWithinNats`, `basinRestartNats`, `harvestCover`,
         `harvestDivergent` (the [`runKeywords`](@ref));
@@ -1375,8 +1430,10 @@ that claims the folder itself, under its own lock, passes it as `runDir`.
     returns is that model's result, which the comparison draws.
 
 # Returns
-- `(; dir, status, models)`: the run folder, the final status as a `Symbol` (`:done`,
-    `:failed` or `:aborted`) and a `(name, status)` pair for each model.
+- `(; dir, status, models, inputError)`: the run folder, the final status as a `Symbol`
+    (`:done`, `:failed` or `:aborted`), a `(name, status)` pair for each model and, when
+    the inputs were refused (a damaged file, a bad setting), the reason as a `String`
+    (else `nothing`).
 
 # Exceptions
 - `ArgumentError` for a missing `projectDir`, a `ui` that is neither `:cli` nor `:tui`, a
@@ -1419,11 +1476,11 @@ function runProject(
     mode_δρ₁₂ = nothing,
     φ_max = nothing,
     exclVolCorrBounds = nothing,
-    exclVolCorrEps = nothing,
+    exclVolCorrPad = nothing,
     shellAreaPerPoint = nothing,
     shellMinPoints = nothing,
-    shellSample = nothing,
-    sasaNOcc = nothing,
+    shellSurfaceDirs = nothing,
+    sasaEarlyExitDirs = nothing,
     beadRayRange = nothing,
     beadRayDirs = nothing,
     memoryHeadroom = nothing,
@@ -1437,7 +1494,7 @@ function runProject(
     optimumChainFraction = nothing,
     mapMaxIter = nothing,
     mapNStarts = nothing,
-    mapFSuccessive = nothing,
+    mapStopIters = nothing,
     mapOptimaKept = nothing,
     mapJitterRadii = nothing,
     mapJitterDirections = nothing,
@@ -1457,6 +1514,10 @@ function runProject(
     tableDir = nothing,
     plotTuiSizes = nothing,
     modelSettings = nothing,
+    scaffoldFrames = nothing,
+    cadnanoLattice = nothing,
+    openmmPlatform = nothing,
+    openmmCpuThreads = nothing,
     style::Union{Nothing,PlotStyle} = nothing,
     watchStdin::Bool = (ui === :tui),
     stdinIo::IO = stdin,
@@ -1478,15 +1539,16 @@ function runProject(
     # block below, with the settings file)
     given = (; addHydrogens, lMax, qMin, qMax, sigmaScale, excludeQ, chains, model,
         thickness, probe, κ_δρ₁₂, κ_δρ₃, pmvFallbackUncert, bounds_δρ₁₂,
-        mode_δρ₁₂, φ_max, exclVolCorrBounds, exclVolCorrEps, shellAreaPerPoint,
-        shellMinPoints, shellSample, sasaNOcc, beadRayRange, beadRayDirs,
+        mode_δρ₁₂, φ_max, exclVolCorrBounds, exclVolCorrPad, shellAreaPerPoint,
+        shellMinPoints, shellSurfaceDirs, sasaEarlyExitDirs, beadRayRange, beadRayDirs,
         memoryHeadroom, nDraws,
         δ, retryNAdapt, retryNDraws, chainStartRadii, ladder, optimumChainCap,
         optimumMinChains, optimumChainRadius, optimumChainFraction, mapMaxIter,
-        mapNStarts, mapFSuccessive, mapOptimaKept, mapJitterRadii,
+        mapNStarts, mapStopIters, mapOptimaKept, mapJitterRadii,
         mapJitterDirections, mapJitterMaxOptima, mapJitterWithinNats,
         basinRestartNats, harvestCover, harvestDivergent, tex, compile, formats,
         dpi, tableSigfigs, plotDir, latexCompiler, plotCompare, tableDir, plotTuiSizes,
+        scaffoldFrames, cadnanoLattice, openmmPlatform, openmmCpuThreads,
     )
     # the settings of single models given as a keyword: the shape and the names are
     # checked at once, the values with the settings in the inputs block below
@@ -1546,6 +1608,7 @@ function runProject(
     refs = Reference[]                  # the project's reference curves, from the snapshot
     dataFolder = ""                    # `TABLE_DIR`: where the data is also copied to
     status = "failed"
+    inputError = nothing                # the reason the inputs were refused, if they were
     try
         try
             models = _snapshotInputs(project, logs)
@@ -1582,6 +1645,12 @@ function runProject(
             conditions = loadBufferPh(buffer)
             q, I, σ, energy = _readSnapshotData(logs)
             isempty(models) && throw(ArgumentError(_noModelsMessage(project)))
+            # one broken model fails alone and the others still run; the run is refused
+            # as bad input only when no model is a structure file
+            problems = [_modelFileProblem(m.path) for m in models]
+            all(!isnothing, problems) && throw(
+                ArgumentError("model $(basename(models[1].path)) $(problems[1])"),
+            )
             seedKw = seedKeywords(settings)
             rows = _bufferObject(buffer, String[])[:solutes]
             snapshot = _solutesSnapshot(
@@ -1608,7 +1677,8 @@ function runProject(
                 nAdaptM =
                     mine(:N_ADAPT) ? s[:N_ADAPT] : something(nAdapt, s[:N_ADAPT])
                 sigmaM =
-                    mine(:VAL_SIGMA) ? s[:VAL_SIGMA] : something(sigma, s[:VAL_SIGMA])
+                    mine(:INTERVAL_SIGMA) ? s[:INTERVAL_SIGMA] :
+                    something(sigma, s[:INTERVAL_SIGMA])
                 seedM =
                     mine(:RNG_SEED) || rngSeed === :settings ? s[:RNG_SEED] : rngSeed
                 chainsM =
@@ -1680,6 +1750,9 @@ function runProject(
                 rec.overrides = sort!(String.(collect(keys(own))))
                 mref = (; references = proj.references, refChi2 = proj.refChi2)
                 plans[rec.name] = (;
+                    scaffoldFrames = sM[:SCAFFOLD_FRAMES],
+                    lattice = sM[:CADNANO_LATTICE],
+                    platform = sM[:OPENMM_PLATFORM], threads = sM[:OPENMM_CPU_THREADS],
                     seedKw = seedKeywords(sM),
                     cfg = merge(
                         makeCfg(sM, keys(own)),
@@ -1691,11 +1764,16 @@ function runProject(
                 push!(st.errors, note)
                 @warn note
             end
+            _expandScaffold!(st, plans)
             # only now is the run ready: a failure above leaves no model to start
             inputs, cfg = inputsT, cfgT
         catch e
             e isa InterruptException && rethrow()
             push!(st.errors, _errorText("inputs", e, catch_backtrace()))
+            if e isa ArgumentError || e isa InvalidSettingsError ||
+               e isa InvalidBufferError || e isa SystemError
+                inputError = replace(strip(sprint(showerror, e)), '\n' => "; ")
+            end
             @error "the run cannot start: " * sprint(showerror, e)
         end
 
@@ -1807,7 +1885,8 @@ function runProject(
         st.finished || _finish!(st, st.abortRequested ? "aborted" : status)
     end
     return (; dir, status = Symbol(st.status),
-        models = [(; name = m.name, status = Symbol(m.status)) for m in st.models])
+        models = [(; name = m.name, status = Symbol(m.status)) for m in st.models],
+        inputError)
 end
 
 end # module

@@ -54,8 +54,8 @@ const RHAT_OK = 1.01
 
 """
 The bulk and tail effective sample sizes must both be strictly above this to count as
-converged (Vehtari et al. 2021). Otherwise the run is retried. If it is still below, a
-[`NotConvergedError`](@ref) is thrown.
+converged (Vehtari et al. (2021), doi:10.1214/20-ba1221). Otherwise the run is retried.
+If it is still below, a [`NotConvergedError`](@ref) is thrown.
 """
 const ESS_MIN = 400.0
 
@@ -74,7 +74,7 @@ const MAP_G_TOL = 1e-6
 
 """
 Absolute decrease of −log π (nats) below which an L-BFGS start of the MAP search counts as
-stalled, once it has stayed below it for `MAP_F_SUCCESSIVE` iterations. The z-space problem
+stalled, once it has stayed below it for `MAP_STOP_ITERS` iterations. The z-space problem
 is conditioned at ~1e6, so the gradient test alone ([`MAP_G_TOL`](@ref)) keeps iterating
 long after f stops changing. 1e-5 stopped some starts too early (SASDMZ9 model 2 missed its
 best mode).
@@ -181,16 +181,16 @@ const BoundedBeta = LocationScale{Float64,Continuous,Beta{Float64}}
 
 """
 Physical prior distributions over ξ = (ρₑ, δρ₁, δρ₂, δρ₃). δρ₃'s bounds are fixed at the
-mean of `ρₑPrior` (see [`_δρ₃_prior`](@ref)). The field `c1Prior` is the prior of the
+mean of `ρₑ_prior` (see [`_δρ₃_prior`](@ref)). The field `c1Prior` is the prior of the
 excluded-volume correction c1: any bounded continuous distribution, built by the function
 `c1Prior`. It is used only when c1 is sampled as a fifth parameter, the fallback for a
 kinked c1 profile (see `runModel`).
 """
 struct ξ_priors
-    ρₑPrior::LogNormal{Float64}
-    δρ₁Prior::BoundedBeta
-    δρ₂Prior::BoundedBeta
-    δρ₃Prior::BoundedBeta
+    ρₑ_prior::LogNormal{Float64}
+    δρ₁_prior::BoundedBeta
+    δρ₂_prior::BoundedBeta
+    δρ₃_prior::BoundedBeta
     c1Prior::ContinuousUnivariateDistribution
 end
 ξ_priors(ρₑ, δρ₁, δρ₂, δρ₃) =
@@ -430,9 +430,9 @@ The constructor checks nothing itself.
     `optimumChainFraction::Float64`: [`OPTIMUM_CHAIN_CAP`](@ref),
     [`OPTIMUM_MIN_CHAINS`](@ref), [`OPTIMUM_CHAIN_RADIUS`](@ref),
     [`OPTIMUM_CHAIN_FRACTION`](@ref).
-- `mapMaxIter::Int`, `mapNStarts::Int`, `mapFSuccessive::Int`,
+- `mapMaxIter::Int`, `mapNStarts::Int`, `mapStopIters::Int`,
     `mapOptimaKept::Int`: [`MAP_MAX_ITER`](@ref), [`MAP_N_STARTS`](@ref),
-    [`MAP_F_SUCCESSIVE`](@ref), [`MAP_OPTIMA_KEPT`](@ref).
+    [`MAP_STOP_ITERS`](@ref), [`MAP_OPTIMA_KEPT`](@ref).
 - `mapJitterRadii::Vector{Float64}`, `mapJitterDirections::Int`,
     `mapJitterMaxOptima::Int`, `mapJitterWithinNats::Float64`:
     [`MAP_JITTER_RADII`](@ref), [`MAP_JITTER_DIRECTIONS`](@ref),
@@ -461,7 +461,7 @@ struct SamplerOptions
     optimumChainFraction::Float64
     mapMaxIter::Int
     mapNStarts::Int
-    mapFSuccessive::Int
+    mapStopIters::Int
     mapOptimaKept::Int
     mapJitterRadii::Vector{Float64}
     mapJitterDirections::Int
@@ -483,7 +483,7 @@ function SamplerOptions(;
     optimumChainFraction::Real = OPTIMUM_CHAIN_FRACTION,
     mapMaxIter::Integer = MAP_MAX_ITER,
     mapNStarts::Integer = MAP_N_STARTS,
-    mapFSuccessive::Integer = MAP_F_SUCCESSIVE,
+    mapStopIters::Integer = MAP_STOP_ITERS,
     mapOptimaKept::Integer = MAP_OPTIMA_KEPT,
     mapJitterRadii = MAP_JITTER_RADII,
     mapJitterDirections::Integer = MAP_JITTER_DIRECTIONS,
@@ -497,7 +497,7 @@ function SamplerOptions(;
     return SamplerOptions(
         retryNAdapt, retryNDraws, collect(Float64, chainStartRadii),
         optimumChainCap, optimumMinChains, optimumChainRadius,
-        optimumChainFraction, mapMaxIter, mapNStarts, mapFSuccessive,
+        optimumChainFraction, mapMaxIter, mapNStarts, mapStopIters,
         mapOptimaKept, collect(Float64, mapJitterRadii), mapJitterDirections,
         mapJitterMaxOptima, mapJitterWithinNats, basinRestartNats,
         harvestCover, harvestDivergent, watchKink,

@@ -7,14 +7,17 @@
 """
     preflight_programs(os = Platform.os()) -> Vector{String}
 
-The programs the preflight wants on the PATH. A C compiler (`gcc`, which `juliac.jl` links
-with) is one on Linux and macOS only: on Windows `juliac.jl` takes the `gcc.exe` of a
-MinGW-w64 artifact it downloads into the Julia depot (the network is needed once per cold
-depot), unless `JULIA_CC` names another compiler. `tar` reads the Node.js archive of
-Linux and macOS only (the zip of Windows goes through 7-Zip).
+The programs the preflight wants (found on the PATH, or in the folder of their
+installer, see `Platform.find_tool`). `gcc` is the compiler that `juliac.jl` links
+with. On Windows `juliac.jl` could take a MinGW-w64 artifact, but the `pytools`
+stage builds oxpy (the Python binding of oxDNA) and the C extension of OAT with the
+build machine's MinGW-w64 (`gcc`, `g++`, `mingw32-make`) and `cmake`; macOS needs
+`cmake` for it. Linux builds the Python tools in a container. `tar` reads the
+Node.js archive of Linux and macOS only (the zip of Windows goes through 7-Zip).
 """
 function preflight_programs(os::Symbol = Platform.os())
-    os === :windows && return ["uv", "curl", "npm"]
+    os === :windows && return ["uv", "curl", "npm", "gcc", "g++", "cmake", "mingw32-make"]
+    os === :macos && return ["uv", "curl", "tar", "gcc", "npm", "cmake"]
     return ["uv", "curl", "tar", "gcc", "npm"]
 end
 
@@ -155,8 +158,9 @@ function preflight(archive; resume::Bool = false, cleanroom::Bool = true,
         row === nothing || push!(cs, row)
     end
     for p in preflight_programs()
-        w = Platform.which(p)
-        push!(cs, (w !== nothing, "program $p", something(w, "not on PATH")))
+        # a tool in its installer's folder counts: the pytools stage adds the folder
+        w = Platform.find_tool(p)
+        push!(cs, (w !== nothing, "program $p", something(w, "not found")))
     end
     # the strip tool is needed, not optional: a build of hours must not end unstripped
     strip = Platform.find_tool(STRIP_TOOL)

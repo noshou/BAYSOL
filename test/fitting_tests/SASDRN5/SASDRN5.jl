@@ -38,7 +38,7 @@ const _DATA_PATH   = joinpath(_FIXTURE_DIR, "experimental_data", "SASDRN5.dat")
 # DOI 10.1063/1.1416902; 7.198, ΔH 3.6 kJ/mol, ΔCp −230 J/K/mol) at 22 °C (pH set at
 # room temperature), Davies-corrected at I ≈ 0.433 M, giving an effective pK2' ≈
 # 6.80. This replaces the earlier flat pKa2 = 7.2, which ignored ionic strength. σ
-# combines σ_PH, ±3 °C, ±0.02 pK, 30 % of the Davies shift and ±2 % on C.
+# combines σ_pH, ±3 °C, ±0.02 pK, 30 % of the Davies shift and ±2 % on C.
 #
 # Curve units: the SASBDB .dat is in nm⁻¹ and is converted to Å⁻¹ (÷10). The
 # reference fit files are read from the same folder; each run's comparison
@@ -55,7 +55,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH      = 7.5, PH_METER_SIGMA
+const PH, σ_pH      = 7.5, PH_METER_SIGMA
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.24   # ≈ 9999 eV, from the stated 0.124 nm
 const TEMPERATURE_C = 20.0
 
@@ -130,7 +130,7 @@ function seedSasdrn5(run)
 
     s = BAYSOL.seedModel(
         LocalPathSource(joinpath(_FIXTURE_DIR, run.pdb)), ENERGY_EV, qFit, iFit,
-        σ_fit, PH, σ_PH, SOLUTES;
+        σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

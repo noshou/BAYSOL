@@ -15,6 +15,14 @@ inputs:
     description: the artifact to write when this job stops too (empty - it never stops)
     required: false
     default: ''
+  parts:
+    description: the pattern of the artifacts with the traces of the parts (empty - none)
+    required: false
+    default: ''
+  tools:
+    description: the artifact with the packed tools of the job tools (empty - none)
+    required: false
+    default: ''
   defer:
     description: the option that leaves the clean room to the job clean
     required: false
@@ -40,11 +48,34 @@ runs:
         for f in handover.txt handover.tar.zst; do
           test -s "handover-in/$f" || { echo "missing after the download: $f"; exit 1; }
         done
+    - name: Download the traces of the trace parts
+      if: inputs.parts != ''
+      shell: bash
+      env:
+        PARTS: ${{ inputs.parts }}
+      run: |
+        gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+          --pattern "$PARTS" --dir trace-parts
+    - name: Download the tools
+      if: inputs.tools != ''
+      shell: bash
+      env:
+        TOOLS: ${{ inputs.tools }}
+      run: |
+        gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+          --name "$TOOLS" --dir tools-in
+        for f in tools-pack.txt tools-pack.tar.zst; do
+          test -s "tools-in/$f" || { echo "missing after the download: $f"; exit 1; }
+        done
     - name: Continue the build
       shell: bash
       env:
         DEFER: ${{ inputs.defer }}
-      run: $BYSL ci-run --continue handover-in --threads 4 --out gh-ci-out $DEFER
+        PARTS: ${{ inputs.parts != '' && '--parts trace-parts' || '' }}
+        TOOLS: ${{ inputs.tools != '' && '--tools-from tools-in' || '' }}
+      run: |
+        $BYSL ci-run --continue handover-in $TOOLS $PARTS --threads 4 \
+          --out gh-ci-out $DEFER
     - name: Logs of a failed build
       # cancelled() also covers a job that reached its time limit
       if: failure() || cancelled()

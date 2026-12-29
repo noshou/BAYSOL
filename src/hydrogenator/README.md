@@ -2,6 +2,12 @@
 
 Turns a heavy-atom structure (a `.cif`, the canonical format) into one with explicit hydrogens, through two external tools run as subprocesses in a CondaPkg-managed Python environment: pdb2pqr (hydrogen placement) and propka3 (per-residue pKa prediction). Both read only legacy `.pdb`, so a `.pdb` exists only inside this module, in a temporary folder, and is deleted after the run (see "From mmCIF to pdb2pqr and back"). It works on files, by path, in the `_structures` store of `MolecularStructure` (or the folder named by `BAYSOL_CACHE`). Generated files are named `<stem>_<tag>_pH<pH>_<ff>_<method>.cif`, with a `.balance` side file, and `<stem>_<tag>_c<k>_<hash>.pka` for PROPKA (one per chunk). A caller that keeps them elsewhere, as the terminal interface does for a project, only has to give Julia that folder. `seedModel` calls it between `resolveStruct` and `loadMolecule`.
 
+References:
+
+- PROPKA3: Olsson et al. (2011), [doi:10.1021/ct100578z](https://doi.org/10.1021/ct100578z)
+- PDB2PQR: Dolinsky et al. (2004), [doi:10.1093/nar/gkh381](https://doi.org/10.1093/nar/gkh381)
+- PDB2PQR web server and AMBER force-field names: Dolinsky et al. (2007), [doi:10.1093/nar/gkm276](https://doi.org/10.1093/nar/gkm276)
+
 A hydrogen is one electron and a volume, and about 13 % of a protein's electrons (C5H8N1.4O1.5 per residue: 60 electrons, 8 hydrogen; about 7 % for nucleic acids). The contrast is the difference of two nearly equal numbers. With `Z` electrons in volume `V` in solvent of density `ρₑ`, the net count is `Z_net = Z − ρₑ V`. A relative error `ε` in `Z` alone changes it by
 
 ```math
@@ -36,7 +42,7 @@ flowchart TD
     cached"]
 ```
 
-Files: `hydrogenator.jl` (module, the fixed `DEFAULT_FORCE_FIELD` and `NUCLEIC_FORCE_FIELD`, `TitrationMethod`, `Propka`, `NoTitration`, `FORCE_FIELDS`, CondaPkg tool paths), `propka.jl` (propka3, its `.pka` parser, the terminus rule), `pdb2pqr.jl` (`resolveHydrogens`, the run, `dropBlankLines`, per-chain partition, cache), `content.jl` (`hydrogenationChoice`, the dropped-nucleotide guard, `modifiedHydrogenDeficit`), `cif-bridge.jl` (the chunks: `.cif` to `.pdb` and back), `modified.jl` (`relabelModified`/`restoreModified!`), `incomplete.jl` (`holdBackIncomplete`/`restoreHeldBack!`), `chain-ends.jl` (`isolateChainEnds`/`restoreChainEnds!`), `balance.jl` (heavy-atom balance).
+Files: `hydrogenator.jl` (module, the fixed `DEFAULT_FORCE_FIELD` and `NUCLEIC_FORCE_FIELD`, `TitrationMethod`, `Propka`, `NoTitration`, `FORCE_FIELDS`, CondaPkg tool paths), `propka.jl` (propka3, its `.pka` parser, the terminus rule), `pdb2pqr.jl` (`resolveHydrogens`, the run, `dropBlankLines`, per-chain partition, cache), `content.jl` (`hydrogenationChoice`, the dropped-nucleotide guard, `modifiedHydrogenDeficit`), `cif-bridge.jl` (the chunks: `.cif` to `.pdb` and back), `modified.jl` (`relabelModified`/`restoreModified!`), `incomplete.jl` (`holdBackIncomplete`/`restoreHeldBack!`), `nonnucleotide-chain-ends.jl` (`isolateChainEnds`/`restoreChainEnds!`), `balance.jl` (heavy-atom balance).
 
 ## Usage
 
@@ -174,3 +180,19 @@ Modified bases without a known base get no hydrogens, and hydrogens that exist o
 ```
 
 ```
+
+## Scaffold chain (in development)
+
+A scaffold file or an oxDNA configuration becomes atomistic `.cif` files. `runProject` does this for a model of one of these kinds in `models/`, then fits the files with the hydrogens that they hold (no pdb2pqr).
+
+| Input | Extensions | Steps |
+|---|---|---|
+| cadnano, scadnano, Tiamat | `.json`, `.sc`, `.scadnano`, `.dnajson` | tacoxDNA, oxDNA relaxation, ox2cif step |
+| CanDo, rpoly, vHelix, LAMMPS, XYZ | `.cndo`, `.rpoly`, `.ma`, `.lammps`, `.lmp`, `.xyz` | the same |
+| oxDNA, oxRNA, oxNA | `.dat`, `.oxdna`, `.conf`, each with its `.top` of the same name | ox2cif step only |
+
+The ox2cif step uses OAT and OpenMM: it adds the hydrogens, minimizes with AMBER14 and implicit solvent, and writes mmCIF. Circular strands are closed. The files are `<stem>_<tag>_frame0001.cif` in the structure cache; the tag is of the inputs, the settings and the program, so an existing file is reused. `SCAFFOLD_FRAMES` says how the frames of a trajectory are fitted.
+
+The programs come from `BAYSOL_SCAFFOLD_PYTHON` (a Python with oxpy, the Python binding of oxDNA, OpenMM, OAT, numpy, zstandard and, for scadnano, scadnano) and `BAYSOL_TACOXDNA`. The packaged app holds all of them in `baysol-pytools` (`BAYSOL_PYTOOLS`, set by the launcher), which also runs propka and pdb2pqr: its subcommands are `tacoxdna`, `oxdna`, `ox2cif` and `check`. There is no separate oxDNA program.
+
+Limits: oxDNA relaxation runs at 0.5 M monovalent salt and does not model Mg²⁺. The old oxDNA topology format does not mark a DNA/RNA hybrid. The new topology format is not tested. LAMMPS takes a data file only. A `.pdb` is read as a structure, not as a scaffold. No test has run a full-size origami.

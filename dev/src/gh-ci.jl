@@ -198,6 +198,16 @@ text(x)::String = x === nothing ? "" : string(x)
 const LATER_JOBS = ("continue", "finish")
 
 """
+The trace jobs of a system (`trace <system> <k>`, in the matrix of `system.yml`), which run
+after the build and before `continue`. The count is `TRACE_PARTS` of the build tool.
+"""
+const TRACE_JOBS = 4
+
+"The jobs of the run named `trace <system> <k>` (a skipped matrix has one template name)."
+trace_jobs(jobs, system::AbstractString) =
+    [j for j in jobs if startswith(text(get(j, :name, nothing)), "trace $system ")]
+
+"""
     build_result(jobs, system; builds = true) -> String
 
 The result of the build of `system`: that of its job and, when `builds`, of its
@@ -208,11 +218,32 @@ is no failure.
 function build_result(jobs, system::AbstractString; builds::Bool = true)::String
     result = job_result(named_job(jobs, system))
     builds || return result
+    # the tools job runs beside the build and before the trace jobs; a failure of it is the
+    # failure of the build (the trace jobs are skipped then)
+    tools = named_job(jobs, "tools $system")
+    if result == "ok" && tools !== nothing &&
+       text(get(tools, :conclusion, nothing)) != "skipped"
+        result = job_result(tools)
+    end
+    # the trace jobs follow the build; a skipped one has nothing to do
+    for j in trace_jobs(jobs, system)
+        result == "ok" || break
+        text(get(j, :conclusion, nothing)) == "skipped" && continue
+        result = job_result(j)
+    end
     for later in LATER_JOBS
         result == "ok" || break
         rest = named_job(jobs, "$later $system")
         rest !== nothing && text(get(rest, :conclusion, nothing)) == "skipped" && continue
         result = job_result(rest)
+    end
+    # the tests and the tools run at the same time as the build, in jobs of their own
+    for beside in ("tools", "tests")
+        result == "ok" || break
+        job = named_job(jobs, "$beside $system")
+        job === nothing && continue
+        text(get(job, :conclusion, nothing)) == "skipped" && continue
+        result = job_result(job)
     end
     return result
 end
@@ -251,7 +282,9 @@ end
 
 "The names of the jobs of one system in a run, in the order they run."
 system_job_names(system::AbstractString) =
-    vcat(system, ["$j $system" for j in LATER_JOBS], "clean $system")
+    vcat(system, ["trace $system $k" for k in 1:TRACE_JOBS],
+        ["$j $system" for j in LATER_JOBS], "tests $system", "tools $system",
+        "clean $system")
 
 """
     no_steps_cancelled(job) -> Bool
@@ -386,6 +419,9 @@ The names of the jobs the summary follows: each system, and when `builds` its
 """
 wanted_jobs(systems; builds::Bool = true) = vcat(collect(systems),
     ["$j $s" for s in systems if builds for j in LATER_JOBS],
+    ["tests $s" for s in systems if builds],
+    ["tools $s" for s in systems if builds],
+    ["trace $s $k" for s in systems if builds for k in 1:TRACE_JOBS],
     ["clean $(r.name)" for r in RUNNERS if builds && r.clean && r.name in systems])
 
 "The step of a job that runs now: the first one not completed, else the last one."
@@ -408,12 +444,22 @@ job alone ends the work. A system whose build job is not in `jobs` is not done.
 function system_done(system::AbstractString, jobs; builds::Bool = true)::Bool
     build = named_job(jobs, system)
     build === nothing && return false
+    # the tests run at the same time as the build: the work ends when they end too
+    tests = builds ? named_job(jobs, "tests $system") : nothing
+    tests !== nothing && text(get(tests, :status, nothing)) != "completed" && return false
+    tools = builds ? named_job(jobs, "tools $system") : nothing
+    tools !== nothing && text(get(tools, :status, nothing)) != "completed" && return false
     # a job that got no machine is not the end of the work: the system runs again
     any(n -> no_steps_cancelled(named_job(jobs, n)), system_job_names(system)) &&
         return false
     text(get(build, :status, nothing)) == "completed" || return false
     text(get(build, :conclusion, nothing)) == "success" || return true
     builds || return true
+    # the trace jobs: wait for them, and a failed one ends the work (`continue` is skipped)
+    parts = trace_jobs(jobs, system)
+    any(j -> text(get(j, :status, nothing)) != "completed", parts) && return false
+    any(j -> text(get(j, :conclusion, nothing)) in ("failure", "cancelled", "timed_out"),
+        parts) && return true
     for later in LATER_JOBS
         rest = named_job(jobs, "$later $system")
         rest !== nothing && text(get(rest, :status, nothing)) == "completed" ||

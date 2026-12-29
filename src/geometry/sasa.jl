@@ -104,7 +104,7 @@ end
 The solvent-accessible surface of mol as a point cloud: the area each point
 stands for, and which CRYSOL border-layer population it belongs to.
 
-Each atom is sampled at [`SHELL_SAMPLE`](@ref) directions and the cloud is then
+Each atom is sampled at [`SHELL_SURFACE_DIRS`](@ref) directions and the cloud is then
 thinned to `nTarget` points for the whole molecule, by keeping a prefix of
 each atom's accepted points sized in proportion to that atom's count. Every survivor
 then carries an equal sum(area)/M, so sum(areas) is the solvent-accessible area.
@@ -123,8 +123,9 @@ then carries an equal sum(area)/M, so sum(areas) is the solvent-accessible area.
 -   `shellAreaPerPoint::Real = SHELL_AREA_PER_POINT`, `shellMinPoints::Integer =
     SHELL_MIN_POINTS`: the derived point budget is `max(shellMinPoints,
     round(area / shellAreaPerPoint))`.
--   `shellSample::Integer = SHELL_SAMPLE`, `sasaNOcc::Integer = SASA_N_OCC`: directions
-    per atom and the witness-pass prefix, `0 < sasaNOcc ≤ shellSample`.
+-   `shellSurfaceDirs::Integer = SHELL_SURFACE_DIRS`,
+    `sasaEarlyExitDirs::Integer = SASA_EARLY_EXIT_DIRS`: directions per atom
+    and the witness-pass prefix, `0 < sasaEarlyExitDirs ≤ shellSurfaceDirs`.
 -   `beadRayRange::Real = BEAD_RAY_RANGE`, `beadRayDirs::Integer = BEAD_RAY_DIRS`: the
     escape-ray range (Å) and the number of directions of the cavity classification.
 
@@ -140,8 +141,8 @@ M is 0 for a molecule with no accessible surface; pts is then (3, 0).
 
 # Exceptions
 - `DomainError` if `nTarget` is not above 0, `probe` is negative, a shell setting is
-    outside its limit (positive, counts at least 1) or `sasaNOcc` exceeds
-    `shellSample`.
+    outside its limit (positive, counts at least 1) or `sasaEarlyExitDirs` exceeds
+    `shellSurfaceDirs`.
 """
 function sasa(
     mol::SphereCloud;
@@ -149,8 +150,8 @@ function sasa(
     nTarget::Union{Nothing,Int} = nothing,
     shellAreaPerPoint::Real     = SHELL_AREA_PER_POINT,
     shellMinPoints::Integer     = SHELL_MIN_POINTS,
-    shellSample::Integer        = SHELL_SAMPLE,
-    sasaNOcc::Integer           = SASA_N_OCC,
+    shellSurfaceDirs::Integer   = SHELL_SURFACE_DIRS,
+    sasaEarlyExitDirs::Integer  = SASA_EARLY_EXIT_DIRS,
     beadRayRange::Real          = BEAD_RAY_RANGE,
     beadRayDirs::Integer        = BEAD_RAY_DIRS,
 )::Tuple{Matrix{Float64},Vector{Float64},Vector{BeadClass}}
@@ -161,20 +162,27 @@ function sasa(
         throw(DomainError(shellAreaPerPoint, "shellAreaPerPoint must be > 0"))
     shellMinPoints ≥ 1 ||
         throw(DomainError(shellMinPoints, "shellMinPoints must be ≥ 1"))
-    shellSample ≥ 1 || throw(DomainError(shellSample, "shellSample must be ≥ 1"))
-    0 < sasaNOcc ≤ shellSample ||
-        throw(DomainError(sasaNOcc, "sasaNOcc must be in (0, shellSample]"))
+    shellSurfaceDirs ≥ 1 ||
+        throw(DomainError(shellSurfaceDirs, "shellSurfaceDirs must be ≥ 1"))
+    0 < sasaEarlyExitDirs ≤ shellSurfaceDirs ||
+        throw(
+            DomainError(
+                sasaEarlyExitDirs,
+                "sasaEarlyExitDirs must be in (0, shellSurfaceDirs]",
+            ),
+        )
     beadRayRange > 0 || throw(DomainError(beadRayRange, "beadRayRange must be > 0"))
     beadRayDirs ≥ 1 || throw(DomainError(beadRayDirs, "beadRayDirs must be ≥ 1"))
 
-    pmap = plasticPoints(Int(shellSample))
+    pmap = plasticPoints(Int(shellSurfaceDirs))
     rads = radii(mol)
     rmax = rMax(mol)
     crds = coordsCartesian(mol)
     tree = neighbourTree(mol)
     pts, areas, nrm, counts =
         _sasaLoop(
-            tree, crds, rads, rmax, pmap, probe, Int(shellSample), Int(sasaNOcc),
+            tree, crds, rads, rmax, pmap, probe, Int(shellSurfaceDirs),
+            Int(sasaEarlyExitDirs),
         )
 
     total = sum(areas)
@@ -210,10 +218,10 @@ Per atom i, with ρ = rads[i] + probe:
     early once every point of the block is occluded (checked every 4 caps).
 3. Witness pass: if no point of the first block is exposed, the atom (which can then
     expose at most ~`3/nOcc` of its sphere, by the rule of three) is dropped without
-    testing the second block. `nOcc` = `nPts` turns the pass off. This trades a little
-    accessible area for speed, by design: with [`SASA_N_OCC`](@ref) the total loss is
-    kept within the 256-direction sampling's own error (≤ 0.92 %; 0.31–0.57 % measured
-    on the protein fixtures, see its docstring).
+    testing the second block. `nOcc` = `nPts` turns the pass off. This trades a
+    little accessible area for speed, by design: with [`SASA_EARLY_EXIT_DIRS`](@ref)
+    the total loss is kept within the 256-direction sampling's own error (≤ 0.92 %;
+    0.31–0.57 % measured on the protein fixtures, see its docstring).
 
 Atoms that do not bail keep exactly the points the plain per-point test keeps, in the
 same order, so [`_prefixThin`](@ref)'s prefixes are unchanged.

@@ -111,8 +111,9 @@ correction factor c₁ is measured against, and the point where
 geometry only, so it is cached alongside G.
 
 CRYSOL defines `rM` as the mean of each dummy atom's *own* equivalent-sphere
-radius `r_gj` = cbrt(3 `V_j` / 4π) (Svergun, Barberato & Koch, 1995, text
-following their eq. 13: `rM` = N⁻¹ Σⱼ `r_gj`, `r_gj` read off their Table 1).
+radius `r_gj` = cbrt(3 `V_j` / 4π) (Svergun et al. (1995),
+doi:10.1107/s0021889895007047, text following their eq. 13: `rM` = N⁻¹ Σⱼ `r_gj`,
+`r_gj` read off their Table 1).
 """
 function meanAtomicRadius(mol::Molecule)::Float64
     v = vols(mol)
@@ -173,6 +174,28 @@ struct ForwardCache
     formFactorLog::Vector{String}
     nAtoms::Int
     lMax::Int
+end
+
+"""
+The cache of the mean intensity of `caches`, one for each frame of an ensemble, all on the
+same q values and band limit. I(q) is linear in the Gram matrix, so the mean of the
+matrices gives the mean of the intensities.
+
+# Returns
+The cache.
+
+# Exceptions
+- `ArgumentError`: no cache, or caches of different grids or atom counts.
+"""
+function _meanCache(caches::Vector{ForwardCache})::ForwardCache
+    isempty(caches) && throw(ArgumentError("_meanCache: no cache"))
+    a = first(caches)
+    all(c -> c.qvals == a.qvals && c.lMax == a.lMax && c.nAtoms == a.nAtoms, caches) ||
+        throw(ArgumentError("_meanCache: the frames differ in q values, lMax or atoms"))
+    length(caches) == 1 && return a
+    G = sum(c -> c.G, caches) ./ length(caches)
+    rM = sum(c -> c.rM, caches) / length(caches)
+    return ForwardCache(G, _packGram(G), a.qvals, rM, a.formFactorLog, a.nAtoms, a.lMax)
 end
 
 """
@@ -258,7 +281,8 @@ end
 """
 The blocks of q values the static build runs in: `(blockQ, nBlocks, estBytes, freeBytes,
 headroomBytes)`, the largest block whose estimate ([`_forwardBytes`](@ref)) fits in
-`free - headroom`, or `blockQ` if given.
+`free - headroom`, or `blockQ` if given. When one q value does not fit, the garbage is
+collected once ([`_collectNow`](@ref)) and the memory is measured again.
 
 # Returns
 - `NamedTuple`-like plan with the fields above.
@@ -273,6 +297,13 @@ function _blockPlan(
     head = round(Int, headroomPct / 100 * total)
     est(b) = _forwardBytes(nAtoms, nShell, lMax, b; chunk)
     if blockQ === nothing
+        if est(1) > free - head
+            # the paused collector may hold the garbage of the earlier phases of the
+            # run: collect it and measure again before the build is refused
+            _collectNow()
+            free, total = memory()
+            head = round(Int, headroomPct / 100 * total)
+        end
         est(1) ≤ free - head ||
             throw(MemoryBudgetError(nAtoms, lMax, Q, est(1), free, head))
         b = Q

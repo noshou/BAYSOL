@@ -44,6 +44,7 @@ import {
     listReferences,
     MAX_REFERENCE_TEXT,
     type ModelReference,
+    modelReferencesNotice,
     projectReference,
     saveProjectReference,
 } from "../../store/references/references.js"
@@ -268,6 +269,11 @@ export function DataScreen({ project }: { project: ProjectRef }): ReactNode {
     const lines = describe(status, columns - 22)
     // biome-ignore lint/correctness/useExhaustiveDependencies: these only re-read
     const refEntry = useMemo(() => projectReference(dir), [dir, nav.depth, active, version])
+    // biome-ignore lint/correctness/useExhaustiveDependencies: these only re-read
+    const refNotice = useMemo(
+        () => modelReferencesNotice(dir),
+        [dir, nav.depth, active, version],
+    )
     // biome-ignore lint/correctness/useExhaustiveDependencies: these only re-read
     const current = useMemo(
         () => currentReference(dir, refEntry.fit),
@@ -570,8 +576,13 @@ export function DataScreen({ project }: { project: ProjectRef }): ReactNode {
     const legend = legendNow()
 
     // the line above the keys: a question, the picker's wait, or the last result
-    const shownNote = confirm.note ?? (mode === "picking" ? PICKING_NOTE : note?.text)
-    const noteIsError = !confirm.note && mode !== "picking" && note?.error
+    // a damaged model-references.json is named while the screen has no other note
+    const shownNote =
+        confirm.note ?? (mode === "picking" ? PICKING_NOTE : (note?.text ?? refNotice))
+    const noteIsError =
+        !confirm.note &&
+        mode !== "picking" &&
+        (note?.text !== undefined ? note.error : refNotice !== undefined)
     return (
         <Frame
             title="data"

@@ -105,10 +105,8 @@ const MAPResult = Tuple{MAPParams,Matrix{Float64}}
 """
     QuantileBounds = Dict{String, Tuple{Float64, Float64}}
 
-One parameter's quantiles, bounds and z, each a `(lo, hi)` tuple. `quantiles` is the raw
-empirical (q1, q2) pair. `bounds` is the extrema of the draws that fall within
-`[lo, hi]`, so it can differ slightly from `quantiles`: it is the tightest interval that
-holds data at both ends.
+One parameter's quantiles and z, each a `(lo, hi)` tuple. `quantiles` is the raw
+empirical (q1, q2) pair.
 """
 const QuantileBounds = Dict{String,Tuple{Float64,Float64}}
 
@@ -123,7 +121,7 @@ const QuantileParams = Dict{String,QuantileBounds}
 """
     QuantileCurves = Dict{String, Matrix{Float64}}
 
-"quantiles"/"bounds" predicted-curve envelopes, each a (Q, 3) matrix
+The "quantiles" predicted-curve envelope, a (Q, 3) matrix
 whose columns are (q, Ilo(q), Ihi(q)).
 """
 const QuantileCurves = Dict{String,Matrix{Float64}}

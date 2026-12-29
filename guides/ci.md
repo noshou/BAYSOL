@@ -253,7 +253,32 @@ To run only the clean rooms of a draft release, push a branch
 The `--clean` mode is exclusive with `--out`, `--skip-build` and `--defer-cleanroom`. `--dry-run`
 prints the steps and runs nothing.
 
+## The trace in four jobs
+
+A full build stops before the stage `pytools` (`BAYSOL_CI_HANDOVER_AT` is `pytools` by default;
+the stage `tui` runs before it) and packs its work folder. At the same time the job
+`tools <system>` builds the frozen Python tools and, on Linux, the squashfuse programs
+(`bysl ci-run --tools`: the stage `pytools` only, which needs no Julia package) and saves them
+as the artifact `tools-<system>`. Then four jobs `trace <system> <k>` run at the same time. Each
+one unpacks the build, adds the tools (`--tools-from DIR`) and runs its part of the trace units
+with `BAYSOL_TRACE_PART=<k>/4`:
+
+- A unit is a fit, a TUI test, a project run (`cli`/`tui`), the scaffold run or the output
+  variants. `split_units` gives each unit to one part, by the expected seconds of the unit,
+  and the result is the same in every job.
+- The fits of `WORKLOAD` run in every part: their projects are the input of the runs.
+- A part saves its traces and its markers (`trace-part.tar.zst`) as an artifact.
+
+The job `continue <system>` waits for the four jobs, adds their files to the unpacked build
+and the tools (`bysl ci-run --continue DIR --tools-from DIR --parts DIR`), and runs
+`bysl pkg --resume`. The stage `trace` finds
+every unit done and only merges the traces. A failed part fails the system and `continue` does
+not run. A failed `tools` job fails the system too. The trace stage prints the seconds of each unit in
+its job log. A run with its own `handover_at` has no `tools` and no trace jobs. The count of parts is `TRACE_PARTS`
+(build tool) and `TRACE_JOBS` (controller); a test compares both with the workflow.
+
 ## A build that is longer than one job
+
 
 GitHub ends a job after 6 hours. The `build` job gives its end time to `bysl pkg`
 (`BAYSOL_CI_DEADLINE`). Before each stage and each trace fit, the build compares that time

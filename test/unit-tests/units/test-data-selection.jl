@@ -46,14 +46,14 @@ end
     @testset "kinds" begin
         for (n, k) in (
             (:Q_MIN, :optionalFloat), (:Q_MAX, :optionalFloat),
-            (:LMAX, :optionalInt), (:EXCLUDE_Q, :ranges), (:CHAINS, :strings),
-            (:SIGMA_SCALE, :float), (:MODEL, :int), (:ADD_HYDROGENS, :bool),
+            (:LMAX, :optionalInt), (:EXCLUDE_Q, :ranges), (:STRUCTURE_CHAINS, :strings),
+            (:SIGMA_SCALE, :float), (:STRUCTURE_MODEL, :int), (:ADD_HYDROGENS, :bool),
         )
             @test settingKind(n, _DS_DEFAULTS[n]) === k
         end
         @test _DS_DEFAULTS[:Q_MIN] === nothing && _DS_DEFAULTS[:Q_MAX] === nothing
         @test _DS_DEFAULTS[:LMAX] === nothing && _DS_DEFAULTS[:EXCLUDE_Q] == ()
-        @test _DS_DEFAULTS[:CHAINS] == () && _DS_DEFAULTS[:MODEL] == 1
+        @test _DS_DEFAULTS[:STRUCTURE_CHAINS] == () && _DS_DEFAULTS[:STRUCTURE_MODEL] == 1
         @test _DS_DEFAULTS[:SIGMA_SCALE] == 1.0 && _DS_DEFAULTS[:ADD_HYDROGENS] === true
     end
 
@@ -73,8 +73,8 @@ end
         @test _checkedValue(:SIGMA_SCALE, 2) === 2.0
         @test_throws ArgumentError _checkedValue(:SIGMA_SCALE, 0)
         @test_throws ArgumentError _checkedValue(:SIGMA_SCALE, nothing)
-        @test _checkedValue(:MODEL, 3) === 3
-        @test_throws ArgumentError _checkedValue(:MODEL, 0)
+        @test _checkedValue(:STRUCTURE_MODEL, 3) === 3
+        @test_throws ArgumentError _checkedValue(:STRUCTURE_MODEL, 0)
         @test _checkedValue(:EXCLUDE_Q, []) == ()
         @test _checkedValue(:EXCLUDE_Q, Any[Any[0.1, 0.2], (0.25, 0.3)]) ==
               ((0.1, 0.2), (0.25, 0.3))
@@ -85,11 +85,11 @@ end
         )
             @test_throws ArgumentError _checkedValue(:EXCLUDE_Q, bad)
         end
-        @test _checkedValue(:CHAINS, []) == ()
-        @test _checkedValue(:CHAINS, ["A", "b"]) == ("A", "b")
-        @test _checkedValue(:CHAINS, ('A', 'B')) == ("A", "B")
+        @test _checkedValue(:STRUCTURE_CHAINS, []) == ()
+        @test _checkedValue(:STRUCTURE_CHAINS, ["A", "b"]) == ("A", "b")
+        @test _checkedValue(:STRUCTURE_CHAINS, ('A', 'B')) == ("A", "B")
         for bad in ("A", ["AB"], [""], [" "], ["A", "A"], [1], [nothing], "")
-            @test_throws ArgumentError _checkedValue(:CHAINS, bad)
+            @test_throws ArgumentError _checkedValue(:STRUCTURE_CHAINS, bad)
         end
     end
 
@@ -124,8 +124,8 @@ end
             (; excludeQ = ((0.1, 0.2),), chains = ("A",), model = 2,
                 addHydrogens = false),
         )
-        @test s[:EXCLUDE_Q] == ((0.1, 0.2),) && s[:CHAINS] == ("A",)
-        @test s[:MODEL] == 2 && s[:ADD_HYDROGENS] === false
+        @test s[:EXCLUDE_Q] == ((0.1, 0.2),) && s[:STRUCTURE_CHAINS] == ("A",)
+        @test s[:STRUCTURE_MODEL] == 2 && s[:ADD_HYDROGENS] === false
     end
 end
 
@@ -404,9 +404,11 @@ end
             e = errorOf(() -> BAYSOL.seedModel(args...; excludeQ = ((0.3, 0.1),)))
             @test e isa BAYSOL.InvalidSettingsError && occursin("EXCLUDE_Q", e.problems[1])
             e = errorOf(() -> BAYSOL.seedModel(args...; chains = ("AB",)))
-            @test e isa BAYSOL.InvalidSettingsError && occursin("CHAINS", e.problems[1])
+            @test e isa BAYSOL.InvalidSettingsError &&
+                  occursin("STRUCTURE_CHAINS", e.problems[1])
             e = errorOf(() -> BAYSOL.seedModel(args...; model = 0))
-            @test e isa BAYSOL.InvalidSettingsError && occursin("MODEL", e.problems[1])
+            @test e isa BAYSOL.InvalidSettingsError &&
+                  occursin("STRUCTURE_MODEL", e.problems[1])
             # fewer than 3 points: an ArgumentError naming the keywords, not a WLSError
             e = errorOf(() -> BAYSOL.seedModel(args...; qMin = 0.29, qMax = 0.31))
             @test e isa ArgumentError && occursin("qMin", e.msg) &&

@@ -484,3 +484,24 @@ function unpack_command(archive::AbstractString, dir::AbstractString)
     end
     return `tar -xf $archive -C $dir`
 end
+
+"""
+    download_retry(url, dest; tries = 3)
+
+Downloads `url` to the file `dest`. A failed
+download runs again, up to `tries` times in all.
+
+# Exceptions
+The last error of `Downloads.download` when every try fails.
+"""
+function download_retry(url::AbstractString, dest::AbstractString; tries::Int = 3)
+    for attempt in 1:tries
+        try
+            return Downloads.download(url, dest)
+        catch
+            attempt == tries && rethrow()
+            rm(dest; force = true)
+            sleep(5attempt)
+        end
+    end
+end

@@ -20,9 +20,11 @@ export {
 } from "./column-descriptions.js"
 
 export {
+    cacheServes,
     canGraphics,
     centreCells,
     chosenView,
+    compileNothingNote,
     cropImage,
     type FigurePair,
     figurePairs,
@@ -31,6 +33,7 @@ export {
     listRendered,
     maxPanCells,
     mayRender,
+    ownStems,
     PLOT_NOT_RENDERED,
     padImage,
     paperColour,

@@ -35,7 +35,11 @@ A `Seed` on the toy helix with synthetic data (ξ_TRUE,
 c1 = 1.1) at ~1 % noise: smooth, well-posed, fast.
 """
 function sdgSeed(; relNoise = 0.01)
-    fw = forwardCache(sdgMol(), SDG_Q, 3, 9000.0; chunk = UInt64(4))
+    # The memory is given, so that the free memory of the machine never decides this test.
+    fw = forwardCache(
+        sdgMol(), SDG_Q, 3, 9000.0; chunk = UInt64(4),
+        memory = () -> (64 * 2^30, 64 * 2^30),
+    )
     y = referenceIntensity(fw, 1.7, 0.3, CRYSOL_SOLVENT_DENSITY, (1.05, -0.05, -1.0), 1.1)
     σ = max.(abs.(y) .* relNoise, 1.0e-6)
     Random.seed!(0x5D6)
@@ -145,8 +149,8 @@ end
 
     @testset "local_curvature: one pair of eigenvalues per probed draw, λ_max ≥ λ_min" begin
         lc = local_curvature(seed, sp, rep.post; n = 6)
-        @test length(lc.λmax) == length(lc.λmin) == 6
-        @test all(lc.λmax .≥ lc.λmin) && all(isfinite, lc.λmax)
+        @test length(lc.λ_max) == length(lc.λ_min) == 6
+        @test all(lc.λ_max .≥ lc.λ_min) && all(isfinite, lc.λ_max)
     end
 
     starts = lbfgs_starts(seed; rngSeed = 3, nStarts = 4)

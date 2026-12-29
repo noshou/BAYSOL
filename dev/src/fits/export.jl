@@ -92,6 +92,17 @@ function row_of(section, key)
     return nothing
 end
 
+"""
+The seed the fit used, from the row `rngSeed` of a LOG section. The scripts name a tuned
+seed per processor (`rngSeed = X64_FIT_SEED`), which no script text gives as a number. A
+project run with the default seed takes another path through the retry ladder than the
+fit did. 0 when the section has no such row.
+"""
+function seed_of(section)::Int
+    text = something(row_of(section, "rngSeed"), "")
+    return something(tryparse(Int, text), 0)
+end
+
 # --- the workbook -----------------------------------------------------------------
 
 "The 7-Zip program, by its full path (on the `PATH` or in the folder an installer used)."
@@ -448,10 +459,10 @@ function _export_entry(id, projects, dry, fixtures; base = root())
             "temperature" => parse(Float64, conditions.temp),
         ),
     )
-    write_json(
-        joinpath(project, "settings.json"),
-        settings_table(script_overrides(scriptText, default_ladder())),
-    )
+    overrides = script_overrides(scriptText, default_ladder())
+    seed = seed_of(first_section)
+    seed == 0 || (overrides["RNG_SEED"] = seed)
+    write_json(joinpath(project, "settings.json"), settings_table(overrides))
     write_json(
         joinpath(project, "project.json"),
         Dict("id" => id, "created" => utc_of(log.stamp)),

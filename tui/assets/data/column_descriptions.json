@@ -98,8 +98,8 @@
         "parameter": "a fitted or derived quantity",
         "quantileLo": "lower end of the credible interval",
         "quantileHi": "upper end of the credible interval",
-        "boundLo": "smallest draw inside the interval",
-        "boundHi": "largest draw inside the interval"
+        "boundLo": "smallest draw inside it (runs before 0.7.0)",
+        "boundHi": "largest draw inside it (runs before 0.7.0)"
     },
     "stdevFromPrior": {
         "parameter": "a parameter that has a prior",
@@ -132,8 +132,8 @@
         "I_map": "model intensity of the MAP draw (a.u.)",
         "quantileLo": "lower credible-interval curve of the model",
         "quantileHi": "upper credible-interval curve of the model",
-        "boundLo": "lowest model curve inside the interval",
-        "boundHi": "highest model curve inside the interval"
+        "boundLo": "lowest curve inside it (runs before 0.7.0)",
+        "boundHi": "highest curve inside it (runs before 0.7.0)"
     },
     "residuals": {
         "I": "measured intensity (arbitrary units)",

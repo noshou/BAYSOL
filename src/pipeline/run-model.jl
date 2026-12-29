@@ -3,9 +3,9 @@
 # runModel: NUTS on a Seed, then the MAP draw and the posterior quantiles.
 
 """
-The quantile levels of a run's interval, and the label of its sheet, from the `sigma` given
-to [`runModel`](@ref). `nothing` means `VAL_SIGMA`. The levels are those a Normal has at
-±`sigma` σ.
+The quantile levels of a run's interval, and the label of its sheet,
+from the `sigma` given to [`runModel`](@ref). `nothing` means
+`INTERVAL_SIGMA`. The levels are those a Normal has at ±`sigma` σ.
 
 # Returns
 - `(pLo, pHi, label)`: the levels in [0, 1] and the label, `"<k>sigma"`.
@@ -14,7 +14,7 @@ to [`runModel`](@ref). `nothing` means `VAL_SIGMA`. The levels are those a Norma
 - `DomainError` if `sigma` is not a finite number above 0.
 """
 function _sigmaSpec(sigma)
-    k = sigma === nothing ? VAL_SIGMA : Float64(sigma)
+    k = sigma === nothing ? INTERVAL_SIGMA : Float64(sigma)
     (isfinite(k) && k > 0) || throw(DomainError(k, "sigma must be a finite number above 0"))
     return cdf(Normal(), -k), cdf(Normal(), k), _sigmaLabel(k)
 end
@@ -23,10 +23,11 @@ end
 _sigmaLabel(k::Real) = (isinteger(k) ? string(Int(k)) : string(k)) * "sigma"
 
 """
-The posterior band of the predicted curve at every q. For the draws `curves[q, :]` of each
-q, it gives the `pLo` and `pHi` empirical quantiles, and the smallest and largest draw
-inside them. Each q's draws are sorted once (on a contiguous copy, q's in parallel), and
-the quantiles and the bounds both read the sorted draws.
+The posterior quantiles of the predicted curve at every q. For the draws `curves[q, :]`
+of each q, it gives the `pLo` and `pHi` empirical quantiles. Each q's draws are sorted
+once (on a contiguous copy, q's in parallel). A draw is the curve of one `ξ` with its own
+c1 (profiled or sampled), so the quantiles hold the spread of the parameters, not a fixed
+c1. They are quantiles given the model and the priors, not a guarantee of coverage.
 
 # Arguments
 - `qvals::AbstractVector`: the q grid.
@@ -34,35 +35,26 @@ the quantiles and the bounds both read the sorted draws.
 - `pLo`, `pHi`: the quantile levels in [0, 1].
 
 # Returns
-- `(quantiles, bounds)`: two `Q × 3` matrices with the columns (q, low, high).
-
-# Exceptions
-- `ErrorException` if no draw lies between the two quantiles of some q.
+- A `Q × 3` matrix with the columns (q, low, high).
 """
-function _curveBands(qvals::AbstractVector, curves::AbstractMatrix, pLo::Real, pHi::Real)
+function _curveQuantiles(qvals::AbstractVector, curves::AbstractMatrix, pLo::Real,
+    pHi::Real)
     Q, n = size(curves)
     draws = Matrix{Float64}(undef, n, Q)                      # one q per column, contiguous
     @inbounds for q in 1:Q, i in 1:n
         draws[i, q] = curves[q, i]
     end
     quantiles = Matrix{Float64}(undef, Q, 3)
-    bounds = Matrix{Float64}(undef, Q, 3)
     tmapBlocks(Q, 32) do blk
         for q in blk
             col = view(draws, :, q)
             sort!(col)
             lo, hi = quantile(col, (pLo, pHi); sorted = true)
-            firstIn, lastIn = searchsortedfirst(col, lo), searchsortedlast(col, hi)
-            firstIn ≤ lastIn || error(
-                "no posterior draw lies between the quantile bounds at q index $q ",
-                "(are the draws non-finite?)",
-            )
             quantiles[q, :] .= (qvals[q], lo, hi)
-            bounds[q, :] .= (qvals[q], col[firstIn], col[lastIn])
         end
         nothing
     end
-    return quantiles, bounds
+    return quantiles
 end
 
 """
@@ -107,12 +99,12 @@ function _chisqMeasuredAll(sh::DataGrid.ShannonInfo, curves::AbstractMatrix{<:Re
     use = findall(_chisqMask(sh))
     M = DataGrid.rawInterpolation(sh)[use, :]
     iUse = sh.iRaw[use]
-    σUse = sh.σ_raw[use]
+    σ_use = sh.σ_raw[use]
     nUse = length(use)
     out = Vector{Float64}(undef, size(curves, 2))
     block = max(1, 1_000_000 ÷ max(nUse, 1))
     for cols in Iterators.partition(axes(curves, 2), block)
-        R = (iUse .- M * curves[:, cols]) ./ σUse
+        R = (iUse .- M * curves[:, cols]) ./ σ_use
         out[cols] = vec(sum(abs2, R; dims = 1)) ./ (nUse - 3)
     end
     return out
@@ -132,9 +124,9 @@ itself is described in [`Inference.infer`](@ref).
 
 # Keywords
 - `sigma::Union{Nothing,Real}=nothing`: the half-width, in σ, of the interval of the
-    "quantiles"/"bounds" entries: the empirical quantiles at the percentiles a Normal has
+    "quantiles" entries: the empirical quantiles at the percentiles a Normal has
     at ±`sigma` σ (`2` gives 2.28 – 97.72, `1` gives 15.87 – 84.13). `nothing` means
-    `VAL_SIGMA` (2).
+    `INTERVAL_SIGMA` (2).
 - `δ::Real=TARGET_ACCEPT`: target acceptance rate as a percentage, (0, 100) exclusive.
 - `rngSeed::Union{Nothing,Integer}=Inference.RNG_SEED` (0): the run's random seed (see
     [`Inference.infer`](@ref)); `nothing` picks a fresh one.
@@ -161,7 +153,7 @@ itself is described in [`Inference.infer`](@ref).
     name is in it. With `nothing`, a value still at its default counts as unset.
 - `retryNAdapt`, `retryNDraws`, `chainStartRadii`, `optimumChainCap`,
     `optimumMinChains`, `optimumChainRadius`, `optimumChainFraction`, `mapMaxIter`,
-    `mapNStarts`, `mapFSuccessive`, `mapOptimaKept`, `mapJitterRadii`,
+    `mapNStarts`, `mapStopIters`, `mapOptimaKept`, `mapJitterRadii`,
     `mapJitterDirections`, `mapJitterMaxOptima`, `mapJitterWithinNats`,
     `basinRestartNats`, `harvestCover`, `harvestDivergent`: the sampler's settings,
     the lower-case keywords of the `SamplerOptions` fields, each defaulting to its
@@ -204,7 +196,7 @@ function runModel(
     optimumChainFraction = Inference.OPTIMUM_CHAIN_FRACTION,
     mapMaxIter = Inference.MAP_MAX_ITER,
     mapNStarts = Inference.MAP_N_STARTS,
-    mapFSuccessive = Inference.MAP_F_SUCCESSIVE,
+    mapStopIters = Inference.MAP_STOP_ITERS,
     mapOptimaKept = Inference.MAP_OPTIMA_KEPT,
     mapJitterRadii = Inference.MAP_JITTER_RADII,
     mapJitterDirections = Inference.MAP_JITTER_DIRECTIONS,
@@ -236,7 +228,7 @@ function runModel(
         optimumChainFraction,
         mapMaxIter,
         mapNStarts,
-        mapFSuccessive,
+        mapStopIters,
         mapOptimaKept,
         mapJitterRadii,
         mapJitterDirections,
@@ -561,7 +553,7 @@ function _runModelOnce(
     optimumChainFraction,
     mapMaxIter,
     mapNStarts,
-    mapFSuccessive,
+    mapStopIters,
     mapOptimaKept,
     mapJitterRadii,
     mapJitterDirections,
@@ -587,7 +579,7 @@ function _runModelOnce(
         :runModel,
         (; retryNAdapt, retryNDraws, chainStartRadii, optimumChainCap,
             optimumMinChains, optimumChainRadius, optimumChainFraction,
-            mapMaxIter, mapNStarts, mapFSuccessive, mapOptimaKept,
+            mapMaxIter, mapNStarts, mapStopIters, mapOptimaKept,
             mapJitterRadii, mapJitterDirections, mapJitterMaxOptima,
             mapJitterWithinNats, basinRestartNats, harvestCover,
             harvestDivergent),
@@ -843,59 +835,36 @@ function _runModelOnce(
         c1Lo, c1Hi         = quantile(c1Filt, [q1, q2])
         chisqLo, chisqHi   = quantile(chisqFilt, [q1, q2])
 
-        # The (low, high) bounds of the draws inside
-        # the quantile interval. Fails loudly if none.
-        function mapBounds(lo, hi, x)
-            filtered = (item for item in x if lo ≤ item ≤ hi)
-            if (isempty(filtered))
-                error(
-                    "no value lies between the bounds $lo and $hi, so the interval ",
-                    "is empty ",
-                    "(are the draws non-finite?)",
-                )
-            end
-            return extrema(filtered)
-        end
-
         # Parameters.
         params = Dict{String,Dict{String,Tuple{Float64,Float64}}}(
             "logDensity" => Dict{String,Tuple{Float64,Float64}}(
                 "quantiles" => (llLo, llHi),
-                "bounds"    => mapBounds(llLo, llHi, llFilt),
             ),
             "scale" => Dict{String,Tuple{Float64,Float64}}(
                 "quantiles" => (scaleLo, scaleHi),
-                "bounds"    => mapBounds(scaleLo, scaleHi, scaleFilt),
             ),
             "bkgrndCorr" => Dict{String,Tuple{Float64,Float64}}(
                 "quantiles" => (bkgrndLo, bkgrndHi),
-                "bounds"    => mapBounds(bkgrndLo, bkgrndHi, bkgrndFilt),
             ),
             "exclVolCorr" => Dict{String,Tuple{Float64,Float64}}(
                 "quantiles" => (c1Lo, c1Hi),
-                "bounds"    => mapBounds(c1Lo, c1Hi, c1Filt),
             ),
             "chisqRed" => Dict{String,Tuple{Float64,Float64}}(
                 "quantiles" => (chisqLo, chisqHi),
-                "bounds"    => mapBounds(chisqLo, chisqHi, chisqFilt),
             ),
         )
         for (k, key) in enumerate(pkeys)
             lo, hi = ξ_q[k]
             params[key] = Dict{String,Tuple{Float64,Float64}}(
                 "quantiles" => (lo, hi),
-                "bounds"    => mapBounds(lo, hi, ξ_filt[k]),
                 "z"         => (zLo[k], zHi[k]),
             )
         end
 
-        # Curve bands, each Q × 3: (q, low, high).
+        # Curve quantiles, Q × 3: (q, low, high).
         qvals = seed.fw.qvals
-        curveQuantiles, curveBounds = _curveBands(qvals, curves, q1, q2)
-
         curve = Dict{String,Matrix{Float64}}(
-            "quantiles" => curveQuantiles,
-            "bounds"    => curveBounds,
+            "quantiles" => _curveQuantiles(qvals, curves, q1, q2),
         )
 
         res = (fit, divergenceRate, map, (params, curve))

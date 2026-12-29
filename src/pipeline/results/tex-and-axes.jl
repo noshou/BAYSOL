@@ -39,7 +39,7 @@ _rgb(spec::ColorSpec) = _rgba(spec)[1:3]
 # The names of the colours defined in the preamble of every document.
 const _TEX_COLOURS = (
     map = "bsmap", posterior = "bsposterior", data = "bsdata", errorbar = "bserrorbar",
-    band = "bsband", bandResid = "bsbandresid", hist = "bshist",
+    bandResid = "bsbandresid", hist = "bshist",
     reference = "bsreference", axis = "bsaxis", tick = "bstick", bg = "bsbg",
     text = "bstext",
 )
@@ -369,42 +369,31 @@ _xlim(q) = (minimum(q), maximum(q))
 "A `\\addlegendentry` for the plot just before it."
 _legend(text) = PGF.LegendEntry(_texEscape(text))
 
-"The quantile/bounds curves of an axis: the band, then the two dotted curves."
-function _bandPlots(band, quant, style::PlotStyle; lw, bandColor, bandOpacity)
-    plots = Any[]
-    if band !== nothing
-        push!(plots,
-            @pgf(
-                PGF.Plot({name_path = "bslo", draw = "none", forget_plot},
-                    _coords(band.q, band.lo))
-            ),
-            @pgf(
-                PGF.Plot({name_path = "bshi", draw = "none", forget_plot},
-                    _coords(band.q, band.hi))
-            ),
-            @pgf(
-                PGF.Plot(
-                    {fill = _TEX_COLOURS[bandColor], fill_opacity = bandOpacity,
-                        draw = "none"}, raw"fill between [of=bslo and bshi]")
-            ),
-            _legend("bounds"))
-    end
-    if quant !== nothing
-        push!(plots,
-            @pgf(
-                PGF.Plot(
-                    {color = _TEX_COLOURS.posterior, densely_dotted,
-                        line_width = "$(lw)pt", mark = "none"}, _coords(quant.q, quant.lo))
-            ),
-            _legend("quantiles"),
-            @pgf(
-                PGF.Plot(
-                    {color = _TEX_COLOURS.posterior, densely_dotted,
-                        line_width = "$(lw)pt", mark = "none", forget_plot},
-                    _coords(quant.q, quant.hi))
-            ))
-    end
-    return plots
+"""
+The shade of the quantile interval in the residuals figure: the region between the low and
+the high quantile curve, both minus the MAP curve. The two curves are invisible. The legend
+names the shade as the posterior quantiles (given the model; each draw has its own c1), not
+a guarantee.
+"""
+function _shadePlots(quant, style::PlotStyle)
+    quant === nothing && return Any[]
+    return Any[
+        @pgf(
+            PGF.Plot({name_path = "bslo", draw = "none", forget_plot},
+                _coords(quant.q, quant.lo))
+        ),
+        @pgf(
+            PGF.Plot({name_path = "bshi", draw = "none", forget_plot},
+                _coords(quant.q, quant.hi))
+        ),
+        @pgf(
+            PGF.Plot(
+                {fill = _TEX_COLOURS.bandResid,
+                    fill_opacity = _opacity(style.colorBandResid), draw = "none"},
+                raw"fill between [of=bslo and bshi]")
+        ),
+        _legend("posterior quantiles"),
+    ]
 end
 
 "The `error mark options` of an error bar: the whisker, a short bar across it."
@@ -457,11 +446,9 @@ function _mapPlot(c, style::PlotStyle, label)
     ]
 end
 
-"The fit figure: data, quantile band and curves, MAP curve."
+"The fit figure: the data with their error bars and the MAP curve."
 function _fitAxis(c, style::PlotStyle)
     plots = vcat(
-        _bandPlots(c.band, c.quant, style; lw = style.lwQuantile,
-            bandColor = :band, bandOpacity = _opacity(style.colorBand)),
         _dataPlots(c, style),
         _mapPlot(c, style, "MAP"),
     )
@@ -471,11 +458,10 @@ function _fitAxis(c, style::PlotStyle)
         plots, style)
 end
 
-"The residuals figure."
+"The residuals figure: the shade of the quantile interval, then the data minus the MAP."
 function _residualAxis(r, style::PlotStyle)
     plots = vcat(
-        _bandPlots(r.band, r.quant, style; lw = style.lwQuantileResid,
-            bandColor = :bandResid, bandOpacity = _opacity(style.colorBandResid)),
+        _shadePlots(r.quant, style),
         Any[
             PGF.Plot(_errorbarOptions(style), _coords(r.q, r.resid; yerror = r.σ)),
             @pgf(
@@ -531,14 +517,15 @@ function _histSkew(h)
 end
 
 """
-One posterior histogram, as a figure of its own, with its MAP value and its mode μ marked
-and in a legend.
+One posterior histogram, as a figure of its own, with its MAP value (solid line), its mode
+(dotted line: the middle of the tallest bin, not a mean) and the mean of its draws (dashed
+line) marked, each with its value in a legend.
 """
 function _histogramAxis(h, style::PlotStyle)
     pw, ph = style.sizeCm
     ymax = 1.08 * maximum(h.counts)
-    # The legend (MAP and μ) goes in the top corner over the long tail, where the bars are
-    # low: right for a right tail (or none), left for a left tail.
+    # The legend (MAP, mode and mean) goes in the top corner over the long tail,
+    # where the bars are low: right for a right tail (or none), left for a left tail.
     corner = _histSkew(h) ≥ 0 ? "north east" : "north west"
     opts = @pgf {
         xlabel = h.tex, ylabel = "count", ymin = 0, ymax = ymax,
@@ -561,13 +548,14 @@ function _histogramAxis(h, style::PlotStyle)
     ),
     ]
     mode = _histMode(h)
+    avg = sum(h.draws) / length(h.draws)        # the mean of the draws, not of the bins
     # Digits enough to tell a bin from its neighbour. A narrow posterior (ρₑ) needs more
-    # than 4 significant figures to tell MAP and μ apart.
+    # than 4 significant figures to tell MAP, mode and mean apart.
     bw = h.edges[2] - h.edges[1]
-    top = max(abs(mode), abs(something(h.mapValue, 0.0)))
+    top = max(abs(mode), abs(avg), abs(something(h.mapValue, 0.0)))
     sig = max(4, ceil(Int, log10(top / bw)) + 1)
-    # The legend: the MAP value (solid line) and μ, the most sampled part of the histogram
-    # (the middle of its tallest bin; dotted line), each with its value.
+    # The legend: the MAP value (solid line), the mode (the middle of the tallest bin;
+    # dotted line) and the mean of the draws (dashed line), each with its value.
     if h.mapValue !== nothing
         push!(plots,
             @pgf(
@@ -594,7 +582,18 @@ function _histogramAxis(h, style::PlotStyle)
                 },
                 _coords([mode, mode], [0, ymax]))
         ),
-        PGF.LegendEntry("\$\\mu = " * _texNumber(mode; sigfigs = sig) * "\$"))
+        PGF.LegendEntry("\$\\mathrm{mode} = " * _texNumber(mode; sigfigs = sig) * "\$"),
+        @pgf(
+            PGF.Plot(
+                {
+                    color = _TEX_COLOURS.posterior,
+                    line_width = "$(style.lwMap)pt",
+                    dashed,
+                    mark = "none",
+                },
+                _coords([avg, avg], [0, ymax]))
+        ),
+        PGF.LegendEntry("\$\\mathrm{mean} = " * _texNumber(avg; sigfigs = sig) * "\$"))
     return _axis(opts, plots, style)
 end
 

@@ -24,6 +24,8 @@ wizard and uninstalling) and **quit**.
 - **`q`** in the main menu quits. **^c** and **^d** quit from anywhere (they also stop a
   run that is going). **Esc never quits**: it only closes what is open (a prompt, a list, a
   viewer). **^x** goes back one screen.
+- **^/** opens the jump list, on any screen but a run that is going: type part of a name (a
+  project, a screen, a setting) and press Enter to go there. A small typo is fine.
 - **^t** opens the theme list, on any screen: 20 themes (10 light, 10 dark), each with an
   emoji and its colours. Arrows move, Enter picks, Esc leaves. The theme you leave in is used at
   the next start.
@@ -196,15 +198,15 @@ default is 300 warm-up and 700 kept draws on each of 8 chains.
 - Every setting is on a sheet. A run that does not converge at the first pass is rerun once longer
   (`RETRY_N_ADAPT`, `RETRY_N_DRAWS`), so a small sampler can end as a longer run. The ones you may want: `N_ADAPT` and `N_DRAWS` (the
   sampler's length), `RNG_SEED` (the same seed gives the same result), `N_CHAINS`,
-  `VAL_SIGMA` (the half-width of the reported interval in standard deviations; 2 is about 95 %),
+  `INTERVAL_SIGMA` (the half-width of the reported interval in standard deviations; 2 is about 95 %),
   `FIGURES_FORMATS` (PDF/PNG/SVG figures; needs LaTeX), `FIGURES_DIR` (the plot folder),
   `TABLE_DIR` (the data folder) and `FIGURES_COMPILER` (the LaTeX compiler) and the colours,
   line widths and fonts of the `plots` sheet.
 - The comparison figure's colours, markers and sizes of the terminal plots are lists typed on one line:
   `#D55E00, #0072B2, red`, `o, square, triangle` and `76x5, 100x9` (a wrong line is refused and stays).
 - The `model` sheet also selects data and structure: `Q_MIN`/`Q_MAX` (q limits in Å⁻¹, `none` for no limit),
-  `SIGMA_SCALE`, `EXCLUDE_Q` (ranges typed `0.1-0.2, 0.5-0.6`), `CHAINS` (`A B`, empty for all chains),
-  `MODEL` and `ADD_HYDROGENS`.
+  `SIGMA_SCALE`, `EXCLUDE_Q` (ranges typed `0.1-0.2, 0.5-0.6`), `STRUCTURE_CHAINS` (`A B`, empty for all chains),
+  `STRUCTURE_MODEL` and `ADD_HYDROGENS`.
 - The main menu's `settings` edits the **global** settings, which new projects copy.
 
 ## 5. Run
@@ -335,6 +337,7 @@ through a temporary file, so a crash never leaves half a file.
 | `^x` | back one screen; never quits |
 | `q` (main menu), `^c`, `^d` | quit (`^c`/`^d` also stop a run) |
 | `^t` | theme list |
+| `^/` | jump list |
 | `shift+a` (main menu) | the setup wizard of the packaged app |
 | `^w` | save every change on the screen |
 | `^u` | undo |

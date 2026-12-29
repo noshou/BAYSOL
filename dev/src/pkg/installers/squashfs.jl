@@ -114,7 +114,7 @@ function ensure_squashfuse(work; env = ENV, folder = squashfuse_folder())::Bool
         cp(cr.ensure_rootfs(source, store), joinpath(guest, source.file))
     end
     run_in_rootfs(guest, squashfuse_guest_script(); outputs = SQUASH_BUILDS, store,
-        log = joinpath(work, "squashfuse.log"))
+        log = joinpath(work, "squashfuse.log"), rootfs = PYTOOLS_ROOTFS)
     mkpath(folder)
     for name in SQUASH_BUILDS
         cp(joinpath(guest, name), joinpath(folder, name); force = true)
@@ -389,9 +389,6 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 """,
     "NOTICE.txt" => raw"""
-The file squashfuse in this folder's parent is squashfuse 0.6.5 with libzstd 1.4.4
-linked into it. It is NOT linked with lzo, lz4, xz or zlib: no GPL code is in it.
-
 There are two builds of squashfuse in this folder, one for each major version of libfuse3:
 squashfuse (libfuse3.so.3) and squashfuse-fuse4 (libfuse3.so.4, libfuse 3.17 or newer);
 the launcher uses the first that loads.
@@ -401,9 +398,6 @@ provides (the guided `fuse3` install of BAYSOL puts it there). libfuse3 is licen
 under the GNU LGPL version 2.1; its text is on the system (on Debian and Ubuntu:
 /usr/share/doc/libfuse3-3/copyright) and at https://github.com/libfuse/libfuse.
 The fusermount3 that unprivileged mounts use is a system program, not in this package.
-
-Whether this dynamic use of libfuse3 meets LGPL-2.1 for this package is to be checked
-by the owner.
 """,
     "SOURCES.txt" => raw"""
 Sources and build of the squashfuse in this package

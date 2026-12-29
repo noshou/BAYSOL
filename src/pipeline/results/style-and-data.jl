@@ -21,12 +21,11 @@ name (`PlotStyle().colorMap` is `PLOT_COLOUR_MAP`).
 
 # Fields
 - `colorMap`, `colorPosterior`, `colorData`, `colorErrorbar`,
-    `colorBand`, `colorBandResid`, `colorHist`, `colorReference`, `colorAxis`,
+    `colorBandResid`, `colorHist`, `colorReference`, `colorAxis`,
     `colorTick`, `colorBg` (the background of the page and the plot area), `colorText`
     (all text: tick labels, axis labels, legends, titles):
     [`ColorSpec`](@ref BAYSOL.Pipeline.ColorSpec)s.
-- `lwMap`, `lwReference`, `lwQuantile`,
-    `lwQuantileResid`, `lwZeroLine`, `lwErrorbar`, `lwCompare`: line widths (pt).
+- `lwMap`, `lwReference`, `lwZeroLine`, `lwErrorbar`, `lwCompare`: line widths (pt).
 - `colorsCompare`, `markersCompare`: for [`compareResults`](@ref), the colours of the
     fitted curves of the models and the markers of the reference curves, each a tuple of
     `Symbol`s (a colour name or `Symbol("#rrggbb")`; a marker of `PLOT_MARKER_NAMES`),
@@ -60,25 +59,22 @@ Base.@kwdef struct PlotStyle
     colorPosterior::ColorSpec = PLOT_COLOUR_POSTERIOR
     colorData::ColorSpec = PLOT_COLOUR_DATA
     colorErrorbar::ColorSpec = PLOT_COLOUR_ERRORBAR
-    colorBand::ColorSpec = PLOT_COLOUR_BAND
     colorBandResid::ColorSpec = PLOT_COLOUR_BAND_RESID
     colorHist::ColorSpec = PLOT_COLOUR_HIST
     colorReference::ColorSpec = PLOT_COLOUR_REFERENCE
     colorAxis::ColorSpec = PLOT_COLOUR_AXIS
-    colorTick::ColorSpec = PLOT_TICK_COLOUR
-    colorBg::ColorSpec = PLOT_BG_COLOUR
-    colorText::ColorSpec = PLOT_TEXT_COLOUR
+    colorTick::ColorSpec = PLOT_COLOUR_TICK
+    colorBg::ColorSpec = PLOT_COLOUR_BG
+    colorText::ColorSpec = PLOT_COLOUR_TEXT
     lwMap::Float64 = PLOT_LW_MAP
     lwReference::Float64 = PLOT_LW_REFERENCE
-    lwQuantile::Float64 = PLOT_LW_QUANTILE
-    lwQuantileResid::Float64 = PLOT_LW_QUANTILE_RESID
     lwZeroLine::Float64 = PLOT_LW_ZERO_LINE
     lwErrorbar::Float64 = PLOT_LW_ERRORBAR
     lwCompare::Float64 = PLOT_LW_COMPARE
     colorsCompare::Tuple{Vararg{Symbol}} = PLOT_COMPARE_COLOURS
     markersCompare::Tuple{Vararg{Symbol}} = PLOT_COMPARE_MARKERS
-    markersize::Float64 = PLOT_MARKERSIZE
-    whiskerwidth::Float64 = PLOT_WHISKERWIDTH
+    markersize::Float64 = PLOT_MARKER_SIZE
+    whiskerwidth::Float64 = PLOT_WHISKER_WIDTH
     histBins::Int = PLOT_HIST_BINS
     sizeCm::Tuple{Float64,Float64} = PLOT_WIDTH_HEIGHT_CM
     ylimLog::Tuple{Float64,Float64} = PLOT_YLIM_LOG
@@ -87,11 +83,11 @@ Base.@kwdef struct PlotStyle
     borderPt::Float64 = PLOT_BORDER_PT
     xtickAngle::Float64 = PLOT_XTICK_ANGLE
     qUnit::String = PLOT_Q_UNIT
-    lwAxis::Float64 = PLOT_AXIS_LW
+    lwAxis::Float64 = PLOT_LW_AXIS
     lwTick::Float64 = PLOT_LW_MAJOR_TICK
     lwMinorTick::Float64 = PLOT_LW_MINOR_TICK
     tickLengthCm::Float64 = PLOT_TICK_LENGTH_CM
-    minorTicks::Int = PLOT_LINMIN_TICKS
+    minorTicks::Int = PLOT_MINOR_TICKS_LINEAR
     tickLabelPadPt::Float64 = PLOT_YTICK_LABEL_PAD_PT
     xtickLabelPadPt::Float64 = PLOT_XTICK_LABEL_PAD_PT
     tickStubPt::Float64 = PLOT_XTICK_STUB_PT
@@ -125,7 +121,7 @@ function _checkStyle(s::PlotStyle)
         "style.markersCompare must be a non-empty tuple of markers of PLOT_MARKER_NAMES",
     )
     widths = (
-        s.lwMap, s.lwReference, s.lwQuantile, s.lwQuantileResid, s.lwZeroLine,
+        s.lwMap, s.lwReference, s.lwZeroLine,
         s.lwErrorbar, s.lwCompare, s.markersize, s.whiskerwidth, s.borderPt,
         s.lwAxis,
         s.lwTick, s.lwMinorTick, s.tickLengthCm, s.tickLabelPadPt,
@@ -194,12 +190,12 @@ The I(q) figure's data: the measured points with positive intensity (the log axe
 show the others; the fit itself used every point), and their error-bar ends (`errLo`,
 `errHi`). A plain additive I ± σ interval is not symmetric on a log axis, so σ is
 propagated into log space by the delta method. The interval is then log-symmetric and
-always positive. The quantile and bounds curves are floored at half the smallest intensity,
-since a model can graze 0 at the noise floor, which a log axis cannot show. The MAP curve
-has its non-positive values as NaN. The y-range is centred on the data.
+always positive. The quantile curves (used by the `model` sheet, not drawn) are floored at
+half the smallest intensity, since a model can graze 0 at the noise floor, which a log axis
+cannot show. The MAP curve has its non-positive values as NaN. The y-range is centred on
+the data.
 
-`band`, `quant` and `map` are `nothing` when the run has no MAP/quantiles (all draws
-diverged).
+`quant` and `map` are `nothing` when the run has no MAP/quantiles (all draws diverged).
 """
 function _curveData(result, data, style::PlotStyle)
     _, _, mapResult, quantileResult = result
@@ -213,11 +209,10 @@ function _curveData(result, data, style::PlotStyle)
     # Capped: a σ far above I overflows exp10 to Inf, which PGFPlotsX rejects. Such a bar
     # runs off any axis anyway.
     log_σ = min.(σ ./ (I .* LN10), 20.0)
-    band = quant = mapc = nothing
+    quant = mapc = nothing
     if quantileResult !== nothing
         _, curves = quantileResult
-        b, qn = curves["bounds"], curves["quantiles"]
-        band = (q = f .* b[:, 1], lo = max.(b[:, 2], floor_), hi = max.(b[:, 3], floor_))
+        qn = curves["quantiles"]
         quant = (
             q = f .* qn[:, 1], lo = max.(qn[:, 2], floor_), hi = max.(qn[:, 3], floor_),
         )
@@ -230,14 +225,14 @@ function _curveData(result, data, style::PlotStyle)
     return (;
         q, I, σ,
         errLo = exp10.(logI .- log_σ), errHi = exp10.(logI .+ log_σ),
-        band, quant, map = mapc, chi2 = _chi2(result),
+        quant, map = mapc, chi2 = _chi2(result),
         ylim = (lo * style.ylimLog[1], hi * style.ylimLog[2]),
     )
 end
 
 """
-The residuals figure's data: data minus the MAP curve, with its σ, and the bounds and
-quantile curves minus the MAP curve. `nothing` when the run has no MAP curve.
+The residuals figure's data: data minus the MAP curve, with its σ, and the quantile curves
+minus the MAP curve (the shade of the figure). `nothing` when the run has no MAP curve.
 """
 function _residualData(result, data, style::PlotStyle)
     _, _, mapResult, quantileResult = result
@@ -247,16 +242,15 @@ function _residualData(result, data, style::PlotStyle)
     q = f .* q
     iMap = mapResult[2][:, 2]
     resid = I .- iMap
-    band = quant = nothing
+    quant = nothing
     if quantileResult !== nothing
         _, curves = quantileResult
-        b, qn = curves["bounds"], curves["quantiles"]
-        band = (q = f .* b[:, 1], lo = b[:, 2] .- iMap, hi = b[:, 3] .- iMap)
+        qn = curves["quantiles"]
         quant = (q = f .* qn[:, 1], lo = qn[:, 2] .- iMap, hi = qn[:, 3] .- iMap)
     end
     lo, hi = extrema(resid)
     pad = style.ylimLinPadFrac * (hi - lo)
-    return (; q, I, σ, iMap, resid, band, quant, chi2 = _chi2(result),
+    return (; q, I, σ, iMap, resid, quant, chi2 = _chi2(result),
         ylim = (lo - pad, hi + pad))
 end
 

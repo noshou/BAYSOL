@@ -539,17 +539,6 @@ end
     @test cells_of(text, "heavy atoms")[3] == "n/a"
 end
 
-@testset "a benchmark run without a stage shows it missing; variants are summed" begin
-    fit = Dict(
-        :stageName =>
-            ["propka", "pdb2pqr (mixed, propka)", "pdb2pqr (nucleic, none)",
-                "loadMolecule"], :stageSeconds => [1.0, 2.0, 3.0, 4.0])
-    @test C.stage_total(fit, :stageSeconds, "pdb2pqr") == 5.0
-    @test C.stage_total(fit, :stageSeconds, "components") === nothing
-    @test C.stage_total(fit, :stageSeconds, "propka") == 1.0
-    @test C.dash("%.2f", C.stage_total(Dict{Symbol,Any}(), :stageSeconds, "propka")) == "-"
-end
-
 @testset "the notes table" begin
     shown(pairs) = capture_stdout(() -> C.notes_table(C.ResultSet(pairs), "new"))
     nucleic = report_with("timing_nucleic.txt")
@@ -581,12 +570,6 @@ end
     cells = cells_of(text, "modified amino acid hydrogens")
     @test cells[1:3] == ["-", "0.02 s", "n/a"]
     @test cells_of(text, "modified nucleotide hydrogens")[1] == "-"
-    fit = Dict(
-        :stageName =>
-            ["modified nucleotide hydrogens", "modified amino acid hydrogens"],
-        :stageSeconds => [1.0, 2.0])
-    @test [C.stage_total(fit, :stageSeconds, "modified nucleotide hydrogens"),
-        C.stage_total(fit, :stageSeconds, "modified amino acid hydrogens")] == [1.0, 2.0]
     r = report_with("timing_mixed_mse.txt")
     out = capture_stdout(() -> C.notes_table(C.ResultSet("fit" => r), "new"))
     @test occursin("20 hydrogenated through their parent", out)

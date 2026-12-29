@@ -59,22 +59,6 @@ end
     end
 end
 
-@testset "baseline_for" begin
-    scratch = scratch_dir()
-    for f in ["v1.0.0-x-cold-hostA", "v1.0.0-x-cold-hostB", "v2.0.0-y-cold-hostA"]
-        write_file(joinpath(scratch, "root", "test", "baselines", f * ".json"), "")
-    end
-    Common.ROOT_OVERRIDE[] = joinpath(scratch, "root")
-    try
-        name(p) = p === nothing ? nothing : basename(p)
-        @test [name(baseline_for("v1.0.0-x")), name(baseline_for("v2.0.0-y")),
-            baseline_for("v9.9.9")] ==
-              ["v1.0.0-x-cold-hostB.json", "v2.0.0-y-cold-hostA.json", nothing]
-    finally
-        Common.ROOT_OVERRIDE[] = nothing
-    end
-end
-
 @testset "single run" begin
     @test single_run.([[""], ["a"], ["a", "b"], String[]]) == [true, false, false, false]
 end
@@ -140,41 +124,6 @@ end
           ["12170.0", "0.0002", "6.75346e-7", "1.5"]
     @test [num_str(1e-5), num_str(1e16), num_str(-0.5), num_str(100.0)] ==
           ["1e-5", "10000000000000000.0", "-0.5", "100.0"]
-end
-
-end
-
-# --- rm_tree
-
-module TRmTree
-
-using Test
-using Dev.Common
-using .Main.Helpers
-
-@testset "removes the tree, unlinks a symlink, leaves its target alone" begin
-    scratch = scratch_dir()
-    write_file(joinpath(scratch, "target", "sub", "sentinel.txt"), "keep")
-    d = joinpath(scratch, "baysol-bench-x")
-    mkpath(joinpath(d, "inner", ".hiddendir"))
-    write_file(joinpath(d, "inner", "f.txt"), "x")
-    write_file(joinpath(d, ".dotfile"), "x")
-    symlink(joinpath(scratch, "target"), joinpath(d, "link"))
-    rm_tree(d)
-    @test !ispath(d)
-    @test isfile(joinpath(scratch, "target", "sub", "sentinel.txt"))
-end
-
-@testset "a directory not named baysol-bench-* is never removed" begin
-    scratch = scratch_dir()
-    mkpath(joinpath(scratch, "target"))
-    err = try
-        rm_tree(joinpath(scratch, "target"))
-    catch e
-        e
-    end
-    @test err isa ToolError && occursin("refusing to delete", err.message)
-    @test isdir(joinpath(scratch, "target"))
 end
 
 end

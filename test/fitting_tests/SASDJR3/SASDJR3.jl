@@ -83,7 +83,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH = 8.0, PH_METER_SIGMA   # SASBDB buffer pH 8 (no pH uncertainty stated)
+const PH, σ_pH = 8.0, PH_METER_SIGMA   # SASBDB buffer pH 8 (no pH uncertainty stated)
 
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.54   # ≈ 8051 eV, SASBDB wavelength 0.154 nm
 const TEMPERATURE_C = 15.0                    # SASBDB cell temperature (storage 10 °C)
@@ -98,7 +98,7 @@ const TEMPERATURE_C = 15.0                    # SASBDB cell temperature (storage
 # 2002, J. Phys. Chem. Ref. Data 31, 231, DOI 10.1063/1.1416902, quoted from the
 # SASDKQ8/SASDB48 scripts and not re-checked). The pH is taken as set at room
 # temperature (22 ± 3 °C), whatever the measurement temperature, Davies-corrected at I ≈
-# 0.227 M. σ combines σ_PH, ±3 °C, ±0.02 pK, 30 % of the Davies shift and ±2 % on C, as
+# 0.227 M. σ combines σ_pH, ±3 °C, ±0.02 pK, 30 % of the Davies shift and ±2 % on C, as
 # in SASDB48. Titrant: not stated; NaOH for Good's buffers (convention). Only the
 # counter-ion is modelled; the volume change of the
 # buffer's own (de)protonation is not.
@@ -150,7 +150,7 @@ function seedSasdjr3()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

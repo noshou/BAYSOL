@@ -78,15 +78,16 @@ function merge_statements(lines; allowed = nothing)::Vector{String}
     return out
 end
 
-"The environment of every program the trace stage runs: the frozen Python tools, 4 threads.
-The interface's
+"The environment of every program the trace stage runs: the frozen Python and scaffold
+tools, 4 threads. The interface's
 runs read `BAYSOL_THREADS` (their launcher passes `--threads=auto,1` otherwise, which
 overrides `JULIA_NUM_THREADS`): with 8 threads two of five of them hung for ever under
 Rosetta 2, and the fits and command-line runs at 4 threads never did."
 function trace_env(work)
     return Dict(
         "BAYSOL_PYTOOLS" => joinpath(work, "pytools", "baysol-pytools.dist",
-            exe("baysol-pytools")), "JULIA_NUM_THREADS" => "4",
+            exe("baysol-pytools")),
+        "JULIA_NUM_THREADS" => "4",
         "BAYSOL_THREADS" => "4", fit_env()...)
 end
 
@@ -190,13 +191,14 @@ Runs every project of [`WORKLOAD`](@ref) twice for real, each on its own copy un
 which starts the run as the run screen does, with `BAYSOL_TRACE_COMPILE` set so the Julia
 child writes its trace). The traces go to `<dir>/runs`. `<name>.done` marks a run that
 passed, so an interrupted build resumes at the run it was in and runs a failed one again.
-Returns the names of the runs that failed.
+Before each run the build checks the deadline of the job ([`time_for`](@ref)); a run that
+does not fit ends the loop, and the stage stops for a second job. Returns the names of the
+runs that failed.
 """
-function trace_project_runs(work, dir, julia, env)
+function trace_project_runs(work, dir, julia, env; mine = _ -> true)
     root = Common.root()
     runs = mkpath(joinpath(dir, "runs"))
     projects = mkpath(joinpath(dir, "projects"))
-    workload = workload_folder(work, nothing)
     node = Platform.which("node")
     need(node !== nothing, "node is needed to run the interface's run code")
     app = joinpath(root, "tui", "julia")
@@ -204,10 +206,13 @@ function trace_project_runs(work, dir, julia, env)
     failed = String[]
     for id in WORKLOAD, how in ("cli", "tui")
         name = "$id-$how"
+        mine("$how run $id") || continue
         isfile(joinpath(runs, name * ".done")) && continue
+        time_for("trace-run", "$how run $id") || break
         copy = joinpath(projects, name)
         rm(copy; recursive = true, force = true)
-        cp(joinpath(workload, id), copy)
+        # made when a run needs it: a job that merges the traces of the others has no fits
+        cp(joinpath(workload_folder(work, nothing), id), copy)
         how == "cli" && unpack_references(copy)  # the interface reads the archive itself
         ok = step("$how run $id",
             () -> if how == "cli"
@@ -230,12 +235,159 @@ function trace_project_runs(work, dir, julia, env)
     return failed
 end
 
+"The `WORKLOAD` project whose curve and buffer the scaffold run takes (DNA)."
+const SCAFFOLD_TRACE_PROJECT = "SASDAN8"
+
+"""
+    trace_scaffold_run(work, dir, julia, env) -> Vector{String}
+
+Runs one scaffold model through the command line under `--trace-compile`: an oxDNA input of
+two frames (`test/fixtures/scaffold/`, one configuration twice) in place of the models of
+[`SCAFFOLD_TRACE_PROJECT`](@ref). The trace goes to `<dir>/runs/scaffold.jl`, and
+`scaffold.done` marks a run that passed.
+
+# Returns
+The name of the run when it failed, else nothing in the vector.
+
+# Exceptions
+A `ToolError` when the project does not unpack; file errors.
+"""
+function trace_scaffold_run(work, dir, julia, env; mine = _ -> true)::Vector{String}
+    runs = mkpath(joinpath(dir, "runs"))
+    mine("scaffold run") || return String[]
+    isfile(joinpath(runs, "scaffold.done")) && return String[]
+    time_for("trace-run", "scaffold run") || return String[]
+    project = joinpath(mkpath(joinpath(dir, "projects")), "scaffold")
+    rm(project; recursive = true, force = true)
+    cp(joinpath(workload_folder(work, nothing), SCAFFOLD_TRACE_PROJECT), project)
+    unpack_references(project)
+    models = joinpath(project, "models")
+    rm(models; recursive = true, force = true)
+    mkpath(models)
+    fixtures = joinpath(Common.root(), "test", "fixtures", "scaffold")
+    frame = read(joinpath(fixtures, "ring.dat"), String)
+    write(joinpath(models, "ring.dat"), frame * frame)
+    cp(joinpath(fixtures, "ring.top"), joinpath(models, "ring.top"))
+    app = joinpath(Common.root(), "tui", "julia")
+    cli = "using BAYSOLRun; exit(BAYSOLRun.runProjectCli(ARGS; io = stderr))"
+    ok = step("scaffold run",
+        () -> run_env(
+            `$julia --startup-file=no $(fit_flags()) --threads=4
+            --trace-compile=$(joinpath(runs, "scaffold.jl")) --project=$app -e $cli
+            $project --temperature 20`, env))
+    ok || return ["scaffold run"]
+    write(joinpath(runs, "scaffold.done"), "")
+    return String[]
+end
+
+"The variable that gives a CI job its part of the trace units: `<k>/<n>`."
+const PART_ENV = "BAYSOL_TRACE_PART"
+
+"The number of parts of the trace units in a CI build (the matrix of `system.yml`)."
+const TRACE_PARTS = 4
+
+"""
+    trace_part(env = ENV) -> Union{Nothing,Tuple{Int,Int}}
+
+The part `(k, n)` of this run in the trace units, from `BAYSOL_TRACE_PART` (`2/4`: the
+second of four), or `nothing` when the variable is not set: the run does every unit and
+merges. A CI job of a part runs only its units, writes no merge and stops after the stage
+([`part_owner`](@ref)).
+
+# Exceptions
+A `ToolError` for a text that is not `<k>/<n>` with `1 ≤ k ≤ n`.
+"""
+function trace_part(env::AbstractDict = ENV)::Union{Nothing,Tuple{Int,Int}}
+    text = get(env, PART_ENV, "")
+    isempty(text) && return nothing
+    m = match(r"^([1-9][0-9]*)/([1-9][0-9]*)$", text)
+    m === nothing && throw(ToolError("$WHO: $PART_ENV is `<k>/<n>`, not `$text`", 2))
+    k, n = parse(Int, m[1]), parse(Int, m[2])
+    k <= n || throw(ToolError("$WHO: $PART_ENV has k above n: `$text`", 2))
+    return (k, n)
+end
+
+"""
+The seconds of the slow trace units, read from the build LOGs of run 184 (the slowest
+system of each). They set only how the units are shared, never what runs. A fit of
+`TRACE_FITS` takes 300 s, a synthetic fit 10 s, a project run 100 s, a TUI test 60 s and
+the output variants 300 s unless a name is here.
+"""
+const UNIT_SECONDS = Dict(
+    "cli run SASDVA2" => 3300.0,
+    "tui run SASDVA2" => 3000.0,
+    "fit SASDUX3" => 650.0,
+)
+
+"""
+    trace_units(root = Common.root()) -> Vector{Tuple{String,Float64}}
+
+The units of the trace stage with their expected seconds: every fit (`fit <ID>`), every TUI
+test (`tui test <file>`), every project run (`cli run <ID>`, `tui run <ID>`), the scaffold
+run and the output variants. The names are those of the build steps.
+"""
+function trace_units(root::AbstractString = Common.root())::Vector{Tuple{String,Float64}}
+    units = Tuple{String,Float64}[]
+    for id in vcat(TRACE_FITS, Common.synthetic_ids())
+        name = "fit $id"
+        push!(units, (name, get(UNIT_SECONDS, name, id in TRACE_FITS ? 300.0 : 10.0)))
+    end
+    for f in sort(filter(endswith(".test.jl"), readdir(joinpath(root, "tui", "test"))))
+        push!(units, ("tui test $f", 60.0))
+    end
+    for id in WORKLOAD, how in ("cli", "tui")
+        name = "$how run $id"
+        push!(units, (name, get(UNIT_SECONDS, name, 100.0)))
+    end
+    push!(units, ("scaffold run", 100.0), ("output variants", 300.0))
+    return units
+end
+
+"""
+    split_units(units, n) -> Dict{String,Int}
+
+The number (1 to `n`) of the part of each unit: the slowest unit first, each to the part
+with the least seconds so far (a tie goes to the lower number), so the same input gives the
+same parts in every job.
+"""
+function split_units(units::AbstractVector{<:Tuple}, n::Integer)::Dict{String,Int}
+    load = zeros(Float64, n)
+    owner = Dict{String,Int}()
+    for (name, seconds) in sort(collect(units); by = u -> (-u[2], u[1]))
+        k = argmin(load)
+        owner[name] = k
+        load[k] += seconds
+    end
+    return owner
+end
+
+"""
+    part_owner(part; units = trace_units()) -> Function
+
+`name -> Bool`: whether the unit `name` is in the part `part` (`nothing`: every unit is).
+A name that is not a unit is an error, so a unit that is renamed cannot get lost. The fits
+of `WORKLOAD` are in every part: their workbooks make the project folders that the runs
+of the part copy (`workload_folder`), so each job needs them.
+"""
+function part_owner(part; units = trace_units())
+    part === nothing && return _ -> true
+    owner = split_units(units, part[2])
+    everywhere = Set("fit $id" for id in WORKLOAD)
+    return name ->
+        name in everywhere ||
+        get(owner, name) do
+            throw(ArgumentError("$WHO: $name is not a trace unit"))
+        end == part[1]
+end
+
 """
     fit_pending(fits, results, id) -> Bool
 
 Whether the trace fit `id` has to run: it has no `<ID>.done` marker in `fits`, or it has
 one but no workbook (`*.xlsx`) in a folder named `id` below `results` (a marker left by an
-interrupted or failed run, or a scratch folder that lost its results).
+interrupted or failed run, or a scratch folder that lost its results). A fit with a
+`<ID>.part` marker ran in another job ([`trace_part`](@ref)): its trace came with the
+marker, its workbook did not, and it does not run again.
 """
 function fit_pending(
     fits::AbstractString,
@@ -243,6 +395,7 @@ function fit_pending(
     id::AbstractString,
 )::Bool
     isfile(joinpath(fits, id * ".done")) || return true
+    isfile(joinpath(fits, id * ".part")) && return false
     for (d, _, fs) in walkdir(results)
         basename(d) == id && any(endswith(".xlsx"), fs) && return false
     end
@@ -250,18 +403,22 @@ function fit_pending(
 end
 
 """
-Stage `trace`: runs everything once with `--trace-compile` (one file per program
-under `<work>/trace`), in this order, one program at a time: the fits of `TRACE_FITS`
-and every synthetic fit (`bysl fits run --scratch <work>/trace/results`, so their
-workbooks, LOGs and plots land in the scratch folder and the repository's stay
-untouched), the Julia tests of the TUI, then every project of `WORKLOAD`
-once through the command line and once through the interface's run code
-(`trace_project_runs`), and the output variants (`trace_output_variants`). A fit that
-fails is reported and does not stop the stage, but the stage ends in an error after
-everything ran unless every failed fit ended with a saturated c1 ([`trace_failures`](@ref),
-a warning). A TUI test or a project run that fails also ends the stage in an error. A fit
+Stage `trace`: runs everything once with `--trace-compile` (one file per program under
+`<work>/trace`), in this order, one program at a time: the fits of `TRACE_FITS` and every
+synthetic fit (`bysl fits run --scratch <work>/trace/results`, so their workbooks, LOGs
+and plots land in the scratch folder and the repository's stay untouched), the Julia tests
+of the TUI, then every project of `WORKLOAD` once through the command line and once
+through the interface's run code (`trace_project_runs`), a scaffold model
+(`trace_scaffold_run`), and the output variants (`trace_output_variants`). A fit that fails
+is reported and does not stop the stage, but the stage ends in an error after everything
+ran unless every failed fit ended with a saturated c1 ([`trace_failures`](@ref), a
+warning). A TUI test or a project run that fails also ends the stage in an error. A fit
 that finished before an interruption (its `<ID>.done` marker) is not run again. The merged
 statements are `<work>/statements.jl` (`merge_statements`, restricted to `app_modules`).
+With `BAYSOL_TRACE_PART=<k>/<n>` ([`trace_part`](@ref)) only the units of part `k` run
+(`split_units`); the stage writes no merge and stops before the next one, with the marker of
+a handover. The job that continues the build gets the traces and markers of every part
+(`<ID>.part` for a fit), runs the stage again, finds every unit done, and merges.
 """
 function stage_trace(work)
     root = Common.root()
@@ -275,7 +432,9 @@ function stage_trace(work)
     results = mkpath(joinpath(dir, "results"))
     # One fit at a time. `<ID>.done` marks a fit that ended, well or not, so an interrupted
     # build resumes at the fit it was in, and its partial trace is overwritten.
-    pending = filter(id -> fit_pending(fits, results, id),
+    part = trace_part()
+    mine = part_owner(part)
+    pending = filter(id -> mine("fit $id") && fit_pending(fits, results, id),
         vcat(TRACE_FITS, Common.synthetic_ids()))
     note("  trace: $(length(pending)) fits to run")
     failed = String[]
@@ -295,11 +454,16 @@ function stage_trace(work)
             end)
         # Only a fit that passed is done. A resume runs a failed one again.
         ok && write(joinpath(fits, id * ".done"), "")
+        ok && part !== nothing && write(joinpath(fits, id * ".part"), "")
         if !ok
             push!(failed, id)
             # A saturated c1 is deterministic (the same seed saturates again): done.
             c1 = c1_saturated(step_log("fit $id"))
-            c1 === nothing || (saturated[id] = c1; write(joinpath(fits, id * ".done"), ""))
+            if c1 !== nothing
+                saturated[id] = c1
+                write(joinpath(fits, id * ".done"), "")
+                part === nothing || write(joinpath(fits, id * ".part"), "")
+            end
         end
     end
     time_for("trace-step", "trace-tests") || return true
@@ -308,6 +472,7 @@ function stage_trace(work)
     broken = String[]
     for f in sort(filter(endswith(".test.jl"), readdir(joinpath(root, "tui", "test"))))
         out = joinpath(tests, "tui-" * f)
+        mine("tui test $f") || continue
         isfile(out) && continue
         ok = step("tui test $f",
             () -> run_env(`$julia --startup-file=no --trace-compile=$out
@@ -317,16 +482,21 @@ function stage_trace(work)
         ok || (rm(out; force = true); push!(broken, "tui test $f"))
     end
     time_for("trace-step", "trace-projects") || return true
-    append!(broken, trace_project_runs(work, dir, julia, env))
+    append!(broken, trace_project_runs(work, dir, julia, env; mine))
+    append!(broken, trace_scaffold_run(work, dir, julia, env; mine))
+    # a run that did not fit before the deadline stops the stage here, for a second job
+    isempty(HANDED_OVER[]) || return true
     time_for("trace-step", "trace-variants") || return true
-    trace_output_variants(work, dir, julia, env)
-    lines = String[]
-    for (d, _, fs) in walkdir(dir), f in fs
-        endswith(f, ".jl") && append!(lines, eachline(joinpath(d, f)))
+    mine("output variants") && trace_output_variants(work, dir, julia, env)
+    if part === nothing
+        lines = String[]
+        for (d, _, fs) in walkdir(dir), f in fs
+            endswith(f, ".jl") && append!(lines, eachline(joinpath(d, f)))
+        end
+        statements = merge_statements(lines; allowed = app_modules())
+        write(joinpath(work, "statements.jl"), join(statements, "\n") * "\n")
+        note("  trace: $(length(statements)) merged statements")
     end
-    statements = merge_statements(lines; allowed = app_modules())
-    write(joinpath(work, "statements.jl"), join(statements, "\n") * "\n")
-    note("  trace: $(length(statements)) merged statements")
     fatal, warned = trace_failures(failed; saturated = collect(keys(saturated)))
     for id in warned
         haskey(saturated, id) && note(
@@ -347,5 +517,13 @@ function stage_trace(work)
             "$WHO: trace runs failed: " * join(broken, ", ") * " (logs: " *
             join(step_log.(broken), ", ") * ")", 1),
     )
+    if part !== nothing    # a job of a part: no merge, no `trace.done`; the next job merges
+        # the exported projects of `WORKLOAD` go to the next job
+        # in part 1 (the stage `julia` compiles from them, and
+        # the next job has no fit results to export them from)
+        part[1] == 1 && workload_folder(work, nothing)
+        HANDED_OVER[] = "trace part $(part[1])/$(part[2])"
+        return true
+    end
     finish(work, "trace")
 end

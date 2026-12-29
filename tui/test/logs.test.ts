@@ -163,6 +163,7 @@ test("rows: several models are listed under a heading, one model goes straight o
     })
     const run = (id: string, names: string[]): OpenRun => ({
         id, dir: "", state: "done", models: names.map(model), compare: undefined,
+        problem: undefined,
     })
     const rows = openRows([run("r3", []), run("r2", ["one"]), run("r1", ["a", "b"])])
     assert.deepEqual(
@@ -184,6 +185,7 @@ test("rows: the comparison is a row only for a run of several models", () => {
     })
     const run = (id: string, names: string[]): OpenRun => ({
         id, dir: "", state: "done", models: names.map(model), compare: model("comparison"),
+        problem: undefined,
     })
     const kinds = (r: OpenRun) => openRows([r]).map((row) => row.kind)
     assert.deepEqual(kinds(run("r1", ["a"])), ["model"])
@@ -255,7 +257,8 @@ test("the comparison and the overrides of a run, and its plot sizes", () => {
     )
     assert.equal(rows[3] && openRowText(rows[3]).text, "  comparison")
     assert.equal(rows.length, 5)
-    assert.equal(rows[1] && openRowText(rows[1]).text, "  one *")
+    // a model with settings of its own has no mark here: the models menu shows them
+    assert.equal(rows[1] && openRowText(rows[1]).text, "  one")
     assert.equal(rows[2] && openRowText(rows[2]).text, "  two")
     assert.equal(
         noWorkbookNote((failed as OpenRun).compare as never),

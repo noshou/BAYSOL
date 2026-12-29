@@ -11,7 +11,7 @@ using BAYSOL.Inference: WLSData, wlsFit, reducedChi2, profiledCorrs
 using BAYSOL.Inference: exclVolSaturation, exclVolPiling
 using BAYSOL.Scattering: forwardCache, ForwardCache
 using BAYSOL.MolecularStructure: MolecularStructure
-using BAYSOL.Inference: EXCL_VOL_CORR_BOUNDS, EXCL_VOL_CORR_EPS, EXCL_VOL_SAT_TOL
+using BAYSOL.Inference: EXCL_VOL_CORR_BOUNDS, EXCL_VOL_CORR_PAD, EXCL_VOL_SAT_TOL
 using StaticArrays: SVector
 using ForwardDiff
 using Random
@@ -19,7 +19,7 @@ using Random
 include(joinpath(@__DIR__, "..", "floatcompare.jl"))   # close_
 
 const CMIN, CMAX = EXCL_VOL_CORR_BOUNDS
-const EPS        = EXCL_VOL_CORR_EPS
+const EPS        = EXCL_VOL_CORR_PAD
 
 # 16 atoms on a helix (mixed n/c/o, non-planar, non-degenerate) -- same
 # shape of fixture as test-sampler.jl, self-contained here per this
@@ -32,7 +32,10 @@ function pcMol()
 end
 
 const PC_Q = collect(range(0.02, 0.35; length = 12))
-pcFw() = forwardCache(pcMol(), PC_Q, 3, 9000.0; chunk = UInt64(4))
+# The memory is given, so that the free memory of the machine never decides this test.
+pcFw() = forwardCache(
+    pcMol(), PC_Q, 3, 9000.0; chunk = UInt64(4), memory = () -> (64 * 2^30, 64 * 2^30),
+)
 
 # ξ = (ρₑ, δρ₁, δρ₂, δρ₃). This toy helix has no
 # cavity beads, so δρ₃ does not affect the curve.
@@ -82,7 +85,7 @@ end
         @test EXCL_VOL_SAT_TOL == tol
 
         # draws that pile up on a bound: a share of them past it
-        pad = EXCL_VOL_CORR_EPS
+        pad = EXCL_VOL_CORR_PAD
         flat = collect(range(CMIN - pad, CMAX + pad; length = 1000))   # about 4 % past each
         @test exclVolPiling(flat; cmin = CMIN, cmax = CMAX) == 0
         up = vcat(flat, fill(CMAX + 0.5 * pad, 600))                   # 630 of 1600 past

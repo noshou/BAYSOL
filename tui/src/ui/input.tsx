@@ -13,7 +13,15 @@
 //   7. `ThemePicker`: the list of themes, opened with ^t
 
 import { Box, Text } from "ink"
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+    type ReactNode,
+    useCallback,
+    useEffect,
+    useId,
+    useMemo,
+    useRef,
+    useState,
+} from "react"
 import { padWidth, truncate, truncateStart } from "../core/terminal.js"
 import { entryLegend, type LegendItem, legendFor } from "./grid.js"
 import {
@@ -633,6 +641,16 @@ export function useConfirm(): Confirm {
     return { question, note: question?.text, ask, handleKey }
 }
 
+/** The unsaved changes of each open screen that has a guard, by an id of its own. */
+const unsaved = new Map<string, number>()
+
+/** @returns how many unsaved changes all the open screens hold together. */
+export function unsavedChanges(): number {
+    let total = 0
+    for (const n of unsaved.values()) total += n
+    return total
+}
+
 /**
  * The unsaved-changes guard of a table or sheet: leaving with changes first asks
  * `discard N changes?`, and leaving with none just leaves.
@@ -645,6 +663,14 @@ export function useDiscardGuard(
     changes: number,
 ): Confirm & { leave: (action: () => void) => void } {
     const confirm = useConfirm()
+    const id = useId()
+    // the jump list asks about the changes of every open screen before it leaves them
+    useEffect(() => {
+        unsaved.set(id, changes)
+        return () => {
+            unsaved.delete(id)
+        }
+    }, [id, changes])
     const leave = useCallback((action: () => void) => {
         if (changes === 0) action()
         else

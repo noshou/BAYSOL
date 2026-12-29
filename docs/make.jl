@@ -61,7 +61,6 @@ const DEV_GUIDES = [
 const TEST_GUIDES = [
     "Overview"       => "test/README.md",
     "Unit tests"     => "test/unit-tests/README.md",
-    "Baselines"      => "test/baselines/README.md",
     "Fixtures"       => "test/fixtures/README.md",
     "Fitting tests"  => "test/fitting_tests/README.md",
     "Visualizations" => "test/visualize/README.md",

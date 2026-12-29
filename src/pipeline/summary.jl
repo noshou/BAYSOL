@@ -257,8 +257,8 @@ The `map`, `quantiles_<interval>` and `stdevFromPrior` sheets (`[]` when every d
 diverged and there is no MAP):
 
 - `map`: `parameter | value`, the MAP value of every reported quantity;
-- `quantiles_<interval>`: `parameter | quantileLo | quantileHi | boundLo | boundHi`: the
-    empirical quantile pair of each quantity, and the extreme draws inside it;
+- `quantiles_<interval>`: `parameter | quantileLo | quantileHi`: the
+    empirical quantile pair of each quantity;
 - `stdevFromPrior`: `parameter | zMap | zQuantileLo | zQuantileHi`: for the four
     parameters with a prior, how many prior standard deviations (θ-space) the MAP value
     and the quantile pair lie from the prior mean.
@@ -273,10 +273,9 @@ function _resultSheets(result, quantileLabel::AbstractString)
     sheets = Any[
         _sheet("map", ["parameter", "value"], col(label), col(k -> mapParams[k])),
         _sheet("quantiles" * uppercasefirst(quantileLabel),
-            ["parameter", "quantileLo", "quantileHi", "boundLo", "boundHi"],
+            ["parameter", "quantileLo", "quantileHi"],
             col(label),
-            col(k -> qparams[k]["quantiles"][1]), col(k -> qparams[k]["quantiles"][2]),
-            col(k -> qparams[k]["bounds"][1]), col(k -> qparams[k]["bounds"][2])),
+            col(k -> qparams[k]["quantiles"][1]), col(k -> qparams[k]["quantiles"][2])),
     ]
     zkeys = [k for k in _PRIOR_KEYS if haskey(mapParams, "z" * uppercasefirst(k))]
     isempty(zkeys) || push!(sheets,
@@ -306,7 +305,7 @@ function _summarySheets(
     nAtoms === nothing || (info["nAtoms"] = nAtoms)
     mapParams = mapResult === nothing ? nothing : first(mapResult)
     sheets = Any[_runSheet(fit, divergenceRate, mapParams, info)]
-    label = something(get(info, "quantileLabel", nothing), _sigmaLabel(VAL_SIGMA))
+    label = something(get(info, "quantileLabel", nothing), _sigmaLabel(INTERVAL_SIGMA))
     append!(sheets, _resultSheets(result, label))
     for sh in (_modesSheet(fit.diagnostics), _optimaSheet(fit.diagnostics))
         sh === nothing || push!(sheets, sh)

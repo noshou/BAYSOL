@@ -24,6 +24,7 @@ import {
 } from "ink"
 import {
     createContext,
+    type MutableRefObject,
     type ReactElement,
     type ReactNode,
     useCallback,
@@ -44,12 +45,15 @@ import { useTheme } from "./theme.js"
  *
  * @property push - opens `screen` on top of the current one.
  * @property pop - closes the current screen; the one below is shown again, as it was.
+ * @property jump - replaces every screen but the first with `screens` (the last one is
+ *     shown), for a jump to a place deep in the program. They start with fresh state.
  * @property quit - ends the program.
  * @property depth - how many screens are open (1 for the first).
  */
 export type Nav = {
     push:  (screen: ReactElement) => void
     pop:   () => void
+    jump:  (screens: ReactElement[]) => void
     quit:  () => void
     depth: number
 }
@@ -84,16 +88,24 @@ export function useScreenActive(): boolean {
  * @param root - the first screen.
  * @param suspended - `true` while nothing may take keys (the terminal is too small to
  *     show a screen); the screens stay mounted.
+ * @param navRef - when given, kept at the current [[Nav]], for the code outside the
+ *     screens that must move them (the jump list).
  * @returns the provider; put it around the whole program.
  */
 export function NavProvider(
-    { root, suspended = false }: { root: ReactElement; suspended?: boolean }
+    { root, suspended = false, navRef }: {
+        root: ReactElement
+        suspended?: boolean
+        navRef?: MutableRefObject<Nav | null>
+    }
 ): ReactNode {
     const { exit } = useApp()
     // ONE resize listener for all screens: each `useWindowSize` adds one (>10 warns)
     const { columns, rows } = useWindowSize()
     const size = useMemo(() => ({ columns, rows }), [columns, rows])
     const [stack, setStack] = useState<ReactElement[]>([root])
+    // counts the jumps: a screen of a jump never keeps the state of one at its depth
+    const [jumps, setJumps] = useState(0)
 
     const push = useCallback((screen: ReactElement) => setStack((s) => [...s, screen]), [])
     // the first screen is never popped
@@ -101,18 +113,23 @@ export function NavProvider(
         () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)),
         []
     )
+    const jump = useCallback((screens: ReactElement[]) => {
+        setJumps((n) => n + 1)
+        setStack((s) => [s[0], ...screens])
+    }, [])
     const nav = useMemo(
-        () => ({ push, pop, quit: exit, depth: stack.length }),
-        [push, pop, exit, stack.length]
+        () => ({ push, pop, jump, quit: exit, depth: stack.length }),
+        [push, pop, jump, exit, stack.length]
     )
+
+    if (navRef !== undefined) navRef.current = nav
 
     return (
         <SizeContext.Provider value={size}>
         <NavContext.Provider value={nav}>
             {stack.map((screen, i) => (
                 <ActiveContext.Provider
-                    // biome-ignore lint/suspicious/noArrayIndexKey: position is the id
-                    key={i}
+                    key={i === 0 ? 0 : `${jumps}-${i}`}
                     value={!suspended && i === stack.length - 1}
                 >
                     <Box
@@ -162,7 +179,7 @@ const namedLabels: Record<string, string> = {
  */
 function labelOf(key_: string, ctrl: boolean, shift: boolean): string {
     if (key_ in namedLabels) return `${shift ? "shift+" : ""}${namedLabels[key_]}`
-    if (ctrl) return `^${key_}`
+    if (ctrl) return key_ === "_" ? "^/" : `^${key_}`
     return shift ? `shift+${key_}` : key_
 }
 
@@ -260,12 +277,15 @@ export class Hotkey {
     /**
      * What a legend shows for this key: `⏎`, `esc`, `tab`, `↑`, a letter, `^` and the
      * letter for a Ctrl key, `shift+` and the key for a Shift key (`shift+p`, `shift+-`,
-     * `shift+↓`; a capital is never written as such). A sequence joins its letters
-     * with `+` (`shift+s+h+o`).
+     * `shift+↓`; a capital is never written as such). A sequence writes all its letters
+     * but the last as one word, then `+` and the last letter (`shift+show+w`).
      */
     get label(): string {
-        const rest = [...this.then].map((letter) => `+${letter}`).join("")
-        return labelOf(this.key_, this.ctrl, this.shift) + rest
+        if (this.then === "") return labelOf(this.key_, this.ctrl, this.shift)
+        // The first letters form one word. The last letter follows a `+`.
+        const letters = this.key_ + this.then
+        const prefix = this.shift ? "shift+" : ""
+        return `${prefix}${letters.slice(0, -1)}+${letters.slice(-1)}`
     }
 
     /**
@@ -315,7 +335,7 @@ const shiftKey = (name: string): Hotkey => makeHotkey(name, false, true)
  *
  * @param letter - the letter typed with Shift, lower case.
  * @param then - the letters that follow, lower case.
- * @returns the key, which a legend shows as `shift+letter+…`.
+ * @returns the key, which a legend shows as `shift+` and its letters (`shift+show+w`).
  */
 const sequenceKey = (letter: string, then: string): Hotkey =>
     makeHotkey(letter, false, true, then)
@@ -404,6 +424,9 @@ export const keys = {
     /** The conditions to redistribute the program (main menu). */
     showConditions: sequenceKey("s", "howc"),
 
+    /** The licenses of the third-party programs in the package (main menu). */
+    showLicenses:   sequenceKey("s", "howl"),
+
     /** Back one screen, from any mode; never quits. */
     back:   ctrlKey("x"),
 
@@ -418,6 +441,12 @@ export const keys = {
 
     /** Switch between the light and the dark theme. */
     theme:  ctrlKey("t"),
+
+    /**
+     * Open the jump list. Most terminals send `^/` as the control code of `_`, which Ink
+     * reports as Ctrl and `_`; the legend still shows `^/`.
+     */
+    jumpList: ctrlKey("_"),
 
     /** Add a non-biological solute. */
     addNonbio:     ctrlKey("n"),

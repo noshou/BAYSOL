@@ -174,29 +174,19 @@ The measured points are as `_curveData` makes them (positive intensities, log-sy
 error bars, the y-range centred on them). Each model gets its name, its colour (the `k`-th
 of `style.colorsCompare`, cycling), the TeX name of that colour, its MAP curve on its own q
 grid (`map`, with non-positive values NaN for the log axes; `mapRaw` as it is, for the
-table), its reduced χ², and, for a single model only, its bounds band (several bands over
-each other are not readable). Each reference gets its marker (the `k`-th of
+table) and its reduced χ². Each reference gets its marker (the `k`-th of
 `style.markersCompare`, cycling).
 """
 function _compareData(fits, names, data, refs, style::PlotStyle)
     base = _curveData((nothing, nothing, nothing, nothing), data, style)
-    floor_ = minimum(base.I) / 2
     f = _qFactor(style)
     models = map(enumerate(fits)) do (k, r)
         mc = r[3][2]
-        band = nothing
-        if length(fits) == 1 && r[4] !== nothing
-            b = r[4][2]["bounds"]
-            band = (
-                q = f .* b[:, 1], lo = max.(b[:, 2], floor_),
-                hi = max.(b[:, 3], floor_),
-            )
-        end
         return (;
             name = String(names[k]), color = _assigned(style.colorsCompare, k),
             tex = "bscompare$k", chi2 = _chi2(r),
             map = (q = f .* mc[:, 1], I = map(v -> v > 0 ? v : NaN, mc[:, 2])),
-            mapRaw = (q = f .* mc[:, 1], I = mc[:, 2]), band,
+            mapRaw = (q = f .* mc[:, 1], I = mc[:, 2]),
         )
     end
     references = [
@@ -217,38 +207,13 @@ end
 #                                the .tex figure
 # ---------------------------------------------------------------------------
 
-"The bounds band of a single model: two invisible curves and the fill between them."
-function _compareBand(m, style::PlotStyle)
-    m.band === nothing && return Any[]
-    lo, hi = "bscmplo", "bscmphi"
-    return Any[
-        @pgf(
-            PGF.Plot({name_path = lo, draw = "none", forget_plot},
-                _coords(m.band.q, m.band.lo))
-        ),
-        @pgf(
-            PGF.Plot({name_path = hi, draw = "none", forget_plot},
-                _coords(m.band.q, m.band.hi))
-        ),
-        @pgf(
-            PGF.Plot(
-                {fill = m.tex, fill_opacity = _opacity(style.colorBand), draw = "none"},
-                "fill between [of=$lo and $hi]")
-        ),
-        _legend("bounds"),
-    ]
-end
-
 """
-The pgfplots axis of the comparison figure: the bounds band (one model only), the measured
+The pgfplots axis of the comparison figure: the measured
 points with their error bars, each reference as a dashed line in the reference colour with
 its marker, and the MAP curve of each model in its own colour, on top.
 """
 function _compareAxis(c, style::PlotStyle)
     plots = Any[]
-    for m in c.models
-        append!(plots, _compareBand(m, style))
-    end
     append!(plots, _dataPlots(c, style))
     for (k, r) in enumerate(c.refs)
         rep = max(1, length(r.ref.q) ÷ _COMPARE_MARKS)
@@ -302,8 +267,8 @@ end
 
 """
 The comparison plot in the terminal: the data, each reference (a thin line with its
-marker), and each model's MAP curve in its colour, as log₁₀ q against log₁₀ I(q). The
-bounds band is in the `.tex` only. References share one colour, so the terminal tells them
+marker), and each model's MAP curve in its colour, as log₁₀ q against log₁₀ I(q).
+References share one colour, so the terminal tells them
 apart by marker.
 """
 function _previewCompare(c, style::PlotStyle)
@@ -392,15 +357,13 @@ end
         tex, compile, formats, dpi, tableSigfigs, plotTuiSizes, tuiDir) -> Vector{String}
 
 The combined comparison of a run: ONE figure for the results of several models of the
-same measured curve. It shows the measured points with their error bars, the fitted (MAP)
-curve of every model in the colours of `style.colorsCompare` (the first model takes the
-first colour, and so on, cycling), and every [`Reference`](@ref) (the depositor's fit,
-CRYSOL, FoXS, …) as a dashed line in the reference colour, with the marker of
-`style.markersCompare` given by its place in `references` (cycling). With a single model
-the posterior bounds band of the single-model figure is drawn too. With several, the bands
-would hide each other, so they are left out. Log axes, as in the other I(q) figures.
-`runProject` calls it after the last model of a run when the setting `PLOT_COMPARE` is on,
-into the run's `compare/` folder.
+same measured curve. It shows the measured points with their error bars, the fitted
+(MAP) curve of every model in the colours of `style.colorsCompare` (the first model
+takes the first colour, and so on, cycling), and every [`Reference`](@ref) (the
+depositor's fit, CRYSOL, FoXS, …) as a dashed line in the reference colour, with the
+marker of `style.markersCompare` given by its place in `references` (cycling). No band
+is drawn. Log axes, as in the other I(q) figures. `runProject` calls it after the last
+model of a run when the setting `PLOT_COMPARE` is on, into the run's `compare/` folder.
 
 Three outputs, as from [`results`](@ref): the figure in the terminal (printed to `io`,
 `preview = true`), the pgfplots `<name>_compare.tex` in `dir/plots/` (`tex = true`; LaTeX
@@ -454,7 +417,7 @@ function compareResults(
     font = style.font,
     preview::Bool = true,
     io::IO = stdout,
-    tex::Bool = FIGURES_TEX,
+    tex::Bool = FIGURES_WRITE_TEX,
     compile::Bool = FIGURES_COMPILE,
     formats = FIGURES_FORMATS,
     dpi::Integer = FIGURES_DPI,

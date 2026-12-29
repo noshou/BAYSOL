@@ -20,7 +20,7 @@ import { hostname } from "node:os"
 import { dirname, join } from "node:path"
 import { test } from "node:test"
 import { projectsRoot } from "../src/core/environment.js"
-import { entryNames, writeJson } from "../src/core/file-system.js"
+import { entryNames, MODEL_EXTENSIONS, writeJson } from "../src/core/file-system.js"
 import { pickNote } from "../src/screens/models/models.js"
 import { checkPath, complete, hintsFor, pathSuggestions } from "../src/store/lists.js"
 import {
@@ -29,6 +29,7 @@ import {
     addModels,
     brokenNames,
     createProject,
+    damagedProjectsNotice,
     deleteModel,
     deleteProject,
     extractModels,
@@ -45,6 +46,7 @@ import {
     runIds,
     runStatus,
     settleRun,
+    topologyOf,
 } from "../src/store/projects/projects.js"
 import { destructiveQuestion } from "../src/ui/input.js"
 import { plainRun, runOn, tempDir } from "./support/fixtures.js"
@@ -386,6 +388,10 @@ test("a broken project folder keeps its name", () => {
     // not listed, but listed as broken; a plain folder is not
     assert.deepEqual(listProjects(root), [])
     assert.deepEqual(brokenNames(root), ["Demo"])
+    assert.equal(
+        damagedProjectsNotice(root),
+        "project.json unusable, not listed: Demo",
+    )
     const existing = entryNames(root)
     const broken = brokenNames(root)
     assert.equal(
@@ -467,8 +473,29 @@ test("paths", () => {
     assert.equal(modelPathProblem("one.pdb", []), "use a full absolute path")
     assert.equal(modelPathProblem(join(src, "none.pdb"), []), "no such file")
     assert.equal(modelPathProblem(src, []), "that is a folder, not a file")
-    assert.equal(modelPathProblem(file(src, "n.txt", "x"), []), "only .cif and .pdb files")
+    assert.equal(
+        modelPathProblem(file(src, "n.txt", "x"), []),
+        "only structure or scaffold files",
+    )
     assert.equal(modelPathProblem(pdb, ["ONE.pdb"]), "a model with that name exists")
+    // a JSON scaffold is checked when it is added, not in the middle of a run
+    const good = file(src, "a.json", '{"vstrands": []}')
+    assert.equal(modelPathProblem(good, []), undefined)
+    assert.equal(modelPathProblem(file(src, "b.sc", '{"helices": []}'), []), undefined)
+    assert.equal(modelPathProblem(file(src, "c.dnajson", "{}"), []), undefined)
+    assert.equal(modelPathProblem(file(src, "d.json", "{"), []), "not valid JSON")
+    assert.equal(
+        modelPathProblem(file(src, "e.json", "[1]"), []),
+        "the JSON is not an object",
+    )
+    assert.equal(
+        modelPathProblem(file(src, "f.json", "{}"), []),
+        "no vstrands or helices list",
+    )
+    assert.equal(
+        modelPathProblem(file(src, "g.sc", '{"vstrands": []}'), []),
+        "a scadnano file needs helices",
+    )
     for (const m of [
         "use a full absolute path",
         "that is a folder, not a file",
@@ -512,7 +539,11 @@ test("adding several", () => {
     )
     assert.deepEqual(
         skipped.map((s) => s[1]),
-        ["a model with that name exists", "only .cif and .pdb files", "no such file"],
+        [
+            "a model with that name exists",
+            "only structure or scaffold files",
+            "no such file",
+        ],
     )
     const into = join(tempDir(), "out")
     extractModels(project, ["a.pdb"], into)
@@ -636,9 +667,9 @@ test("pickNote tells copied and skipped files", () => {
     assert.equal(
         pickNote({
             copied: ["a.pdb"],
-            skipped: [["/x/b.txt", "only .cif and .pdb files"]],
+            skipped: [["/x/b.txt", "only structure or scaffold files"]],
         }),
-        "copied a.pdb, skipped 1: only .cif and .pdb files",
+        "copied a.pdb, skipped 1: only structure or scaffold files",
     )
     assert.equal(
         pickNote({ copied: [], skipped: [["/x/b.txt", "no such file"], ["/y", "z"]] }),
@@ -661,4 +692,21 @@ test("the deletion question names the model and warns", () => {
     assert.ok(long.includes("…"))
     assert.ok(long.startsWith("delete model …x"))
     assert.ok(long.length <= 58)
+})
+
+test("models: an oxDNA configuration keeps its topology and its built files", () => {
+    assert.ok(accepted("run.dat") && accepted("a.oxdna") && accepted("scaffold.sc"))
+    assert.ok(!accepted("run.top"))
+    assert.equal(topologyOf("x/run.dat"), "x/run.top")
+    assert.equal(topologyOf("a.cif"), undefined)
+})
+
+test("models: a configuration needs its topology; all extensions are accepted", () => {
+    const src = tempDir("model-top")
+    const dat = join(src, "run.dat")
+    writeFileSync(dat, "t = 0\n")
+    assert.equal(modelPathProblem(dat, []), "needs its .top file beside it")
+    writeFileSync(join(src, "run.top"), "1 1\n")
+    assert.equal(modelPathProblem(dat, []), undefined)
+    for (const ext of MODEL_EXTENSIONS) assert.ok(accepted(`x.${ext}`), ext)
 })

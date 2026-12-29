@@ -54,7 +54,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH      = 7.5, PH_METER_SIGMA   # SASBDB
+const PH, σ_pH      = 7.5, PH_METER_SIGMA   # SASBDB
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.033   # ≈ 12002 eV, wavelength 1.033 Å
 const TEMPERATURE_C = 20.0   # SASBDB
 
@@ -67,6 +67,7 @@ const TEMPERATURE_C = 20.0   # SASBDB
 # M; σ combines σ_pH = 0.1, ±3 °C, ±0.02 pK, 30 % of the Davies shift and ±2 % on C.
 # Potassium is the cation by the SASBDB wording ("potassium phosphate"); the 1 mM MgCl2
 # and 50 mM NaCl are entered as listed. The RNA is deliberately NOT a solute.
+# Goldberg et al. (2002), doi:10.1063/1.1416902.
 const SOLUTES = Solute[
     # 50 mM phosphate, H2PO4⁻ part
     NonBiological(0.008906, 0.0026, "potassium dihydrogen phosphate"),
@@ -126,7 +127,7 @@ function seedSasduu8(run)
 
     s = BAYSOL.seedModel(
         LocalPathSource(joinpath(_FIXTURE_DIR, run.pdb)), ENERGY_EV, qFit, iFit,
-        σ_fit, PH, σ_PH, SOLUTES;
+        σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

@@ -28,6 +28,8 @@ export {
     MAX_REFERENCE_TEXT,
     type ModelReference,
     modelReferencesFile,
+    modelReferencesNotice,
+    modelReferencesProblem,
     PROJECT_REFERENCE_KEY,
     projectReference,
     saveProjectReference,

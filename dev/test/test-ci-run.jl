@@ -259,6 +259,13 @@ end
     pick(only, fit) = names_of(CiRun.selected(all; only, fit))
     @test pick(nothing, false) == names_of(all)
     @test pick(["build"], false) == ["deps", "packages", "build", "report"]
+    # a job that only builds installs no project: the build has its own cold depot
+    packages(only) = filter(s -> s.name == "packages", CiRun.selected(all; only))[1]
+    @test isempty(packages(["build"]).commands)
+    @test !isempty(packages(["build", "unit-tests"]).commands)
+    @test !isempty(packages(["unit-tests"]).commands)
+    fitting = CiRun.selected(all; fit = true)
+    @test !isempty(filter(s -> s.name == "packages", fitting)[1].commands)
     @test pick(nothing, true) == ["deps", "packages", "fits"]
     @test pick(["unit-tests"], true) == ["deps", "packages", "unit-tests", "fits"]
     @test pick(["report"], false) == ["deps", "packages", "report"]
@@ -485,9 +492,84 @@ end
     @test ran[1][1] == "tar" && !isfile(joinpath(out, CiRun.PACKED_FILE))
 end
 
+@testset "handover: the traces of a part, packed and added to the second job" begin
+    base, out, other = mktempdir(), mktempdir(), mktempdir()
+    work = CiRun.part_work(base)
+    for (part, file) in (("fits", "A.jl"), ("fits", "A.done"), ("fits", "A.part"),
+        ("tests", "tui-x.test.jl"), ("runs", "A-cli.jl"), ("runs", "A-cli.done"),
+        ("outputs", "outputs.jl"), ("results", "A.xlsx"), ("projects", "p.jl"))
+        write(joinpath(mkpath(joinpath(work, "trace", part)), file), "x")
+    end
+    write(joinpath(mkpath(joinpath(work, "workload", "A")), "data.dat"), "x")
+    files = CiRun.part_files(work)
+    @test "trace/fits/A.jl" in files && "trace/fits/A.part" in files
+    @test "trace/runs/A-cli.done" in files && "trace/outputs/outputs.jl" in files
+    @test !any(contains("results"), files) && !any(contains("projects"), files)
+    @test !any(startswith("workload"), files)
+    @test "workload/A/data.dat" in CiRun.part_files(work; workload = true)
+    ran = Vector{String}[]
+    runner = c -> (push!(ran, c); true)
+    @test CiRun.pack_part(out; base, runner)
+    @test ran[1][1] == "tar" && "-T" in ran[1] && !isfile(joinpath(out, "trace-part.txt"))
+    @test !CiRun.pack_part(out; base = mktempdir(), runner)   # nothing to pack
+    # the second job: one file for each part, else it stops
+    parts = mktempdir()
+    for k in 1:3
+        write(joinpath(mkpath(joinpath(parts, "trace-x-$k")), CiRun.PART_FILE), "x")
+    end
+    empty!(ran)
+    @test !CiRun.overlay_parts(parts; base = other, runner, parts = 4) && isempty(ran)
+    @test CiRun.overlay_parts(parts; base = other, runner, parts = 3)
+    @test length(ran) == 3 && all(c -> c[1] == "tar" && "-xf" in c, ran)
+    @test CiRun.part_work(other) == joinpath(other, "baysol-pkg-work")
+    @test_throws Exception CiRun.run(["--parts", "x"])    # --parts needs --continue
+end
+
+@testset "the tools job: the steps, the pack and the unpack" begin
+    steps = CiRun.tools_steps(; out = "o")
+    @test [s.name for s in steps] == ["deps", "tools", "pack"]
+    @test steps[2].commands == [["bysl", "pkg", "--stage", "pytools", "--out", "o"]]
+    @test steps[3].kind === :tools
+    base, out, other = mktempdir(), mktempdir(), mktempdir()
+    ran = Vector{String}[]
+    runner = c -> (push!(ran, c); true)
+    env = Dict("GITHUB_SHA" => "abc")
+    @test isempty(CiRun.tools_files(base))
+    @test !CiRun.pack_tools(out, env; base, runner) && isempty(ran)  # pytools not done
+    work = joinpath(base, "baysol-pkg-work")
+    mkpath(joinpath(work, "pytools"))
+    mkpath(joinpath(work, "pyvenv"))
+    write(joinpath(work, "pytools.done"), "")
+    mkpath(joinpath(base, CiRun.PkgTool.DOWNLOAD_STORE, "squashfuse-x86_64"))
+    mkpath(joinpath(base, CiRun.PkgTool.DOWNLOAD_STORE, "uv-cache"))
+    files = CiRun.tools_files(base)
+    @test files == ["baysol-pkg-work/pytools", "baysol-pkg-work/pyvenv",
+        "baysol-pkg-work/pytools.done", "baysol-pkg-downloads/squashfuse-x86_64"]
+    @test CiRun.pack_tools(out, env; base, runner)
+    @test ran[1][1] == "tar" && "-T" in ran[1] &&
+          !isfile(joinpath(out, "tools-pack-list.txt"))
+    @test read(joinpath(out, CiRun.TOOLS_MARKER), String) == "commit=abc\n"
+    # the second job: the commit must be the same; the file is removed after the unpack
+    write(joinpath(out, CiRun.TOOLS_FILE), "x")
+    empty!(ran)
+    @test !CiRun.unpack_tools(
+        out,
+        Dict("GITHUB_SHA" => "zzz");
+        base = other,
+        tip = "",
+        runner,
+    ) &&
+          isempty(ran)
+    @test !CiRun.unpack_tools(mktempdir(), env; base = other, tip = "", runner)
+    @test CiRun.unpack_tools(out, env; base = other, tip = "abc", runner)
+    @test ran[1][1] == "tar" && "-xf" in ran[1] && !isfile(joinpath(out, CiRun.TOOLS_FILE))
+    @test_throws Exception CiRun.run(["--tools-from", "x"])    # needs --continue
+end
+
 @testset "handover: the second job resumes the build only" begin
     steps = CiRun.continue_steps(CiRun.steps(:linux; defer = true))
     @test [s.name for s in steps] == ["deps", "packages", "build", "report"]
+    @test isempty(steps[2].commands)   # the second job installs no project
     build = steps[3].commands[1]
     @test build[1:2] == ["bysl", "pkg"] && build[end] == "--resume"
     @test "--defer-cleanroom" in build

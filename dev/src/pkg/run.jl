@@ -74,15 +74,19 @@ function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
     # every child program (and this process's own `withenv` users) sees the cold caches
     withenv(cold...) do
         try
-            ensure_depot(work, find_julia())
+            # the Python tools need no Julia package
+            only == "pytools" || ensure_depot(work, find_julia())
         catch e
             e isa ToolError || rethrow()
             note("depot: $(e.message)"; terminal = true)
             failed = true
         end
-        failed || only !== nothing || archive_os() != "linux" ||
-            step("squashfuse", () -> ensure_squashfuse(work); top = true) ||
-            (failed = true)
+        # the squashfuse programs: built beside the build by the job of `pytools`
+        # (`bysl ci-run --tools`), else here before the first stage after `tui`
+        squash() =
+            archive_os() != "linux" ||
+            step("squashfuse", () -> ensure_squashfuse(work); top = true)
+        failed || only != "pytools" || squash() || (failed = true)
         for s in STAGES
             failed && break
             only !== nothing && s != only && continue
@@ -98,7 +102,14 @@ function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
                 elseif s == "tui"
                     stage_tui(work)
                 elseif s == "trace"
-                    stage_trace(work)
+                    # the time of each unit goes to the job
+                    # log (the units are balanced by it)
+                    STEP_TERMINAL[] = true
+                    try
+                        stage_trace(work)
+                    finally
+                        STEP_TERMINAL[] = false
+                    end
                 elseif s == "julia"
                     stage_julia(work, workload_folder(work, workload))
                 else
@@ -109,6 +120,9 @@ function run(argv::Vector{String}; cleanroom = default_cleanroom)::Int
             ok || (failed = true; break)
             isempty(HANDED_OVER[]) || break
         end
+        # a full run needs the squashfuse programs for the archive (at once when they exist)
+        failed || only !== nothing || !isempty(HANDED_OVER[]) || squash() ||
+            (failed = true)
     end
     if !failed && !isempty(HANDED_OVER[])
         note("handover: stopped before $(HANDED_OVER[]); a second job continues";

@@ -215,15 +215,15 @@ divides gradient error by `step`). Leapfrog is stable only for ε < 2/√λ_max,
 these bound the step size the geometry allows independently of any gradient error.
 
 # Returns
-- `(; λmax, λmin)`: vectors of length `n` (negative `λmin` means locally non-convex).
+- `(; λ_max, λ_min)`: vectors of length `n` (negative `λ_min` means locally non-convex).
 
 # Exceptions
 - `WLSError` if a probe point has a flat model curve.
 """
 function local_curvature(seed, sp, W; tol = 1e-11, n = 40, step = 0.05)
     idx = unique(round.(Int, range(1, size(W, 2), length = n)))
-    λmax = Float64[]
-    λmin = Float64[]
+    λ_max = Float64[]
+    λ_min = Float64[]
     for k in idx
         w = W[:, k]
         cols = ntuple(4) do i
@@ -236,10 +236,10 @@ function local_curvature(seed, sp, W; tol = 1e-11, n = 40, step = 0.05)
         end
         H = hcat(cols...)
         ev = eigvals(Symmetric((H + H') / 2))
-        push!(λmax, ev[end])
-        push!(λmin, ev[1])
+        push!(λ_max, ev[end])
+        push!(λ_min, ev[1])
     end
-    return (; λmax, λmin)
+    return (; λ_max, λ_min)
 end
 
 # ---------------------------------------------------------------------------
@@ -526,10 +526,10 @@ function diagnose(io::IO, seed::F.Seed; label = "", reference = nothing,
         " lMax=$(seed.fw.lMax)  c1 tol=$(F.EXCL_VOL_CORR_TOL)"
     ),
     )
-    p("δρ₃ support = [", @sprintf("%.4g", pr.δρ₃Prior.μ), ", ",
-        @sprintf("%.4g", pr.δρ₃Prior.μ + pr.δρ₃Prior.σ),
-        "]   δρ₁,₂ support = [", pr.δρ₁Prior.μ, ", ",
-        pr.δρ₁Prior.μ + pr.δρ₁Prior.σ, "]")
+    p("δρ₃ support = [", @sprintf("%.4g", pr.δρ₃_prior.μ), ", ",
+        @sprintf("%.4g", pr.δρ₃_prior.μ + pr.δρ₃_prior.σ),
+        "]   δρ₁,₂ support = [", pr.δρ₁_prior.μ, ", ",
+        pr.δρ₁_prior.μ + pr.δρ₁_prior.σ, "]")
     if reference !== nothing
         c = curve_chi2(
             reference.q,
@@ -623,9 +623,9 @@ function diagnose(io::IO, seed::F.Seed; label = "", reference = nothing,
 
     # distance to the support bounds
     ξs = [F.Ξ(F._θ_of_w(SVector{4}(post[:, k]...), sp), pr) for k in 1:size(post, 2)]
-    bnd = ((0.0, Inf), (pr.δρ₁Prior.μ, pr.δρ₁Prior.μ + pr.δρ₁Prior.σ),
-        (pr.δρ₂Prior.μ, pr.δρ₂Prior.μ + pr.δρ₂Prior.σ),
-        (pr.δρ₃Prior.μ, pr.δρ₃Prior.μ + pr.δρ₃Prior.σ))
+    bnd = ((0.0, Inf), (pr.δρ₁_prior.μ, pr.δρ₁_prior.μ + pr.δρ₁_prior.σ),
+        (pr.δρ₂_prior.μ, pr.δρ₂_prior.μ + pr.δρ₂_prior.σ),
+        (pr.δρ₃_prior.μ, pr.δρ₃_prior.μ + pr.δρ₃_prior.σ))
     p("coordinate   median ξ       sd ξ     distance to nearest support bound / sd")
     for (k, nm) in enumerate(("ρₑ", "δρ₁", "δρ₂", "δρ₃"))
         xs = getindex.(ξs, k)
@@ -705,8 +705,8 @@ function diagnose(io::IO, seed::F.Seed; label = "", reference = nothing,
         "   (posterior-scale gradient ≈ 1)")
     lc = local_curvature(seed, sp, post)
     p("local λ_max(−∇²ℓπ) min/median/max = ",
-        _vs([minimum(lc.λmax), median(lc.λmax), maximum(lc.λmax)]),
-        "  → stable ε < ", _vs(2 ./ sqrt.([maximum(lc.λmax), median(lc.λmax)])),
+        _vs([minimum(lc.λ_max), median(lc.λ_max), maximum(lc.λ_max)]),
+        "  → stable ε < ", _vs(2 ./ sqrt.([maximum(lc.λ_max), median(lc.λ_max)])),
         " (worst, median);  adapted ε = ", @sprintf("%.4g", r.ε))
     return nothing
 end

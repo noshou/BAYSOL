@@ -56,7 +56,7 @@ your real work: `BAYSOL_HOME=/tmp/baysol-try npm start`.
 ## The packaged app and its setup wizard
 
 If you have the packaged app instead of the source, start it with `baysol`. The first start opens a
-small **setup wizard** (projects folder, caches, threads per fit, menu entry, Desktop icon, taskbar pin (GNOME) and PATH link; nothing is
+small **setup wizard** (projects folder, caches, threads per fit, menu entry, Desktop icon, taskbar pin (GNOME only) and PATH link; nothing is
 written until you choose Apply). It comes back with `baysol setup` or with **shift+a** on the main menu, and
 also repairs the shortcuts and **uninstalls** (the app and caches, keeping your projects, or everything: type
 `delete` to confirm). The launcher passes the app's folder to the program as `BAYSOL_BUNDLE`.
@@ -91,17 +91,17 @@ machine. At a terminal it asks whether to run that command. The launcher of the 
 command and exits with status 1. It never runs a command. If no package manager is found, both
 print the name of the package only.
 
-The package is a single self-extracting file, `baysol-<version>-linux-<arch>.run`. Run it in a
-folder you can write to; it unpacks the folder `baysol` there and, once that worked, **deletes
-itself**:
+The package is a single self-extracting file, `baysol-<version>-linux-<arch>.run`. Run it from
+any folder; it unpacks the folder `baysol` into `~/.local/opt` (or the `DIR` you name) and,
+once that worked, **deletes itself**:
 
 ```
 sh baysol-0.6.0-linux-arm64.run
-./baysol/baysol
+~/.local/opt/baysol/baysol
 ```
 
 `sh FILE [--keep] [--no-setup] [DIR]` (or `./FILE` after `chmod +x`): `DIR` is where `baysol` goes
-(default: the current folder). After the unpack the file runs `DIR/baysol/baysol setup --installer`
+(default: `~/.local/opt`). After the unpack the file runs `DIR/baysol/baysol setup --installer`
 (the setup wizard) in the same terminal and waits for it; the file removes itself only when the
 wizard exits with status 0 (setup accepted). `--no-setup` skips the wizard and removes the file at
 once; `--keep` never removes it; `--help` prints the usage. If unpacking fails (a damaged
@@ -121,8 +121,8 @@ permission yet. Once, right-click it, choose *Properties*, *Permissions*, and ti
 file as program* (or `chmod +x FILE`); after that a double-click works. (`sh FILE` in a terminal
 needs no permission.) Started without a terminal in a graphical session, the file opens your
 system's default terminal itself (`$TERMINAL`, else `xdg-terminal-exec`, else
-`x-terminal-emulator`, else `gio launch` of a temporary launcher) and unpacks there, into the folder
-the file manager started it in (usually the file's folder, else your home folder). The window stays open
+`x-terminal-emulator`, else `gio launch` of a temporary launcher) and unpacks into `~/.local/opt`
+(or the `DIR` you name). The window stays open
 until you press Enter, so you can read where `baysol` went. If no terminal can be opened, the file
 stays and one line is written to `~/baysol-install.log`; run it with `sh FILE` instead.
 

@@ -18,7 +18,9 @@ import { getSixelSupport } from "../../store/sixel/sixel.js"
 import {
     type CellAt,
     type CopyWhat,
-    canGraphics,cellDescription,
+    cacheServes,
+    canGraphics,
+    cellDescription,
     cellRef,
     chosenView,
     clipboardSequence,
@@ -26,7 +28,8 @@ import {
     copyText,
     findCells,
     firstShown,
-    fitCount,fitDescription,
+    fitCount,
+    fitDescription,
     fitWidths,
     graphicsRefusal,
     listRendered,
@@ -44,7 +47,8 @@ import {
     type Sheet,
     shownCells,
     VIEWER_LIMITS,
-    zoomLevels,} from "../../store/view/view.js"
+    zoomLevels,
+} from "../../store/view/view.js"
 import { useCellSize } from "../../ui/cell-size.js"
 import { Frame } from "../../ui/frame.js"
 import { type Design, type LegendItem, legendFor, legendOf } from "../../ui/grid.js"
@@ -400,7 +404,10 @@ export function SheetViewerScreen(props: {
                 plots.length,
             )
     const destHere = figures?.pairs.find((p) => p.stem === stemHere)?.dest
-    const fileHere = destHere === undefined ? undefined : renderedFile(rendered, destHere)
+    const fileHere =
+        destHere === undefined
+            ? undefined
+            : renderedFile(rendered, destHere, figures?.own)
     /** The graphics target of a plot tab (`undefined`: no figure for it). */
     const targetOfTab = (index: number): GraphicTarget | undefined => {
         const tabPlot = plots[index]
@@ -412,7 +419,8 @@ export function SheetViewerScreen(props: {
             plots.length,
         )
         const dest = figures.pairs.find((p) => p.stem === stem)?.dest
-        const file = dest === undefined ? undefined : renderedFile(rendered, dest)
+        const file =
+            dest === undefined ? undefined : renderedFile(rendered, dest, figures.own)
         if (stem === undefined) return undefined
         return {
             runDir,
@@ -441,21 +449,22 @@ export function SheetViewerScreen(props: {
     const { cell, settled, magnify } = useCellSize()
     const sixelOn = support.supported && settled && cell !== undefined && mode === "plots"
     const [entry, setEntry] = useCacheEntry(target, support.supported && mode === "plots")
+    const cellPx = cell ?? { width: 1, height: 1 }
+    // the box now wanted (the same one `provision` gets): a cache of another box or cell
+    // size is no cache for this view
+    const wantedBox = pixelBox(plotRoom, pageRows, cellPx)
+    const cached = cacheServes(entry, cell === undefined ? undefined : wantedBox)
     const graphicFacts = {
         supported: sixelOn,
         hasSource: fileHere !== undefined,
-        cached: entry !== undefined,
+        cached,
     }
     const [pick, setPick] = useState<"graphics" | "unicode" | undefined>()
     const graphicsPossible = target !== undefined && canGraphics(graphicFacts)
     const view = target === undefined ? "unicode" : chosenView(graphicFacts, pick)
     const wantGraphics = sixelOn && view === "graphics"
-    const cellPx = cell ?? { width: 1, height: 1 }
     // a font zoom enlarges the figure; only a figure file can be rendered enlarged
-    const levels = zoomLevels(
-        pixelBox(plotRoom, pageRows, cellPx),
-        target?.source === undefined ? 1 : magnify,
-    )
+    const levels = zoomLevels(wantedBox, target?.source === undefined ? 1 : magnify)
     const [graphicZooms, setGraphicZooms] = useState<Record<number, number>>({})
     const [graphicPans, setGraphicPans] = useState<Record<number, PlotPos>>({})
     const zoomAt = Math.min(graphicZooms[plotTab] ?? 0, levels.length - 1)
@@ -665,10 +674,11 @@ export function SheetViewerScreen(props: {
             if (plots.length === 0 || mode !== "plots") return
             const refusal = graphicsRefusal({
                 supported: sixelOn,
+                reason: support.reason,
                 hasFigures: figures !== undefined && runDir !== undefined,
                 hasStem: stemHere !== undefined,
                 hasSource: fileHere !== undefined,
-                cached: entry !== undefined,
+                cached,
             })
             if (refusal !== undefined || !graphicsPossible)
                 return say(refusal?.text ?? PLOT_NOT_RENDERED, true)

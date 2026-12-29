@@ -28,14 +28,14 @@ end
 
 # The jobs of one system in a run, in the order they run.
 function system_jobs(jobs, system)
-    names = vcat(system, ["$j $system" for j in GhCi.LATER_JOBS], "clean $system")
+    names = GhCi.system_job_names(system)
     found = (GhCi.named_job(jobs, n) for n in names)
     return [j for j in found if j !== nothing]
 end
 
 field(x, key) = GhCi.text(get(x, key, nothing))
 
-# The part of the run that a job of a system does: build, continue, finish or clean.
+# The part of the run that a job of a system does: build, continue, finish, tests or clean.
 function phase(job)::String
     words = split(field(job, :name))
     return length(words) > 1 ? String(words[1]) : "build"

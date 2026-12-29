@@ -347,6 +347,21 @@ iyW    = partialWaveWeights(iyLmax)
             memory = () -> (0, 2^40), memoryHeadroom = MEMORY_HEADROOM)
     end
 
+    @testset "the blocked build: the garbage is collected before it is refused" begin
+        mo = fwdMol()
+        gib = 2^30
+        # too little memory at the first reading, enough after the collection
+        calls = Ref(0)
+        memory = () -> (calls[] += 1; calls[] == 1 ? (0, gib) : (64gib, 64gib))
+        log = StageLog()
+        fc = forwardCache(mo, fwdQ, fwdLmax, fwdE; chunk = fwdChunk, memory,
+            memoryHeadroom = 5, stageLog = log)
+        @test calls[] ≥ 2 && fc.nAtoms == 8
+        # the reading stays low after the collection: still refused
+        @test_throws MemoryBudgetError forwardCache(mo, fwdQ, fwdLmax, fwdE;
+            chunk = fwdChunk, memory = () -> (0, 2^30), memoryHeadroom = 5)
+    end
+
     @testset "memoryHeadroom: the setting and its limits" begin
         @test MEMORY_HEADROOM isa Int
         @test MEMORY_HEADROOM_MIN ≤ MEMORY_HEADROOM ≤ MEMORY_HEADROOM_MAX

@@ -6,10 +6,12 @@ import { hostname } from "node:os"
 import { join } from "node:path"
 import { RUN_FLOW } from "../../core/environment.js"
 import {
+    checkJsonFile,
     entryNames,
     isDict,
     isFile,
     isFolder,
+    parseJson,
     readJson,
     withFileLock,
     writeAtomic,
@@ -146,17 +148,57 @@ export function readRunObject(runDir: string): Record<string, unknown> | undefin
 }
 
 /**
+ * The shape problem of a `run.json` value. It must be an object with a known `status`
+ * and, when it has one, a `models` list.
+ *
+ * @returns the problem, or `undefined` when the value is fine.
+ */
+export function runJsonProblem(value: unknown): string | undefined {
+    if (!isDict(value)) return "not an object"
+    if (typeof value.status !== "string" || !statuses.includes(value.status))
+        return `status must be one of ${statuses.join(", ")}`
+    if (value.models !== undefined && !Array.isArray(value.models))
+        return "models must be a list"
+    return undefined
+}
+
+/**
+ * Why the `run.json` of a run cannot be used. A run with no `run.json` has no problem.
+ *
+ * @returns the reason (`not valid JSON`, `not an object`, ...), or `undefined`.
+ */
+export function runFileProblem(runDir: string): string | undefined {
+    const checked = checkJsonFile(join(runDir, runFileName))
+    if (checked !== undefined)
+        return "problem" in checked ? checked.problem : runJsonProblem(checked.value)
+    if (!isFile(archivePath(runDir))) return undefined
+    let text: string
+    try {
+        text = readRunText(runDir, runFileName)
+    } catch {
+        return undefined // the archive does not hold it: nothing to check
+    }
+    try {
+        return runJsonProblem(parseJson(text))
+    } catch {
+        return "not valid JSON"
+    }
+}
+
+/**
  * A run as the lists read it: its name, path and `run.json` object.
  *
  * @property id - the run's name.
  * @property dir - the run's path: its folder when it has one, else where it would be (the
  *     archive is `<dir>.7z`).
  * @property json - the `run.json` object, `undefined` when missing or unreadable.
+ * @property problem - why the `run.json` is damaged (see [[runFileProblem]]), if it is.
  */
 export type RunEntry = {
     id: string
     dir: string
     json: Record<string, unknown> | undefined
+    problem: string | undefined
 }
 
 /**
@@ -171,7 +213,7 @@ export function newestRuns(projectDir: string): RunEntry[] {
     for (const id of runIds(projectDir).reverse()) {
         const dir = runDirOf(projectDir, id)
         if (!runExists(dir)) continue // deleted since `runIds` looked
-        entries.push({ id, dir, json: readRunObject(dir) })
+        entries.push({ id, dir, json: readRunObject(dir), problem: runFileProblem(dir) })
     }
     return entries
 }

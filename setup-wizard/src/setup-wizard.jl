@@ -199,42 +199,76 @@ function writeInstall(file::AbstractString, i::Install)
     return file
 end
 
+"The start of the message of a damaged `install.json` (the wizard looks for it)."
+const DAMAGED_INSTALL = "install.json is damaged"
+
 """
     readInstall(file) -> Union{Install, Nothing}
 
 Reads an `install.json` written by [`writeInstall`](@ref).
 
 # Returns
-The [`Install`](@ref), or `nothing` if the file is missing or unreadable (a damaged file is
-treated as no file; the wizard then offers the defaults).
+The [`Install`](@ref), or `nothing` if the file is missing. A key that is missing takes its
+default, except `home` and `structureCache`, which must be there.
 
 # Exceptions
-None.
+- `ArgumentError` that names the file and the reason, when the file is not a JSON object,
+    a key has the wrong type or value (a `threads` that is no whole number of 1 or more, a
+    `packageManager` that is no text, a `dep.<id>` that is not `yes`, `no` or `later`).
+    Nothing is written over such a file.
 """
 function readInstall(file::AbstractString)
     isfile(file) || return nothing
-    text = read(file, String)
-    str(k) = (m = match(Regex("\"$k\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\""), text);
-        m === nothing ? nothing : replace(m[1], r"\\(.)" => s"\1"))
-    bool(k) = (
-        m = match(Regex("\"$k\"\\s*:\\s*(true|false)"), text);
-        m !== nothing &&
-            m[1] == "true"
-    )
-    (h, s) = (str("home"), str("structureCache"))
-    any(isnothing, (h, s)) && return nothing
-    t = match(r"\"threads\"\s*:\s*(\d+)", text)
-    deps = Dict{String,String}()
-    for m in eachmatch(r"\"dep\.([a-z0-9]+)\"\s*:\s*\"(yes|no|later)\"", text)
-        deps[String(m[1])] = String(m[2])
+    fail(why) = throw(ArgumentError("$DAMAGED_INSTALL: $file: $why"))
+    obj = try
+        _parseJson(read(file, String))
+    catch e
+        e isa ArgumentError || rethrow()
+        fail("it is not valid JSON")
     end
-    return Install(; home = h, structureCache = s,
-        desktop = bool("desktop"), desktopIcon = bool("desktopIcon"),
-        taskbarPin = bool("taskbarPin"), pathLink = bool("pathLink"),
-        threads = t === nothing ? defaultThreads() : parse(Int, t[1]),
-        opens = str("opens") in ("tui", "cli") ? str("opens") : "tui",
-        terminal = str("terminal") in MAC_TERMINAL_IDS ? str("terminal") : "auto",
-        packageManager = something(str("packageManager"), ""), deps)
+    obj isa AbstractDict || fail("the top level is not an object")
+    # the value of `k`, checked by `ok` (`what` says what it must be); `default` if absent
+    field(k, ok, what, default) = begin
+        haskey(obj, k) || return default
+        v = obj[k]
+        ok(v) || fail("`$k` is not $what")
+        return v
+    end
+    isText(v) = v isa AbstractString
+    isBool(v) = v isa Bool
+    isCount(v) = v isa Integer && v >= 1
+    required(k) =
+        haskey(obj, k) ? field(k, isText, "a text", nothing) :
+        fail("`$k` is missing")
+    deps = Dict{String,String}()
+    for k in keys(obj)
+        startswith(k, "dep.") || continue
+        occursin(r"^dep\.[a-z0-9]+$", k) || fail("`$k` is no dependency name")
+        deps[k[5:end]] = String(field(k, v -> v in DEP_ANSWERS,
+            "yes, no or later", nothing))
+    end
+    return Install(;
+        home = String(required("home")),
+        structureCache = String(required("structureCache")),
+        desktop = field("desktop", isBool, "true or false", false),
+        desktopIcon = field("desktopIcon", isBool, "true or false", false),
+        taskbarPin = field("taskbarPin", isBool, "true or false", false),
+        pathLink = field("pathLink", isBool, "true or false", false),
+        threads = Int(
+            field("threads", isCount, "a whole number of 1 or more",
+                defaultThreads()),
+        ),
+        opens = String(
+            field("opens", v -> v in ("tui", "cli"), "\"tui\" or \"cli\"",
+                "tui"),
+        ),
+        terminal = String(
+            field("terminal", v -> v in MAC_TERMINAL_IDS,
+                "a terminal of the list", "auto"),
+        ),
+        packageManager = String(field("packageManager", isText, "a text", "")),
+        deps,
+    )
 end
 
 """
@@ -243,13 +277,19 @@ end
 Whether BAYSOL has not been set up yet: no `install.json`, or a blank folder in it.
 
 # Returns
-`true` if the wizard should run before the interface.
+`true` if the wizard should run before the interface. A damaged file also gives `true`: the
+wizard then shows the damage and does not overwrite the file.
 
 # Exceptions
 None.
 """
 function needsSetup(; env = ENV, home = homedir())
-    i = readInstall(installFile(; env, home))
+    i = try
+        readInstall(installFile(; env, home))
+    catch e
+        e isa ArgumentError && startswith(e.msg, DAMAGED_INSTALL) || rethrow()
+        return true
+    end
     return i === nothing || any(isempty ∘ strip, (i.home, i.structureCache))
 end
 
@@ -453,19 +493,49 @@ function desktopDir(; env = ENV, home = homedir())
     return isabspath(d) ? d : fallback
 end
 
-# ---- the taskbar pin: GNOME's favourites (the one desktop with a stable interface) -----
+# ---- the taskbar pin: a table of the desktops with a safe method, and the Dock ----
 
 "The id of the entry in the application menu, which is what a pin refers to."
 const PIN_ID = "baysol.desktop"
 
-"Whether this session is GNOME (the pin is only made there)."
-_gnome(env) = occursin("GNOME", uppercase(get(env, "XDG_CURRENT_DESKTOP", "")))
+"""
+The Linux desktops that have a safe pin method. The key is a lower-case name of
+`XDG_CURRENT_DESKTOP`. The value is the `gsettings` schema and key that hold the list of
+the favourite applications. Only GNOME is here (its key is the one the GNOME shell
+documents; not tested on a real session). A method that edits a
+panel file (KDE Plasma, XFCE, MATE, LXQt) needs a panel reload, and a reload of Plasma
+breaks the panel until a logout, so such a desktop has no pin. Add a desktop only when its
+key comes from a real source and a test proves the format.
+"""
+const PIN_DESKTOPS = Dict("gnome" => (schema = "org.gnome.shell", key = "favorite-apps"))
 
-"The favourites of GNOME as a list, or `nothing` if `gsettings` cannot say."
-function _favorites()
+"""
+The pin method of the session in `env`, or `nothing` when its desktop is not in
+[`PIN_DESKTOPS`](@ref). `XDG_CURRENT_DESKTOP` is a colon-separated list: the first name
+with a method wins.
+"""
+function _pinMethod(env)
+    for name in
+        split(lowercase(get(env, "XDG_CURRENT_DESKTOP", "")), ':'; keepempty = false)
+        haskey(PIN_DESKTOPS, name) && return PIN_DESKTOPS[name]
+    end
+    return nothing
+end
+
+"""
+    pinSupported(env = ENV; os = Platform.os()) -> Bool
+
+Whether a taskbar pin has a safe method here: the Dock on macOS, a desktop of
+[`PIN_DESKTOPS`](@ref) on Linux. Windows has no interface to pin.
+"""
+pinSupported(env = ENV; os::Symbol = Platform.os()) =
+    os == :macos || (os == :linux && _pinMethod(env) !== nothing)
+
+"The favourites of the desktop `m` as a list, or `nothing` if `gsettings` cannot say."
+function _favorites(m = PIN_DESKTOPS["gnome"])
     Platform.which("gsettings") === nothing && return nothing
     try
-        text = read(pipeline(`gsettings get org.gnome.shell favorite-apps`;
+        text = read(pipeline(`gsettings get $(m.schema) $(m.key)`;
             stderr = devnull), String)
         return String[m[1] for m in eachmatch(r"'([^']*)'", text)]
     catch
@@ -473,10 +543,10 @@ function _favorites()
     end
 end
 
-"Sets the favourites of GNOME to `list`."
-function _setFavorites(list)
+"Sets the favourites of the desktop `m` to `list`."
+function _setFavorites(list, m = PIN_DESKTOPS["gnome"])
     value = "[" * join(["'$x'" for x in list], ", ") * "]"
-    run(`gsettings set org.gnome.shell favorite-apps $value`)
+    run(`gsettings set $(m.schema) $(m.key) $value`)
 end
 
 "`list` with `id` there exactly once (added at the end, or the repeats dropped)."
@@ -489,15 +559,27 @@ end
 "`list` without `id`."
 _unpinned(list, id) = filter(!=(id), list)
 
+"What the wizard says on a Linux desktop with no safe pin method."
+const NO_PIN_NOTE = "no taskbar pin here: open the menu entry, right click, pin it"
+
+"""
+Prints [`NO_PIN_NOTE`](@ref) on a Linux desktop with no pin method (nothing elsewhere).
+"""
+function _pinAdvice(io::IO, env, os::Symbol)
+    os == :linux && !pinSupported(env; os) && println(io, NO_PIN_NOTE, ".")
+    return nothing
+end
+
 "What the wizard says about the taskbar on Windows, which has no interface to pin."
 const WINDOWS_PIN_NOTE =
     "taskbar pin skipped (Windows has no interface for it; BAYSOL is in the Start " *
     "menu: right click it there, Pin to taskbar)"
 
 """
-Pins the entry to the taskbar of the system `os` and says what was done. Linux: GNOME's
-favourites (other desktops are told to pin by hand). macOS: `BAYSOL.app` at `app` goes
-into the Dock ([`_pinDock!`](@ref)). Windows: no pin is made, the line says so.
+Pins the entry to the taskbar of the system `os` and says what was done. Linux: the
+favourites of a desktop in [`PIN_DESKTOPS`](@ref); another desktop is told to pin by hand.
+macOS: `BAYSOL.app` at `app` goes into the Dock ([`_pinDock!`](@ref)). Windows: no pin is
+made, the line says so.
 """
 function _pin!(journal, env; os::Symbol = Platform.os(), favorites = _favorites,
     setFavorites = _setFavorites, app = joinpath(homedir(), "Applications", "BAYSOL.app"),
@@ -508,16 +590,17 @@ function _pin!(journal, env; os::Symbol = Platform.os(), favorites = _favorites,
         return WINDOWS_PIN_NOTE
     elseif os != :linux
         return "taskbar pin skipped (not supported on this system)"
-    elseif !_gnome(env)
-        return "taskbar pin skipped (not GNOME; open the menu entry, right click, pin it)"
     end
-    old = favorites()
+    method = _pinMethod(env)
+    method === nothing && return NO_PIN_NOTE
+    old = favorites(method)
     old === nothing && return "taskbar pin skipped (gsettings is not available)"
     if _pinned(old, PIN_ID) == old  # there once: nothing to add, nothing to change
         return "taskbar pin already there"
     end
-    setFavorites(_pinned(old, PIN_ID))  # absent: added; repeated: the repeats dropped
-    push!(journal, () -> setFavorites(old))
+    # absent: added; repeated: the repeats dropped
+    setFavorites(_pinned(old, PIN_ID), method)
+    push!(journal, () -> setFavorites(old, method))
     return "pinned to the taskbar"
 end
 
@@ -725,12 +808,14 @@ function _restartDock(exec)
 end
 
 "Removes the pin again (an uninstall); returns a line, or `nothing` if there was none."
-function _unpin(home = homedir())
+function _unpin(home = homedir(); env = ENV)
     Platform.ismacos() && return _unpinDock(; plist = _dockPlist(home))
     Platform.islinux() || return nothing
-    old = _favorites()
+    method = _pinMethod(env)
+    method === nothing && return nothing
+    old = _favorites(method)
     (old === nothing || !(PIN_ID in old)) && return nothing
-    _setFavorites(_unpinned(old, PIN_ID))
+    _setFavorites(_unpinned(old, PIN_ID), method)
     return "unpinned from the taskbar"
 end
 
@@ -1188,7 +1273,8 @@ Makes the folders, writes `install.json` and, if asked, the entry in the applica
 menu, the icon on the Desktop, the taskbar pin and the link on the PATH. Every step
 pushes how to undo it onto `journal`; [`rollback!`](@ref) runs them. The entries are
 only written for Linux, except the app bundle and Desktop icon of macOS and the Start
-Menu shortcut of Windows. The pin is GNOME's favourites on Linux and the Dock on macOS
+Menu shortcut of Windows. The pin is the favourites of a desktop in `PIN_DESKTOPS` (GNOME)
+on Linux, and the Dock on macOS
 ([`_pinDock!`](@ref)); Windows has none. A pin needs the menu entry, so it writes that
 too.
 
@@ -1354,13 +1440,9 @@ None.
 function check(bundle::AbstractString; env = ENV, home = homedir())
     fixable, missing = String[], String[]
     cfg = installFile(; env, home)
-    i = readInstall(cfg)
+    i = readInstall(cfg)  # a damaged file throws: it is never repaired over
     if i === nothing
-        push!(
-            fixable,
-            isfile(cfg) ? "install.json is damaged: $cfg" :
-            "install.json is missing: $cfg",
-        )
+        push!(fixable, "install.json is missing: $cfg")
         i = defaultInstall(; env, home)
     end
     for (what, d) in (("projects", i.home), ("cache", i.structureCache))
@@ -1521,7 +1603,7 @@ function uninstall(bundle::AbstractString; data::Bool = false,
         _refreshIcons(; env, home)
         _refreshEntries(dirname(t.desktop))
     end
-    pin = _unpin(home)
+    pin = _unpin(home; env)
     pin === nothing || push!(log, pin)
     c = i.structureCache
     cacheKept = false
@@ -2113,8 +2195,9 @@ end
 Pauses the clock and clears its line, or lets it tick again. The wizard pauses it where a
 program of another kind owns the terminal (a file manager's shell, an installer that asks
 for a password, a subprocess), because a tick there could corrupt what that program draws
-or reads. At a menu or a typed prompt the clock keeps ticking: a tick is one write that
-saves and restores the cursor.
+or reads. The wizard also pauses it on every screen but the main menu (`Choose:`): the
+submenus and their questions are long, and the line must not cover them. At the main menu
+the clock ticks: a tick is one write that saves and restores the cursor.
 
 # Returns
 `nothing`.
@@ -2139,15 +2222,19 @@ end
 "The clock of the running wizard, which [`_quiet`](@ref) pauses (`nothing`: no clock)."
 const ACTIVE_CLOCK = Ref{Union{WizardClock,Nothing}}(nothing)
 
-"Runs `f` with the clock paused (when there is one), and resumes it afterwards."
+"""
+Runs `f` with the clock paused (when there is one), and puts the clock back as it was: a
+clock that was paused before stays paused, so a call inside a submenu does not wake it.
+"""
 function _quiet(f)
     c = ACTIVE_CLOCK[]
     c === nothing && return f()
+    was = c.paused
     pauseClock!(c)
     try
         return f()
     finally
-        resumeClock!(c)
+        was || resumeClock!(c)
     end
 end
 
@@ -2294,20 +2381,22 @@ function _apply(io, i, bundle; env, home)
 end
 
 """
-The entries of the shortcuts menu for the system `os`: the field of [`Install`](@ref) each
-one sets and its text. The pin is GNOME's favourites on Linux and the Dock on macOS;
-Windows has no interface to pin, so it is not offered there (`WINDOWS_PIN_NOTE` says
-so). Windows has no PATH link: a link is a symlink (a privilege
-there), and editing the user's `PATH` in the registry from here would risk the whole
-variable (`setx` cuts it at 1024 characters and turns `%VARS%` into fixed text), so the
-item is not offered; the Start Menu shortcut starts BAYSOL instead.
+The entries of the shortcuts menu for the system `os`: the field of
+[`Install`](@ref) each one sets and its text. The pin is offered only where
+`pinSupported` is true: a desktop of `PIN_DESKTOPS` (GNOME) on Linux, and the Dock
+on macOS. Windows has no interface to pin (`WINDOWS_PIN_NOTE` says so) and a desktop
+with no method gets `NO_PIN_NOTE`. Windows has no PATH link: a link is a symlink (a
+privilege there), and editing the user's `PATH` in the registry from here would risk
+the whole variable (`setx` cuts it at 1024 characters and turns `%VARS%` into fixed
+text), so the item is not offered; the Start Menu shortcut starts BAYSOL instead.
 """
-function shortcutChoices(os::Symbol = Platform.os())::Vector{Pair{Symbol,String}}
+function shortcutChoices(os::Symbol = Platform.os();
+    env = ENV)::Vector{Pair{Symbol,String}}
     link = :pathLink => "PATH link"
     os == :macos && return [:desktop => "Applications entry (BAYSOL.app)",
         :desktopIcon => "Desktop icon", :taskbarPin => "Add to the Dock", link]
     items = [:desktop => "Application menu entry", :desktopIcon => "Desktop icon"]
-    os == :windows || push!(items, :taskbarPin => "Pin to taskbar (GNOME)")
+    pinSupported(env; os) && push!(items, :taskbarPin => "Pin to taskbar (GNOME)")
     os == :windows || push!(items, link)
     return items
 end
@@ -2458,11 +2547,12 @@ end
 _foundTerminals() = [x.id for x in MAC_TERMINALS if _find(x.app) !== nothing]
 
 """
-    describeInstall(io, i; os, found)
+    describeInstall(io, i; os, found, env)
 
 Prints the settings of `i` as plain lines: the folders, the threads, what the icon opens,
 the terminal (macOS, when one besides Terminal is installed, `found`) and the shortcuts
-that are on.
+that are on. A saved pin is not listed where `pinSupported(env; os)` is false: it is
+ignored.
 
 # Returns
 `nothing`.
@@ -2471,7 +2561,7 @@ that are on.
 None.
 """
 function describeInstall(io::IO, i::Install; os::Symbol = Platform.os(),
-    found::Vector{String} = os == :macos ? _foundTerminals() : String[])
+    found::Vector{String} = os == :macos ? _foundTerminals() : String[], env = ENV)
     println(io, "  projects    ", i.home)
     println(io, "  cache       ", i.structureCache)
     println(io, "  threads     ", i.threads)
@@ -2483,20 +2573,22 @@ function describeInstall(io::IO, i::Install; os::Symbol = Platform.os(),
     i.desktop && println(io, "  shortcut    ",
         os == :macos ? "Applications entry (BAYSOL.app)" : "application menu entry")
     i.desktopIcon && println(io, "  shortcut    Desktop icon")
-    i.taskbarPin && println(io, "  shortcut    ",
-        os == :macos ? "Dock" : "taskbar pin")
+    i.taskbarPin && pinSupported(env; os) &&
+        println(io, "  shortcut    ",
+            os == :macos ? "Dock" : "taskbar pin")
     i.pathLink && println(io, "  shortcut    PATH link")
     return nothing
 end
 
 """
-    editInstall(io, cur; lockHome, home) -> Install
+    editInstall(io, cur; lockHome, home, env, os) -> Install
 
 The only inputs of the wizard that are not Yes or No: the folders (the printed default is
 taken on Enter), the threads (a number, the default on Enter) and one checklist of
 shortcuts with the current ones ticked. `lockHome` skips the projects folder (an existing
 BAYSOL folder was found: only one can exist). What the icon opens and the terminal are
-not asked here (Advanced).
+not asked here (Advanced). The pin item is offered only where [`pinSupported`](@ref) is true
+for `env` and `os`.
 
 # Returns
 The edited [`Install`](@ref).
@@ -2504,17 +2596,18 @@ The edited [`Install`](@ref).
 # Exceptions
 `InterruptException` on ^c.
 """
-function editInstall(io::IO, cur::Install; lockHome::Bool = false, home = homedir())
+function editInstall(io::IO, cur::Install; lockHome::Bool = false, home = homedir(),
+    env = ENV, os::Symbol = Platform.os(), ask = _ask, pick = request)
     h = cur.home
     if !lockHome
-        h = cleanPath(_ask(io, "Projects folder", cur.home); home)
+        h = cleanPath(ask(io, "Projects folder", cur.home); home)
         hasProject(h) && println(io, "Found one there; only one can exist; using it.")
     end
-    s = cleanPath(_ask(io, "Cache folder", cur.structureCache); home)
-    n = parseThreads(_ask(io, "Threads per fit", string(cur.threads)), cur.threads)
-    choices = shortcutChoices()
+    s = cleanPath(ask(io, "Cache folder", cur.structureCache); home)
+    n = parseThreads(ask(io, "Threads per fit", string(cur.threads)), cur.threads)
+    choices = shortcutChoices(os; env)
     ticked = [k for (k, c) in enumerate(choices) if getfield(cur, first(c))]
-    picked = request("Shortcuts (Enter ticks, then d):",
+    picked = pick("Shortcuts (Enter ticks, then d):",
         MultiSelectMenu(last.(choices); selected = ticked))
     on = Set(first(choices[k]) for k in picked)
     offered = first.(choices)
@@ -2545,13 +2638,14 @@ function setupFlow(io::IO, cur::Install, bundle::AbstractString; lockHome::Bool 
         println(io, "Only one can exist; using it.")
     end
     println(io, "Settings:")
-    describeInstall(io, cur)
+    describeInstall(io, cur; os, env)
     os == :windows && println(io, "Windows: Start menu shortcut; no taskbar pin.")
+    _pinAdvice(io, env, os)
     i = cur
     if _askYesNo(io, "Change any of these?", false)
-        i = editInstall(io, cur; lockHome, home)
+        i = editInstall(io, cur; lockHome, home, env, os)
         println(io, "Will set up:")
-        describeInstall(io, i)
+        describeInstall(io, i; os, env)
     end
     if _askYesNo(io, "Apply?", true)
         if _apply(io, i, bundle; env, home)
@@ -2670,7 +2764,7 @@ None; a failure of a step is printed.
 """
 function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
     io::IO = stdout, env = ENV, home = homedir(), firstRun::Bool = false,
-    launch::Bool = true, advanced::Bool = false, clock::Bool = true,
+    launch::Bool = true, advanced::Bool = false, clock::Union{Bool,Function} = true,
     installer::Bool = false, tty = () -> stdin isa Base.TTY, menu = request,
     flow = setupFlow, readLine = _readLine, current = nothing,
     checkUpdate = checkForUpdate)
@@ -2681,7 +2775,9 @@ function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
     installer && (launch = false)
     writes = INSTALL_WRITES[]
     _welcome(io)
-    ck = clock && clockWanted(io, env) ? startClock(io) : nothing
+    ck =
+        clock isa Function ? clock(io) :
+        clock && clockWanted(io, env) ? startClock(io) : nothing
     ACTIVE_CLOCK[] = ck
     try
         started = 0  # what the start question chose; set inside the loop, read after it
@@ -2701,12 +2797,14 @@ function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
             labels = [saved === nothing ? "Set up" : "Change", "Advanced"]
             release === nothing || push!(labels, "Update to $(release.tag)")
             append!(labels, ["Uninstall", "Quit"])
+            ck === nothing || resumeClock!(ck)  # the clock shows in the main menu only
             choice =
                 firstRun ? 1 :
                 initial && advanced ? 2 :
                 menu("Choose:", RadioMenu(labels))
             initial = false
             (choice < 1 || choice == quitAt) && break  # Quit, or the menu was aborted
+            ck === nothing || pauseClock!(ck)  # a submenu or a question: no clock
             cur = something(saved, defaultInstall(; env, home))
             gone = false
             try
@@ -2771,6 +2869,10 @@ function runWizard(bundle::AbstractString = get(ENV, "BAYSOL_BUNDLE", pwd());
         installer || return started
         saved = readInstall(installFile(; env, home))
         return INSTALL_WRITES[] > writes && saved !== nothing ? 0 : SETUP_CANCELLED
+    catch e  # a damaged install.json: shown as an error line, the file is left as it is
+        e isa ArgumentError && startswith(e.msg, DAMAGED_INSTALL) || rethrow()
+        println(io, "  ! ", e.msg)
+        return 1
     finally  # every exit path: ^c, an error, an uninstall, a normal end
         stopClock!(ck)
         ACTIVE_CLOCK[] = nothing

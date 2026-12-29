@@ -46,7 +46,7 @@ end
         (["--qMin", "null"], "null", :Q_MIN),
         (["--qMin", "0.02"], "0.02", :Q_MIN),
         (["--excludeQ", "[[0.1, 0.12]]"], "[[0.1, 0.12]]", :EXCLUDE_Q),
-        (["--tex", "true"], "true", :FIGURES_TEX),
+        (["--tex", "true"], "true", :FIGURES_WRITE_TEX),
     ]
     for (args, json, setting) in cases
         if any(r -> r.setting === setting, SETTING_KEYWORDS)
@@ -185,17 +185,19 @@ end
 @testset "the relations are checked on the settings the run starts from" begin
     mktempdir() do dir
         file = joinpath(dir, "settings.json")
-        # SASA_N_OCC may not exceed SHELL_SAMPLE: the file raises the sample, so a
-        # flag that is invalid on the defaults is valid on the file
-        write(file, """{"screen": {"SHELL_SAMPLE": {"value": 4000}}}""")
+        # SASA_EARLY_EXIT_DIRS may not exceed SHELL_SURFACE_DIRS: the file raises
+        # the sample, so a flag that is invalid on the defaults is valid on the file
+        write(file, """{"screen": {"SHELL_SURFACE_DIRS": {"value": 4000}}}""")
         base = loadSettings(file)
-        @test base[:SHELL_SAMPLE] == 4000 && _settingDefault(:SHELL_SAMPLE) < 300
-        flag = ["--sasaNOcc", "300"]
-        @test viaCli(flag, :SASA_N_OCC; base) == 300
+        @test base[:SHELL_SURFACE_DIRS] == 4000 &&
+              _settingDefault(:SHELL_SURFACE_DIRS) < 300
+        flag = ["--sasaEarlyExitDirs", "300"]
+        @test viaCli(flag, :SASA_EARLY_EXIT_DIRS; base) == 300
         @test_throws InvalidSettingsError P([T20..., flag...])
         # a model's own settings are checked on the same base
-        own = ["--model-setting", """m1={"sasaNOcc": 300}"""]
-        @test P([T20..., own...]; settings = base).modelSettings["m1"][:sasaNOcc] == 300
+        own = ["--model-setting", """m1={"sasaEarlyExitDirs": 300}"""]
+        parsed = P([T20..., own...]; settings = base)
+        @test parsed.modelSettings["m1"][:sasaEarlyExitDirs] == 300
         @test_throws InvalidSettingsError P([T20..., own...])
     end
 end
@@ -230,6 +232,58 @@ end
     # a setting that runProject itself refuses is status 2, not a stack trace
     refusing = (project; kw...) -> throw(InvalidSettingsError(["X = 1: no"], "hint"))
     @test run(["proj", "--temperature", "20"]; r = refusing) == 2
+end
+
+@testset "bad input is status 2, one line on stderr that names the reason" begin
+    buf = IOBuffer()
+    # the real runProject: it refuses a missing folder before it writes anything
+    run(args) = runProjectCli(args; io = buf, settings = _defaults())
+    text() = String(take!(buf))
+    mktempdir() do dir
+        @test run([joinpath(dir, "none"), "--temperature", "20"]) == 2
+        @test occursin("the project folder", text())
+        @test run([dir, "--temperature", "-300"]) == 2
+        @test occursin("absolute zero", text())
+        @test run([dir, "--temperature", "20", "--run-dir", joinpath(dir, "none")]) == 2
+        @test occursin("the run folder", text())
+    end
+    # the real runProject refuses a damaged or invalid settings.json before any model
+    mktempdir() do dir
+        file = joinpath(dir, "settings.json")
+        write(file, "{ not json")
+        code = runProjectCli([dir, "--temperature", "20"]; io = buf,
+            settings = _defaults())
+        t = text()
+        @test code == 2 && occursin("settings.json", t) && count('\n', strip(t)) == 0
+        write(file, """{"screen": {"N_DRAWS": {"value": -5}}}""")
+        code = runProjectCli([dir, "--temperature", "20"]; io = buf,
+            settings = _defaults())
+        t = text()
+        @test code == 2 && occursin("N_DRAWS", t) && count('\n', strip(t)) == 0
+    end
+end
+
+@testset "a model file that is no structure file, a missing buffer are status 2" begin
+    problem = BAYSOLRun._modelFileProblem
+    mktempdir() do dir
+        file(name, text) = (p = joinpath(dir, name); write(p, text); p)
+        @test problem(file("a.cif", "data_x\nloop_\n_atom_site.id\n1\n")) === nothing
+        @test occursin("no structure file", problem(file("b.cif", "hello\n")))
+        @test occursin("no structure file", problem(file("c.cif", "data_x\n")))
+        @test problem(file("d.pdb", "HEADER x\nATOM      1  N   ALA A   1\n")) === nothing
+        @test problem(file("h.cif", "HEADER x\nATOM      1  N   ALA A   1\n")) === nothing
+        @test occursin("no structure file", problem(file("e.pdb", "HEADER x\n")))
+        @test occursin("not text", problem(file("f.cif", UInt8[0xff, 0xfe, 0x00])))
+        @test problem(file("g.xyz", "anything")) === nothing
+    end
+    buf = IOBuffer()
+    mktempdir() do dir
+        mkpath(joinpath(dir, "models"))
+        write(joinpath(dir, "models", "bad.cif"), "not a structure\n")
+        code = runProjectCli([dir, "--temperature", "20"]; io = buf, settings = _defaults())
+        t = String(take!(buf))
+        @test code == 2 && count('\n', strip(t)) == 0
+    end
 end
 
 @testset "the documented command: julia -e '...runProjectCli(ARGS)' -- PROJECT ..." begin

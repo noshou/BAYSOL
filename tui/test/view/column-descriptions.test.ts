@@ -23,13 +23,13 @@ import { minColumns } from "../../src/ui/interaction.js"
 const WRITTEN: [string, string[]][] = [
     ["run", ["section", "name", "value", "unit"]],
     ["map", ["parameter", "value"]],
-    ["quantiles2sigma", ["parameter", "quantileLo", "quantileHi", "boundLo", "boundHi"]],
+    ["quantiles2sigma", ["parameter", "quantileLo", "quantileHi"]],
     ["stdevFromPrior", ["parameter", "zMap", "zQuantileLo", "zQuantileHi"]],
     ["modes", ["mode", "share", "logMass", "logMassErr", "chains", "kept"]],
     ["optima", ["optimum", "share", "chains", "started"]],
     ["formFactorLog", ["line"]],
     ["data", ["q", "I", "sigma"]],
-    ["model", ["q", "I_map", "quantileLo", "quantileHi", "boundLo", "boundHi"]],
+    ["model", ["q", "I_map", "quantileLo", "quantileHi"]],
     ["residuals", ["q", "I", "sigma", "I_map", "residual"]],
     ["hist_rhoE", ["binLo", "binHi", "count"]],
     ["ref_crysol", ["q", "I"]],
@@ -72,6 +72,16 @@ test("every column the pipeline writes has a description", () => {
     )
     assert.ok(describeColumn("data", "qNm"))
     assert.equal(describeColumn("data", "unknownColumn"), undefined)
+})
+
+test("a table of an older run (bound columns) still has its sentences", () => {
+    for (const [sheet, head] of [
+        ["quantiles2sigma", "boundLo"],
+        ["quantiles2sigma", "boundHi"],
+        ["model", "boundLo"],
+        ["model", "boundHi"],
+    ] as const)
+        assert.ok(describeColumn(sheet, head), `${sheet}: ${head}`)
 })
 
 test("every description fits the status line at the smallest layout", () => {

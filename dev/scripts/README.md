@@ -8,7 +8,6 @@ Programs that run in a **Julia process of their own**. They are not part of the 
 
 - **another environment**: the packages of the unit tests, of the fitting tests, of the
   formatter or of BAYSOL itself, which `Dev` does not depend on;
-- **a fresh process**: a benchmark or a profile must not start with code already compiled.
 
 So a tool in `src/` starts them with `julia --project=... dev/scripts/<name>.jl`.
 
@@ -17,9 +16,7 @@ So a tool in `src/` starts them with `julia --project=... dev/scripts/<name>.jl`
 | ------------------------- | ------------------------------------------- | --------------------------------- |
 | `unittests.jl`          | `bysl unit`, `bysl precommit`, or by hand | `test/`                         |
 | `diagnose.jl`           | `bysl fits diagnose`                      | `test/fitting_tests/`           |
-| `profile-seed.jl`       | `bysl fits profile`                       | `test/fitting_tests/`           |
 | `radius.jl`             | `bysl fits radius`                        | `test/fitting_tests/`           |
-| `child.jl`              | `bysl fits bench`                         | the repository being measured   |
 | `format.jl`             | `bysl fmt`                                | `test/format/` (JuliaFormatter) |
 | `harvest-defaults.jl`   | `bysl harvest`                            | the root package                |
 | `extract-formfactor.jl` | `bysl extract formfactor`                 | the root package (SQLite.jl)    |

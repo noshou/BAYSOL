@@ -61,7 +61,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH      = 8.0, PH_METER_SIGMA
+const PH, σ_pH      = 8.0, PH_METER_SIGMA
 const ENERGY_EV     = HC_EV_ANGSTROM / 0.9464   # ≈ 13101 eV, from the stated 0.09464 nm
 const TEMPERATURE_C = 15.0
 
@@ -73,7 +73,7 @@ const TEMPERATURE_C = 15.0
 # Li2SO4 and the phosphate itself). That I is above 0.5 M, where Davies is unreliable
 # (the TUI calculator warns); the split changes by under 0.5 % against I = 0.157 M, so
 # the choice hardly matters. At pH 8.00: 93.5 % HPO4²⁻ and 6.5 % H2PO4⁻, i.e. 18.70 mM
-# K2HPO4 and 1.298 mM KH2PO4 (σ 0.564 and 0.426 mM: σ_PH, ±3 °C, ±0.02 pK, 30 % Davies,
+# K2HPO4 and 1.298 mM KH2PO4 (σ 0.564 and 0.426 mM: σ_pH, ±3 °C, ±0.02 pK, 30 % Davies,
 # ±2 % on C; the table has the dipotassium and the monopotassium salt). The pH is taken as
 # set at room temperature (22 ± 3 °C).
 #
@@ -141,7 +141,7 @@ function seedSasdwt5(run)
 
     s = BAYSOL.seedModel(
         LocalPathSource(joinpath(_FIXTURE_DIR, run.pdb)), ENERGY_EV, qFit, iFit,
-        σ_fit, PH, σ_PH, SOLUTES;
+        σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

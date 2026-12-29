@@ -51,7 +51,7 @@ iExp = Float64.(raw[:, 2])
 # Goldberg, Kishore & Lennen 2002 (DOI 10.1063/1.1416902; 7.198, ΔH 3.6 kJ/mol,
 # ΔCp −230 J/K/mol) at 22 °C, Davies-corrected at I ≈ 0.166 M (pK2' ≈ 6.84). The
 # 1.8 mM KH2PO4 is kept as the K⁺ carrier and the rest is sodium phosphate.
-const PH, σ_PH = 7.0, PH_METER_SIGMA   # SASBDB
+const PH, σ_pH = 7.0, PH_METER_SIGMA   # SASBDB
 
 # ≈ 12001 eV, from SASBDB's stated λ = 0.1033 nm = 1.033 Å
 const ENERGY_EV     = HC_EV_ANGSTROM / 1.033
@@ -137,7 +137,7 @@ function seedSasdn32()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

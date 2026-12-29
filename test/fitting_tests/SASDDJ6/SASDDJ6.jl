@@ -67,6 +67,7 @@ const _FIT_PATH    = joinpath(_FIXTURE_DIR, "SASDDJ6_fit1.fit")
 # rebuilt from the SASBDB files on 2026-11-18 (the first archive was an empty stub);
 # whole entry wired from the files above; not run.
 # ---------------------------------------------------------------------------
+# Goldberg et al. (2002), doi:10.1063/1.1416902.
 
 qvals, iExp, σ_exp = _readCurve(_DATA_PATH)
 
@@ -77,7 +78,7 @@ checkQAngstrom(qvals)
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH = 7.5, PH_METER_SIGMA   # SASBDB pH 7.5 (no pH uncertainty stated)
+const PH, σ_pH = 7.5, PH_METER_SIGMA   # SASBDB pH 7.5 (no pH uncertainty stated)
 
 const ENERGY_EV     = HC_EV_ANGSTROM / 0.9919   # ≈ 12500 eV, SASBDB wavelength 0.9919 Å
 const TEMPERATURE_C = 10.0   # SASBDB cell temperature
@@ -139,7 +140,7 @@ function seedSasddj6()
     qFit, iFit, σ_fit = fitSubset()
 
     s = BAYSOL.seedModel(
-        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_PH, SOLUTES;
+        LocalPathSource(_PDB_PATH), ENERGY_EV, qFit, iFit, σ_fit, PH, σ_pH, SOLUTES;
         addHydrogens = ADD_HYDROGENS, t = TEMPERATURE_C,
     )
     return s, (s.shannon.q, s.shannon.I, s.shannon.σ)   # the binned curve the fit saw

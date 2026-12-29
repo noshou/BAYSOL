@@ -1,0 +1,684 @@
+datetime        	2026-12-29 11:37:06 +0000
+version 	v0.7.0 acide_désoxyribonucléique
+archive 	baysol-0.7.0-linux-x64.run
+revision        	901a7b0
+julia   	1.12.7
+juliacStrip     	metadata
+bundleBytes     	1190049622
+archiveBytes    	249241493
+macosDeploymentTarget   	none
+node    	26.13.1
+python  	3.12
+system  	linux-x64, Ubuntu 24.04.5 LTS
+archiver        	SquashFS (zstd) and squashfuse in a self-extracting .run
+buildPathStrings        	0
+juliacDebugInfo 	--debug-info=0
+
+--- stages ---
+(the runs before the last one of this build, then the last run)
+julia packages tui/julia (cold depot) ok       410.3 s   peak RAM 4832 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+julia packages test (cold depot) ok       365.7 s   peak RAM 4684 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+julia packages test/fitting_tests (cold depot) ok       214.6 s   peak RAM 4280 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+squashfuse ok       433.5 s   peak RAM n/a (no process spawned)
+  pytools: 3.5 MiB of unused numpy files left out
+stage pytools ok       732.3 s   peak RAM 46 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+stage tui  ok        43.8 s   peak RAM 1198 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+handover: stopped before trace; a second job continues
+--- last run ---
+squashfuse ok         0.1 s   peak RAM n/a (no process spawned)
+pytools    skipped (done before)
+tui        skipped (done before)
+  trace: 0 fits to run
+  trace: 2132 merged statements
+stage trace ok         0.8 s   peak RAM n/a (no process spawned)
+  juliac (precompile, workload fits, compile, link) ok      2210.2 s   peak RAM 13609 MiB (measured: cgroup memory.peak, page cache included), swap 948 MiB (measured: cgroup memory.swap.peak)
+  juliac: statements: 2121 compiled, 11 not
+  build paths: 752 strings overwritten in 1 file(s)
+stage julia ok      2217.9 s   peak RAM 13609 MiB (measured: cgroup memory.peak, page cache included; highest of the nested steps), swap 948 MiB (measured: cgroup memory.swap.peak; highest of the nested steps)
+  strip: 39 libraries, 1 executables, 1089.7 MiB -> 946.1 MiB (saved 143.6 MiB)
+  build paths: 0 strings overwritten in 73 file(s)
+  strip: 72 libraries, 2 executables, 226.3 MiB -> 188.8 MiB (saved 37.5 MiB)
+stage bundle ok        42.2 s   peak RAM 2299 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+size (bundle) ok         0.1 s   peak RAM n/a (no process spawned)
+glibc floor ok         0.8 s   peak RAM n/a (no process spawned)
+  build paths: no build path in the bundle (861 files read)
+build paths ok         4.5 s   peak RAM n/a (no process spawned)
+archive    ok        95.9 s   peak RAM 1392 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+unpack (shipped archive) ok         2.5 s   peak RAM 495 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+smoke (baysol version) ok         2.9 s   peak RAM 1095 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  smoke protein: ok (12.0 s)
+  smoke dna: ok (13.0 s)
+  smoke protein-dna: ok (8.6 s)
+  smoke recipe-sec: ok (8.2 s)
+  smoke recipe-everything: ok (8.7 s)
+  smoke recipe-customs: ok (5.6 s)
+  smoke custom-solutes: ok (13.6 s)
+  smoke sigma-1: ok (8.8 s)
+  smoke sigma-3-seed-fresh: ok (6.1 s)
+  smoke chains-thickness: ok (6.1 s)
+  smoke retry-ladder: ok (6.7 s)
+  smoke plots-tex-sizes: ok (8.4 s)
+smoke fits ok       106.9 s   peak RAM 2122 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+smoke (frozen tools) ok        21.1 s   peak RAM 76 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+  launcher: ok (v0.7.0 acide_désoxyribonucléique)
+smoke (launcher) ok         1.7 s   peak RAM 1108 MiB (measured: cgroup memory.peak, page cache included), swap 0 MiB (measured: cgroup memory.swap.peak)
+cleanroom  ok       637.6 s   peak RAM n/a (no process spawned)
+total      52.3 min
+
+--- step: julia packages tui/julia (cold depot) ---
+Precompiling packages...
+  82735.5 ms  ✓ Pkg (serial)
+  1 dependency successfully precompiled in 83 seconds
+  Installing known registries into `~/.cache/baysol/baysol-pkg-work/depot`
+       Added `General` registry to ~/.cache/baysol/baysol-pkg-work/depot/registries
+   Installed Crayons ───────────────────── v4.2.0
+   Installed FiniteDiff ────────────────── v2.33.0
+   Installed ColorTypes ────────────────── v0.12.5
+   Installed InputBuffers ──────────────── v1.1.1
+   Installed BioGenerics ───────────────── v0.1.6
+   Installed SQLite ────────────────────── v1.11.0
+   Installed IrrationalConstants ───────── v0.2.7
+   Installed DiffRules ─────────────────── v1.18.0
+   Installed Rmath ─────────────────────── v0.9.0
+   Installed SIMD ──────────────────────── v3.8.2
+   Installed HypergeometricFunctions ───── v0.3.31
+   Installed ArgCheck ──────────────────── v2.5.0
+   Installed Adapt ─────────────────────── v4.8.0
+   Installed AdvancedHMC ───────────────── v0.8.8
+   Installed ZipArchives ───────────────── v2.6.1
+   Installed ConsoleProgressMonitor ────── v0.1.2
+   Installed JSON ──────────────────────── v1.13.4
+   Installed PGFPlotsX ─────────────────── v1.6.2
+   Installed dlfcn_win32_jll ───────────── v1.4.2+0
+   Installed JSON3 ─────────────────────── v1.14.4
+   Installed AbstractMCMC ──────────────── v5.18.0
+   Installed StatsFuns ─────────────────── v2.3.1
+   Installed Accessors ─────────────────── v0.1.46
+   Installed Preferences ───────────────── v1.6.1
+   Installed TensorCore ────────────────── v0.1.1
+   Installed PtrArrays ─────────────────── v1.4.0
+   Installed TableTraits ───────────────── v1.0.1
+   Installed DiffResults ───────────────── v1.1.0
+   Installed ADTypes ───────────────────── v1.24.0
+   Installed PositiveFactorizations ────── v0.2.4
+   Installed Bumper ────────────────────── v0.7.2
+   Installed ProgressLogging ───────────── v0.1.6
+   Installed SpecialFunctions ──────────── v2.9.2
+   Installed ColorSchemes ──────────────── v3.32.0
+   Installed Parsers ───────────────────── v2.8.11
+... 155 lines left out ...
+    709.8 ms  ✓ CompositionsBase → CompositionsBaseInverseFunctionsExt
+   6300.2 ms  ✓ SparseArrays
+    871.5 ms  ✓ XML → XMLAbstractTreesExt
+   1052.8 ms  ✓ CodecInflate64
+    829.1 ms  ✓ CodecZlib
+   1238.5 ms  ✓ LogExpFunctions
+    854.7 ms  ✓ WeakRefStrings
+   3259.1 ms  ✓ ColorTypes
+    800.9 ms  ✓ DiffResults
+    718.0 ms  ✓ ConstructionBase → ConstructionBaseLinearAlgebraExt
+   2580.8 ms  ✓ ArrayInterface
+    865.8 ms  ✓ DefaultApplication
+   2485.7 ms  ✓ Missings
+    746.9 ms  ✓ ConsoleProgressMonitor
+    731.9 ms  ✓ ProgressMeter → ProgressMeterDistributedExt
+    797.9 ms  ✓ PrecompileTools
+    846.5 ms  ✓ InlineStrings → SerializationExt
+   3082.1 ms  ✓ Tables
+    742.7 ms  ✓ StructUtils → StructUtilsStaticArraysCoreExt
+   1054.1 ms  ✓ TerminalLoggers
+    714.1 ms  ✓ dlfcn_win32_jll
+   1008.1 ms  ✓ Rmath_jll
+   1033.0 ms  ✓ OpenSpecFun_jll
+    766.3 ms  ✓ SortingAlgorithms
+   1217.8 ms  ✓ LogDensityProblemsAD
+    818.6 ms  ✓ SuiteSparse
+    835.1 ms  ✓ FillArrays → FillArraysSparseArraysExt
+   1009.7 ms  ✓ Statistics → SparseArraysExt
+    820.0 ms  ✓ Adapt → AdaptSparseArraysExt
+    958.4 ms  ✓ Distances → DistancesSparseArraysExt
+    620.1 ms  ✓ LogExpFunctions → LogExpFunctionsInverseFunctionsExt
+   2955.2 ms  ✓ QuadGK
+    884.9 ms  ✓ ColorTypes → StyledStringsExt
+   1540.5 ms  ✓ Gamma
+   1699.1 ms  ✓ Setfield
+    826.6 ms  ✓ ArrayInterface → ArrayInterfaceSparseArraysExt
+    735.9 ms  ✓ ArrayInterface → ArrayInterfaceFillArraysExt
+   4462.1 ms  ✓ ColorVectorSpace
+    704.1 ms  ✓ ArrayInterface → ArrayInterfaceStaticArraysCoreExt
+   4535.7 ms  ✓ Accessors
+   1484.5 ms  ✓ ADTypes
+   2778.8 ms  ✓ RecipesBase
+    900.9 ms  ✓ CommonSolve
+   7975.5 ms  ✓ Colors
+   1893.4 ms  ✓ BioSymbols
+   4896.0 ms  ✓ SIMD
+    626.8 ms  ✓ StructUtils → StructUtilsTablesExt
+  13431.2 ms  ✓ StaticArrays
+   9082.2 ms  ✓ ZipArchives
+   1457.9 ms  ✓ SQLite_jll
+   1470.2 ms  ✓ Rmath
+   7350.9 ms  ✓ PGFPlotsX
+   1619.0 ms  ✓ PDMats
+  13717.5 ms  ✓ Parsers
+   4021.3 ms  ✓ SpecialFunctions
+   1138.1 ms  ✓ FiniteDiff
+   1944.0 ms  ✓ HypergeometricFunctions
+    668.9 ms  ✓ Accessors → LinearAlgebraExt
+    783.3 ms  ✓ ADTypes → ADTypesConstructionBaseExt
+   1052.0 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADADTypesExt
+   5000.3 ms  ✓ StatsBase
+   1005.1 ms  ✓ Peaks
+    529.7 ms  ✓ StructUtils → StructUtilsDBInterfaceExt
+   2950.3 ms  ✓ DifferentiationInterface
+    917.5 ms  ✓ StaticArrays → StaticArraysStatisticsExt
+    814.7 ms  ✓ FillArrays → FillArraysStaticArraysExt
+   1013.4 ms  ✓ Adapt → AdaptStaticArraysExt
+    694.4 ms  ✓ ConstructionBase → ConstructionBaseStaticArraysExt
+   1059.9 ms  ✓ Accessors → StaticArraysExt
+    962.1 ms  ✓ PGFPlotsX → ContourExt
+   5078.6 ms  ✓ ColorSchemes
+    978.3 ms  ✓ FillArrays → FillArraysPDMatsExt
+   2913.6 ms  ✓ SQLite
+   1105.7 ms  ✓ PGFPlotsX → ColorsExt
+    778.8 ms  ✓ InlineStrings → ParsersExt
+   6847.5 ms  ✓ MarchingCubes
+   1347.9 ms  ✓ DiffRules
+    998.2 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
+   1225.1 ms  ✓ FiniteDiff → FiniteDiffSparseArraysExt
+   1070.9 ms  ✓ FiniteDiff → FiniteDiffStaticArraysExt
+   4230.2 ms  ✓ StatsFuns
+   1314.8 ms  ✓ BangBang
+  17825.9 ms  ✓ JSON3
+   1560.0 ms  ✓ PGFPlotsX → StatsBaseExt
+   7401.4 ms  ✓ Roots
+   1608.9 ms  ✓ PDMats → StatsBaseExt
+   1249.1 ms  ✓ Peaks → PlotsExt
+   1203.6 ms  ✓ DifferentiationInterface → DifferentiationInterfaceStaticArraysExt
+   1332.0 ms  ✓ DifferentiationInterface → DifferentiationInterfaceFiniteDiffExt
+   1375.2 ms  ✓ DifferentiationInterface → DifferentiationInterfaceSparseArraysExt
+    984.8 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADDifferentiationInterfaceExt
+  25268.6 ms  ✓ JSON
+   7810.2 ms  ✓ ForwardDiff
+   9541.1 ms  ✓ NearestNeighbors
+    987.1 ms  ✓ StatsFuns → InverseFunctionsExt
+   1253.9 ms  ✓ BangBang → BangBangStaticArraysExt
+   2397.8 ms  ✓ MCMCDiagnosticTools
+   1024.7 ms  ✓ BangBang → BangBangTablesExt
+   2914.2 ms  ✓ NLSolversBase
+   4679.6 ms  ✓ AbstractMCMC
+    866.1 ms  ✓ JSON → JSONSerializationExt
+  77801.8 ms  ✓ REPL
+   1235.7 ms  ✓ ForwardDiff → ForwardDiffStaticArraysExt
+   1024.1 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADForwardDiffExt
+    963.7 ms  ✓ Roots → RootsForwardDiffExt
+   2565.8 ms  ✓ DifferentiationInterface → DifferentiationInterfaceForwardDiffExt
+   2806.8 ms  ✓ LineSearches
+   6979.7 ms  ✓ Distributions
+   5848.7 ms  ✓ AdvancedHMC
+  13554.8 ms  ✓ BioStructures
+   1507.2 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
+   5395.1 ms  ✓ Optim
+   8296.9 ms  ✓ SetupWizard
+  90872.6 ms  ✓ XLSX
+    838.1 ms  ✓ XLSX → StyledStringsSstsExt
+  70801.6 ms  ✓ UnicodePlots
+ 157517.5 ms  ✓ BAYSOL
+   7277.7 ms  ✓ BAYSOLRun
+  185 dependencies successfully precompiled in 320 seconds. 19 already precompiled.
+  19 dependencies precompiled but different versions are currently loaded (ArgTools, Base64, Dates, Downloads, JuliaSyntaxHighlighting, LibCURL, LibCURL_jll,...
+
+--- step: julia packages test (cold depot) ---
+   Installed Compiler ───────────────── v0.1.1
+   Installed OffsetArrays ───────────── v1.17.0
+   Installed StatsFuns ──────────────── v2.2.1
+   Installed Accessors ──────────────── v0.1.45
+   Installed InlineStrings ──────────── v1.4.6
+   Installed Preferences ────────────── v1.6.0
+   Installed BioGenerics ────────────── v0.1.5
+   Installed AbstractMCMC ───────────── v5.16.0
+   Installed HypergeometricFunctions ── v0.3.30
+   Installed Pidfile ────────────────── v1.3.0
+   Installed ProgressMeter ──────────── v1.11.0
+   Installed Tracy ──────────────────── v0.1.6
+   Installed CEnum ──────────────────── v0.5.0
+   Installed ExplicitImports ────────── v1.15.0
+   Installed AllocCheck ─────────────── v0.2.6
+   Installed StatisticalTraits ──────── v3.5.0
+   Installed CodeTracking ───────────── v3.0.2
+   Installed LibTracyClient_jll ─────── v0.13.1+0
+   Installed Gamma ──────────────────── v1.2.0
+   Installed StaticArrays ───────────── v1.9.22
+   Installed Roots ──────────────────── v3.0.8
+   Installed LegendrePolynomials ────── v0.4.5
+   Installed ColorSchemes ───────────── v3.31.0
+   Installed Missings ───────────────── v1.2.0
+   Installed LogDensityProblemsAD ───── v1.13.1
+   Installed CondaPkg ───────────────── v0.2.36
+   Installed LLVM ───────────────────── v9.13.2
+   Installed SIMD ───────────────────── v3.7.2
+   Installed IrrationalConstants ────── v0.2.6
+   Installed JuliaSyntax ────────────── v1.0.2
+   Installed Revise ─────────────────── v3.17.1
+   Installed JSON ───────────────────── v1.8.1
+   Installed micromamba_jll ─────────── v2.3.1+0
+   Installed SpecialFunctions ───────── v2.9.0
+   Installed StaticArraysCore ───────── v1.4.4
+   Installed ExprTools ──────────────── v0.1.11
+   Installed DataStructures ─────────── v0.19.6
+   Installed LoweredCodeUtils ───────── v3.9.0
+   Installed Compat ─────────────────── v4.18.1
+   Installed StructTypes ────────────── v1.11.0
+... 85 lines left out ...
+    835.6 ms  ✓ DiffResults
+    981.3 ms  ✓ Adapt → AdaptSparseArraysExt
+    767.8 ms  ✓ OffsetArrays → OffsetArraysAdaptExt
+    767.8 ms  ✓ ArrayInterface → ArrayInterfaceFillArraysExt
+    667.7 ms  ✓ ArrayInterface → ArrayInterfaceStaticArraysCoreExt
+    929.2 ms  ✓ LogDensityProblemsAD
+    968.1 ms  ✓ SortingAlgorithms
+    922.3 ms  ✓ ConsoleProgressMonitor
+   1367.9 ms  ✓ JLLWrappers
+   9683.0 ms  ✓ Pkg → REPLExt
+    921.8 ms  ✓ PrecompileTools
+   3866.9 ms  ✓ QuadGK
+   1395.9 ms  ✓ StatisticalTraits
+    931.8 ms  ✓ StructUtils → StructUtilsTablesExt
+    973.7 ms  ✓ StructUtils → StructUtilsStaticArraysCoreExt
+    958.9 ms  ✓ Compat → CompatLinearAlgebraExt
+   5039.2 ms  ✓ ColorTypes
+   1098.9 ms  ✓ LogExpFunctions → LogExpFunctionsInverseFunctionsExt
+   1954.1 ms  ✓ Gamma
+   2605.8 ms  ✓ Setfield
+    986.9 ms  ✓ Pidfile
+   1126.6 ms  ✓ InverseFunctions → InverseFunctionsTestExt
+   2573.4 ms  ✓ AbstractFFTs → AbstractFFTsTestExt
+   5678.1 ms  ✓ Accessors
+    955.1 ms  ✓ dlfcn_win32_jll
+  31550.5 ms  ✓ JuliaSyntax
+   1098.7 ms  ✓ Rmath_jll
+   1076.4 ms  ✓ LibTracyClient_jll
+   2325.5 ms  ✓ LLVMExtra_jll
+   5198.6 ms  ✓ StatsBase
+   2170.8 ms  ✓ micromamba_jll
+   2424.5 ms  ✓ pixi_jll
+   1145.8 ms  ✓ OpenSpecFun_jll
+    960.0 ms  ✓ CommonSolve
+   1917.6 ms  ✓ ADTypes
+   3238.0 ms  ✓ RecipesBase
+   2337.9 ms  ✓ BioSymbols
+  14962.5 ms  ✓ JuliaInterpreter
+   9998.6 ms  ✓ ZipArchives
+   2100.2 ms  ✓ MLJModelInterface
+  15521.5 ms  ✓ StaticArrays
+  15217.8 ms  ✓ Parsers
+   4437.1 ms  ✓ Aqua
+   1042.3 ms  ✓ ColorTypes → StyledStringsExt
+   7019.7 ms  ✓ ColorVectorSpace
+   2428.7 ms  ✓ HypergeometricFunctions
+    739.7 ms  ✓ Accessors → LinearAlgebraExt
+  21131.4 ms  ✓ SIMD
+   1278.5 ms  ✓ Accessors → TestExt
+   1019.1 ms  ✓ SQLite_jll
+   1188.9 ms  ✓ Rmath
+   1352.0 ms  ✓ Tracy
+   1236.3 ms  ✓ PDMats → StatsBaseExt
+   1428.9 ms  ✓ PGFPlotsX → StatsBaseExt
+   7487.7 ms  ✓ Colors
+   3514.5 ms  ✓ MicroMamba
+    804.3 ms  ✓ ADTypes → ADTypesConstructionBaseExt
+   3905.3 ms  ✓ SpecialFunctions
+   3122.3 ms  ✓ DifferentiationInterface
+   1030.0 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADADTypesExt
+    936.8 ms  ✓ StaticArrays → StaticArraysStatisticsExt
+   1077.2 ms  ✓ FillArrays → FillArraysStaticArraysExt
+    856.8 ms  ✓ ConstructionBase → ConstructionBaseStaticArraysExt
+    847.6 ms  ✓ Adapt → AdaptStaticArraysExt
+  12946.7 ms  ✓ LLVM
+    920.7 ms  ✓ FiniteDiff → FiniteDiffStaticArraysExt
+   1201.9 ms  ✓ Accessors → StaticArraysExt
+   7432.8 ms  ✓ MarchingCubes
+  14947.4 ms  ✓ BioStructures
+    796.0 ms  ✓ InlineStrings → ParsersExt
+   1353.1 ms  ✓ BangBang
+  17324.4 ms  ✓ LoweredCodeUtils
+   2476.7 ms  ✓ Peaks
+   6915.3 ms  ✓ Roots
+   4240.2 ms  ✓ SQLite
+  16703.9 ms  ✓ JSON3
+  13608.9 ms  ✓ JSON
+   1734.0 ms  ✓ PGFPlotsX → ColorsExt
+   1362.0 ms  ✓ LegendrePolynomials
+   1204.2 ms  ✓ DiffRules
+   1017.5 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
+    980.3 ms  ✓ DifferentiationInterface → DifferentiationInterfaceStaticArraysExt
+   1207.9 ms  ✓ DifferentiationInterface → DifferentiationInterfaceFiniteDiffExt
+   3971.3 ms  ✓ StatsFuns
+   1263.4 ms  ✓ DifferentiationInterface → DifferentiationInterfaceSparseArraysExt
+   6311.6 ms  ✓ ColorSchemes
+   1319.6 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADDifferentiationInterfaceExt
+   1373.0 ms  ✓ BangBang → BangBangStaticArraysExt
+   5057.0 ms  ✓ AbstractMCMC
+   1361.2 ms  ✓ BangBang → BangBangTablesExt
+   9484.4 ms  ✓ NearestNeighbors
+   2540.9 ms  ✓ Peaks → PlotsExt
+  70415.7 ms  ✓ ExplicitImports
+   3480.1 ms  ✓ CondaPkg
+   2655.0 ms  ✓ NLSolversBase
+    959.6 ms  ✓ StatsFuns → StatsFunsInverseFunctionsExt
+   6663.3 ms  ✓ ForwardDiff
+   5748.6 ms  ✓ AdvancedHMC
+   3473.6 ms  ✓ LineSearches
+  26156.6 ms  ✓ Revise
+   1079.6 ms  ✓ ForwardDiff → ForwardDiffStaticArraysExt
+   7549.5 ms  ✓ Distributions
+   1132.9 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADForwardDiffExt
+   1028.8 ms  ✓ Roots → RootsForwardDiffExt
+   3091.2 ms  ✓ DifferentiationInterface → DifferentiationInterfaceForwardDiffExt
+   1930.9 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
+   1852.9 ms  ✓ Revise → DistributedExt
+   6580.0 ms  ✓ Optim
+   2848.6 ms  ✓ Distributions → DistributionsTestExt
+   3003.1 ms  ✓ MCMCDiagnosticTools
+  72344.6 ms  ✓ GPUCompiler
+   2604.6 ms  ✓ AllocCheck
+  92765.7 ms  ✓ XLSX
+   1138.3 ms  ✓ XLSX → StyledStringsSstsExt
+  88287.6 ms  ✓ UnicodePlots
+  97981.5 ms  ✓ JET
+ 154780.7 ms  ✓ BAYSOL
+  156 dependencies successfully precompiled in 359 seconds. 86 already precompiled.
+  24 dependencies precompiled but different versions are currently loaded (ArgTools, Base64, Dates, Downloads, JuliaSyntaxHighlighting, LibCURL, LibCURL_jll,...
+  1 dependency had output during precompilation:
+
+--- step: julia packages test/fitting_tests (cold depot) ---
+   Installed DelimitedFiles ─ v1.9.1
+   Installed JSON ─────────── v1.9.0
+   Installed ColorTypes ───── v0.12.1
+   Installed Colors ───────── v0.13.1
+   Installed AbstractMCMC ─── v5.17.0
+Precompiling packages...
+    671.5 ms  ✓ DelimitedFiles
+   2748.4 ms  ✓ ColorTypes
+   3498.0 ms  ✓ AbstractMCMC
+   1065.0 ms  ✓ ColorTypes → StyledStringsExt
+   3989.0 ms  ✓ ColorVectorSpace
+    942.6 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
+   4744.0 ms  ✓ AdvancedHMC
+   8974.0 ms  ✓ JSON
+   6763.6 ms  ✓ Colors
+   1522.0 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
+    889.5 ms  ✓ PGFPlotsX → ColorsExt
+   2246.7 ms  ✓ CondaPkg
+   3593.6 ms  ✓ ColorSchemes
+  48463.2 ms  ✓ XLSX
+   1084.9 ms  ✓ XLSX → StyledStringsSstsExt
+  52065.1 ms  ✓ UnicodePlots
+ 146653.9 ms  ✓ BAYSOL
+  17 dependencies successfully precompiled in 212 seconds. 202 already precompiled.
+  24 dependencies precompiled but different versions are currently loaded (ArgTools, Base64, Dates, Downloads, JuliaSyntaxHighlighting, LibCURL, LibCURL_jll,...
+
+--- step: stage pytools ---
+rootfs almalinux-9-amd64-ef535f2a.tar.gz sha256 ef535f2a6c419bfc8c2a3ee1a899f3500431dc0b79f77f6aa1ef8426332bcd5f
+
+--- step: size (bundle) ---
+bundle 1134.9 MiB in 861 files
+
+--- step: smoke (baysol version) ---
+v0.7.0 acide_désoxyribonucléique
+
+--- step: cleanroom ---
+tar: Removing leading `/' from member names   (x 68)
+run     ubuntu                 userns
+run     fedora                 userns
+run     debian                 userns
+run     almalinux              userns
+run     rocky                  userns
+run     opensuse-tumbleweed    userns
+run     arch                   userns
+run     gentoo                 userns
+run     slackware              userns
+run     void                   userns
+run     void-musl              userns
+run     alpine                 userns
+run     rocky-8                userns
+run     almalinux-9            userns
+run     amazonlinux            userns
+run     ubuntu-22.04           userns
+run     debian-12              userns
+run     ubi-minimal            userns
+run     nixos                  userns
+rootfs ubuntu-base-24.04.5-base-amd64.tar.gz sha256 e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86
+ok      prepare the tester user (0.0 s): exit 0
+ok      copy the installer (0.1 s): exit 0
+ok      copy the workload (0.0 s): exit 0
+ok      home before the install (0.0 s): listed
+ok      (a) the .run without fuse3 stops (0.0 s): exit 1, names: apt-get install -y fuse3 libatomic1
+ok      (b) install what the .run names, as root (6.9 s): exit 0
+ok      (b) the .run unpacks with --keep --no-setup (1.1 s): exit 0
+ok      (f) the .run without --keep removes itself (1.3 s): removed itself after the install (exit 0)
+ok      (g) the .run with --keep keeps itself (1.2 s): kept (exit 0)
+ok      (c) baysol version in an empty home (3.6 s): first 1791 ms, next 1831 ms
+ok      (d) baysol tui --help (2.0 s): the title and Usage
+ok      (d) short fit (baysol run) (13.4 s): the fit wrote its results
+ok      (h) the image mounts ro,nodev,nosuid, no device or suid file (0.2 s): ro,nodev,nosuid
+ok      (e) remove the install (0.1 s): the home is as it was
+removed ubuntu: gone
+rootfs Fedora-WSL-Base-45-1.4.x86_64.wsl sha256 d20e476140d4cb121b85b1ad2b8fd6bf9fc2750140a7212ad4051ae3c6bd1e23
+ok      prepare the tester user (0.0 s): exit 0
+ok      copy the installer (0.1 s): exit 0
+ok      copy the workload (0.0 s): exit 0
+... 192 lines left out ...
+ok      copy the installer (0.1 s): exit 0
+ok      copy the workload (0.0 s): exit 0
+ok      home before the install (0.0 s): listed
+ok      (a) the .run without fuse3 stops (0.0 s): exit 1, names: apt-get install -y fuse3 libatomic1
+ok      (b) install what the .run names, as root (19.3 s): exit 0
+ok      (b) the .run unpacks with --keep --no-setup (1.1 s): exit 0
+ok      (f) the .run without --keep removes itself (1.2 s): removed itself after the install (exit 0)
+ok      (g) the .run with --keep keeps itself (1.2 s): kept (exit 0)
+ok      (c) baysol version in an empty home (3.7 s): first 1847 ms, next 1836 ms
+ok      (d) baysol tui --help (2.0 s): the title and Usage
+ok      (d) short fit (baysol run) (13.3 s): the fit wrote its results
+ok      (h) the image mounts ro,nodev,nosuid, no device or suid file (0.2 s): ro,nodev,nosuid
+ok      (e) remove the install (0.1 s): the home is as it was
+removed ubuntu-22.04: gone
+rootfs debian-bookworm-amd64-b1dd3d11.tar.gz sha256 b1dd3d113aab1041fd80cc61d9db7ffbc058f756bf46fc149a0d9aa8b85935f4
+ok      prepare the tester user (0.0 s): exit 0
+ok      copy the installer (0.1 s): exit 0
+ok      copy the workload (0.0 s): exit 0
+ok      home before the install (0.0 s): listed
+ok      (a) the .run without fuse3 stops (0.0 s): exit 1, names: apt-get install -y fuse3 libatomic1
+ok      (b) install what the .run names, as root (1.8 s): exit 0
+ok      (b) the .run unpacks with --keep --no-setup (1.1 s): exit 0
+ok      (f) the .run without --keep removes itself (1.2 s): removed itself after the install (exit 0)
+ok      (g) the .run with --keep keeps itself (1.2 s): kept (exit 0)
+ok      (c) baysol version in an empty home (3.6 s): first 1787 ms, next 1814 ms
+ok      (d) baysol tui --help (2.0 s): the title and Usage
+ok      (d) short fit (baysol run) (12.1 s): the fit wrote its results
+ok      (h) the image mounts ro,nodev,nosuid, no device or suid file (0.2 s): ro,nodev,nosuid
+ok      (e) remove the install (0.1 s): the home is as it was
+removed debian-12: gone
+rootfs ubi9-minimal-amd64-37e6ece7.tar.gz sha256 37e6ece709553a41a568adc6b7d6d403df708d1face1f93b2dc00120a1047c16
+ok      prepare the tester user (0.0 s): exit 0
+ok      copy the installer (0.1 s): exit 0
+ok      copy the workload (0.0 s): exit 0
+ok      home before the install (0.0 s): listed
+ok      (a) the .run without fuse3 stops (0.0 s): exit 1, names: tar gzip fuse3 libatomic
+ok      (b) install by the system's own means, as root (3.5 s): exit 0
+ok      (b) the .run unpacks with --keep --no-setup (1.1 s): exit 0
+ok      (f) the .run without --keep removes itself (1.2 s): removed itself after the install (exit 0)
+ok      (g) the .run with --keep keeps itself (1.2 s): kept (exit 0)
+ok      (c) baysol version in an empty home (3.6 s): first 1781 ms, next 1821 ms
+ok      (d) baysol tui --help (1.9 s): the title and Usage
+ok      (d) short fit (baysol run) (12.5 s): the fit wrote its results
+ok      (h) the image mounts ro,nodev,nosuid, no device or suid file (0.3 s): ro,nodev,nosuid
+ok      (e) remove the install (0.1 s): the home is as it was
+removed ubi-minimal: gone
+rootfs layer-5c0c30e362c59df8.tar.gz sha256 5c0c30e362c59df84b4edc71262b3ecca8e5beb0a4da9f0905056bc18624ec41
+rootfs layer-6287c0aa9c2936d9.tar.gz sha256 6287c0aa9c2936d95de16464317c36fa5db8dd405dfb3cd15d245ca5dc49a2e6
+rootfs layer-b9ada02d5bec29b6.tar.gz sha256 b9ada02d5bec29b651038229c759c60fa62020c15e871e610114a042f9dac81a
+rootfs layer-31c20842b94aa8c8.tar.gz sha256 31c20842b94aa8c838349aeb0addc8e4c9ccf016a437f69c6c7319cec6663152
+rootfs layer-83c9547e59bb2035.tar.gz sha256 83c9547e59bb20357f14042269ed72715826478413f3e46ae521f8e0e253b43d
+rootfs layer-c0cd9b30663ef2ab.tar.gz sha256 c0cd9b30663ef2abc688604c492c91b64bdd10b2798b58ac5629a1b4029fb9bc
+rootfs layer-cd2c226b217cafe0.tar.gz sha256 cd2c226b217cafe031e2a012e610333d513e289c1cafebc4bccea17eb81de7db
+rootfs layer-690b8496122d9cca.tar.gz sha256 690b8496122d9ccad0e2823c201867f1c813a1113998e32890a2e1a5a3777ff5
+rootfs layer-cb88875ad9fee3d5.tar.gz sha256 cb88875ad9fee3d5afc7215ea9d49c558f8f755adba300c4de6f7a6033e67ef3
+rootfs layer-438e0b25ca75c287.tar.gz sha256 438e0b25ca75c287ffaa2d242f0bf3f2b1d722a925b2ad8fa8f21fa4ba9830e8
+rootfs layer-6abbc297594ec7b5.tar.gz sha256 6abbc297594ec7b5d10a88c2adc4ae0046ab9bccd6e75a0037301de5a4392480
+rootfs layer-8a5443c17f50001b.tar.gz sha256 8a5443c17f50001b4e7bf659460a1ed979efb07a68f7d96d80b5f2f364875d20
+rootfs layer-764fc769f85e170a.tar.gz sha256 764fc769f85e170aa0b25a9bea64347ca0f66be1c31a604e8d69297d63321366
+rootfs layer-d0eecd39d394d380.tar.gz sha256 d0eecd39d394d38061e98912fb3c489bb5b4c6ceafb438a1252819102b317c65
+rootfs layer-231fb72a21ee6369.tar.gz sha256 231fb72a21ee636972d3bed6ead12147565673313990e182ec61c0846dbeab6c
+rootfs layer-a7873d37d9839659.tar.gz sha256 a7873d37d983965929568834f1add6236bac37e4ce22f8786cebf211191ff35c
+rootfs layer-87d2aae174d8e4e1.tar.gz sha256 87d2aae174d8e4e15bd0d245dfec8d216ad7c48880f5998a455d845d1b10c66b
+rootfs layer-d93077a70e89ae67.tar.gz sha256 d93077a70e89ae6724a40e116ea2d6d6988129b38bd4c01845115eca7022ec85
+rootfs layer-4b761f35e0fa2571.tar.gz sha256 4b761f35e0fa257121639caf23e88b93cc4b42820dd54122c7a29b3f5026b866
+rootfs layer-ed545485f31faad8.tar.gz sha256 ed545485f31faad8e7b9b9b5fefee9a51ed857eee6b4330730f8173585d20322
+rootfs layer-fe0ab521b6263d70.tar.gz sha256 fe0ab521b6263d706f2feeb443467b6b4488e84c1959133131e3b04c181edd34
+rootfs layer-6797b60ec3f3edf7.tar.gz sha256 6797b60ec3f3edf79227b7552353d1ed7fbe933ab2256cdb2d574986d6f3298f
+rootfs layer-84a5e2798af6921d.tar.gz sha256 84a5e2798af6921d6057faa866435678bb64c76812f00a0c56e7a0ae1df7e14b
+rootfs layer-9cf42558305b434c.tar.gz sha256 9cf42558305b434c1817ca019b1e06c0c4efb75af9a8924098b99e0b13fad8df
+rootfs layer-d52e0f16876603ae.tar.gz sha256 d52e0f16876603ae913d99d8354a60f2b5a19dd02526df2f9bcfbfdf77f3aa69
+rootfs layer-44547d335dd5874e.tar.gz sha256 44547d335dd5874e8512333abb86b7db3efcb4b25e8528c76e350ab78c2e1cbb
+rootfs layer-b7950cb43bf164f1.tar.gz sha256 b7950cb43bf164f1115f4248b5242adbe173a00335e0a0c8120b2f1f77e32e4c
+rootfs layer-f5851f5908c232c4.tar.gz sha256 f5851f5908c232c43beb16225e85ea2e1dd8e08d4d3ff2e6e5bc3d612fef7207
+rootfs layer-959122bf84df0cb6.tar.gz sha256 959122bf84df0cb6b28a4bffb38d26100c1a7fd87f78a6b320d43bc48fb932cb
+rootfs layer-ece816636fc07692.tar.gz sha256 ece816636fc076927d2e6ac1649a0129a2ee211dda1bedb763a08106b66de2f8
+rootfs layer-72dc0b327932b512.tar.gz sha256 72dc0b327932b51273f37c562cdf6ab2a350315659f5bbdb4f00e2c702d55014
+rootfs layer-65b39909a500b283.tar.gz sha256 65b39909a500b2832b640adc5e037dc851933d4d511cf79074d122d1a6354cd9
+rootfs layer-7c43407be38b7b30.tar.gz sha256 7c43407be38b7b3075186a7eca1e17ee55cc49d33083dd4f81047b980dc4e34e
+rootfs layer-12c1c2d7809b64d0.tar.gz sha256 12c1c2d7809b64d0cfd88558c56862c69ec128ea63184810003286792f6f060b
+rootfs layer-07c9f8956d8a1713.tar.gz sha256 07c9f8956d8a1713855a31f7ef3c4c5f8070787c8741f575f7d08c01e2ab3d0f
+rootfs layer-bc926f6779efbdba.tar.gz sha256 bc926f6779efbdba0b412fa3dcd0c9a1b43890f62082cda9fe7af733758d4969
+rootfs layer-90f60b78df10fc36.tar.gz sha256 90f60b78df10fc362c8a6ffd39cf37e47d094784359110c3c06b425e3f235ca7
+rootfs layer-ec6636fb58a2acb7.tar.gz sha256 ec6636fb58a2acb7dd19a4a085f0fc0f115304d426a438dc8d3e05fb5502fff4
+rootfs layer-33c27fd16aae2fbd.tar.gz sha256 33c27fd16aae2fbd9de30cb0023b8fd2af819a4c6b14aca7b47863301b48a496
+rootfs layer-0b1c022de84cdc87.tar.gz sha256 0b1c022de84cdc87ccbc3c4660a3406f3c018afae0cc6f74f2f3d11e391d80f1
+rootfs layer-6802ae325fb5c9b8.tar.gz sha256 6802ae325fb5c9b81579d4e02657fc7b30c0f5ef02d9a19bcdbf83d796df8bd8
+rootfs layer-24278eacce1a1702.tar.gz sha256 24278eacce1a170225bdd0f4088db3a514acd23905197f69fa681cf85057cf11
+rootfs layer-488a500729e34b61.tar.gz sha256 488a500729e34b61c4e9345e0fcfd4671c0297ea6a0d9d77d965f108e42d4c40
+rootfs layer-7d05a64bb834f179.tar.gz sha256 7d05a64bb834f179bca6bf31bf7d92ed4bc8cf565cb3c57b928d39fe59eba3b8
+rootfs layer-2e02a8cc620a8096.tar.gz sha256 2e02a8cc620a809667daddfe1ed8e90b352ec7de24c7708c4d471b310878a6a8
+rootfs layer-90bea8b473a2b65d.tar.gz sha256 90bea8b473a2b65dad72bc397e1b1c6de42f88e9c7b42feeb1d73050d3f78671
+rootfs layer-57383f2ce83e40dc.tar.gz sha256 57383f2ce83e40dce446ad211b57f77df404ab5042bf62ccc0109e3d30536e06
+rootfs layer-0168e63236397bc7.tar.gz sha256 0168e63236397bc7ca5e6032db40691de36cf1ab3ad053046937d850c2c06ab2
+rootfs layer-ce7c628981279a1f.tar.gz sha256 ce7c628981279a1f140b51020915173e4622dc992bfeef880c1a2363e95dd4d6
+rootfs layer-82920ed49fad5177.tar.gz sha256 82920ed49fad5177a6e8989160c737f2a152b122e1aa7f22425bf9e52781b340
+rootfs layer-b75c9bb535fca7d9.tar.gz sha256 b75c9bb535fca7d9e673da4cd21174e07a2e18679aa70e60ba7030fc8f726fe5
+rootfs layer-97435b501a60f478.tar.gz sha256 97435b501a60f47858c0695a108f18d8d137f028bad636ca84d52c31f5129a03
+rootfs layer-370aec05ccb13eb8.tar.gz sha256 370aec05ccb13eb8c93d562a266d51b34adbabdf6a01d02282df025913f6eeb6
+rootfs layer-8a21eae7b8206d1b.tar.gz sha256 8a21eae7b8206d1bd506208d54b60880f30523baa3882822eb24e7cd516c22c0
+rootfs layer-c2c8a44552c27158.tar.gz sha256 c2c8a44552c27158c4248dcb47a6fdc351ed7994eeccf4066e398d7979f094d1
+rootfs layer-051f22d306b87e71.tar.gz sha256 051f22d306b87e71a7c69e978219b4da41d1681b8cbb537bc37661e1d266073f
+rootfs layer-e6985b95fcc21f6d.tar.gz sha256 e6985b95fcc21f6d81bf467f6f81c3e1363eb755bae2784382cd1a1365a2fc16
+rootfs layer-17a4cd0e1b9bd366.tar.gz sha256 17a4cd0e1b9bd366637303d0f30ffce35923fe6471475964ae097483bddfbc4a
+rootfs layer-0f1d091e52132411.tar.gz sha256 0f1d091e52132411122f4ed0f129bc31aee43815c1eeece9064eb7fd5c409abc
+rootfs layer-0788e5db8dbf26b2.tar.gz sha256 0788e5db8dbf26b2fd88683fe94f40f73d683bfd20b90b2ad1b799fb86598e59
+rootfs layer-f407805e984c49eb.tar.gz sha256 f407805e984c49eb5d7fc904aed9ef91507a162389937015baefa209cc2f55b4
+rootfs layer-f75e8376040a5212.tar.gz sha256 f75e8376040a5212d717b15a5a40f914a77f4f7913c42cc3d8c1ed53ef11d8e4
+rootfs layer-0b583a62d209ec03.tar.gz sha256 0b583a62d209ec032fe5bfdffcc0c03e3349b28d9b8161e446d72b4a2c4391a0
+rootfs layer-42d7280070bbbabd.tar.gz sha256 42d7280070bbbabdfcdb4e547929691781ebfd736a0f0a4946359300b805cefc
+rootfs layer-17245990a86724dd.tar.gz sha256 17245990a86724dd8b3708db11a8cd6be288227b35022f08d5eb84fd70ab937a
+rootfs layer-0aba0c4da4b1861e.tar.gz sha256 0aba0c4da4b1861e2cc4caf09e84c87f63f3f2b504b17557c8f12db3688612d1
+rootfs layer-a1f3d7d61dd7f995.tar.gz sha256 a1f3d7d61dd7f99539405a2edb4bad5431020d18cac9b7121e6e1461391c840d
+rootfs layer-4460f43b093ca4bc.tar.gz sha256 4460f43b093ca4bc79f137cc425354dd57f3ceaaa66bd13cdea132eb71797e13
+rootfs layer-f890f2639346ac7c.tar.gz sha256 f890f2639346ac7cd4e20366eff496c16803dbb38cadd12098ef911bb34838f7
+ok      prepare the tester user (0.0 s): exit 0
+ok      copy the installer (0.1 s): exit 0
+ok      copy the workload (0.0 s): exit 0
+ok      (refuse) the .run stops and names glibc (0.0 s): exit 1, names glibc
+removed nixos: gone
+
+--- size ---
+total	bundle	1190049622
+archive	compressed	249241493
+component	baysol (Julia code, compiled in)	701147904
+component	Python tools (lib/pytools)	197992001
+component	Node and TUI (baysol-tui)	127338432
+component	libLLVM	96955976
+component	Julia runtime and JLL libraries (julia/)	65287800
+component	other (launcher, icon, licence)	1327368
+component	artifact markers (share/)	141
+kind	executable	895290176
+kind	other	167019820
+kind	shared library	127737048
+kind	data (.json/.tsv/.7z/...)	2578
+largest	baysol	701147904
+largest	baysol-tui	127338432
+largest	julia/julia/libLLVM.so.18.1jl	96955976
+largest	lib/pytools/baysol-pytools	66803840
+largest	julia/julia/libopenblas64_.so	34627408
+largest	lib/pytools/openmm/app/data/charmm36_2024.xml	16912610
+largest	lib/pytools/libpython3.12.so.1.0	14201448
+largest	lib/pytools/numpy/_core/_multiarray_umath.so	9444072
+largest	lib/pytools/openmm/app/data/charmm36.xml	5897483
+largest	julia/julia/libcrypto.so.3	5755504
+largest	lib/pytools/oxpy/core.so	5746080
+largest	lib/pytools/libOpenMM.so	5383672
+largest	lib/pytools/OpenMM.libs/lib/libOpenMM.so	4785240
+largest	lib/pytools/OpenMM.libs/lib/plugins/libOpenMMOpenCL.so	3765832
+largest	julia/julia/libjulia-internal.so.1.12	3624816
+largest	lib/pytools/openmm/app/data/amber14/GLYCAM_06j-1.xml	3368907
+largest	lib/pytools/openmm/_openmm.so	3253760
+largest	julia/julia/libgfortran.so.5	3173528
+largest	lib/pytools/openmm/app/data/DOPC.pdb	3062446
+largest	lib/pytools/openmm/app/data/POPC.pdb	3009686
+largest	julia/julia/libstdc++.so.6	2879584
+largest	lib/pytools/openmm/app/data/POPE.pdb	2828309
+largest	lib/pytools/openmm/app/data/DPPC.pdb	2645932
+largest	lib/pytools/openmm/app/data/charmm_polar_2023.xml	2631040
+largest	lib/pytools/openmm/app/data/DLPE.pdb	2521902
+largest	lib/pytools/openmm/app/data/DMPC.pdb	2488428
+largest	lib/pytools/openmm/app/data/DLPC.pdb	2330220
+largest	julia/julia/libcholmod.so.5	2081456
+largest	lib/pytools/numpy/linalg/_umath_linalg.so	1987280
+largest	lib/pytools/_sqlite3.so	1984488
+artifact	artifacts/09b351e89a85e07e957194a647765403d4ee1bcb	47
+artifact	artifacts/32a70768bc7028e4079c6a4e04fcdcc721f12526	47
+artifact	artifacts/71cbf48ffdd1367a0dc0fcecac0613fa6083a5dd	47
+pyPackage	(files in lib/pytools)	93548304
+pyPackage	openmm	66037316
+pyPackage	OpenMM.libs	16185480
+pyPackage	numpy	11431352
+pyPackage	oxpy	5746080
+pyPackage	zstandard	2021192
+pyPackage	oxDNA_analysis_tools	1454175
+pyPackage	pdb2pqr	503149
+pyPackage	charset_normalizer	424640
+pyPackage	licenses	270740
+pyPackage	certifi	223646
+pyPackage	tacoxdna	131512
+pyPackage	propka	14415
+extra	licence files	654572
+extra	*.md files	114880
+duplicateIdentical	LICENSE x4: LICENSE ; lib/licenses/julia/BAYSOL/LICENSE ; lib/licenses/julia/BAYSOLRun/LICENSE	105447
+duplicateIdentical	opc.xml x2: lib/pytools/openmm/app/data/amber14/opc.xml ; lib/pytools/openmm/app/data/amber19/opc.xml	24487
+duplicateIdentical	opc3.xml x2: lib/pytools/openmm/app/data/amber14/opc3.xml ; lib/pytools/openmm/app/data/amber19/opc3.xml	24390
+duplicateIdentical	tip4pew.xml x2: lib/pytools/openmm/app/data/amber14/tip4pew.xml ; lib/pytools/openmm/app/data/amber19/tip4pew.xml	20076
+duplicateIdentical	tip4pfb.xml x2: lib/pytools/openmm/app/data/amber14/tip4pfb.xml ; lib/pytools/openmm/app/data/amber19/tip4pfb.xml	19897
+duplicateIdentical	tip3pfb.xml x2: lib/pytools/openmm/app/data/amber14/tip3pfb.xml ; lib/pytools/openmm/app/data/amber19/tip3pfb.xml	19596
+duplicateIdentical	tip3p.xml x2: lib/pytools/openmm/app/data/amber14/tip3p.xml ; lib/pytools/openmm/app/data/amber19/tip3p.xml	19070
+duplicateIdentical	spce.xml x2: lib/pytools/openmm/app/data/amber14/spce.xml ; lib/pytools/openmm/app/data/amber19/spce.xml	18755
+duplicateIdentical	LICENSE x2: lib/licenses/npm/xlsx/LICENSE ; lib/licenses/npm/xlsx/dist/LICENSE	11355
+duplicateSameName	libOpenMM.so x2: lib/pytools/OpenMM.libs/lib/libOpenMM.so ; lib/pytools/libOpenMM.so	10168912
+duplicateSameName	libOpenMMAmoeba.so x2: lib/pytools/OpenMM.libs/lib/libOpenMMAmoeba.so ; lib/pytools/libOpenMMAmoeba.so	822296
+duplicateSameName	baysol.png x4: icons/hicolor/128x128/baysol.png ; icons/hicolor/256x256/baysol.png ; icons/hicolor/512x512/baysol.png	732495
+duplicateSameName	LICENSE x14: LICENSE ; lib/licenses/julia/BAYSOL/LICENSE ; lib/licenses/julia/BAYSOLRun/LICENSE	446921
+duplicateSameName	libOpenMMDrude.so x2: lib/pytools/OpenMM.libs/lib/libOpenMMDrude.so ; lib/pytools/libOpenMMDrude.so	288760
+duplicateSameName	libOpenMMRPMD.so x2: lib/pytools/OpenMM.libs/lib/libOpenMMRPMD.so ; lib/pytools/libOpenMMRPMD.so	142320
+duplicateSameName	tip4pew.xml x4: lib/pytools/openmm/app/data/amber14/tip4pew.xml ; lib/pytools/openmm/app/data/amber19/tip4pew.xml ; lib/pytools/openmm/app/data/charmm36/tip4pew.xml	72456
+duplicateSameName	spce.xml x4: lib/pytools/openmm/app/data/amber14/spce.xml ; lib/pytools/openmm/app/data/amber19/spce.xml ; lib/pytools/openmm/app/data/charmm36/spce.xml	68907
+duplicateSameName	water.xml x2: lib/pytools/openmm/app/data/charmm36/water.xml ; lib/pytools/openmm/app/data/charmm36_2024/water.xml	35641
+duplicateSameName	tip5p.xml x2: lib/pytools/openmm/app/data/charmm36/tip5p.xml ; lib/pytools/openmm/app/data/charmm36_2024/tip5p.xml	33307
+duplicateSameName	tip5pew.xml x2: lib/pytools/openmm/app/data/charmm36/tip5pew.xml ; lib/pytools/openmm/app/data/charmm36_2024/tip5pew.xml	33061
+duplicateSameName	tip4p2005.xml x2: lib/pytools/openmm/app/data/charmm36/tip4p2005.xml ; lib/pytools/openmm/app/data/charmm36_2024/tip4p2005.xml	32374
+duplicateSameName	tip3p-pme-b.xml x2: lib/pytools/openmm/app/data/charmm36/tip3p-pme-b.xml ; lib/pytools/openmm/app/data/charmm36_2024/tip3p-pme-b.xml	31450
+duplicateSameName	tip3p-pme-f.xml x2: lib/pytools/openmm/app/data/charmm36/tip3p-pme-f.xml ; lib/pytools/openmm/app/data/charmm36_2024/tip3p-pme-f.xml	31448
+
+--- machine ---
+cpu     	AMD EPYC 9V45 96-Core Processor
+threads 	4
+buildThreads    	3
+ram     	15983 MiB
+swap    	19455 MiB

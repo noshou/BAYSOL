@@ -15,11 +15,11 @@ _termKw(style::PlotStyle) = (
 
 """
 The I(q) plot in the terminal: the MAP curve alone. The data points would fill a plot of a
-few dozen terminal cells with dots over the curve and make it unreadable. So the data are in
-the residuals plot, the `.tex` and the workbook. A fit without a MAP curve shows the data
-instead. Both axes are log10 of the values and are labelled that way: the terminal axes
-print plain numbers, where a log axis would print exponents such as `10³⸱⁸⁷⁹¹³`. The bounds
-band and the reference curves are in the `.tex`, not here.
+few dozen terminal cells with dots over the curve and make it unreadable. So the data are
+in the residuals plot, the `.tex` and the workbook. A fit without a MAP curve shows the
+data instead. Both axes are log10 of the values and are labelled that way: the terminal
+axes print plain numbers, where a log axis would print exponents such as `10³⸱⁸⁷⁹¹³`. The
+quantile shade of the residuals and the reference curves are in the `.tex`, not here.
 """
 function _previewFit(c, style::PlotStyle)
     lg = log10
@@ -168,10 +168,11 @@ end
 The figures of a fit run by [`runModel`](@ref), and the numbers behind them. Three figures
 are made, each from the same prepared data:
 
-- the **fit**: the measured points with their error bars, the posterior bounds band and
-    quantile curves, and the MAP curve, on log axes (`<name>`);
-- the **residuals**: data minus MAP with the band and quantile curves minus MAP
-    (`<name>_residuals`);
+- the **fit**: the measured points with their error bars and the MAP curve, on log axes
+    (`<name>`);
+- the **residuals**: data minus MAP, with a shade between the posterior quantile curves
+    minus the MAP (`<name>_residuals`). The quantiles are given the model and the priors,
+    each draw with its own c1. They are not a guarantee of coverage;
 - the **histograms** of the non-divergent draws of ρₑ, δρ₁, δρ₂, δρ₃, scale, background and
     c1, each its own figure with the MAP value marked (`<name>_hist_rhoE`,
     `<name>_hist_deltaRho1`, …, `<name>_hist_c1`);
@@ -203,15 +204,15 @@ so several runs can share a folder. Each figure gives three kinds of output:
         model sizes, sampler settings, the Shannon binning, the
         sampler's diagnostics and the chains' convergence;
     - `map`: `parameter | value`, the MAP value of each parameter;
-    - `quantiles_<interval>`: `parameter | quantileLo | quantileHi | boundLo | boundHi`,
-        the posterior quantile pair of each parameter and the extreme draws inside it;
+    - `quantiles_<interval>`: `parameter | quantileLo | quantileHi`,
+        the posterior quantile pair of each parameter;
     - `stdevFromPrior`: `parameter | zMap | zQuantileLo | zQuantileHi`, how far the
         MAP value and the quantile pair of the four prior-carrying parameters lie from the
         prior mean, in prior standard deviations (θ-space);
     - `modes` and `optima`: only when the posterior has more than one mode or optimum;
     - `formFactorLog`: only when `formFactorLog` is given or the seed has one;
     - `data` (`q | I | sigma`, the fitted curve), `model`
-        (`q | I_map | quantileLo | quantileHi | boundLo | boundHi`), `residuals`
+        (`q | I_map | quantileLo | quantileHi`), `residuals`
         (`q | I | sigma | I_map | residual`), one `hist_<parameter>`
         (`binLo | binHi | count`) for each histogram, `divergences` (one row for each
         divergent transition of every attempt, header only if none), `draws` (one tidy
@@ -293,7 +294,7 @@ function results(
     font = style.font,
     preview::Bool = true,
     io::IO = stdout,
-    tex::Bool = FIGURES_TEX,
+    tex::Bool = FIGURES_WRITE_TEX,
     compile::Bool = FIGURES_COMPILE,
     formats = FIGURES_FORMATS,
     dpi::Integer = FIGURES_DPI,
@@ -413,16 +414,10 @@ function results(
                 out,
                 _sheet(
                     "model",
-                    [
-                        _qHeader(style), "I_map", "quantileLo", "quantileHi",
-                        "boundLo",
-                        "boundHi",
-                    ],
+                    [_qHeader(style), "I_map", "quantileLo", "quantileHi"],
                     c.map.q, c.map.I,
                     c.quant === nothing ? Float64[] : c.quant.lo,
                     c.quant === nothing ? Float64[] : c.quant.hi,
-                    c.band === nothing ? Float64[] : c.band.lo,
-                    c.band === nothing ? Float64[] : c.band.hi,
                 ),
             )
             out

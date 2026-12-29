@@ -44,5 +44,6 @@ export {
 export {
     readThemeName,
     themeFile,
+    themeFileNotice,
     writeThemeName,
 } from "./theme-file.js"

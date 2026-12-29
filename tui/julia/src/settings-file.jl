@@ -255,7 +255,7 @@ const MODEL_SETTINGS_FILE = "model-settings.json"
 
 """
 The settings that belong to the whole run and may NOT differ from model to model: the
-table and figure settings (`TABLE_SIGFIGS`, `FIGURES_TEX`, `FIGURES_COMPILE`,
+table and figure settings (`TABLE_SIGFIGS`, `FIGURES_WRITE_TEX`, `FIGURES_COMPILE`,
 `FIGURES_FORMATS`, `FIGURES_DPI`, `FIGURES_DIR`, `FIGURES_COMPILER`, `TABLE_DIR`) and
 every `PLOT_*`
 setting (the look
@@ -266,7 +266,8 @@ settings, the sampler) and can be given for one model. A test checks this list a
 the kinds of `SETTING_KEYWORDS`, so a new setting has to be classified.
 """
 const RUN_LEVEL_SETTINGS = (
-    :TABLE_SIGFIGS, :FIGURES_TEX, :FIGURES_COMPILE, :FIGURES_FORMATS, :FIGURES_DPI,
+    :TABLE_SIGFIGS, :FIGURES_WRITE_TEX, :FIGURES_COMPILE, :FIGURES_FORMATS,
+    :FIGURES_DPI,
     :FIGURES_DIR, :FIGURES_COMPILER, :TABLE_DIR,
 )
 

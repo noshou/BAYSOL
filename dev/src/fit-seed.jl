@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # The `Seed` of a fitting test, built without fitting it. Included by the developer tools
-# in this directory (`diagnose.jl`, `child.jl`). It is not part of the package and not
+# in this directory (`diagnose.jl`). It is not part of the package and not
 # needed to use BAYSOL.
 #
 # Every script in test/fitting_tests/<ID>/ has a `seed<Id>(...)` function that builds the

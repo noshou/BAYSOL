@@ -20,7 +20,7 @@ of the installers it made. With --clean, the clean room of one downloaded instal
 
     bysl ci-run [--out DIR] [--skip-build | --defer-cleanroom] [--dry-run] [--threads N]
                 [--only STEP,...] [--fit ID,...] [--seeds S,...]
-    bysl ci-run --continue DIR [--defer-cleanroom] [--out DIR] [--threads N]
+    bysl ci-run --continue DIR [--parts DIR] [--defer-cleanroom] [--out DIR] [--threads N]
     bysl ci-run --clean DIR [--dry-run] [--threads N] [--only STEP,...] [--fit ID,...]
 
 Steps, in order. The run stops at the first failed step; the steps after it are skipped
@@ -41,6 +41,14 @@ and the exit status is 1:
     --clean DIR         the clean-room mode: packages, workload, cleanroom, marker
     --continue DIR      the second job of a build that stopped near the time limit of
                         its job: unpacks DIR/handover.tar.zst, then resumes the build
+    --tools             the job of the Python tools and the squashfuse programs, beside the
+                        build: runs deps and `bysl pkg --stage pytools`, then packs them
+                        into `tools-pack.tar.zst` in --out
+    --tools-from DIR    with --continue: first unpacks DIR/tools-pack.tar.zst over the build
+    --parts DIR        with --continue: first adds the traces of the trace parts in DIR (one
+                        `trace-part.tar.zst` for each of the parts) to the unpacked build.
+                        A job with BAYSOL_TRACE_PART=<k>/<n> runs only its part of the trace
+                        units and packs them into `trace-part.tar.zst` in --out
     --dry-run           print the steps, run nothing
     --threads N         Julia threads (4, auto, 4,1); default one
 
@@ -173,8 +181,22 @@ function selected(all_steps::Vector{Step}; only::Union{Nothing,Vector{String}} =
     only === nothing || union!(wanted, only)
     fit && push!(wanted, "fits")
     "build" in wanted && push!(wanted, "report")
-    return [s for s in all_steps if s.name in wanted]
+    chosen = [s for s in all_steps if s.name in wanted]
+    all(s -> s.name in BUILD_STEPS, chosen) || return chosen
+    return map(s -> s.name == "packages" ? without_commands(s) : s, chosen)
 end
+
+"The steps of a job that builds and runs no test: the build needs no installed projects."
+const BUILD_STEPS = ("deps", "packages", "build", "report")
+
+"""
+    without_commands(s) -> Step
+
+The step `s` with no command. The build installs the packages of its own projects in its
+cold depot (`ensure_depot`), and the runner sets up the developer tool, so a job that only
+builds needs none of the projects that the tests need (on a macOS runner they took 40 min).
+"""
+without_commands(s::Step) = Step(s.name, Vector{String}[], s.dir, s.kind, s.file, s.seeds)
 
 "The Julia projects whose packages the steps need (folders under the repository)."
 const PROJECTS = ((), ("dev",), ("test",), ("docs",), ("setup-wizard",), ("tui", "julia"))
@@ -245,6 +267,24 @@ function steps(system::Symbol = Platform.os(); out::AbstractString = "gh-ci-out"
         fit...,
         Step("build", [bysl("pkg", build...)], nothing, :commands),
         Step("report", Vector{String}[], nothing, :report),
+    ]
+end
+
+"""
+    tools_steps(; out, threads = nothing) -> Vector{Step}
+
+The steps of the `--tools` job: the tools of the system, the stage `pytools` of the build
+(it builds the squashfuse programs too, on Linux), and the pack. A pure function.
+"""
+function tools_steps(; out::AbstractString = "gh-ci-out",
+    threads::Union{Nothing,AbstractString} = nothing)
+    th = threads === nothing ? String[] : ["--threads", String(threads)]
+    bysl(args...) = ["bysl", args..., th...]
+    return [
+        Step("deps", [bysl("deps", "--yes")], nothing, :commands),
+        Step("tools", [bysl("pkg", "--stage", "pytools", "--out", String(out))], nothing,
+            :commands),
+        Step("pack", Vector{String}[], nothing, :tools),
     ]
 end
 
@@ -450,9 +490,17 @@ function execute(all_steps::Vector{Step}, out::AbstractString, system::Symbol;
         end
         println("\n=== ", s.name)
         t0 = time()
-        ok = if s.kind === :report
+        ok = if s.kind === :tools
+            pack_tools(out, env)
+        elseif s.kind === :report
             # a build that stopped has no installer: pack it for the second job
-            isfile(handover_marker(out)) ? pack_handover(out, env) : report(out, system)
+            if !isfile(handover_marker(out))
+                report(out, system)
+            elseif PkgTool.trace_part(env) === nothing
+                pack_handover(out, env)
+            else
+                pack_part(out; workload = PkgTool.trace_part(env)[1] == 1)
+            end
         elseif s.kind === :marker
             marker_step(s.file, env)
         elseif s.kind === :seeds
@@ -481,8 +529,10 @@ function run(argv::Vector{String})::Int
         return 0
     end
     args =
-        split_args(WHO, ["--out", "--clean", "--continue", "--only", "--fit", "--seeds"],
-            ["--skip-build", "--defer-cleanroom", "--dry-run"], argv)
+        split_args(WHO,
+            ["--out", "--clean", "--continue", "--parts", "--tools-from", "--only",
+                "--fit", "--seeds"],
+            ["--skip-build", "--defer-cleanroom", "--dry-run", "--tools"], argv)
     isempty(args.specs) || fail(WHO, "unexpected argument $(first(args.specs))")
     opts = Dict(args.opts)
     only = haskey(opts, "--only") ? parse_only(opts["--only"]) : nothing
@@ -514,10 +564,21 @@ function run(argv::Vector{String})::Int
         fail(WHO, "--seeds needs --fit (the seeds run the fits)")
     out = abspath(get(opts, "--out", in_root("gh-ci-out")))
     defer = "--defer-cleanroom" in args.flags
+    if "--tools" in args.flags
+        return execute(tools_steps(; out, threads), out, system; dry)
+    end
     all_steps = steps(system; out, threads, julia, defer, fits = fit, seeds)
     all_steps = selected(all_steps; only, fit = !isempty(fit))
+    haskey(opts, "--parts") && !haskey(opts, "--continue") &&
+        fail(WHO, "--parts needs --continue")
+    haskey(opts, "--tools-from") && !haskey(opts, "--continue") &&
+        fail(WHO, "--tools-from needs --continue")
     if haskey(opts, "--continue")
         dry || unpack_handover(abspath(opts["--continue"]), ENV) || return 1
+        dry || !haskey(opts, "--tools-from") ||
+            unpack_tools(abspath(opts["--tools-from"]), ENV) || return 1
+        dry || !haskey(opts, "--parts") ||
+            overlay_parts(abspath(opts["--parts"])) || return 1
         return execute(continue_steps(all_steps), out, system; dry)
     end
     if "--skip-build" in args.flags

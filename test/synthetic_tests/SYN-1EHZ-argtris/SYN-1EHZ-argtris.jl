@@ -108,7 +108,7 @@ const _PDB_PATH    = joinpath(_FIXTURE_DIR, "1EHZ.pdb")
 #                            Solution conditions
 # ---------------------------------------------------------------------------
 
-const PH, σ_PH = 7.5, 0.1   # synthetic pH; σ_pH = 0.1, a benchtop meter's precision
+const PH, σ_pH = 7.5, 0.1   # synthetic pH; σ_pH = 0.1, a benchtop meter's precision
 
 const WAVELENGTH_A  = 1.5418                      # Å, Cu Kα (CRYSOL's default wavelength)
 const ENERGY_EV     = HC_EV_ANGSTROM / WAVELENGTH_A   # ≈ 8041 eV
@@ -136,15 +136,15 @@ const C1     = 1.0               # excluded-volume factor, no correction
 const PLACEHOLDER = ones(length(Q_GRID))
 
 seed = BAYSOL.seedModel(
-    LocalPathSource(_PDB_PATH), ENERGY_EV, Q_GRID, PLACEHOLDER, PLACEHOLDER, PH, σ_PH,
+    LocalPathSource(_PDB_PATH), ENERGY_EV, Q_GRID, PLACEHOLDER, PLACEHOLDER, PH, σ_pH,
     SOLUTES;
     addHydrogens = true, t = TEMPERATURE_C, rebin = nothing,
 )
 fw = seed.fw
 @assert fw.qvals == Q_GRID "the forward model is not on the fixed q grid"
 
-ρ, σρ = ρₑ(PH, σ_PH, SOLUTES; t = TEMPERATURE_C)
-ρWater, σWater = ρₑ(PH, σ_PH, Solute[]; t = TEMPERATURE_C)
+ρ, σρ = ρₑ(PH, σ_pH, SOLUTES; t = TEMPERATURE_C)
+ρ_water, σ_water = ρₑ(PH, σ_pH, Solute[]; t = TEMPERATURE_C)
 
 A, B, C = intensityTerms(fw, ρ, REL_δρ)
 g = excludedVolumeFactor(fw.qvals, fw.rM, C1)
@@ -163,14 +163,14 @@ open(solventPath, "w") do io
     println(io, "host\t1EHZ (rna), ", fw.nAtoms, " atoms, lMax ", fw.lMax,
         ", rM ", @sprintf("%.4f", fw.rM), " Å")
     println(io, "temperature_C\t", TEMPERATURE_C)
-    println(io, "pH\t", PH, "\tσ_pH\t", σ_PH)
+    println(io, "pH\t", PH, "\tσ_pH\t", σ_pH)
     println(io, "energy_eV\t", @sprintf("%.2f", ENERGY_EV),
         "\twavelength_A\t", WAVELENGTH_A)
     println(io, "rho_e_e_per_A3\t", @sprintf("%.6f", ρ))
     println(io, "sigma_rho_e_e_per_A3\t", @sprintf("%.6f", σρ))
-    println(io, "rho_e_water_e_per_A3\t", @sprintf("%.6f", ρWater),
-        "\tsigma\t", @sprintf("%.6f", σWater))
-    println(io, "rho_e_relative_to_water\t", @sprintf("%.5f", ρ / ρWater))
+    println(io, "rho_e_water_e_per_A3\t", @sprintf("%.6f", ρ_water),
+        "\tsigma\t", @sprintf("%.6f", σ_water))
+    println(io, "rho_e_relative_to_water\t", @sprintf("%.5f", ρ / ρ_water))
     println(io, "shell_contrasts_relative\t", REL_δρ, "\tc1\t", C1,
         "\tscale 1, background 0")
     println(io, "composition (mol/L, ±σ):")
@@ -180,5 +180,5 @@ open(solventPath, "w") do io
 end
 
 @printf("%s: ρₑ = %.6f ± %.6f e/Å³ (water %.6f); I(q=%.2f) = %.4g\n",
-    _ID, ρ, σρ, ρWater, fw.qvals[1], I[1])
+    _ID, ρ, σρ, ρ_water, fw.qvals[1], I[1])
 println("wrote ", profilePath, " and ", solventPath)

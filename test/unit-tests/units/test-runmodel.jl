@@ -1,56 +1,49 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Exercises src/pipeline/run-model.jl: the posterior band of the predicted curve
-# (`_curveBands`) equals the plain quantile-and-filter computation it replaced.
+# Exercises src/pipeline/run-model.jl: the posterior quantiles of the predicted curve
+# (`_curveQuantiles`) equal the plain per-q quantile computation it replaced.
 include(joinpath(@__DIR__, "..", "testsetup.jl"))
 
 using Random
 using Statistics: quantile
-using BAYSOL.Pipeline: _curveBands, _sigmaSpec, _sigmaLabel, VAL_SIGMA
+using BAYSOL.Pipeline: _curveQuantiles, _sigmaSpec, _sigmaLabel, INTERVAL_SIGMA
 
-# the straightforward version: per q, copy the row,
-# take the quantiles, filter the draws between them
-function curveBandsReference(qvals, curves, pLo, pHi)
+# the straightforward version: per q, copy the row and take the quantiles
+function curveQuantilesReference(qvals, curves, pLo, pHi)
     Q = size(curves, 1)
     quant = Matrix{Float64}(undef, Q, 3)
-    bnd = Matrix{Float64}(undef, Q, 3)
     for q in 1:Q
-        I = curves[q, :]
-        lo, hi = quantile(I, [pLo, pHi])
-        inside = [x for x in I if lo ≤ x ≤ hi]
+        lo, hi = quantile(curves[q, :], [pLo, pHi])
         quant[q, :] .= (qvals[q], lo, hi)
-        bnd[q, :] .= (qvals[q], extrema(inside)...)
     end
-    return quant, bnd
+    return quant
 end
 
-@testset "runModel: the curve band" begin
+@testset "runModel: the curve quantiles" begin
     rng = Xoshiro(7)
     qvals = collect(range(0.01, 0.3; length = 70))
     # skewed, with ties-free draws
     curves = randn(rng, 70, 900) .* 0.1 .+ 5 .+ randn(rng, 70, 900) .^ 3 .* 0.01
     for (pLo, pHi) in ((0.16, 0.84), (0.025, 0.975), (0.0, 1.0))
-        quant, bnd = _curveBands(qvals, curves, pLo, pHi)
-        rq, rb = curveBandsReference(qvals, curves, pLo, pHi)
-        @test quant == rq && bnd == rb
+        @test _curveQuantiles(qvals, curves, pLo, pHi) ==
+              curveQuantilesReference(qvals, curves, pLo, pHi)
     end
     @testset "ties and few draws" begin
         c = repeat([1.0 1.0 2.0 2.0 3.0], 4)
-        quant, bnd = _curveBands(1:4, c, 0.25, 0.75)
-        rq, rb = curveBandsReference(1:4, c, 0.25, 0.75)
-        @test quant == rq && bnd == rb
+        @test _curveQuantiles(1:4, c, 0.25, 0.75) ==
+              curveQuantilesReference(1:4, c, 0.25, 0.75)
     end
     @testset "the input is not modified" begin
         c = randn(rng, 5, 50)
         c0 = copy(c)
-        _curveBands(1:5, c, 0.16, 0.84)
+        _curveQuantiles(1:5, c, 0.16, 0.84)
         @test c == c0
     end
 end
 
 @testset "runModel: the interval from sigma" begin
     # the default is 2σ: the percentiles a Normal has at ±2σ
-    @test VAL_SIGMA == 2.0
+    @test INTERVAL_SIGMA == 2.0
     lo, hi, label = _sigmaSpec(nothing)
     @test lo ≈ 0.02275 atol = 1e-5
     @test hi ≈ 0.97725 atol = 1e-5

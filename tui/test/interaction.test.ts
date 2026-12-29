@@ -68,6 +68,15 @@ test("labels: named keys, Ctrl, Shift and plain letters", () => {
     assert.equal(keys.escape.name, "esc")
 })
 
+test("the jump list key: ^/ arrives as Ctrl and the underscore, and is written ^/", () => {
+    const press = keyPress("_", { ...noFlags, ctrl: true })
+    assert.equal(press.is(keys.jumpList), true)
+    assert.equal(keys.jumpList.label, "^/")
+    // not the `shift+j` of "go to a line" and not a plain underscore
+    assert.equal(press.is(keys.jump), false)
+    assert.equal(keyPress("_", noFlags).is(keys.jumpList), false)
+})
+
 test("keyLabels: space between keys, runs written together", () => {
     assert.equal(keyLabels(keys.up, keys.down), "↑ ↓")
     assert.equal(keyLabels([keys.up, keys.down]), "↑↓")

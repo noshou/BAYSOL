@@ -413,7 +413,7 @@ end
 end
 
 @testset "plan" begin
-    @test P.STAGES == ["pytools", "tui", "trace", "julia", "bundle"]
+    @test P.STAGES == ["tui", "pytools", "trace", "julia", "bundle"]
     @test P.WORKLOAD == unique(P.WORKLOAD)
 end
 
@@ -514,9 +514,15 @@ end
         mk("pdf-raster-linux-arm64-gnu", "pdf-raster.linux-arm64-gnu.node")
         mk("pdf-raster-linux-arm64-gnu", "libpdfium.so")
         mk("7zip-bin", "linux", "arm64", "7za")
+        mk("frizbee", "pkg", "frizbee_wasm_bg.wasm")
         got = P.native_assets(dir; os = "linux", arch = "arm64")
-        @test sort!(collect(keys(got))) ==
-              ["native/7za", "native/pdf-raster.node", "native/pdfium", "native/resvg.node"]
+        @test sort!(collect(keys(got))) == [
+            "native/7za",
+            "native/frizbee.wasm",
+            "native/pdf-raster.node",
+            "native/pdfium",
+            "native/resvg.node",
+        ]
         @test all(isfile, values(got))
         # another system has other files, and a missing one is named
         err = try
@@ -731,5 +737,198 @@ end
     @test P.time_for("fit", "fit B2"; env = at, now = 0.0)
     @test !P.time_for("fit", "fit A1"; env = at, now = 0.0)
     reset()
+    # a project run of the trace stage (the longest section) is checked one by one
+    run = P.EXPECTED_SECONDS["trace-run"]
+    @test P.time_for("trace-run", "cli run A"; env, now = 10000.0 - run)
+    @test !P.time_for("trace-run", "tui run A"; env, now = 10000.0 - run + 1)
+    @test P.HANDED_OVER[] == "tui run A"
+    reset()
     @test issubset(P.STAGES, keys(P.EXPECTED_SECONDS))
+end
+
+@testset "one program holds the Python tools and the scaffold chain" begin
+    @test P.pytools_rootfs().name == "almalinux-9"
+    script = P.pytools_guest_script(P.py_packages(:linux))
+    # oxpy is built in the guest, linked with the runtime of the compiler inside it
+    @test occursin("-DPython=ON", script) && occursin("--target core", script)
+    @test occursin("-DCMAKE_MODULE_LINKER_FLAGS=-static-libstdc++'", script)
+    @test occursin("--no-deps /mnt/host/src/oxDNA-", script)
+    @test occursin("'--include-package=oxpy'", script)
+    @test occursin(
+        "cp -a /opt/venv/lib/python$(P.PY_VERSION)/site-packages/OpenMM.libs",
+        script,
+    )
+    # the licenses of the parts (Nuitka too), and none of the other build tools
+    @test occursin("licenses/oxDNA.txt", script) && !occursin("nuitka-*", script)
+    @test P.py_packages(:macos; macosx64 = true) ⊇ [P.PY_OPENMM_MACOS_X64]
+    @test !("openmm==8.6.1" in P.py_packages(:macos; macosx64 = true))
+    @test "openmm==8.6.1" in P.py_packages(:macos; macosx64 = false)
+    for tool in ("propka3", "pdb2pqr", "tacoxdna", "oxdna", "ox2cif", "check")
+        @test occursin("tool == \"$tool\"", P.PYTOOLS_ENTRY)
+    end
+    @test occursin("run_complete", P.scaffold_program(:_OXDNA_PY))
+    @test occursin("oxpy.Context()", P.scaffold_program(:_OXDNA_PY))
+end
+
+@testset "the oxDNA source is patched for oxpy, and a changed source is refused" begin
+    mktempdir() do d
+        oxpy = mkpath(joinpath(d, "src", "oxpy"))
+        write(joinpath(oxpy, "CMakeLists.txt"), "head\n" * P.OXPY_LINK_OLD * "tail\n")
+        write(joinpath(oxpy, "__init__.py"), "import sys, os\n" * P.OXPY_INIT_OLD * "\n")
+        @test P.patch_oxdna(d; windows = false) == ""
+        lists = read(joinpath(oxpy, "CMakeLists.txt"), String)
+        @test occursin("tinyexpr", lists) && !occursin(P.OXPY_LINK_OLD, lists)
+        @test occursin(
+            "hasattr(sys, 'setdlopenflags')",
+            read(joinpath(oxpy, "__init__.py"), String),
+        )
+        @test_throws P.ToolError P.patch_oxdna(d; windows = false)    # already changed
+        # Windows: the generator line, the signal manager and the header
+        write(joinpath(oxpy, "CMakeLists.txt"), P.OXPY_LINK_OLD)
+        write(joinpath(oxpy, "__init__.py"), P.OXPY_INIT_OLD)
+        write(joinpath(d, "CMakeLists.txt"), "x\n" * P.PYTOOLS_CMAKE_LINE)
+        mkpath(joinpath(d, "src", "Utilities"))
+        header = P.patch_oxdna(d; windows = true)
+        @test isfile(header) && !occursin('\\', header)
+        @test occursin("drand48", read(header, String))
+        @test occursin("pinned", read(joinpath(d, "CMakeLists.txt"), String))
+    end
+end
+
+@testset "a build without the license files of a part is refused" begin
+    mktempdir() do dist
+        @test_throws P.ToolError P.check_licenses(dist)
+        licenses = mkpath(joinpath(dist, "licenses"))
+        for f in ("NOTICE.txt", "oxDNA.txt", "tacoxDNA.txt")
+            write(joinpath(licenses, f), "x")
+        end
+        libraries = mkpath(joinpath(licenses, "oxDNA-libraries"))
+        for n in 1:5
+            write(joinpath(libraries, "$n.txt"), "x")
+        end
+        err = try
+            P.check_licenses(dist)
+        catch e
+            e
+        end
+        @test err isa P.ToolError && occursin("propka", err.message) &&
+              occursin("scadnano", err.message)
+        for p in P.PYTOOLS_LICENSED
+            write(joinpath(mkpath(joinpath(licenses, "$p-1.0")), "LICENSE"), "x")
+        end
+        @test P.check_licenses(dist) === nothing
+    end
+end
+
+@testset "the mild strip keeps what the full strip removes" begin
+    libs, exes = ["a.so"], ["prog"]
+    @test P.strip_linux("s", libs, exes; mode = :mild) ==
+          [["s", "--strip-unneeded", "a.so"], ["s", "--strip-unneeded", "prog"]]
+    @test P.strip_command_lines(:windows, "s", libs, exes; mode = :mild)[1][2] ==
+          "--strip-debug"
+    @test P.strip_command_lines(:linux, "s", libs, exes)[1][2] == "--strip-all"
+    # macOS has one mode
+    @test P.strip_command_lines(:macos, "s", libs, exes; mode = :mild) ==
+          P.strip_macos("s", libs, exes)
+end
+
+@testset "the frozen tools are stripped in the safest mode that passes the check" begin
+    mktempdir() do d
+        out, work = joinpath(d, "bundle", "baysol"), joinpath(d, "work")
+        dist = mkpath(joinpath(work, "pytools", "baysol-pytools.dist"))
+        write(joinpath(dist, P.exe("baysol-pytools")), "program")
+        calls = Ref(0)
+        checker(fails) = function (program)
+            calls[] += 1
+            calls[] <= fails && throw(P.ToolError("check: broken\nmore text", 1))
+            return true
+        end
+        run(fails) = (calls[] = 0; P.strip_pytools(out, work; os = :linux,
+            check = checker(fails)))
+        @test run(0) == :all && calls[] == 1
+        @test run(1) == :mild && calls[] == 2
+        @test run(2) == :none && calls[] == 3
+        # a check that fails without any strip is not the strip's fault: the build stops
+        @test_throws P.ToolError run(3)
+        # every try starts from a fresh copy
+        @test read(joinpath(out, "lib", "pytools", P.exe("baysol-pytools")), String) ==
+              "program"
+    end
+end
+
+@testset "the smoke test runs the scaffold chain on the ring sample" begin
+    text = P.smoke_oxdna_input("ring.top", "ring.dat", "relaxed.dat")
+    @test occursin("sim_type = min", text) && occursin("lastconf_file = relaxed.dat", text)
+    @test isfile(joinpath(Dev.Common.root(), "test", "fixtures", "scaffold", "ring.top"))
+    @test isfile(joinpath(Dev.Common.root(), "test", "fixtures", "scaffold", "ring.dat"))
+end
+
+@testset "the licenses of Julia and of its libraries go into lib/licenses" begin
+    mktempdir() do d
+        julia = joinpath(d, "LICENSE.md")
+        write(julia, "julia terms")
+        lib = joinpath(d, "artifacts", "abc", "lib", "libx.so")
+        mkpath(dirname(lib))
+        write(lib, "")
+        mkpath(joinpath(d, "artifacts", "abc", "share", "licenses", "X_jll"))
+        write(joinpath(d, "artifacts", "abc", "share", "licenses", "X_jll", "LICENSE"), "x")
+        nolicense = joinpath(d, "own", "libjulia.so")
+        mkpath(dirname(nolicense))
+        write(nolicense, "")
+        @test P.runtime_license_folders([lib, nolicense]) ==
+              [realpath(joinpath(d, "artifacts", "abc", "share", "licenses"))]
+        out = joinpath(d, "out")
+        P.install_runtime_licenses(out, [lib, nolicense]; julia_license = julia)
+        @test read(joinpath(out, "lib", "licenses", "julia-LICENSE.md"), String) ==
+              "julia terms"
+        @test isfile(joinpath(out, "lib", "licenses", "libraries", "X_jll", "LICENSE"))
+        @test_throws Dev.Common.ToolError P.install_runtime_licenses(
+            out, String[]; julia_license = joinpath(d, "none"))
+    end
+end
+
+@testset "a .tar.gz file unpacks on this system (cmake on Windows, tar elsewhere)" begin
+    mktempdir() do d
+        src = mkpath(joinpath(d, "src", "inner"))
+        write(joinpath(src, "file.txt"), "content")
+        archive = joinpath(d, "a.tar.gz")
+        cmake = something(P.Platform.find_tool("cmake"), "cmake")
+        cd(joinpath(d, "src")) do
+            run(`$cmake -E tar czf $archive inner`)
+        end
+        # the system of this machine (`tar` of Git for Windows takes `C:` for a host name)
+        out = joinpath(d, "out")
+        P.untar(archive, out)
+        @test read(joinpath(out, "inner", "file.txt"), String) == "content"
+    end
+end
+
+@testset "OpenMM plugins on macOS get the rpaths they need and a new signature" begin
+    mktempdir() do d
+        plugins = mkpath(joinpath(d, "OpenMM.libs", "lib", "plugins"))
+        for n in ("libOpenMMCPU.dylib", "libOpenMMOpenCL.dylib", "notes.txt")
+            write(joinpath(plugins, n), "x")
+        end
+        calls = String[]
+        runner = cmd -> (push!(calls, join(cmd.exec, " ")); true)
+        reader = f -> "cmd LC_RPATH\n path \$ORIGIN (offset 12)\n"
+        done = P.openmm_plugin_rpaths(d; os = :macos, runner, reader)
+        @test basename.(done) == ["libOpenMMCPU.dylib", "libOpenMMOpenCL.dylib"]
+        added = filter(startswith("install_name_tool"), calls)
+        @test length(added) == 4
+        @test any(occursin("-add_rpath @loader_path/../../.. ", c) for c in added)
+        @test count(startswith("codesign --force"), calls) == 2
+        # an rpath that exists is not added again
+        calls = String[]
+        have =
+            f -> "path @loader_path (offset 12)\n path @loader_path/../../.. (offset 12)\n"
+        P.openmm_plugin_rpaths(d; os = :macos, runner, reader = have)
+        @test isempty(filter(startswith("install_name_tool"), calls))
+        # other systems do nothing
+        calls = String[]
+        @test isempty(P.openmm_plugin_rpaths(d; os = :linux, runner, reader))
+        @test isempty(calls)
+        @test_throws Dev.Common.ToolError P.openmm_plugin_rpaths(
+            d; os = :macos, runner = cmd -> false, reader)
+    end
 end

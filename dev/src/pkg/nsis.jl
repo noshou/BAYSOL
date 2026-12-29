@@ -36,7 +36,7 @@ nsis_file_sha256(path::AbstractString)::String =
     open(io -> bytes2hex(sha256(io)), path, "r")
 
 "Downloads `url` to the file `dest` (redirects followed)."
-nsis_fetch(url::AbstractString, dest::AbstractString) = Downloads.download(url, dest)
+nsis_fetch(url::AbstractString, dest::AbstractString) = download_retry(url, dest)
 
 "Unpacks the archive `zip` into the new folder `dest` with 7-Zip (`find_7z`)."
 function nsis_unpack(zip::AbstractString, dest::AbstractString)

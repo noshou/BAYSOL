@@ -11,6 +11,7 @@
 import { basename, join } from "node:path"
 import { Box, Text, useApp } from "ink"
 import {
+    type ReactElement,
     type ReactNode,
     useCallback,
     useEffect,
@@ -57,12 +58,16 @@ import {
     writeConcUnit,
     writeSolutes,
 } from "../../store/buffer.js"
+import { themeFileNotice } from "../../store/colour/colour.js"
 import { MAX_ROWS } from "../../store/lists.js"
 import type { Note } from "../../store/notes.js"
 import {
     brokenNames,
+    builtModels,
     createProject,
+    damagedProjectsNotice,
     deleteProject,
+    dropBuiltModels,
     hasRuns,
     InvalidNameError,
     listProjects,
@@ -80,6 +85,7 @@ import {
     RunSession,unpackingNotice
 } from "../../store/run/run.js"
 import {
+    defaultCatalog,
     globalScope,
     loadGlobal,
     loadScope,
@@ -130,7 +136,8 @@ import {
     useNav,
     useScreenActive,
 } from "../../ui/interaction.js"
-import { ErrorText, useTheme } from "../../ui/theme.js"
+import type { JumpEntry } from "../../ui/jump.js"
+import { ErrorText, themes, useTheme } from "../../ui/theme.js"
 import { DataScreen } from "../data/data.js"
 import { ModelScreen } from "../models/models.js"
 import { NotesList } from "../notes/notes.js"
@@ -153,6 +160,7 @@ import {
     type FileCount,
     fileStatus,
     SettingsMenu,
+    SettingsSheet,
     unusableHint,
     useResetFile,
 } from "../settings/settings.js"
@@ -597,6 +605,13 @@ function settingsNotice(project: ProjectRef): string | undefined {
  */
 export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
     const nav = useNav()
+    // the jump list puts the open project first, and opens settings in it
+    useEffect(() => {
+        openProject = project
+        return () => {
+            if (openProject === project) openProject = undefined
+        }
+    }, [project])
     const [notice, setNotice] = useState<string | undefined>(() => settingsNotice(project))
     // the `open` dropdown (only with a run in the project) and its keys
     const { suspendTerminal } = useApp()
@@ -660,8 +675,11 @@ export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
         [nav, project, suspendTerminal],
     )
 
-    /** `run: shift+r`: refuse a live run, else start at once (buffer's temperature). */
-    const startRun = useCallback(() => {
+    /**
+     * `run: shift+r`: refuse a live run, else start at once (buffer's temperature). A
+     * project whose scaffold models were built before is asked first what to fit.
+     */
+    const startNow = useCallback(() => {
         const live = liveRun(project.dir)
         if (live !== undefined) return setNotice(`a run is in progress (pid ${live.pid})`)
         setNotice(undefined)
@@ -681,6 +699,32 @@ export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
             setNotice(messageOf(error, "could not start the run"))
         }
     }, [project.dir, nav, warm])
+
+    const reuse = useConfirm()
+    const startRun = useCallback(() => {
+        let built = 0
+        try {
+            built = liveRun(project.dir) === undefined
+                ? builtModels(project.dir).length
+                : 0
+        } catch {
+            // the run start says what is wrong with the models
+        }
+        if (built === 0) return startNow()
+        reuse.ask(
+            { text: REUSE_QUESTION, yes: "use", no: "cancel", other: "make new" },
+            startNow,
+            undefined,
+            () => {
+                try {
+                    dropBuiltModels(project.dir)
+                } catch (error) {
+                    return setNotice(messageOf(error, "could not remove the models"))
+                }
+                startNow()
+            },
+        )
+    }, [project.dir, startNow, reuse.ask])
 
     /** `notes: shift+n`: the project's notes list; `^w` there writes `project.json`. */
     const openNotes = useCallback(() => {
@@ -727,11 +771,13 @@ export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
             spec={projectMenuSpec}
             header={<MenuHeader caption={`project: ${project.id}`} />}
             onChoose={choose}
+            intercept={reuse.handleKey}
             notice={
+                reuse.note ??
                 notice ??
                 (missing.length > 0 ? missingNotice(missing) : shownUnpacking)
             }
-            noticeIsError={shownUnpacking === undefined}
+            noticeIsError={reuse.note === undefined && shownUnpacking === undefined}
             taskbar={taskbar}
             overlay={
                 choosing ? (
@@ -754,6 +800,9 @@ export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
 // 3. The main menu
 // ========================================================================================
 
+/** What shift+r asks when the scaffold models of the project were built before. */
+const REUSE_QUESTION = "saved atomistic models: ⏎ use · shift+x make new · esc cancel"
+
 /** The options of the main menu; exported so a test can check their hotkeys. */
 export const mainMenuSpec = new MenuSpec(
     ["new", "load", "open", "settings", "help", "quit"], 2
@@ -769,6 +818,21 @@ const nameTyped = 60
 type Overlay = "new" | "load" | null
 
 /**
+ * The notice of the main menu at a start: a damaged theme file and the project folders
+ * that cannot be listed, each named. The default theme stays until the file is fixed.
+ *
+ * @returns the notice, or `undefined` when both are fine.
+ */
+function startNotice(): string | undefined {
+    const known = themes.map((theme) => theme.nm)
+    const found = [
+        themeFileNotice(appDir(), known),
+        damagedProjectsNotice(projectsDir()),
+    ].filter((text): text is string => text !== undefined)
+    return found.length === 0 ? undefined : found.join("; ")
+}
+
+/**
  * The main menu: make a project, load one, open the projects folder, the global settings,
  * help and quit. A name prompt or the project list opens under the grid.
  * Deleting is not a menu option: while the `load` list is open, `^r` (or Delete) asks
@@ -781,11 +845,11 @@ export function MainMenu(): ReactNode {
     const { suspendTerminal } = useApp()
     const [overlay, setOverlay] = useState<Overlay>(null)
     const [error, setError] = useState<string>()
-    const [notice, setNotice] = useState<string>()
+    const [notice, setNotice] = useState<string | undefined>(startNotice)
     // every notice is a problem but the confirmation of a deletion
     const [noticeIsError, setNoticeIsError] = useState(true)
     const [newLegend, setNewLegend] = useState<LegendItem[]>([])
-    // the letters of `shift+s+h+o+w+w` or `…+c` typed so far
+    // the letters of `shift+show+w` or `shift+show+c` typed so far
     const typed = useRef("")
     // bumped when a project is deleted, so the list is read again
     const [listed, setListed] = useState(0)
@@ -925,16 +989,18 @@ export function MainMenu(): ReactNode {
             header={<MenuHeader caption={mainCaption} />}
             corners={[
                 `warranty: ${keys.showWarranty.label}`,
+                `licenses: ${keys.showLicenses.label}`,
                 `conditions: ${keys.showConditions.label}`,
             ]}
             intercept={(press) => {
                 const step = advanceSequence(
-                    [keys.showWarranty, keys.showConditions], typed.current, press,
+                    [keys.showWarranty, keys.showConditions, keys.showLicenses],
+                    typed.current, press,
                 )
                 typed.current = step.typed
                 if (step.hit) {
-                    const topic = step.hit === keys.showWarranty
-                        ? "warranty" : "conditions"
+                    const topic = step.hit === keys.showWarranty ? "warranty"
+                        : step.hit === keys.showConditions ? "conditions" : "licenses"
                     nav.push(<LicenseScreen topic={topic} />)
                 }
                 return step.taken
@@ -948,4 +1014,87 @@ export function MainMenu(): ReactNode {
             overlayLegend={overlay ? overlayLegend : undefined}
         />
     )
+}
+
+// ========================================================================================
+// The places of the jump list (`^/`)
+// ========================================================================================
+
+/** The project whose menu is open (it is under every screen of the project), if any. */
+let openProject: ProjectRef | undefined
+
+/**
+ * Every place the jump list ([[JumpList]]) goes to: the main screens, and for each
+ * project its menu and the screens under it. A project is read from the disk each time
+ * the list opens, so a project made or deleted in the meantime is right.
+ *
+ * @returns the places, the global ones first.
+ */
+export function jumpEntries(): JumpEntry[] {
+    const scope = openProject === undefined ? globalScope : projectScope(openProject)
+    const places: JumpEntry[] = [
+        { label: "main menu", path: "main", kind: "screen", screens: () => [] },
+        {
+            label: "help",
+            path: "main/help",
+            kind: "screen",
+            screens: () => [<HelpScreen key="help" />],
+        },
+        {
+            label: "settings",
+            path: "main/settings",
+            kind: "settings",
+            screens: () => [<SettingsMenu key="settings" scope={globalScope} />],
+        },
+    ]
+    // each setting opens its sheet, in the open project, else in the global settings
+    for (const sheet of defaultCatalog().sheets) {
+        for (const group of sheet.groups) {
+            for (const def of group.settings) {
+                places.push({
+                    label: def.name,
+                    path: `settings/${sheet.id}/${group.title}/${def.name}`,
+                    kind: "setting",
+                    screens: () => [
+                        <SettingsMenu key="settings" scope={scope} />,
+                        <SettingsSheet key="sheet" scope={scope} sheetId={sheet.id} />,
+                    ],
+                })
+            }
+        }
+    }
+    const ids = listProjects(projectsDir())
+    // the open project first: a tie in the ranking keeps this order
+    if (openProject !== undefined && ids.includes(openProject.id)) {
+        ids.splice(ids.indexOf(openProject.id), 1)
+        ids.unshift(openProject.id)
+    }
+    for (const id of ids) {
+        const project: ProjectRef = { id, dir: join(projectsDir(), id) }
+        const menu = () => <ProjectMenu key="project" project={project} />
+        const under = (name: string, screen: () => ReactElement, kind = "screen") =>
+            places.push({
+                label: `${id} ${name}`,
+                path: `projects/${id}/${name}`,
+                kind,
+                screens: () => [menu(), screen()],
+            })
+        places.push({
+            label: `project ${id}`,
+            path: `projects/${id}`,
+            kind: "project",
+            screens: () => [menu()],
+        })
+        under("models", () => <ModelScreen key="models" project={project} />)
+        under("buffer", () => <BufferLanding key="buffer" project={project} />)
+        under(
+            "settings",
+            () => <SettingsMenu key="settings" scope={projectScope(project)} />,
+            "settings"
+        )
+        under("data", () => <DataScreen key="data" project={project} />)
+        if (hasRuns(project.dir))
+            under("logs", () => <LogsRuns key="logs" project={project} />)
+    }
+    return places
 }

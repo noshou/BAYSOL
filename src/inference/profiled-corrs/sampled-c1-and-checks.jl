@@ -197,7 +197,7 @@ inside the bracket of the best grid point, to absolute tolerance `tol` on c1. A 
 - `cmin, cmax = nothing`: the physical c1 bounds; `nothing` takes
     `EXCL_VOL_CORR_BOUNDS` (or, with `tables`, the bounds the tables were built for).
 - `eps = nothing`: the padding past `(cmin, cmax)` and the pre-scan step; `nothing` takes
-    `EXCL_VOL_CORR_EPS` (or the tables').
+    `EXCL_VOL_CORR_PAD` (or the tables').
 - `tol = EXCL_VOL_CORR_TOL`: absolute tolerance on c1 of the `Brent()` polish, which sets
     the accuracy of the gradient taken through this function (see
     [`EXCL_VOL_CORR_TOL`](@ref)).
@@ -240,7 +240,7 @@ function profiledCorrs(
             fw;
             cmin = something(cmin, EXCL_VOL_CORR_BOUNDS[1]),
             cmax = something(cmax, EXCL_VOL_CORR_BOUNDS[2]),
-            eps = something(eps, EXCL_VOL_CORR_EPS),
+            eps = something(eps, EXCL_VOL_CORR_PAD),
         ) : tables
     (
         (cmin === nothing || tab.cmin == cmin) && (cmax === nothing || tab.cmax == cmax) &&

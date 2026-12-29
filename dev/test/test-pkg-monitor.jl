@@ -35,28 +35,28 @@ end
 
 @testset "a stage window: the highest sample of its processes, reset per stage" begin
     value = Ref(1 * 2^20)   # the self-check needs a figure for this process
-    m, _ = P.open_monitor((pids, n) -> n == 0 ? 0 : value[] * n; period = 0.005)
+    m, _ = P.open_monitor((pids, n) -> n == 0 ? 0 : value[] * n; period = 0.02)
     try
         P.monitor_begin!(m)
         P.monitor_register!(m, 4242)
         P.monitor_register!(m, 4242)          # twice: counted once
         @test m.npids[] == 1
         value[] = 100 * 2^20
-        sleep(0.06)
+        sleep(0.12)
         P.monitor_register!(m, 4243)           # two processes now: the reader sums them
-        sleep(0.06)
+        sleep(0.12)
         value[] = 20 * 2^20
-        sleep(0.03)
+        sleep(0.06)
         fig = P.monitor_end!(m)
         @test fig.peak == 200                  # 2 processes x 100 MiB, the peak not the end
         @test fig.samples >= 5 && fig.p50 > 0 && fig.max >= fig.p99 >= fig.p50
         @test !fig.degraded
-        @test occursin("concurrent 200 MiB (sampled 5 ms, p99 ",
-            P.monitor_text(fig, 0.005))
+        @test occursin("concurrent 200 MiB (sampled 20 ms, p99 ",
+            P.monitor_text(fig, 0.02))
         # the next stage starts clean: no process, no peak
         P.monitor_begin!(m)
         @test m.npids[] == 0 && m.peak[] == 0
-        sleep(0.03)
+        sleep(0.06)
         @test P.monitor_end!(m).peak == 0
     finally
         P.close_monitor!(m)

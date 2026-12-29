@@ -92,7 +92,7 @@ test("model sheets: no run-level setting, no empty group, no plots sheet", () =>
         }
     const output = sheets.find((s) => s.id === "output")
     assert.deepEqual(output?.groups.map((g) => g.title), ["tables"])
-    assert.deepEqual(output?.groups[0]?.settings.map((d) => d.name), ["VAL_SIGMA"])
+    assert.deepEqual(output?.groups[0]?.settings.map((d) => d.name), ["INTERVAL_SIGMA"])
     // every setting a model may have is on one of the sheets it shows
     const shown = new Set(
         sheets.flatMap((s) => s.groups.flatMap((g) => g.settings.map((d) => d.name))),
@@ -201,7 +201,8 @@ test("model: an override equal to the project's value in the file is kept", () =
 test("model: run-level settings are refused on a change and wiped from the file", () => {
     const { g, p } = setup()
     const { settings } = loadModel(p, "crambin", g)
-    for (const name of ["PLOT_COMPARE", "TABLE_SIGFIGS", "FIGURES_TEX", "PLOT_LW_MAP"]) {
+    const names = ["PLOT_COMPARE", "TABLE_SIGFIGS", "FIGURES_WRITE_TEX", "PLOT_LW_MAP"]
+    for (const name of names) {
         const ev = settings.set({ [name]: catalog.require(name).default })
         assert.equal(ev.ok, false, name)
         assert.match(ev.errors.get(name) ?? "", /whole run/)
@@ -214,7 +215,10 @@ test("model: run-level settings are refused on a change and wiped from the file"
         JSON.stringify({
             crambin: {
                 plots: { PLOT_COMPARE: { value: false } },
-                output: { FIGURES_FORMATS: { value: ["svg"] }, VAL_SIGMA: { value: 3 } },
+                output: {
+                    FIGURES_FORMATS: { value: ["svg"] },
+                    INTERVAL_SIGMA: { value: 3 },
+                },
             },
             kept: { plots: { PLOT_COMPARE: { value: false } } },
         }),
@@ -224,9 +228,9 @@ test("model: run-level settings are refused on a change and wiped from the file"
         r.wiped.map((w) => w.setting).sort(),
         ["FIGURES_FORMATS", "PLOT_COMPARE"],
     )
-    assert.deepEqual(r.settings.overrides(), ["VAL_SIGMA"])
+    assert.deepEqual(r.settings.overrides(), ["INTERVAL_SIGMA"])
     assert.deepEqual(r.notices, [], "a setting the sheets do not show has no notice")
-    assert.deepEqual(stored(p).crambin, { output: { VAL_SIGMA: { value: 3 } } })
+    assert.deepEqual(stored(p).crambin, { output: { INTERVAL_SIGMA: { value: 3 } } })
     // another model's table is not ours to touch, even with a run-level setting in it
     assert.deepEqual(stored(p).kept, { plots: { PLOT_COMPARE: { value: false } } })
     const log = readFileSync(join(p, "settings.log"), "utf-8")

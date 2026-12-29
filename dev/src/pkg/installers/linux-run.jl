@@ -219,12 +219,12 @@ fi
 unpack() {
     keep=0
     nosetup=0
-    dir=.
+    dir=${HOME:-.}/.local/opt
     while [ $# -gt 0 ]; do
         case $1 in
             -h|--help)
                 echo "usage: sh $self [--keep] [--no-setup] [DIR]"
-                echo "Unpacks the folder baysol into DIR (default: the current folder),"
+                echo "Unpacks the folder baysol into DIR (default: $dir),"
                 echo "then runs the BAYSOL setup; the file removes itself when the setup"
                 echo "was accepted. --no-setup skips the setup and removes the file at"
                 echo "once; --keep never removes it."

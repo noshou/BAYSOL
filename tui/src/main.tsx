@@ -2,7 +2,7 @@
 
 import { render } from "ink"
 import { App } from "./app.js"
-import { helpRequested, helpText } from "./core/cli-help.js"
+import { helpRequested, helpText, versionRequested } from "./core/cli-help.js"
 import { appDir, projectsDir, readSystem, version } from "./core/environment.js"
 import { startScratch } from "./core/scratch.js"
 import {
@@ -14,6 +14,7 @@ import {
 import { killAllNow, markAllStaleRuns, quitAll } from "./store/run/run.js"
 import { detectSixel, setSixelSupport } from "./store/sixel/sixel.js"
 import { installCellWatch } from "./ui/cell-size.js"
+import { initMatcher } from "./ui/match.js"
 import { installScreenRefresh } from "./ui/screen-refresh.js"
 
 // The entry point: in a terminal the program runs here; with no terminal (started from a
@@ -27,11 +28,25 @@ if (viewAt >= 0 && viewFile === undefined) {
     console.error("BAYSOL: --view needs a file")
     process.exit(1)
 }
-const action = helpRequested(process.argv) ? "help" : startAction(hasTerminal(), system)
+const action = (() => {
+    if (helpRequested(process.argv)) return "help"
+    if (versionRequested(process.argv)) return "version"
+    return startAction(hasTerminal(), system)
+})()
 
-if (action === "help") {
+if (action === "version") {
+    // like `help`: before the terminal is looked at
+    process.stdout.write(`${version}\n`)
+} else if (action === "help") {
     // before the terminal is looked at: the text goes to a pipe or a file as well
     process.stdout.write(helpText(version))
+    // the smoke test of a build reads this line: the packed program must load the
+    // WebAssembly of the fuzzy matcher
+    const matcher = await initMatcher().then(
+        () => "ready",
+        (e: unknown) => `not available (${e instanceof Error ? e.message : String(e)})`,
+    )
+    process.stdout.write(`\nfuzzy matcher: ${matcher}\n`)
 } else if (action === "run") {
     // the temporary files (`<tmp>/baysol/<pid>`, core/scratch.ts): the folders dead
     // processes left are swept, and the exit hook that removes this process's folder is
@@ -52,6 +67,8 @@ if (action === "help") {
     // does the terminal draw sixel? asked ONCE, here, while nobody else reads stdin (Ink
     // has not started); unsupported (the usual answer) keeps every plot Unicode
     setSixelSupport(await detectSixel())
+    // the WebAssembly of the fuzzy matcher; without it only the correct matches are found
+    await initMatcher().catch(() => {})
     // the cell size is asked again after each resize (a zoom changes it)
     installCellWatch()
     // the screen refresh (a removable workaround, see ui/screen-refresh.ts): delete this

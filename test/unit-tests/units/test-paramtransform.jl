@@ -25,7 +25,7 @@ const LO, HI = BOUNDS_δρ₁₂
 # One fixed prior set (NaCl buffer); its δρ₃ prior supplies the interval (L₃, L₃ + W₃).
 const PR_ρ = ρₑ_prior(7.4, 0.05, Solute[NonBiological(0.15, 0.001, "sodium chloride")])
 const PR = ξ_priors(PR_ρ, δρ_prior(κ_δρ₁₂, κ_δρ₃, mean(PR_ρ))...)
-const L3, W3 = PR.δρ₃Prior.μ, PR.δρ₃Prior.σ
+const L3, W3 = PR.δρ₃_prior.μ, PR.δρ₃_prior.σ
 
 """
 Independent re-derivation of `Θ`'s formula from its docstring, so tests
@@ -206,7 +206,7 @@ const θ_CASES = (
     # …(250_000 draws)
     @testset "priors -> θ/ξ: full-prior draws round-trip and never throw" begin
         Random.seed!(20_260_920)
-        d_ρ, δρ₁_d, δρ₂_d, δρ₃_d = PR.ρₑPrior, PR.δρ₁Prior, PR.δρ₂Prior, PR.δρ₃Prior
+        d_ρ, δρ₁_d, δρ₂_d, δρ₃_d = PR.ρₑ_prior, PR.δρ₁_prior, PR.δρ₂_prior, PR.δρ₃_prior
         finiteOk = true
         roundtripOk = true
         jacobianOk = true

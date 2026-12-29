@@ -330,7 +330,7 @@ cell(lines, name) = split(lineOf(lines, name), '\t')[2]
         @test [(d.attempt, d.chain, d.draw, d.phase) for d in dv] ==
               [(1, 1, 2, "warm-up"), (1, 1, 6, "sampling")]
         @test all(d -> length(d.xi) == 4 && d.steps == 7 && d.depth == 3, dv)
-        @test all(d -> isfinite(d.logπ) && isfinite(d.dLogπ), dv)
+        @test all(d -> isfinite(d.logπ) && isfinite(d.d_logπ), dv)
         # what a run does not compute is not in the log: no placeholders of the old design
         for gone in ("gradient error", "second pass", "pass 2", "reference curve")
             @test !occursin(gone, text)

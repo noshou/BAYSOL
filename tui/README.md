@@ -105,17 +105,39 @@ Every other screen is smooth: the rounded logo, rounded panels, thin single-line
 - **`q`** on the main menu, **^c** and **^d** are the only ways to leave the program. ^c and ^d
   first stop a run that is going, then leave.
 - **^t** opens the theme list on any screen (also during a run).
+- **^/** opens the jump list on any screen but a run that is going: type a name and Enter goes
+  there (see "The jump list" below).
 - `^s`, `^q`, `^z` and `^y` are taken by the terminal; `^m`, `^i`, `^j` arrive as Enter, Tab and Enter.
 - **Unsaved changes ask** (`discard N changes?`: Enter discards, Esc keeps) when you leave a screen with
   unsaved changes. **Removing anything you made asks** (`delete X? this cannot be undone!`: Enter deletes,
   Esc keeps).
+
+### The jump list (`^/`)
+
+`^/` opens one popup over any screen (most terminals send it as Ctrl and `_`). Type a few
+letters: the list narrows to the places that match, best first. Enter goes there; Esc or `^/`
+closes it. The list holds the main menu, help, every setting (it opens its sheet, in the open
+project, else in the global settings) and, for each project, its menu, models, buffer,
+settings, data and logs. The open project comes first. The jump replaces the screens above
+the main menu, so `^x` goes back to the project menu and then to the main menu. A screen with
+unsaved changes asks first (`discard N unsaved changes?`: Enter discards, Esc keeps). The
+list is not available while a run goes. The jump hint shows at the bottom only on a terminal
+wide enough for it.
+
+The words of a name go by exact word, start of a word, any part of the text and, last, a fuzzy
+match: the letters of the word in order, with one missing letter for each four letters of the
+word (none for a word of three letters or fewer). The fuzzy match is made by `frizbee`, a
+WebAssembly library; the program loads its file (`native/frizbee.wasm` in the packed program)
+at the start, and without it only the first three kinds work. Words may come in any order. The
+same matcher finds text in a pager (next and previous match stop on the correct matches,
+never on a fuzzy one).
 
 ### The theme list (`^t`)
 
 All 20 themes at once, alphabetical, each with an emoji, four colour swatches and its mode: `abyssal`,
 `arboreal`, `autumn`, `citron`, `graphite`, `holograph`, `invert`, `lavender`, `luxe`, `mate`, `onigiri`,
 `pamplemousse`, `parchment`, `rose`, `syrah`, `terracotta`, `tweedia`, `ultrapink`, `ursus`, `vt100` (ten light,
-ten dark). Arrows move, Enter picks, Esc or `^t` leaves. The pick is saved by name in `theme.json` and is the
+ten dark). Arrows move, Enter picks, Esc or `^t` leaves. A damaged `theme.json` gives a note on the main menu and the default theme is used. The pick is saved by name in `theme.json` and is the
 theme of the next start; the bottom right of every screen reads `theme (^t): <name> <emoji>`.
 The program only paints cells; it never changes your terminal's own colours.
 
@@ -163,6 +185,14 @@ A project name uses letters, digits, `.`, `_` and `-`, starts with a letter or a
 characters, and is unique without regard to case. A new project gets an exact copy of the global settings; its
 own settings can then differ. A name that is taken, or a folder that cannot be made, is told under the prompt.
 
+`baysol-tui --help` prints the usage and `baysol-tui --version` (or `-V`) prints the version line (`v0.7.0 <name>`); both print without a terminal.
+
+### The licenses
+
+BAYSOL is free software (GPL-3.0-or-later). On the main menu, press `shift+show+w`, `shift+show+c` or `shift+show+l`. `shift+show+w` shows the warranty (sections 15 to 17 of the license, then the list of programs of other authors: oxDNA, OAT, tacoxDNA, OpenMM, Nuitka, propka, pdb2pqr, numpy, zstandard, scadnano, Julia and its libraries, with the note that each has its own license; the list is in a checkout too), `shift+show+c` the conditions (sections 0 to 14) and `shift+show+l` the licenses of the third-party programs in the package. The last one reads `lib/pytools/licenses` of the package: `NOTICE.txt` first (what each part is and where the source of its GPL parts is), then the license files of oxDNA, tacoxDNA, OAT, propka, pdb2pqr, OpenMM and the Python packages. The build refuses a package that lacks the files of a part. A source checkout has no such folder, and the screen says so. The pager scrolls, finds with `/` and closes with `^x`.
+
+The program `baysol` prints the same texts: `baysol show w` (warranty), `baysol show c` (conditions) and `baysol show l` (the third-party licenses: `NOTICE.txt` first, then the files of `lib/pytools/licenses` and `lib/licenses`). `bysl pkg` runs `baysol show l` on the built program and fails the build when it prints no `NOTICE.txt`.
+
 ### The update notice
 
 At start the main menu asks the GitHub releases API for the newest release. The code is `src/core/update-check.ts`. When a newer version exists, one line shows on the menu: `update ready: 0.7.0 (open setup to update)`. The request has a timeout of 4 seconds. It runs at most once every 24 hours. It sends no user or project data. An error shows nothing, and the menu never waits for the check.
@@ -206,6 +236,15 @@ The archive is written in the background: the note says `adding <name>...` (a li
 7-Zip works, the screen stays usable, and the list is read again when the write ends. Leaving the screen or quitting
 (`^c`, `^d`) first lets the write finish, and the archive is replaced only as a whole, so it is never left half written.
 
+A model can also be a scaffold file (cadnano `.json`, scadnano, Tiamat `.dnajson`, CanDo `.cndo`, `.rpoly`,
+vHelix `.ma`, `.lammps`/`.lmp`, `.xyz`) or an oxDNA configuration (`.dat`, `.oxdna`, `.conf`). A configuration
+needs its `.top` file with the same name beside it; BAYSOL copies the two files. The first run makes atomistic
+models with oxDNA and OpenMM and keeps them in `models.7z`. A later run asks: `⏎` uses them, `shift+x` makes
+new ones, `esc` cancels. The setting `SCAFFOLD_FRAMES` gives one fit for the mean of the frames (`average`) or one
+fit for each frame (`individual`). While a run builds them, a line on the run screen shows the stages: `convert` and `relax`
+(scaffold files only), `hydrogens`, `minimize`, `fit`. This needs the scaffold tools (in development). A packaged BAYSOL has no
+CUDA platform for OpenMM, so `OPENMM_PLATFORM` there can be `auto` (the default: it tries `OpenCL`, which needs an OpenCL driver, and falls back to `CPU`), `OpenCL` or `CPU`.
+
 | Key | Does |
 | :-- | :-- |
 | `^v` (on an empty field) | pick files in the desktop file chooser |
@@ -214,7 +253,7 @@ The archive is written in the background: the note says `adding <name>...` (a li
 | `^o` (on the list) | the **settings of the highlighted model** (below) |
 
 **Settings of one model.** On the list, `^o` opens the settings of the highlighted model. These are the
-project's sheets, but only the settings that can differ from model to model (`output` has only `VAL_SIGMA` and `plots` is
+project's sheets, but only the settings that can differ from model to model (`output` has only `INTERVAL_SIGMA` and `plots` is
 not offered: the figures' look, `TABLE_SIGFIGS` and `FIGURES_*` are settings of the whole run, so a model cannot
 have them). The title says `model: <name>`. Every setting shows its value and, in the last column (headed `here`), `overridden`
 (the model's own, in the full colour) or `inherited` (the project's value, muted). Edit as on any sheet: a value
@@ -343,7 +382,7 @@ one measurement per row, no header, no comments, no unit text); your file is nev
   once there is one. `reference software` (`MultiFoXS 2-state`), `reference chi2` (the depositor's, with its method:
   `MultiFoXS 2-state 0.79`) are text prompts and `reference rescale` toggles scaling the curve onto the data by least
   squares (for a normalized fit); each change is saved at once into the entry `*` of
-  `<project>/model-references.json`. `^r` on a reference row deletes the curve after the question and clears the entry.
+  `<project>/model-references.json`. `^r` on a reference row deletes the curve after the question and clears the entry. A damaged `model-references.json` is not replaced by an empty reference: the data screen shows a note that names the file and the reason.
   The screen shows the file named by the entry `*`, else the usable file changed most recently. A run copies the
   folder, `model-settings.json` and `model-references.json` into its run folder with the other inputs (the curves
   as `reference-fit-<file>`).
@@ -571,12 +610,12 @@ the highlighted setting under it:
 
 | Sheet | Groups and settings |
 | :-- | :-- |
-| sampler | sampling: `N_ADAPT`, `N_DRAWS`, `RETRY_N_ADAPT`, `RETRY_N_DRAWS`, `RNG_SEED`, `TARGET_ACCEPT`; chains: `N_CHAINS`, `CHAIN_START_RADII`, `OPTIMUM_CHAIN_CAP`, `OPTIMUM_MIN_CHAINS`, `OPTIMUM_CHAIN_RADIUS`, `OPTIMUM_CHAIN_FRACTION`; MAP search: `MAP_MAX_ITER`, `MAP_N_STARTS`, `MAP_F_SUCCESSIVE`, `MAP_OPTIMA_KEPT`; MAP jitter: `MAP_JITTER_RADII`, `MAP_JITTER_DIRECTIONS`, `MAP_JITTER_MAX_OPTIMA`, `MAP_JITTER_WITHIN_NATS`; basins and harvest: `BASIN_RESTART_NATS`, `HARVEST_COVER`, `HARVEST_DIVERGENT` |
-| model | data selection: `Q_MIN`, `Q_MAX`, `SIGMA_SCALE`, `EXCLUDE_Q`; structure: `CHAINS`, `MODEL`, `ADD_HYDROGENS`; contrast priors: `BOUNDS_δρ₁₂`, `MODE_δρ₁₂`, `κ_δρ₁₂`, `κ_δρ₃`, `φ_max`; excluded volume: `EXCL_VOL_CORR_BOUNDS`, `EXCL_VOL_CORR_EPS`, `PMV_FALLBACK_UNCERT`; hydration shell: `SHELL_THICKNESS`, `PROBE_RADIUS`, `SHELL_AREA_PER_POINT`, `SHELL_MIN_POINTS`, `SHELL_SAMPLE`, `SASA_N_OCC`; bead model: `BEAD_RAY_RANGE`, `BEAD_RAY_DIRS`, `LMAX` |
-| output | tables: `TABLE_SIGFIGS`, `VAL_SIGMA` (2), `TABLE_DIR` (the data dir; empty: `<BAYSOL data folder>/data`); figures: `FIGURES_TEX`, `FIGURES_FORMATS`, `FIGURES_DPI` (the resolution of the PNG figures, 36 to 1200, default 600), `FIGURES_DIR` (the plot dir; empty: `<BAYSOL data folder>/plots`), `FIGURES_COMPILER` (the LaTeX compiler path; empty: `lualatex`, then `xelatex`, on the `PATH`). The three are typed as one line of text and are settings of the whole run |
+| sampler | sampling: `N_ADAPT`, `N_DRAWS`, `RETRY_N_ADAPT`, `RETRY_N_DRAWS`, `RNG_SEED`, `TARGET_ACCEPT`; chains: `N_CHAINS`, `CHAIN_START_RADII`, `OPTIMUM_CHAIN_CAP`, `OPTIMUM_MIN_CHAINS`, `OPTIMUM_CHAIN_RADIUS`, `OPTIMUM_CHAIN_FRACTION`; MAP search: `MAP_MAX_ITER`, `MAP_N_STARTS`, `MAP_STOP_ITERS`, `MAP_OPTIMA_KEPT`; MAP jitter: `MAP_JITTER_RADII`, `MAP_JITTER_DIRECTIONS`, `MAP_JITTER_MAX_OPTIMA`, `MAP_JITTER_WITHIN_NATS`; basins and harvest: `BASIN_RESTART_NATS`, `HARVEST_COVER`, `HARVEST_DIVERGENT` |
+| model | data selection: `Q_MIN`, `Q_MAX`, `SIGMA_SCALE`, `EXCLUDE_Q`; structure: `STRUCTURE_CHAINS`, `STRUCTURE_MODEL`, `ADD_HYDROGENS`, `SCAFFOLD_FRAMES`, `CADNANO_LATTICE`, `OPENMM_PLATFORM`, `OPENMM_CPU_THREADS`; contrast priors: `BOUNDS_δρ₁₂`, `MODE_δρ₁₂`, `κ_δρ₁₂`, `κ_δρ₃`, `φ_max`; excluded volume: `EXCL_VOL_CORR_BOUNDS`, `EXCL_VOL_CORR_PAD`, `PMV_FALLBACK_UNCERT`; hydration shell: `SHELL_THICKNESS`, `PROBE_RADIUS`, `SHELL_AREA_PER_POINT`, `SHELL_MIN_POINTS`, `SHELL_SURFACE_DIRS`, `SASA_EARLY_EXIT_DIRS`; bead model: `BEAD_RAY_RANGE`, `BEAD_RAY_DIRS`, `LMAX` |
+| output | tables: `TABLE_SIGFIGS`, `INTERVAL_SIGMA` (2), `TABLE_DIR` (the data dir; empty: `<BAYSOL data folder>/data`); figures: `FIGURES_WRITE_TEX`, `FIGURES_FORMATS`, `FIGURES_DPI` (the resolution of the PNG figures, 36 to 1200, default 600), `FIGURES_DIR` (the plot dir; empty: `<BAYSOL data folder>/plots`), `FIGURES_COMPILER` (the LaTeX compiler path; empty: `lualatex`, then `xelatex`, on the `PATH`). The three are typed as one line of text and are settings of the whole run |
 | plots | colours, line widths, markers, comparison (`PLOT_COMPARE`, `PLOT_COMPARE_COLOURS`, `PLOT_COMPARE_MARKERS`, `PLOT_LW_COMPARE`), size and text (fonts, `PLOT_PREVIEW_SIZE`, `PLOT_TUI_SIZES`), histogram and ranges, ticks: the `PLOT_*` settings |
 
-Every setting is on a sheet. A run that does not converge at the first pass is rerun once with `RETRY_N_ADAPT` and `RETRY_N_DRAWS` (2000 each by default), so a small `N_ADAPT`/`N_DRAWS` can end as a longer run; extra chains are also started at other optima (`OPTIMUM_MIN_CHAINS`), so a run can have more chains than `N_CHAINS`. `RNG_SEED` makes a run reproducible; `VAL_SIGMA` is the
+Every setting is on a sheet. A run that does not converge at the first pass is rerun once with `RETRY_N_ADAPT` and `RETRY_N_DRAWS` (2000 each by default), so a small `N_ADAPT`/`N_DRAWS` can end as a longer run; extra chains are also started at other optima (`OPTIMUM_MIN_CHAINS`), so a run can have more chains than `N_CHAINS`. `RNG_SEED` makes a run reproducible; `INTERVAL_SIGMA` is the
 half-width of the reported interval in standard deviations; `FIGURES_FORMATS` (`pdf png svg`) sets the file types of compiled figures (`shift+c` in `open runs`; the
 setting `FIGURES_COMPILE` is off the sheets, it stays a keyword of `results` for the command line).
 
@@ -629,7 +668,7 @@ setting `FIGURES_COMPILE` is off the sheets, it stays a keyword of `results` for
   ladder (a wrong one stays as an error), ^x goes back
   without it. In a rung, the condition and name rows open a picker or a prompt, and the overrides are listed below them: ^n adds one (a picker over the settings a rung may change, each with its description, the ones already set left out), Enter edits its value with the setting's own editor, ^r removes it, shift+up and shift+down move it, ^u reverts the rung to how it was opened, Esc closes the rung (one without overrides is dropped). There is no limit on rungs or overrides, but a fit is rerun 3 times at most, whatever the number of rungs (a sampler rule). A rung may override only fitting settings (`TARGET_ACCEPT`, `CHAIN_START_RADII`, `RETRY_N_ADAPT`,
   `RETRY_N_DRAWS`, `SAMPLE_C1` (sample c1 as a fifth parameter), `RNG_SEED_STEP` (added to the seed); `N_ADAPT`, `N_DRAWS`,
-  `VAL_SIGMA`, `N_CHAINS`, the `OPTIMUM_*`, `MAP_*`, `BASIN_RESTART_NATS` and `HARVEST_*` settings are unvalidated); a plot or
+  `INTERVAL_SIGMA`, `N_CHAINS`, the `OPTIMUM_*`, `MAP_*`, `BASIN_RESTART_NATS` and `HARVEST_*` settings are unvalidated); a plot or
   file setting is refused with the list of allowed names. In `settings.json` and `model-settings.json` it is an object
   from class to a list of `{"name": ..., "overrides": {...}}` (a class left out keeps its default rungs, `[]` switches it
   off, `false` or `"off"` switches every class off). On the command line see "The command line of a run" below.
@@ -637,7 +676,7 @@ setting `FIGURES_COMPILE` is off the sheets, it stays a keyword of `results` for
   optional q limits in Å⁻¹ (blank, `none` or `auto` clears one; `Q_MIN` must be below `Q_MAX`, an error on both
   rows at save), `SIGMA_SCALE` multiplies the standard errors, `LMAX` is an optional whole number (blank or
   `auto`: automatic). `EXCLUDE_Q` is one line of `lo-hi` pairs separated by commas, `0.1-0.2, 0.5-0.6` (blank or
-  `none`: no range; `0 <= lo < hi`). `CHAINS` is the chain ids to keep as letters or digits separated by
+  `none`: no range; `0 <= lo < hi`). `STRUCTURE_CHAINS` is the chain ids to keep as letters or digits separated by
   commas or blanks or written together (`A B`, `A,B` and `AB` are alike; case counts; a repeat is refused; blank
   or `all`: every chain). In `settings.json` they are `null`, `[[0.1, 0.2], [0.5, 0.6]]` and `["A", "B"]`.
 - `*` marks a change not saved, `!` a setting that cannot be saved (its message stays until the next key).
@@ -688,7 +727,7 @@ Julia ends its run when its input closes, and a `running` run whose heartbeat is
 `logs` in the project menu is for **reading and restoring what a run used**; `open...` > `open runs` (below) is for
 the results workbook and plots. It lists the runs, newest first (by the instant in the name; the screens show `23:35:29:123 EST -05:00 · 2026-11-07` for the folder `23-35-29-123_EST_-0500_2026-11-07`, and runs made before this form, `yyyyMMddTHHmmssZ`, the same way with `UTC`; the zone label is the abbreviation of the zone (`EST`, `CEST`, `TRT`) when the zone has one that fits the offset of that moment, else the official name of its main city with its accents, `SãoPaulo`, `Istanbul`: never a stand-in such as `GMT`; the data come from `moment-timezone` and `@vvo/tzdb`, installed by `npm install`): the time, how it ended (`done`, `failed`,
 `aborted`, `interrupted`, `unknown` for a damaged `run.json`; `*` marks the live run, `!` an interrupted one), its
-models and its size. The list refreshes every two seconds; `project: <name>` is at the top right. **Enter** opens
+models and its size. A damaged `run.json` also shows a note that names the run and the reason, while the list has no other note. The list refreshes every two seconds; `project: <name>` is at the top right. **Enter** opens
 the run's options (`project: <name> · run: <run>` at the top right). Nothing is deleted from the logs menu: a
 run is deleted in `open...` > `open runs`.
 
@@ -797,8 +836,6 @@ none is a row of its own. The state of a model is `done`, `failed`, `aborted`, `
 
 - **Enter** on a `done` model opens its **results workbook** (`<model>.xlsx`) in a read-only viewer; on any
   other model the note row says why there is none (running, failed with its error line, aborted, ...).
-- A model with settings of its own is marked `*` after its name; with the row highlighted the note row says
-  which (`overrides: Q_MAX, N_CHAINS`).
 - A run that made the **comparison** (one figure of the measured curve, every model and the references) has one
   more row, `comparison`, after its models: Enter opens `compare.tsv` in the same viewer (one table: the
   measured curve, each model's fit and each reference on the measured q; a table only, no plots); a failed one says
@@ -911,6 +948,7 @@ or Space (mark); every other key is a Ctrl or a Shift key, and each key does one
 | `shift+a` (main menu) | the setup wizard of the packaged app (paths, repair, uninstall) |
 | `q` (main menu), `^c`, `^d` | quit (`^c` and `^d` stop a running fit first) |
 | `^t` | the theme list |
+| `^/` | the jump list: go to a project, a screen or a setting by name |
 | `^w` | save every change on the screen |
 | `^u` | undo (a removal mark, or the change under the cursor) |
 | `^r` | remove a buffer row (mark), delete a project, recipe, custom solute, model, reference curve or run (asks), reset a settings group (on a model's sheet: `inherit group`) |

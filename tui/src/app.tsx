@@ -1,17 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Box, Text, useApp, useWindowSize } from "ink"
-import { type ReactNode, useRef, useState } from "react"
+import { type ReactNode, useMemo, useRef, useState } from "react"
 import { CLOCK_MAX_CELLS, useClock } from "./core/clock.js"
 import { appDir } from "./core/environment.js"
 import { displayWidth } from "./core/terminal.js"
-import { MainMenu } from "./screens/menus/menus.js"
+import { jumpEntries, MainMenu } from "./screens/menus/menus.js"
 import { SheetViewerScreen } from "./screens/viewer/viewer.js"
 import { readThemeName, writeThemeName } from "./store/colour/colour.js"
 import { hasActiveRuns, quitAll } from "./store/run/run.js"
 import { FooterHintContext } from "./ui/footer-hint.js"
 import { ThemePicker } from "./ui/input.js"
-import { keys, minColumns, minRows, NavProvider, useKeys } from "./ui/interaction.js"
+import {
+    keys,
+    minColumns,
+    minRows,
+    type Nav,
+    NavProvider,
+    useKeys,
+} from "./ui/interaction.js"
+import { JumpList } from "./ui/jump.js"
 import {
     defaultTheme,
     Logo,
@@ -63,14 +71,18 @@ export function ThemeLine({
     columns?: number
 }): ReactNode {
     const switcher = `theme (${keys.theme.label}): ${theme.nm}`
+    const jump = `jump (${keys.jumpList.label})`
     // paddings 2, hint, gap, switcher, gap, logo 2, gap, clock
     const needed =
         2 + displayWidth(hint ?? "") + 1 + displayWidth(switcher) + 3 + 1 + CLOCK_MAX_CELLS
     const clock = columns !== undefined && columns >= needed
+    // the jump hint comes last: it is shown only when the clock and its gap also fit
+    const jumpHint = clock && columns >= needed + displayWidth(jump) + 1
     return (
         <Box flexGrow={1} justifyContent="space-between" paddingLeft={1} paddingRight={1}>
             <Text color={theme.mt}>{hint ?? ""}</Text>
             <Box columnGap={1}>
+                {jumpHint ? <Text color={theme.mt}>{jump}</Text> : null}
                 <Text color={theme.mt}>{switcher}</Text>
                 <Logo theme={theme} />
                 {clock ? <ClockText theme={theme} /> : null}
@@ -94,6 +106,10 @@ export function ThemeLine({
 export function App({ viewFile }: { viewFile?: string }): ReactNode {
     const [theme, setTheme] = useState<Theme>(savedTheme)
     const [picking, setPicking] = useState(false)
+    const [jumping, setJumping] = useState(false)
+    // the navigation lives inside `NavProvider`; the jump list reaches it through this ref
+    const nav = useRef<Nav>(null)
+    const places = useMemo(() => (jumping ? jumpEntries() : []), [jumping])
     const [hint, setHint] = useState<string>()
     const { exit } = useApp()
     const { columns, rows } = useWindowSize()
@@ -102,7 +118,8 @@ export function App({ viewFile }: { viewFile?: string }): ReactNode {
     // `^t` opens the picker; while it is open the picker is the only thing that listens
     useKeys((press) => {
         if (press.is(keys.theme)) setPicking(true)
-    }, !picking)
+        else if (press.is(keys.jumpList) && !hasActiveRuns()) setJumping(true)
+    }, !picking && !jumping)
 
     // ^c and ^d (with `q` in the main menu the only exits; Esc never quits). While
     // a run is going the first press only stops the run (its Julia stopped, its status
@@ -156,12 +173,31 @@ export function App({ viewFile }: { viewFile?: string }): ReactNode {
                                 <SheetViewerScreen workbookPath={viewFile} />
                             )
                         }
-                        suspended={tooSmall || picking}
+                        suspended={tooSmall || picking || jumping}
+                        navRef={nav}
                     />
                 </Box>
                 <Box display={tooSmall ? "none" : "flex"}>
                     <ThemeLine theme={theme} hint={hint} columns={columns} />
                 </Box>
+                {jumping && !tooSmall ? (
+                    <Box
+                        position="absolute"
+                        width={columns}
+                        height={rows}
+                        alignItems="center"
+                        justifyContent="center"
+                    >
+                        <JumpList
+                            entries={places}
+                            onJump={(screens) => {
+                                nav.current?.jump(screens)
+                                setJumping(false)
+                            }}
+                            onClose={() => setJumping(false)}
+                        />
+                    </Box>
+                ) : null}
                 {picking && !tooSmall ? (
                     <Box
                         position="absolute"

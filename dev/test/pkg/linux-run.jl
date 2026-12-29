@@ -114,11 +114,32 @@ libatomic.so.1 (libc6,x86-64) => /usr/lib64/libatomic.so.1
             @test read_ok(shcmd(f, dest, "--no-setup", "--keep"))
             @test isfile(joinpath(dest, "baysol", "baysol")) && isfile(f)
             @test !ispath(joinpath(d, "--keep"))
-            # DIR defaults to the current folder (the file is run by its relative name)
+            # DIR defaults to ~/.local/opt: not the current folder, not
+            # ~/.local/share/baysol (the projects of the user live there)
             f = fresh("three.run")
             here = mkpath(joinpath(d, "here"))
-            @test read_ok(Cmd(shcmd("../three.run", "--no-setup"); dir = here))
-            @test isfile(joinpath(here, "baysol", "baysol")) && !ispath(f)
+            home = mkpath(joinpath(d, "home"))
+            held = mkpath(joinpath(home, ".local", "share", "baysol", "projects", "x"))
+            write(joinpath(held, "keep.txt"), "k")
+            @test read_ok(
+                addenv(Cmd(shcmd("../three.run", "--no-setup"); dir = here),
+                    "HOME" => sp(home)),
+            )
+            @test isfile(joinpath(home, ".local", "opt", "baysol", "baysol")) && !ispath(f)
+            @test !ispath(joinpath(here, "baysol"))
+            # a second install into the default folder: status 4, the folder is not changed
+            f = fresh("three-c.run")
+            run3 = run(
+                pipeline(
+                    ignorestatus(
+                        addenv(Cmd(shcmd("../three-c.run", "--no-setup"); dir = here),
+                            "HOME" => sp(home)),
+                    );
+                    stdout = devnull, stderr = devnull,
+                ),
+            )
+            @test run3.exitcode == 4 && isfile(f)
+            @test read(joinpath(held, "keep.txt"), String) == "k"
             # --help prints the usage and touches nothing
             f = fresh("four.run")
             out = read(shcmd(f, "--help"), String)
