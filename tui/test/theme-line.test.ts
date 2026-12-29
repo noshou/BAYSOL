@@ -4,7 +4,7 @@
 process.env.BAYSOL_NO_UPDATE_CHECK = "1"
 
 // The last row of the frame ends one column short: the bottom-right cell of the terminal
-// is a plain space, never a glyph, and the logo (two cells) sits right before it.
+// is a plain space, never a glyph. The theme logo shows once, inside the theme item.
 
 import assert from "node:assert/strict"
 import { test } from "node:test"
@@ -36,13 +36,12 @@ for (const [columns, rows] of [
             const lines = renderToString(frame, { columns }).replace(/\n+$/, "").split("\n")
             const last = lines[lines.length - 1] as string
             const plain = stripVTControlCharacters(last)
-            // the emoji ends at column `columns - 1`: the last cell holds no glyph
-            // (without colours Ink trims the painted space, with colours it is a space)
+            // the theme logo shows once, in the theme item, and never again at the right
             const logo = logoText(theme.lg)
             const body = plain.trimEnd()
-            assert.equal(body.endsWith(logo.trimEnd()), true, `${theme.nm} logo`)
-            assert.equal(displayWidth(body), columns - 1, theme.nm)
-            assert.equal(plain === body || plain.endsWith(" "), true, theme.nm)
+            assert.equal(body.split(logo.trimEnd()).length - 1, 1, `${theme.nm} logo once`)
+            assert.equal(body.endsWith(theme.nm), true, `${theme.nm} ends the row`)
+            assert.equal(displayWidth(body) <= columns - 1, true, theme.nm)
             assert.equal(displayWidth(logo), 2)
         }
     })

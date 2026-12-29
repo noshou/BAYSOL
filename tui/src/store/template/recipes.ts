@@ -121,7 +121,8 @@ export function templateOfRows(
     if (links.size > 1) {
         return { problem: "the buffer has rows of more than one template: save as recipe" }
     }
-    const [link] = [...links.values()] as [TemplateLink]
+    const [link] = [...links.values()]
+    if (link === undefined) return undefined
     const fixed = rows.filter((r) => !linkOf(r.template))
     return { definition: definitionOf(link), fixed: fixed.map(withoutLink) }
 }

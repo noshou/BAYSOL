@@ -75,3 +75,17 @@ test("no new biome-ignore: the list of the old ones can only shrink", () => {
             `${key}: fewer biome-ignore than listed; lower the number in this test`,
         )
 })
+
+test("every grit rule is registered in biome.json and has the level error", () => {
+    const here = fileURLToPath(new URL(".", import.meta.url))
+    const lint = join(here, "..", "lint")
+    const config = readFileSync(join(here, "..", "..", "biome.json"), "utf-8")
+    const files = readdirSync(lint).filter((name) => name.endsWith(".grit"))
+    assert.ok(files.length > 0)
+    for (const name of files) {
+        assert.ok(config.includes(`tui/lint/${name}`), `${name} is not in biome.json`)
+        const text = readFileSync(join(lint, name), "utf-8")
+        assert.ok(/severity = "error"/.test(text), `${name} must have severity error`)
+        assert.equal(/severity = "(warn|info|hint)"/.test(text), false, `${name} level`)
+    }
+})

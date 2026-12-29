@@ -167,7 +167,7 @@ export function getField(e: CustomEntry, field: EntryField): unknown {
  * @returns a new entry.
  */
 export function withField(e: CustomEntry, field: EntryField, v: unknown): CustomEntry {
-    if (!isUnitField(field)) return { ...e, [field]: v } as CustomEntry
+    if (!isUnitField(field)) return Object.assign({}, e, { [field]: v })
     if (e.kind !== "polymer") return e
     const units = e.units.map((u, i) => (i === field.unit ? { ...u, [field.key]: v } : u))
     return { ...e, units }

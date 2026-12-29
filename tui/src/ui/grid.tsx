@@ -510,15 +510,15 @@ function loadArt(...path: string[]): Art {
 function loadOpts<N extends MenuOptions>(
     names: readonly N[]
 ): Record<N, MenuOption> {
-    // filled below, so the cast says "complete by the return"
-    const result = {} as Record<N, MenuOption>
+    const result: Partial<Record<N, MenuOption>> = {}
     for (const name of names) {
         result[name] = {
             ...loadArt("menu-options", `${name}.txt`),
             hotkey: menuOptions[name].hotkey,
         }
     }
-    return result
+    if (!names.every((name) => result[name] !== undefined)) throw new Error("menu options")
+    return result as Record<N, MenuOption>
 }
 
 /**

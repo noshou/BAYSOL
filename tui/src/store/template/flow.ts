@@ -321,7 +321,8 @@ export class TemplateFlow {
 
     /** The index of a row that stays and is the same solute, with or without a link. */
     private same(row: { name: string; arg: string }, linked: boolean): number {
-        const key = sameSoluteKey({ ...row, kind: "nonbiological" } as Solute)
+        const probe: Solute = { ...row, kind: "nonbiological", mM: null, sigmaMM: null }
+        const key = sameSoluteKey(probe)
         return this.start.drafts.rows.findIndex((r) => {
             if (r.removed) return false
             const s = (r.draft ?? r.saved) as Solute

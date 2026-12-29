@@ -605,7 +605,7 @@ function checkSizes(raw: unknown): Checked {
 function checkLadder(def: SettingDef, raw: unknown): Checked {
     const isObject = (x: unknown): x is Record<string, unknown> =>
         typeof x === "object" && x !== null && !Array.isArray(x)
-    const off = Object.fromEntries(def.classes.map((c) => [c, [] as LadderRung[]]))
+    const off = Object.fromEntries(def.classes.map((c): [string, LadderRung[]] => [c, []]))
     if (raw === false || raw === "off") return { ok: true, value: off }
     if (!isObject(raw))
         return {

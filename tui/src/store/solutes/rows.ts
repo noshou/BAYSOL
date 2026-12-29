@@ -70,7 +70,8 @@ export function bufferRow(s: Solute): Record<string, unknown> {
  */
 export function soluteOf(row: BufferRow): Solute {
     const { "sigmaMm": sigmaMM, ...rest } = row as BufferRow & Record<string, unknown>
-    return { ...rest, sigmaMM } as Solute
+    const solute: Solute = { ...rest, sigmaMM }
+    return solute
 }
 
 /**

@@ -36,7 +36,7 @@ const deuterium = "D"
  * `symbol -> Z` for the 118 elements, and `D` (heavy hydrogen) as 1.
  */
 export const atomicNumber: ReadonlyMap<string, number> = new Map([
-    ...symbols.map((s, i) => [s, i + 1] as [string, number]),
+    ...symbols.map((s, i): [string, number] => [s, i + 1]),
     [deuterium, 1],
 ])
 

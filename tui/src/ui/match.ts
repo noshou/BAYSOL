@@ -23,6 +23,18 @@ const FRIZBEE_WASM = "native/frizbee.wasm"
 /** Whether `initMatcher` finished. */
 let ready = false
 
+/** Why `initMatcher` failed, until it works. */
+let failure: string | undefined
+
+/**
+ * Why the typo tier is off, so a screen can say it instead of finding less in silence.
+ *
+ * @returns the reason, or `undefined` when the matcher is ready.
+ */
+export function fuzzyProblem(): string | undefined {
+    return ready ? undefined : (failure ?? "not loaded yet")
+}
+
 /**
  * Loads the WebAssembly of `frizbee`. Call it once before the first fuzzy match: it reads
  * the file from the cache of the natives in the packed program (the executable cannot hand
@@ -33,12 +45,18 @@ let ready = false
  */
 export async function initMatcher(): Promise<void> {
     if (ready) return
-    const file = inSingleExecutable()
-        ? extractNativeAsset(FRIZBEE_WASM)
-        : fileURLToPath(import.meta.resolve("frizbee/frizbee_wasm_bg.wasm"))
-    // biome-ignore lint/style/useNamingConvention: the option name of frizbee
-    await frizbee({ module_or_path: readFileSync(file) })
-    ready = true
+    try {
+        const file = inSingleExecutable()
+            ? extractNativeAsset(FRIZBEE_WASM)
+            : fileURLToPath(import.meta.resolve("frizbee/frizbee_wasm_bg.wasm"))
+        // biome-ignore lint/style/useNamingConvention: the option name of frizbee
+        await frizbee({ module_or_path: readFileSync(file) })
+        ready = true
+        failure = undefined
+    } catch (error) {
+        failure = error instanceof Error ? error.message : String(error)
+        throw error
+    }
 }
 
 /** How well a text matches a query, best first. */

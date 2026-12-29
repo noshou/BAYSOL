@@ -1,0 +1,16 @@
+language js
+
+// A colour comes from the theme (`theme.fg`, `theme.er`, ...), so every theme restyles every
+// screen. A literal `color="red"` or `backgroundColor="#102030"` on an Ink element stays the
+// same in every theme.
+or {
+    `color="$value"`,
+    `backgroundColor="$value"`,
+    `borderColor="$value"`
+} where {
+    register_diagnostic(
+        span = $value,
+        message = "A literal colour ignores the theme; use a `theme.*` colour.",
+        severity = "error"
+    )
+}

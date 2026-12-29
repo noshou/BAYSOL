@@ -24,6 +24,7 @@ import {
     DEFAULT_PARSE_OPTIONS,
     extractCurve,
     type HeaderMode,
+    hasAllRoles,
     headerModes,
     MIN_POINTS,
     type ParseOptions,
@@ -149,7 +150,7 @@ export function readMapping(value: unknown): DataMapping | undefined {
         typeof sheet === "string" &&
         headerModes.includes(header as HeaderMode)
     if (!ok) return undefined
-    const columns = {} as Record<Role, ColumnChoice>
+    const columns: Partial<Record<Role, ColumnChoice>> = {}
     for (const role of roles) {
         const c = value.columns[role]
         if (!isDict(c) || typeof c.spec !== "string") return undefined
@@ -157,6 +158,7 @@ export function readMapping(value: unknown): DataMapping | undefined {
             return undefined
         columns[role] = { spec: c.spec, column: c.column }
     }
+    if (!hasAllRoles(columns)) return undefined
     return { ...(value as ParseOptions), sheet, path, columns }
 }
 
@@ -214,7 +216,8 @@ function readInfoFile(file: string): DataInfo {
         throw unusableData(dataJsonName)
     }
     if (!isDict(value)) throw unusableData(dataJsonName)
-    const { units, energy, source, points, energyUnit } = value
+    const { units, energy, source, points } = value
+    const unit = energyUnitsList.find((u) => u === value.energyUnit)
     const ok =
         (units === "nm-1" || units === "A-1") &&
         (energy === null || (typeof energy === "number" && energy > 0)) &&
@@ -222,9 +225,9 @@ function readInfoFile(file: string): DataInfo {
         typeof points === "number" &&
         Number.isInteger(points) &&
         points >= MIN_POINTS &&
-        energyUnitsList.includes(energyUnit as EnergyUnit)
+        unit !== undefined
     if (!ok) throw unusableData(dataJsonName)
-    const info = { units, energy, source, points, energyUnit } as DataInfo
+    const info: DataInfo = { units, energy, source, points, energyUnit: unit }
     const mapping = readMapping(value.mapping)
     if (mapping !== undefined) info.mapping = mapping
     return info

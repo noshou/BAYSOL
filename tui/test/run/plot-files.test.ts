@@ -20,11 +20,12 @@ import {
     readdirSync,
     readFileSync,
     realpathSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs"
 import { basename, delimiter, dirname, join } from "node:path"
 import { test } from "node:test"
-import { readSystem, tmpProcessFolder } from "../../src/core/environment.js"
+import { PLOTS_FLOW, readSystem, tmpProcessFolder } from "../../src/core/environment.js"
 import { moveChoices, moveFileChoices } from "../../src/screens/runs/runs.js"
 import { parseSetting, valueText } from "../../src/screens/screen-rules/screen-rules.js"
 import { readPlots } from "../../src/screens/viewer/viewer.js"
@@ -103,6 +104,13 @@ if grep -q residuals "$last"; then
 fi
 echo "%PDF of $last" > "$stem.pdf"`
 
+/** A fake LaTeX that fails the way a missing `fontspec` font does, with its log. */
+const FAKE_NO_FONT = `for last; do :; done
+stem="\${last%.tex}"
+echo '! Package fontspec Error: The font "TeX Gyre Pagella Math" cannot be found;' \\
+  > "$stem.log"
+exit 1`
+
 /** Runs `fn` with a `PATH` of just `bin`, and restores it. */
 async function withPath<T>(bin: string, fn: () => Promise<T>): Promise<T> {
     const was = process.env.PATH
@@ -175,6 +183,12 @@ test("a taken name numbers the whole set with -2, -3 before the extension", () =
     writeFileSync(join(folder, "a_b-2.tex"), "x")
     assert.deepEqual(freeNames(folder, ["a.tex", "a_b.tex"]), ["a-3.tex", "a_b-3.tex"])
     assert.deepEqual(freeNames(folder, []), [])
+})
+
+test("a dangling symbolic link takes its name, so the copy never meets it", () => {
+    const folder = tempDir()
+    symlinkSync(join(folder, "missing.tex"), join(folder, "a.tex"))
+    assert.deepEqual(freeNames(folder, ["a.tex"]), ["a-2.tex"])
 })
 
 // ========================================================================================
@@ -400,16 +414,70 @@ test("compile plots: a figure that fails is named, the others are still made", a
     const root = tempDir()
     const bin = scriptIn("xelatex", FAKE_FAILS)
     const note = await compilePlots([model], root, join(bin, "xelatex"))
-    const why = /1 failed: m\/m_residuals\.tex: ! Undefined control sequence\.$/
-    assert.match(note, why)
-    assert.match(note, /^compiled 1 plot, 1 failed: /)
+    assert.match(note, /^compiled 1 plot, 1 failed: ! Undefined control sequence\. /)
+    assert.match(note, /\(m\/m_residuals\.tex\)$/)
     assert.deepEqual(readdirSync(join(root, model.project, model.run)), ["m.pdf"])
     // when every figure fails, it is an error that says why
     const only = { ...model, tex: model.tex.filter((t) => t.includes("residuals")) }
     await assert.rejects(
         compilePlots([only], root, join(bin, "xelatex")),
-        /no plot compiled: m\/m_residuals\.tex: ! Undefined control sequence/,
+        /no plot compiled: ! Undefined control sequence\. \(m\/m_residuals\.tex\)/,
     )
+})
+
+test("compile plots: a missing font is named first, so a cut note keeps it", async () => {
+    if (windows) return
+    const p = scratchProject()
+    const { dir } = await makeRun(p)
+    const { model } = unitsOf(p, dir)
+    const bin = scriptIn("lualatex", FAKE_NO_FONT)
+    const only = { ...model, tex: model.tex.filter((t) => t.includes("residuals")) }
+    const root = tempDir()
+    await assert.rejects(
+        compilePlots([only], root, join(bin, "lualatex"), 60),
+        (error: Error) => {
+            assert.match(error.message, /^no plot compiled: font "TeX Gyre Pagella Math" /)
+            assert.ok(error.message.length <= 60 + "no plot compiled: ".length)
+            return true
+        },
+    )
+    const files = readdirSync(root, { recursive: true }).map(String)
+    assert.deepEqual(files.filter((n) => n.endsWith(".pdf")), [], "no PDF was made")
+})
+
+test("compile plots: a compiler that runs too long is killed and reported", async () => {
+    if (windows) return
+    const p = scratchProject()
+    const { dir } = await makeRun(p)
+    const { model } = unitsOf(p, dir)
+    const bin = scriptIn("lualatex", "sleep 30")
+    const was = PLOTS_FLOW.compileSeconds
+    PLOTS_FLOW.compileSeconds = 1
+    const started = Date.now()
+    try {
+        await assert.rejects(
+            compilePlots([model], tempDir(), join(bin, "lualatex")),
+            /no plot compiled: timed out after 1 s/,
+        )
+    } finally {
+        PLOTS_FLOW.compileSeconds = was
+    }
+    assert.ok(Date.now() - started < 15000, "killed, not waited for")
+})
+
+test("compile plots: a helper with open pipes does not hang the compile", async () => {
+    if (windows) return
+    const p = scratchProject()
+    const { dir } = await makeRun(p)
+    const { model } = unitsOf(p, dir)
+    // the helper inherits the output pipes and sleeps on; the compiler itself fails
+    const bin = scriptIn("lualatex", "sleep 15 &\nexit 1")
+    const started = Date.now()
+    await assert.rejects(
+        compilePlots([model], tempDir(), join(bin, "lualatex")),
+        /no plot compiled: lualatex ended with code 1/,
+    )
+    assert.ok(Date.now() - started < 10000, "returned at once, not after the helper")
 })
 
 test("compile plots: no compiler is told, with where to set it; nothing made", async () => {

@@ -63,6 +63,7 @@ import {
     unrenderedTex,
     zoomLevels,
 } from "../../src/store/view/view.js"
+import type { RefreshStream } from "../../src/ui/screen-refresh.js"
 import {
     eraseSequence,
     type Placement,
@@ -283,14 +284,19 @@ const place = (over: Partial<Placement> = {}): Placement => ({
 })
 
 /** A fake terminal that records writes. */
-function fakeStream(): { stream: NodeJS.WriteStream; out: string[] } {
+function fakeStream(): { stream: RefreshStream; out: string[] } {
     const out: string[] = []
-    const stream = {
+    const stream: RefreshStream = {
+        isTTY: false,
+        columns: 80,
+        rows: 24,
         write: (text: string): boolean => {
             out.push(String(text))
             return true
         },
-    } as NodeJS.WriteStream
+        on: () => stream,
+        off: () => stream,
+    }
     return { stream, out }
 }
 

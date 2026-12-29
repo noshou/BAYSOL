@@ -15,7 +15,7 @@ import {
     accessSync,
     constants,
     copyFileSync,
-    existsSync,
+    lstatSync,
     readFileSync,
     rmSync,
     statSync,
@@ -190,7 +190,23 @@ const numbered = (name: string, k: number): string => {
 export function freeNames(folder: string, names: readonly string[]): string[] {
     for (let k = 1; ; k++) {
         const out = names.map((n) => (k === 1 ? n : numbered(n, k)))
-        if (!out.some((n) => existsSync(join(folder, n)))) return out
+        if (!out.some((n) => taken(join(folder, n)))) return out
+    }
+}
+
+/**
+ * Is a name taken? Any entry counts, a dangling symbolic link too: `existsSync` follows the
+ * link and reports it missing, but the copy that must not replace it fails on it (EEXIST),
+ * and [[putFiles]] would then ask for the same names again for ever.
+ *
+ * @param path - the entry's path.
+ */
+function taken(path: string): boolean {
+    try {
+        lstatSync(path)
+        return true
+    } catch (error) {
+        return (error as NodeJS.ErrnoException).code !== "ENOENT"
     }
 }
 
@@ -437,9 +453,13 @@ function compileOne(
     return new Promise((resolve) => {
         const args = [...PLOTS_FLOW.engineArguments, tex]
         let said = ""
+        let timedOut = false
         const child = spawn(compiler, args, { cwd, stdio: ["ignore", "pipe", "pipe"] })
-        const limit = PLOTS_FLOW.compileSeconds * 1000
-        const timer = setTimeout(() => child.kill("SIGKILL"), limit)
+        const limit = PLOTS_FLOW.compileSeconds
+        const timer = setTimeout(() => {
+            timedOut = true
+            child.kill("SIGKILL")
+        }, limit * 1000)
         const collect = (chunk: Buffer): void => {
             said = (said + chunk.toString("utf-8")).slice(-4096)
         }
@@ -449,20 +469,64 @@ function compileOne(
             clearTimeout(timer)
             resolve(`could not run ${compiler}: ${error.message}`)
         })
-        child.once("close", (code) => {
+        let settled = false
+        const finish = (code: number | null): void => {
+            if (settled) return
+            settled = true
             clearTimeout(timer)
             const pdf = join(cwd, `${basename(tex, ".tex")}.pdf`)
-            if (code === 0 && isFile(pdf)) return resolve(undefined)
+            if (timedOut) {
+                resolve(`timed out after ${limit} s`)
+            } else if (code === 0 && isFile(pdf)) {
+                resolve(undefined)
+            } else {
+                resolve(problemOf(code))
+            }
+        }
+        const problemOf = (code: number | null): string => {
             let log = ""
             try {
                 log = readFileSync(join(cwd, `${basename(tex, ".tex")}.log`), "utf-8")
             } catch {
                 // no LaTeX log: the compiler's own words
             }
+            const font = missingFont(log)
+            if (font !== undefined) return fontMessage(font)
             const line = latexProblem(log) ?? said.trim().split("\n").pop()
-            resolve(line || `${basename(compiler)} ended with code ${code}`)
+            return line || `${basename(compiler)} ended with code ${code}`
+        }
+        // "close" gives the output; after "exit" a helper that keeps the pipes open
+        // cannot hold this up, so the result comes 1 s later at the latest
+        let late: NodeJS.Timeout | undefined
+        child.once("exit", (code) => {
+            late = setTimeout(() => finish(code), 1000)
+        })
+        child.once("close", (code) => {
+            if (late !== undefined) clearTimeout(late)
+            finish(code)
         })
     })
+}
+
+/**
+ * The font a LaTeX log says it cannot find (`fontspec`: `The font "X" cannot be found`).
+ *
+ * @param log - the text of the `.log` file.
+ * @returns the font name, or `undefined` when the log names no missing font.
+ */
+function missingFont(log: string): string | undefined {
+    return /The font "([^"]+)" cannot be found/.exec(log)?.[1]
+}
+
+/**
+ * What to tell the user for a missing font. The font name comes first, so a cut note
+ * still shows it.
+ *
+ * @param font - the font name the log names.
+ * @returns the sentence: the font, and what to do about it.
+ */
+function fontMessage(font: string): string {
+    return `font "${font}" is not installed: install it or change the plot font`
 }
 
 /**
@@ -500,7 +564,7 @@ export async function compilePlots(
             for (const [i, name] of names.entries()) {
                 const why = await compileOne(compiler.path, tmp, name)
                 if (why !== undefined) {
-                    failed.push(`${unit.name}/${name}: ${why}`)
+                    failed.push(`${why} (${unit.name}/${name})`)
                     continue
                 }
                 const wanted = destinationName(unit, unit.tex[i] as string)

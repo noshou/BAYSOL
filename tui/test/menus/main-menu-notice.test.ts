@@ -56,13 +56,13 @@ function startApp() {
     return { app, input, frame }
 }
 
-test("at 80 x 24 a setup problem is a popup, the footer stays", async () => {
+test("at 80 x 24 a setup problem is a notice on one row, the footer stays", async () => {
     const { app, input, frame } = startApp()
     await until(() => frame().some((line) => line.includes("setup (")), "the menu")
     const before = frame()
     input.write("\x1d")
     await sleep(120)
-    const noticed = () => frame().some((line) => line.includes("the setup wizard"))
+    const noticed = () => frame().some((line) => line.includes("setup is only available"))
     await until(noticed, "the notice")
     const after = frame()
     app.unmount()
@@ -70,10 +70,10 @@ test("at 80 x 24 a setup problem is a popup, the footer stays", async () => {
     assert.equal(after.length, 24)
     const rowOf = (lines: string[], text: string) =>
         lines.findIndex((line) => line.includes(text))
-    // the corner row and the footer line stay at the bottom, the grid does not move
-    assert.equal(rowOf(after, "warranty:"), 22)
+    // the notice takes the row above the footer; the footer and the grid do not move
     assert.equal(rowOf(after, "setup ("), 23)
-    assert.ok(rowOf(after, "the setup wizard") >= 0, "the problem is shown")
+    assert.equal(rowOf(after, "move:"), rowOf(before, "move:"))
+    assert.equal(rowOf(after, "setup is only available"), 22)
 })
 
 test("the corner line names the three license keys, licenses in the middle", async () => {
@@ -123,7 +123,7 @@ test("the licenses of a checkout are an error, not a screen", async () => {
             await sleep(60)
         }
         await until(
-            () => frame().some((line) => line.includes("belong to the packaged app")),
+            () => frame().some((line) => line.includes("licenses are only available")),
             "the error",
         )
         assert.ok(!frame().some((line) => line.includes("third party")))

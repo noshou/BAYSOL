@@ -628,7 +628,8 @@ test("a link that is not valid is dropped and the row stays", () => {
     assert.deepEqual(linkOf({ ...LINK, extra: 1 }), LINK)
     assert.deepEqual(cleanRow({ ...row, template: LINK }).template, LINK)
     // the loader's check never minds the key
-    assert.equal(rowProblem(bufferRow({ ...row, template: "junk" } as Solute)), undefined)
+    const junk: Solute = { ...row, template: "junk" }
+    assert.equal(rowProblem(bufferRow(junk)), undefined)
 })
 
 test("the link is kept by the buffer file and a recipe; a bad one is dropped", () => {

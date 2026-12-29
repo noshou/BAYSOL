@@ -141,7 +141,7 @@ const isFamily = (word: string): boolean => (FAMILIES as readonly string[]).incl
 
 /** A colour as hue (degrees), saturation and lightness (HSL). */
 function hslOf([r8, g8, b8]: Rgb8): [number, number, number] {
-    const [r, g, b] = [r8 / 255, g8 / 255, b8 / 255] as [number, number, number]
+    const [r, g, b]: [number, number, number] = [r8 / 255, g8 / 255, b8 / 255]
     const hi = Math.max(r, g, b)
     const lo = Math.min(r, g, b)
     const l = (hi + lo) / 2

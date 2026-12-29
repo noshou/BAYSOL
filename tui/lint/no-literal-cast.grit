@@ -11,6 +11,6 @@ or {
     register_diagnostic(
         span = $type,
         message = "A cast of a literal hides a missing property; use `: T` or `satisfies T`.",
-        severity = "warn"
+        severity = "error"
     )
 }

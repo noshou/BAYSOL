@@ -869,7 +869,9 @@ none is a row of its own. The state of a model is `done`, `failed`, `aborted`, `
   `<BAYSOL data folder>/models` (it has no setting); each opens a dropdown, `move all` (every model and the
   `comparison`; for models, every file) or `move by model: NAME` (for models, `move file: NAME`); **compile plots** (`shift+c`, the highlighted row) extracts the figures to a temporary
   folder, runs the LaTeX compiler on each and puts the PDFs in the plot folder. The legend shows each key where
-  there is something to take (`shift+c` only while a figure is not rendered yet; a rendered run's plots can be
+  there is something to take (`shift+c` only while a figure is not rendered yet; a figure that fails is named in the
+  note, its reason first; each figure runs the compiler once, with `-interaction=nonstopmode -halt-on-error`, and
+  is stopped after the time limit; a missing font is named first, so a cut note still shows it; a rendered run's plots can be
   shown as graphics with `shift+t` in the plots mode on a sixel terminal). The files come from the run's archive
   (or its folder) and
   go into `<folder>/<project>/<run>/` inside the destination, named for the model
@@ -967,7 +969,7 @@ or Space (mark); every other key is a Ctrl or a Shift key, and each key does one
 | arrows, Enter | move, select or edit; a letter on a menu picks its option |
 | `Esc` | closes what is open (prompt, list, question, pager); never quits |
 | `^x` | back one screen; never quits |
-| `^]` | the setup wizard of the packaged app (paths, repair, uninstall), on any screen; off while a run goes |
+| `^]` | the setup wizard of the packaged app (paths, repair, uninstall), on any screen; off while a run goes; in a checkout (not a package) a red notice on the row above the footer says so, and the terminal is not touched |
 | `q` (main menu), `^c`, `^d` | quit (`^c` and `^d` stop a running fit first) |
 | `^t` | the theme list |
 | `^/` | navigate: go to a project, a screen, a setting, a model, a run or a plot by name |
@@ -1199,6 +1201,8 @@ takes a lock too, so two copies starting at the same instant cannot both win; a 
 | `could not start julia: ...` | `julia` is not on the PATH: install it or set `JULIA` to its full path |
 | `not packed: ...` | the run finished but its archive could not be made or did not test; read the reason; the run reads fine unpacked |
 | `no LaTeX compiler found ...` | `compile plots` found no `lualatex` or `xelatex` on the `PATH`: set `latex compiler path` (output sheet) |
+| `font "NAME" is not installed ...` | a figure needs a font that LaTeX cannot find: install it (the TeX Gyre fonts, with MiKTeX or TeX Live) or change the plot font, then compile again |
+| `timed out after N s` | a figure took longer than the limit in `plots_flow.json`; the compiler was stopped and the figure is not made |
 | `julia ended unexpectedly (...)` | Julia died; read `run.LOG` (`l` in `open runs`) |
 | a model is `failed`, with its first error line on the run screen | the whole message and stack are in the `ERRORS` section of `run.LOG`; the other models still ran |
 | `WLSError` in `run.LOG` | too few points (fewer than 3) or the model curve is flat across the q window; check the curve, `units` and `energy` |
@@ -1220,7 +1224,8 @@ for the rules that Biome does not have. Each file holds one rule and its message
 | `no-enum.grit` | error | Do not use `enum`. Use a union of string literals. |
 | `no-ts-directive.grit` | error | Do not use `@ts-ignore` or `@ts-nocheck`. Fix the type. |
 | `no-raw-key-compare.grit` | error | Do not compare a key to a literal. Use `press.is(keys.<name>)`. |
-| `no-literal-cast.grit` | warning | Do not cast a literal (`{ ... } as T`). Use `: T` or `satisfies T`. |
+| `no-literal-cast.grit` | error | Do not cast a literal (`{ ... } as T`) in `src` and `dev`. Use `: T` or `satisfies T`. |
+| `no-literal-colour.grit` | error | Do not write `color="red"` (also `backgroundColor`, `borderColor`). Use a `theme.*` colour. |
 
 Restricted imports (rule `noRestrictedImports`, off only in `ui/interaction.tsx` and
 `ui/match.ts`): `useInput` of `ink` (read keys with `useKeys` and `keys.*`) and `frizbee`
@@ -1241,10 +1246,13 @@ Two guards cover what a lint rule cannot see:
   changes design changes the list and the "Moving around" text above together.
 
 Biome rules turned on in `biome.json`: `noExplicitAny`, `noImplicitAnyLet`,
-`noEvolvingTypes`, `noNonNullAssertion`, `noParameterAssign` and `useConsistentArrayType`
-(`T[]`, not `Array<T>`).
+`noEvolvingTypes`, `noNonNullAssertion`, `noParameterAssign`, `useConsistentArrayType`
+(`T[]`, not `Array<T>`), `noConsole` (off in `main.tsx`, `file-system.ts`, `dev` and the
+tests), and the nursery rules `noFloatingPromises`, `noMisusedPromises` and
+`useExhaustiveSwitchCases`. A test may cast a literal to feed a function a wrong value, so
+`no-literal-cast.grit` is an override for `src` and `dev` only.
 
 To add a rule, write a `.grit` file in `tui/lint/` and add its path to `plugins` in
-`biome.json`. A new rule must pass on the whole code, or it starts as a `warn`. Fix the
-warnings of `no-literal-cast.grit` when you touch the code around them, then raise it to
-`error`.
+`biome.json`. Every rule has the level `error`, and a new rule must pass on the whole code:
+fix the code first. `test/lint-rules.test.ts` fails for a `.grit` file with another level or
+with no entry in `biome.json`.

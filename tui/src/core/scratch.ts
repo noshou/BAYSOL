@@ -172,11 +172,16 @@ export function sweepDeadFolders(
  * they count towards the size but are never removed here (their owner removes them when the
  * run ends).
  */
-export const SCRATCH_POLICY = {
+export const SCRATCH_POLICY: {
+    maintainEveryMs: number
+    idleMs: number
+    capBytes: number
+    protectedPurposes: readonly string[]
+} = {
     maintainEveryMs: 30 * 60 * 1000,
     idleMs: 60 * 60 * 1000,
     capBytes: 2 * 1024 * 1024 * 1024,
-    protectedPurposes: ["run-models", "run-cache", "native"] as readonly string[],
+    protectedPurposes: ["run-models", "run-cache", "native"],
 }
 
 /** The bytes of a file or folder, and the latest modification time inside. */

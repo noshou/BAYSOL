@@ -4,7 +4,7 @@ import { Box, Text, useApp, useWindowSize } from "ink"
 import { type ReactNode, useMemo, useRef, useState } from "react"
 import { CLOCK_MAX_CELLS, useClock } from "./core/clock.js"
 import { appDir } from "./core/environment.js"
-import { runSetupWizard } from "./core/file-system.js"
+import { runSetupWizard, setupWizardProblem } from "./core/file-system.js"
 import { displayWidth } from "./core/terminal.js"
 import { MainMenu, navigateEntries } from "./screens/menus/menus.js"
 import { SheetViewerScreen } from "./screens/viewer/viewer.js"
@@ -22,7 +22,7 @@ import {
 import { Navigate } from "./ui/navigate.js"
 import {
     defaultTheme,
-    Logo,
+    ErrorText,
     logoText,
     Panel,
     type Theme,
@@ -103,8 +103,8 @@ export function ThemeLine({
     ]
     const texts = items.reduce((n, t) => n + displayWidth(t), 0)
     const left = texts + ITEM_GAP * (items.length - 1)
-    // paddings 2, the items, a gap, the logo 2, a gap, the clock
-    const needed = 2 + left + 1 + 2 + 1 + CLOCK_MAX_CELLS
+    // paddings 2, the items, a gap, the clock
+    const needed = 2 + left + 1 + CLOCK_MAX_CELLS
     const clock = columns !== undefined && columns >= needed
     return (
         <Box flexGrow={1} justifyContent="space-between" paddingLeft={1} paddingRight={1}>
@@ -116,10 +116,7 @@ export function ThemeLine({
                     </Text>,
                 ])}
             </Box>
-            <Box columnGap={1}>
-                <Logo theme={theme} />
-                {clock ? <ClockText theme={theme} /> : null}
-            </Box>
+            {clock ? <ClockText theme={theme} /> : null}
         </Box>
     )
 }
@@ -163,27 +160,32 @@ export function App({ viewFile }: { viewFile?: string }): ReactNode {
     }
 
     // `^t` opens the picker, `^/` navigate, `^]` the setup wizard; while one of the
-    // popups is open it is the only thing that listens
-    const asking = settingUp !== undefined || setupProblem !== undefined
+    // popups is open it is the only thing that listens. A setup notice goes with the
+    // next key, as the licenses notice of the main menu does.
+    const asking = settingUp !== undefined
     const popup = picking || finding || asking
     useKeys((press) => {
+        if (setupProblem !== undefined) setSetupProblem(undefined)
         if (press.is(keys.theme)) setPicking(true)
         else if (press.is(keys.navigate) && !hasActiveRuns()) setFinding(true)
         else if (press.is(keys.setup) && !hasActiveRuns()) {
-            const changes = unsavedChanges()
-            if (changes === 0) runSetup()
-            else setSettingUp({ changes })
+            // the check comes first: a missing wizard is a notice, never a suspend
+            const problem = setupWizardProblem(process.env)
+            if (problem !== undefined) setSetupProblem(problem)
+            else {
+                const changes = unsavedChanges()
+                if (changes === 0) runSetup()
+                else setSettingUp({ changes })
+            }
         }
     }, !popup)
 
-    // the question and the problem of the setup wizard
+    // the question about unsaved changes before setup
     useKeys((press) => {
-        if (settingUp !== undefined) {
-            const answer = answerOf(press, false)
-            if (answer === "yes") runSetup()
-            else if (answer === "no") setSettingUp(undefined)
-        } else if (press.is(keys.enter) || press.is(keys.escape)) setSetupProblem(undefined)
-    }, settingUp !== undefined || setupProblem !== undefined)
+        const answer = answerOf(press, false)
+        if (answer === "yes") runSetup()
+        else if (answer === "no") setSettingUp(undefined)
+    }, asking)
 
     // ^c and ^d (with `q` in the main menu the only exits; Esc never quits). While
     // a run is going the first press only stops the run (its Julia stopped, its status
@@ -261,7 +263,7 @@ export function App({ viewFile }: { viewFile?: string }): ReactNode {
                         />
                     </Box>
                 ) : null}
-                {asking && !tooSmall ? (
+                {asking && settingUp !== undefined && !tooSmall ? (
                     <Box
                         position="absolute"
                         width={columns}
@@ -270,12 +272,19 @@ export function App({ viewFile }: { viewFile?: string }): ReactNode {
                         justifyContent="center"
                     >
                         <Panel paddingX={1}>
-                            <Text color={settingUp === undefined ? theme.er : theme.fg}>
-                                {settingUp === undefined
-                                    ? setupProblem
-                                    : setupQuestion(settingUp.changes)}
-                            </Text>
+                            <Text color={theme.fg}>{setupQuestion(settingUp.changes)}</Text>
                         </Panel>
+                    </Box>
+                ) : null}
+                {setupProblem !== undefined && !tooSmall ? (
+                    <Box
+                        position="absolute"
+                        bottom={1}
+                        width={columns}
+                        height={1}
+                        backgroundColor={theme.bg}
+                    >
+                        <ErrorText>{setupProblem}</ErrorText>
                     </Box>
                 ) : null}
                 {picking && !tooSmall ? (

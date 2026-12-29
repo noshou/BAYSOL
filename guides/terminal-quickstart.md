@@ -346,7 +346,7 @@ narrows to the places that match. Enter goes there and puts the cursor on the ro
   `rho_e` and `rho e` find the same row.
 - A screen with unsaved changes asks before Navigate leaves it.
 
-`^]` opens the setup wizard from any screen, with the same question about unsaved changes.
+`^]` opens the setup wizard from any screen, with the same question about unsaved changes. In a checkout that is not the packaged app, `^]` shows a red notice on the row above the footer instead; the next key clears it.
 
 ## The keys at a glance
 

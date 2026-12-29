@@ -177,7 +177,7 @@ export function soluteFromSpec(r: RowSpec, template?: TemplateLink): Solute {
         const kind = r.kind ?? "nonbiological"
         return { kind, name: r.name, arg: r.arg, ...amounts, ...own }
     }
-    return {
+    const made: Solute = {
         kind: "custom-nonbio",
         name: r.name,
         custom: r.arg,
@@ -186,7 +186,8 @@ export function soluteFromSpec(r: RowSpec, template?: TemplateLink): Solute {
         "sigmaPmv": r.custom.sigmaPmv,
         ...amounts,
         ...own,
-    } as Solute
+    }
+    return made
 }
 
 // ========================================================================================

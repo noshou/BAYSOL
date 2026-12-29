@@ -837,6 +837,38 @@ export const SETUP_UNINSTALLED = 22
 export const SETUP_UPDATING = 24
 
 /**
+ * Where the setup wizard of the packaged app starts, or why it cannot start.
+ *
+ * @param env - the environment; `BAYSOL_BUNDLE` (set by the launcher) names the app.
+ * @returns `program`: the program to run; `problem`: the text that says why not.
+ */
+function setupStart(env: NodeJS.ProcessEnv): { program: string } | { problem: string } {
+    const bundle = env.BAYSOL_BUNDLE
+    if (!bundle) return { problem: "setup is only available through the packaged app" }
+    const program = bundleProgram(readSystem(), bundle)
+    if (!existsSync(program)) {
+        return {
+            problem:
+                `the setup wizard cannot start: ${program} is gone (BAYSOL may have ` +
+                "been uninstalled); quit with q",
+        }
+    }
+    return { program }
+}
+
+/**
+ * Whether the setup wizard can start: the check that the interface makes before it
+ * suspends the terminal, so a checkout gets a notice and no change of the screen.
+ *
+ * @param env - the environment; `BAYSOL_BUNDLE` (set by the launcher) names the app.
+ * @returns the text that says why the wizard cannot start, or `undefined` when it can.
+ */
+export function setupWizardProblem(env: NodeJS.ProcessEnv): string | undefined {
+    const start = setupStart(env)
+    return "problem" in start ? start.problem : undefined
+}
+
+/**
  * Runs the setup wizard of the packaged app (`<bundle>/baysol setup`) on the terminal until
  * the user leaves it; the wizard does not offer to launch anything from here.
  *
@@ -851,22 +883,9 @@ export function runSetupWizard(env: NodeJS.ProcessEnv): {
     uninstalled: boolean
     updating?: boolean
 } {
-    const bundle = env.BAYSOL_BUNDLE
-    if (!bundle) {
-        return {
-            problem: "the setup wizard belongs to the packaged app",
-            uninstalled: false,
-        }
-    }
-    const program = bundleProgram(readSystem(), bundle)
-    if (!existsSync(program)) {
-        return {
-            problem:
-                `the setup wizard cannot start: ${program} is gone (BAYSOL may have ` +
-                "been uninstalled); quit with q",
-            uninstalled: false,
-        }
-    }
+    const start = setupStart(env)
+    if ("problem" in start) return { problem: start.problem, uninstalled: false }
+    const program = start.program
     // the wizard prints on the normal screen: reset the colours and clear what the screen
     // holds (the frame of this program, a logo) before it starts and after it ends
     clearScreen()

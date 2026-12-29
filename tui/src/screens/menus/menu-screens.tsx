@@ -1001,7 +1001,7 @@ export function MainMenu(): ReactNode {
                         : step.hit === keys.showConditions ? "conditions" : "licenses"
                     if (topic === "licenses" && !hasThirdPartyLicenses()) {
                         setNoticeIsError(true)
-                        setNotice("the licenses belong to the packaged app")
+                        setNotice("licenses are only available through the packaged app")
                     } else nav.push(<LicenseScreen topic={topic} />)
                 }
                 return step.taken

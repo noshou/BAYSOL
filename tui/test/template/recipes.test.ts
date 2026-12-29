@@ -155,7 +155,7 @@ test("saving the buffer as a template: one linked group becomes the definition",
     assert.equal(made.definition.kind, "builtin")
     assert.equal(templateOfRows([NACL]), undefined)
     // two groups: no single definition
-    const other = { ...rows[1], template: linkFor(custom()) } as BufferRow
+    const other: BufferRow = { ...rows[1], template: linkFor(custom()) }
     const two = templateOfRows([...rows, other])
     assert.ok(two && "problem" in two)
 })
@@ -644,7 +644,7 @@ test("saving: one linked group may be a template, anything else is a plain recip
     const made = rowsFor(def, { pH: 7, sigmaPH: 0.1, temperatureC: 25 })
     assert.ok(!("error" in made))
     const linked = made.rows.map((r) => ({ ...rowOfSpec(r), template: link }))
-    const rows = [SALT, ...linked] as BufferRow[]
+    const rows: BufferRow[] = [SALT, ...linked]
     assert.equal(offersTemplate(rows), true)
     assert.equal(offersTemplate([SALT]), false)
     const asTemplate = recipeSave(rows, true)
@@ -658,7 +658,9 @@ test("saving: one linked group may be a template, anything else is a plain recip
 })
 
 /** A buffer row of a template's row, as the file holds it. */
-function rowOfSpec(r: { name: string; arg: string; mM: number; sigmaMM: number }): object {
+function rowOfSpec(
+    r: { name: string; arg: string; mM: number; sigmaMM: number },
+): BufferRow {
     const { name, arg, mM } = r
     return { kind: "nonbiological", name, arg, mM, "sigmaMm": r.sigmaMM }
 }

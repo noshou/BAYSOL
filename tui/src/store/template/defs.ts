@@ -158,7 +158,9 @@ const text = (x: unknown): string | undefined =>
 
 /** `{ key: value }` when the value is a finite number, else nothing (for a spread). */
 function num<K extends string>(key: K, x: unknown): { [P in K]?: number } {
-    return isNum(x) ? ({ [key]: x } as { [P in K]: number }) : {}
+    const out: { [P in K]?: number } = {}
+    if (isNum(x)) out[key] = x
+    return out
 }
 
 /**

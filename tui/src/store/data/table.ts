@@ -491,6 +491,11 @@ export type Role = "q" | "i" | "sigma"
 /** Every role, in the order the screen asks for them: q, I(q), sigma. */
 export const roles: readonly Role[] = ["q", "i", "sigma"]
 
+/** Whether a record built role by role holds every role (it is then a full record). */
+export function hasAllRoles<T>(part: Partial<Record<Role, T>>): part is Record<Role, T> {
+    return roles.every((role) => part[role] !== undefined)
+}
+
 /** What a role is called for the user. */
 export const roleLabel: Record<Role, string> = { q: "q", i: "I(q)", sigma: "sigma" }
 
@@ -512,12 +517,13 @@ export function resolveColumns(
     specs: Record<Role, string>,
     names: readonly string[],
 ): Record<Role, ColumnChoice> {
-    const choice = {} as Record<Role, ColumnChoice>
+    const choice: Partial<Record<Role, ColumnChoice>> = {}
     for (const role of roles) {
         const found = resolveColumn(specs[role], names)
         if ("error" in found) throw new DataFileError(`${roleLabel[role]}: ${found.error}`)
         choice[role] = { spec: specs[role].trim(), column: found.column }
     }
+    if (!hasAllRoles(choice)) throw new DataFileError("every column needs a choice")
     if (new Set(roles.map((r) => choice[r].column)).size < roles.length)
         throw new DataFileError("q, I(q) and sigma need three different columns")
     return choice

@@ -16,7 +16,7 @@ import {
     useListCursor,
     useTerminalSize,
 } from "./interaction.js"
-import { rankMatches } from "./match.js"
+import { fuzzyProblem, rankMatches } from "./match.js"
 import { TextField, useTextBuffer } from "./text/text.js"
 import { Bright, Panel, useTheme } from "./theme.js"
 
@@ -82,6 +82,9 @@ function NavigatePopup({
     // the entry waiting for the answer to "discard the unsaved changes?"
     const [asking, setAsking] = useState<{ entry: NavigateEntry; changes: number }>()
     const query = input.buffer.text
+    // the typo tier needs the matcher: say when it is off, so less is not found in silence
+    const problem = fuzzyProblem()
+    const typoNote = problem === undefined ? "" : `   typos off: ${truncate(problem, 40)}`
     const go = (entry: NavigateEntry): void => {
         setFocus(entry.focus)
         onGo(entry.screens())
@@ -123,7 +126,7 @@ function NavigatePopup({
         <Panel flexDirection="column" paddingX={1} width={width}>
             <Box justifyContent="center">
                 <Text color={theme.mt}>
-                    find: {keys.enter.label}   close: {keys.escape.label}
+                    find: {keys.enter.label}   close: {keys.escape.label}{typoNote}
                 </Text>
             </Box>
             <Box columnGap={1}>

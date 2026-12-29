@@ -365,11 +365,8 @@ function picked(state: NameState, e: SoluteEntry): AddState {
     const i = state.added[0]
     const solute = { name: e.name, mM: null, sigmaMM: null }
     // the same solute twice (`cl-` after `chloride`) is refused before the amounts
-    const twin = duplicateMessage(
-        state.table,
-        { ...solute, kind: e.kind, arg: e.target, custom: e.target } as Solute,
-        [i],
-    )
+    const probe: Solute = { ...solute, kind: e.kind, arg: e.target, custom: e.target }
+    const twin = duplicateMessage(state.table, probe, [i])
     if (twin) return { ...state, problem: twin }
     const set = (s: Solute) => state.table.set(i, s)
     switch (e.kind) {
@@ -403,7 +400,8 @@ function picked(state: NameState, e: SoluteEntry): AddState {
             const probe: Solute = { ...solute, ...snapshot(entry, ones), mM: 1, sigmaMM: 0 }
             if (rowProblem(bufferRow(probe)))
                 return { ...state, problem: "custom entry invalid" }
-            const table = set({ ...solute, kind: "custom-polymer" } as Solute)
+            const polymer: Solute = { ...solute, kind: "custom-polymer" }
+            const table = set(polymer)
             const ctx: CountsContext = {
                 type: "counts",
                 entry,
@@ -560,8 +558,8 @@ function paramsEnter(state: EditState): AddState {
     const counts = [...ctx.counts, parsed.value]
     if (k + 1 < ctx.labels.length) return asNext({ ...ctx, counts, k: k + 1 })
     const row = rowSolute(state.table, state.i)
-    const made = ctx.entry
-        ? ({ ...row, ...snapshot(ctx.entry, counts) } as Solute)
+    const made: Solute = ctx.entry
+        ? { ...row, ...snapshot(ctx.entry, counts) }
         : { ...row, counts }
     return nextField(state, state.table.set(state.i, made), {})
 }

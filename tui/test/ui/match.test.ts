@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import { before, describe, it } from "node:test"
 import {
     containsMatch,
+    fuzzyProblem,
     initMatcher,
     matchText,
     rankMatches,
@@ -134,5 +135,11 @@ describe("subscripts: literal, glued, underscore or spaced", () => {
     })
     it("does not find another subscript", () => {
         assert.equal(hits("rho_2", "δρ₁ contrast"), false)
+    })
+})
+
+describe("the matcher status", () => {
+    it("has no problem once it is loaded", () => {
+        assert.equal(fuzzyProblem(), undefined)
     })
 })
