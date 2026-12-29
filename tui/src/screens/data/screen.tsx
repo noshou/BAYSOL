@@ -48,6 +48,7 @@ import {
     projectReference,
     saveProjectReference,
 } from "../../store/references/references.js"
+import { useFocus } from "../../ui/focus.js"
 import { Frame } from "../../ui/frame.js"
 import {
     cursorMoves,
@@ -77,6 +78,7 @@ import {
     useNav,
     useScreenActive,
 } from "../../ui/interaction.js"
+
 import { PICKING_NOTE, usePathField, usePathPick } from "../../ui/prompt-flows.js"
 import { ErrorText, Panel, useTheme } from "../../ui/theme.js"
 import { DataImportScreen } from "./import.js"
@@ -98,6 +100,8 @@ const options = [
     { id: "chi2", label: "reference chi2" },
     { id: "rescale", label: "reference rescale" },
 ] as const
+
+export { options as dataOptions }
 
 /** The options that edit a text of the project's reference, with their prompt and field. */
 const textFields = {
@@ -264,7 +268,12 @@ export function DataScreen({ project }: { project: ProjectRef }): ReactNode {
     const dir = project.dir
     // biome-ignore lint/correctness/useExhaustiveDependencies: these only re-read
     const status = useMemo(() => readDataInfo(dir), [dir, nav.depth, active, version])
-    const cursor = useListCursor(options.length, options.length)
+    const wanted = useFocus("data option")
+    const cursor = useListCursor(
+        options.length,
+        options.length,
+        Math.max(0, options.findIndex((o) => o.id === wanted)),
+    )
     const columns = useBodyColumns()
     const lines = describe(status, columns - 22)
     // biome-ignore lint/correctness/useExhaustiveDependencies: these only re-read
@@ -584,7 +593,7 @@ export function DataScreen({ project }: { project: ProjectRef }): ReactNode {
         mode !== "picking" &&
         (note?.text !== undefined ? note.error : refNotice !== undefined)
     return (
-        <Frame
+        <Frame design="smooth"
             title="data"
             subtitle={project.id}
             legend={legend}

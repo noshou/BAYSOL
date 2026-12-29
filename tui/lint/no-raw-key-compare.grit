@@ -1,0 +1,20 @@
+language js
+
+// A key is compared through the table `keys` (`press.is(keys.enter)`), never against a
+// literal: the table is the one place that knows what a key is called, what its legend
+// shows and whether a terminal sends it. See `ui/interaction.tsx`.
+or {
+    `$obj.key_ === $v`,
+    `$obj.key_ !== $v`,
+    `$obj.name === $v`,
+    `$obj.name !== $v`,
+    `$obj.text === $v`,
+    `$obj.text !== $v`
+} where {
+    $obj <: r"^(key|press|input|keypress)$",
+    register_diagnostic(
+        span = $obj,
+        message = "Do not compare a key to a literal; use `press.is(keys.<name>)` or `answerOf`.",
+        severity = "error"
+    )
+}

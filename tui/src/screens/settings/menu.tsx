@@ -116,6 +116,7 @@ export function SettingsMenu({ scope }: { scope: Scope }): ReactNode {
             <GridMenu
                 spec={modelMenuSpec}
                 header={<MenuHeader caption={`model: ${scope.model}`} />}
+                focusKind="menu:settings"
                 onChoose={choose}
             />
         )
@@ -124,6 +125,7 @@ export function SettingsMenu({ scope }: { scope: Scope }): ReactNode {
             <GridMenu
                 spec={settingsMenuSpec}
                 header={<MenuHeader caption={scopeTitle(scope)} />}
+                focusKind="menu:settings"
                 onChoose={choose}
             />
         )
@@ -141,6 +143,7 @@ export function SettingsMenu({ scope }: { scope: Scope }): ReactNode {
         <GridMenu
             spec={globalMenuSpec}
             header={<MenuHeader caption={scopeTitle(scope)} />}
+                focusKind="menu:settings"
             onChoose={choose}
             onKey={onKey}
             intercept={confirm.handleKey}

@@ -126,7 +126,7 @@ export function RunScreen({ session }: { session: RunSession }): ReactNode {
     const legend = ended ? [BACK_LEGEND] : view.phase === "running" ? [ABORT_LEGEND] : []
     const note = runNote(view.phase, view.note)
     return (
-        <Frame
+        <Frame design="smooth"
             title="run"
             subtitle={`${view.project} · ${runDisplay(view.id)}`}
             legend={legend}

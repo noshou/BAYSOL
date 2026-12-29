@@ -45,15 +45,15 @@ import { useTheme } from "./theme.js"
  *
  * @property push - opens `screen` on top of the current one.
  * @property pop - closes the current screen; the one below is shown again, as it was.
- * @property jump - replaces every screen but the first with `screens` (the last one is
- *     shown), for a jump to a place deep in the program. They start with fresh state.
+ * @property goTo - replaces every screen but the first with `screens` (the last one is
+ *     shown), for a move to a place deep in the program. They start with fresh state.
  * @property quit - ends the program.
  * @property depth - how many screens are open (1 for the first).
  */
 export type Nav = {
     push:  (screen: ReactElement) => void
     pop:   () => void
-    jump:  (screens: ReactElement[]) => void
+    goTo:  (screens: ReactElement[]) => void
     quit:  () => void
     depth: number
 }
@@ -89,7 +89,7 @@ export function useScreenActive(): boolean {
  * @param suspended - `true` while nothing may take keys (the terminal is too small to
  *     show a screen); the screens stay mounted.
  * @param navRef - when given, kept at the current [[Nav]], for the code outside the
- *     screens that must move them (the jump list).
+ *     screens that must move them (navigate).
  * @returns the provider; put it around the whole program.
  */
 export function NavProvider(
@@ -104,8 +104,8 @@ export function NavProvider(
     const { columns, rows } = useWindowSize()
     const size = useMemo(() => ({ columns, rows }), [columns, rows])
     const [stack, setStack] = useState<ReactElement[]>([root])
-    // counts the jumps: a screen of a jump never keeps the state of one at its depth
-    const [jumps, setJumps] = useState(0)
+    // counts the moves: a screen of a move never keeps the state of one at its depth
+    const [moves, setMoves] = useState(0)
 
     const push = useCallback((screen: ReactElement) => setStack((s) => [...s, screen]), [])
     // the first screen is never popped
@@ -113,13 +113,13 @@ export function NavProvider(
         () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)),
         []
     )
-    const jump = useCallback((screens: ReactElement[]) => {
-        setJumps((n) => n + 1)
+    const goTo = useCallback((screens: ReactElement[]) => {
+        setMoves((n) => n + 1)
         setStack((s) => [s[0], ...screens])
     }, [])
     const nav = useMemo(
-        () => ({ push, pop, jump, quit: exit, depth: stack.length }),
-        [push, pop, jump, exit, stack.length]
+        () => ({ push, pop, goTo, quit: exit, depth: stack.length }),
+        [push, pop, goTo, exit, stack.length]
     )
 
     if (navRef !== undefined) navRef.current = nav
@@ -129,7 +129,7 @@ export function NavProvider(
         <NavContext.Provider value={nav}>
             {stack.map((screen, i) => (
                 <ActiveContext.Provider
-                    key={i === 0 ? 0 : `${jumps}-${i}`}
+                    key={i === 0 ? 0 : `${moves}-${i}`}
                     value={!suspended && i === stack.length - 1}
                 >
                     <Box
@@ -443,10 +443,10 @@ export const keys = {
     theme:  ctrlKey("t"),
 
     /**
-     * Open the jump list. Most terminals send `^/` as the control code of `_`, which Ink
+     * Open navigate. Most terminals send `^/` as the control code of `_`, which Ink
      * reports as Ctrl and `_`; the legend still shows `^/`.
      */
-    jumpList: ctrlKey("_"),
+    navigate: ctrlKey("_"),
 
     /** Add a non-biological solute. */
     addNonbio:     ctrlKey("n"),
@@ -499,8 +499,8 @@ export const keys = {
     /** Open the list of models (an empty field). */
     openList:  shiftKey("h"),
 
-    /** The setup wizard of the packaged app (main menu; it has no tile). */
-    setup:     shiftKey("a"),
+    /** The setup wizard of the packaged app (on every screen). */
+    setup:     ctrlKey("^"),
 
     /** Reset an unusable file (a landing page). */
     reset:     shiftKey("z"),

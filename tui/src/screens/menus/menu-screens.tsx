@@ -29,10 +29,10 @@ import {
     openFileManager,
     openFolder,
     quarantine,
-    runSetupWizard,
     saveErrorNote,
     UnusableFileError,
 } from "../../core/file-system.js"
+import { hasThirdPartyLicenses } from "../../core/license.js"
 import { formatNumber } from "../../core/terminal.js"
 import { updateNoticeOnStart } from "../../core/update-check.js"
 import {
@@ -70,6 +70,7 @@ import {
     dropBuiltModels,
     hasRuns,
     InvalidNameError,
+    listModels,
     listProjects,
     liveRun,
     type ProjectRef,
@@ -79,17 +80,25 @@ import {
 } from "../../store/projects/projects.js"
 import {
     juliaLauncher,
+    listOpenRuns,
+    listRuns,
     missingComponents,
     newWarmUp,
+    openRows,
     projectReadiness,
-    RunSession,unpackingNotice
+    RunSession,
+    runDisplay,
+    runItems,unpackingNotice,
 } from "../../store/run/run.js"
 import {
     defaultCatalog,
     globalScope,
     loadGlobal,
     loadScope,
+    modelScope,
+    modelStem,
     projectScope,
+    type Scope,
     settingsFile,
 } from "../../store/settings/settings.js"
 import { customFile, readCustomSolutes, setConcUnit } from "../../store/solutes/solutes.js"
@@ -99,7 +108,7 @@ import {
     recipeLoad,
     recipeSave,
 } from "../../store/template/template.js"
-import { useFooterHint } from "../../ui/footer-hint.js"
+import { type Focus, useFocus } from "../../ui/focus.js"
 import { Frame } from "../../ui/frame.js"
 import {
     cursorMoves,
@@ -136,12 +145,12 @@ import {
     useNav,
     useScreenActive,
 } from "../../ui/interaction.js"
-import type { JumpEntry } from "../../ui/jump.js"
+import type { NavigateEntry } from "../../ui/navigate.js"
 import { ErrorText, themes, useTheme } from "../../ui/theme.js"
-import { DataScreen } from "../data/data.js"
-import { ModelScreen } from "../models/models.js"
+import { DataScreen, dataOptions } from "../data/data.js"
+import { ModelScreen, modelOptions } from "../models/models.js"
 import { NotesList } from "../notes/notes.js"
-import { OpenRuns, RunScreen } from "../runs/runs.js"
+import { OpenRuns, RunScreen, rowKey } from "../runs/runs.js"
 import {
     bufferLandingOptions,
     type LandingId,
@@ -164,10 +173,10 @@ import {
     unusableHint,
     useResetFile,
 } from "../settings/settings.js"
-import { CustomSolutesTable, SolutesTable } from "../solutes/solutes.js"
+import { CustomSolutesTable, RecipesTable, SolutesTable } from "../solutes/solutes.js"
 import { HelpScreen } from "./help-screen.js"
 import { LicenseScreen } from "./license-screen.js"
-import { LogsRuns } from "./logs-menu.js"
+import { LogsRun, LogsRuns } from "./logs-menu.js"
 
 // ========================================================================================
 // 1. The buffer landing
@@ -244,7 +253,12 @@ export function BufferLanding({ project }: { project: ProjectRef }): ReactNode {
     const conditions = useMemo(() => readConditionsOrNone(dir), [dir, nav.depth, resets])
     const sigmaText = conditions ? formatNumber(conditions.sigmaPh) : ""
     const options = bufferLandingOptions(n, custom)
-    const cursor = useListCursor(options.length, options.length)
+    const wanted = useFocus("buffer option")
+    const cursor = useListCursor(
+        options.length,
+        options.length,
+        Math.max(0, options.findIndex((o) => o.id === wanted)),
+    )
     const solutes = typeof n === "number" ? n : 0
     const on = options[cursor.index]?.id
     const file = on === "custom" ? customFile(root) : bufferFile(dir)
@@ -457,7 +471,7 @@ export function BufferLanding({ project }: { project: ProjectRef }): ReactNode {
     const modeLegend = { menu: listLegend, load: pickList.legend, save: saveKeys }[mode]
     const legend = confirm.question ? questionLegend(confirm.question) : modeLegend
     return (
-        <Frame
+        <Frame design="smooth"
             title="buffer"
             subtitle={project.id}
             legend={legend}
@@ -605,7 +619,7 @@ function settingsNotice(project: ProjectRef): string | undefined {
  */
 export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
     const nav = useNav()
-    // the jump list puts the open project first, and opens settings in it
+    // navigate puts the open project first, and opens settings in it
     useEffect(() => {
         openProject = project
         return () => {
@@ -770,6 +784,7 @@ export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
         <GridMenu
             spec={projectMenuSpec}
             header={<MenuHeader caption={`project: ${project.id}`} />}
+            focusKind="menu:project"
             onChoose={choose}
             intercept={reuse.handleKey}
             notice={
@@ -866,24 +881,6 @@ export function MainMenu(): ReactNode {
     }, [])
 
     const closeOverlay = useCallback(() => setOverlay(null), [])
-    useFooterHint(`setup (${keys.setup.label})`, useScreenActive())
-
-    // the setup wizard of the packaged app takes the terminal until the user leaves it
-    const setup = useCallback(() => {
-        setNotice(undefined)
-        void suspendTerminal(async () => {
-            const { problem, uninstalled, updating } = runSetupWizard(process.env)
-            // the app is gone, or it is replaced after this program ends: quit
-            if (uninstalled || updating) nav.quit()
-            else if (problem !== undefined) {
-                setNoticeIsError(true)
-                setNotice(problem)
-            }
-        })
-    }, [suspendTerminal, nav])
-    useKeys((press) => {
-        if (press.is(keys.setup)) setup()
-    }, overlay === null)
 
     const choose = useCallback((name: (typeof mainMenuSpec.names)[number]) => {
         setNotice(undefined)
@@ -987,6 +984,7 @@ export function MainMenu(): ReactNode {
         <GridMenu
             spec={mainMenuSpec}
             header={<MenuHeader caption={mainCaption} />}
+            focusKind="menu:main"
             corners={[
                 `warranty: ${keys.showWarranty.label}`,
                 `licenses: ${keys.showLicenses.label}`,
@@ -1001,7 +999,10 @@ export function MainMenu(): ReactNode {
                 if (step.hit) {
                     const topic = step.hit === keys.showWarranty ? "warranty"
                         : step.hit === keys.showConditions ? "conditions" : "licenses"
-                    nav.push(<LicenseScreen topic={topic} />)
+                    if (topic === "licenses" && !hasThirdPartyLicenses()) {
+                        setNoticeIsError(true)
+                        setNotice("the licenses belong to the packaged app")
+                    } else nav.push(<LicenseScreen topic={topic} />)
                 }
                 return step.taken
             }}
@@ -1017,22 +1018,30 @@ export function MainMenu(): ReactNode {
 }
 
 // ========================================================================================
-// The places of the jump list (`^/`)
+// The places of navigate (`^/`)
 // ========================================================================================
 
 /** The project whose menu is open (it is under every screen of the project), if any. */
 let openProject: ProjectRef | undefined
 
+/** The options of the buffer screen that navigate goes to: id and words. */
+const BUFFER_PLACES = [
+    ["buffer", "solutes"],
+    ["custom", "custom solutes"],
+    ["load", "load a recipe"],
+    ["new", "new recipe"],
+    ["save", "save recipe"],
+] as const
+
 /**
- * Every place the jump list ([[JumpList]]) goes to: the main screens, and for each
+ * Every place navigate ([[Navigate]]) goes to: the main screens, and for each
  * project its menu and the screens under it. A project is read from the disk each time
  * the list opens, so a project made or deleted in the meantime is right.
  *
  * @returns the places, the global ones first.
  */
-export function jumpEntries(): JumpEntry[] {
-    const scope = openProject === undefined ? globalScope : projectScope(openProject)
-    const places: JumpEntry[] = [
+export function navigateEntries(): NavigateEntry[] {
+    const places: NavigateEntry[] = [
         { label: "main menu", path: "main", kind: "screen", screens: () => [] },
         {
             label: "help",
@@ -1047,22 +1056,47 @@ export function jumpEntries(): JumpEntry[] {
             screens: () => [<SettingsMenu key="settings" scope={globalScope} />],
         },
     ]
-    // each setting opens its sheet, in the open project, else in the global settings
-    for (const sheet of defaultCatalog().sheets) {
-        for (const group of sheet.groups) {
-            for (const def of group.settings) {
-                places.push({
-                    label: def.name,
-                    path: `settings/${sheet.id}/${group.title}/${def.name}`,
-                    kind: "setting",
-                    screens: () => [
-                        <SettingsMenu key="settings" scope={scope} />,
-                        <SettingsSheet key="sheet" scope={scope} sheetId={sheet.id} />,
-                    ],
-                })
+    // each setting opens its sheet on its group, with the cursor on its row
+    const settingPlaces = (
+        scope: Scope,
+        label: (name: string) => string,
+        path: string,
+        screens: () => ReactElement[],
+    ): void => {
+        for (const sheet of defaultCatalog().sheets) {
+            for (const group of sheet.groups) {
+                for (const def of group.settings) {
+                    places.push({
+                        label: label(def.name),
+                        path: `${path}/settings/${sheet.id}/${group.title}/${def.name}`,
+                        kind: "setting",
+                        screens: () => [
+                            ...screens(),
+                            <SettingsMenu key="settings" scope={scope} />,
+                            <SettingsSheet key="sheet" scope={scope} sheetId={sheet.id} />,
+                        ],
+                        focus: [
+                            { kind: "menu:settings", name: sheet.id },
+                            { kind: "setting", name: def.name },
+                        ],
+                    })
+                }
             }
         }
     }
+    settingPlaces(globalScope, (name) => name, "main", () => [])
+    // the two tables of the global settings
+    const library = (label: string, id: string, table: () => ReactElement): void => {
+        places.push({
+            label,
+            path: `main/settings/${id}`,
+            kind: "settings",
+            screens: () => [<SettingsMenu key="settings" scope={globalScope} />, table()],
+            focus: [{ kind: "menu:settings", name: id }],
+        })
+    }
+    library("recipes", "recipes", () => <RecipesTable key="recipes" />)
+    library("custom solutes", "solutes", () => <CustomSolutesTable key="custom" />)
     const ids = listProjects(projectsDir())
     // the open project first: a tie in the ranking keeps this order
     if (openProject !== undefined && ids.includes(openProject.id)) {
@@ -1072,29 +1106,115 @@ export function jumpEntries(): JumpEntry[] {
     for (const id of ids) {
         const project: ProjectRef = { id, dir: join(projectsDir(), id) }
         const menu = () => <ProjectMenu key="project" project={project} />
-        const under = (name: string, screen: () => ReactElement, kind = "screen") =>
+        // a place under the project: every label starts with the project, so its name
+        // alone lists everything that the project holds
+        const under = (
+            what: string,
+            name: string,
+            kind: string,
+            screens: () => ReactElement[],
+            focus: Focus[] = [],
+        ): void => {
+            // the option of the project menu that leads there
+            const option = name.split("/")[0] ?? ""
             places.push({
-                label: `${id} ${name}`,
+                label: `${id} ${what}`,
                 path: `projects/${id}/${name}`,
                 kind,
-                screens: () => [menu(), screen()],
+                screens: () => [menu(), ...screens()],
+                focus: [{ kind: "menu:project", name: option }, ...focus],
             })
+        }
         places.push({
             label: `project ${id}`,
             path: `projects/${id}`,
             kind: "project",
             screens: () => [menu()],
         })
-        under("models", () => <ModelScreen key="models" project={project} />)
-        under("buffer", () => <BufferLanding key="buffer" project={project} />)
+        // the project's own settings
         under(
             "settings",
-            () => <SettingsMenu key="settings" scope={projectScope(project)} />,
-            "settings"
+            "settings",
+            "settings",
+            () => [<SettingsMenu key="settings" scope={projectScope(project)} />],
         )
-        under("data", () => <DataScreen key="data" project={project} />)
-        if (hasRuns(project.dir))
-            under("logs", () => <LogsRuns key="logs" project={project} />)
+        // models: the screen, its options, each model (the current one) and its settings
+        const models = () => <ModelScreen key="models" project={project} />
+        under("models", "models", "screen", () => [models()])
+        for (const o of modelOptions)
+            under(`models ${o.label}`, `models/${o.id}`, "model", () => [models()], [
+                { kind: "model option", name: o.id },
+            ])
+        for (const file of listModels(project.dir)) {
+            const stem = modelStem(file)
+            under(`model ${stem}`, `models/${stem}`, "model", () => [models()], [
+                { kind: "model", name: file },
+            ])
+            under(
+                `model ${stem} settings`,
+                `models/${stem}/settings`,
+                "settings",
+                () => [
+                    models(),
+                    <SettingsMenu key="mset" scope={modelScope(project, stem)} />,
+                ],
+                [{ kind: "model", name: file }],
+            )
+        }
+        // the buffer and its recipes
+        const buffer = () => <BufferLanding key="buffer" project={project} />
+        under("buffer", "buffer", "screen", () => [buffer()])
+        for (const [option, label] of BUFFER_PLACES)
+            under(`buffer ${label}`, `buffer/${option}`, "buffer", () => [buffer()], [
+                { kind: "buffer option", name: option },
+            ])
+        settingPlaces(
+            projectScope(project),
+            (name) => `${id} ${name}`,
+            `projects/${id}`,
+            () => [menu()],
+        )
+        // the data
+        const data = () => <DataScreen key="data" project={project} />
+        under("data", "data", "screen", () => [data()])
+        for (const o of dataOptions)
+            under(`data ${o.label}`, `data/${o.id}`, "data", () => [data()], [
+                { kind: "data option", name: o.id },
+            ])
+        if (!hasRuns(project.dir)) continue
+        // the runs: the list, each run, what each run offers, and the results and plots
+        const logs = () => <LogsRuns key="logs" project={project} />
+        under("logs", "logs", "screen", () => [logs()])
+        for (const run of listRuns(project.dir)) {
+            const stamp = runDisplay(run.id)
+            under(`logs run ${stamp}`, `logs/${run.id}`, "run", () => [logs()], [
+                { kind: "run", name: run.id },
+            ])
+            for (const item of runItems)
+                under(
+                    `logs run ${stamp} ${item.label}`,
+                    `logs/${run.id}/${item.label}`,
+                    "run",
+                    () => [logs(), <LogsRun key="run" project={project} run={run} />],
+                    [
+                        { kind: "run", name: run.id },
+                        { kind: "run option", name: item.label },
+                    ],
+                )
+        }
+        const open = () => <OpenRuns key="open" project={project} />
+        under("open runs results plots", "open/runs", "screen", () => [open()])
+        for (const row of openRows(listOpenRuns(project.dir))) {
+            if (row.kind === "run" && row.run.models.length > 0) continue
+            const model = row.kind === "run" ? "" : row.model.name
+            under(
+                `results plots ${runDisplay(row.run.id)} ${model}`.trim(),
+                `open/runs/${row.run.id}/${model}`.replace(/\/$/, ""),
+                "results",
+                () => [open()],
+                [{ kind: "open row", name: rowKey(row) }],
+            )
+        }
     }
     return places
 }

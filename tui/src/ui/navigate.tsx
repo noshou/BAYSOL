@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The jump list: one popup, opened with `^/` on every screen, that goes to any place of
+// Navigate: one popup, opened with `^/` on every screen, that goes to any place of
 // the program. The user types; the list narrows with the shared matcher ([[rankMatches]]).
 
 import { Box, Text } from "ink"
 import { type ReactElement, type ReactNode, useMemo, useState } from "react"
 import { padWidth, truncate } from "../core/terminal.js"
+import { type Focus, setFocus } from "./focus.js"
 import { answerOf, unsavedChanges } from "./input.js"
 import {
     CursorList,
@@ -20,7 +21,7 @@ import { TextField, useTextBuffer } from "./text/text.js"
 import { Bright, Panel, useTheme } from "./theme.js"
 
 /**
- * One place the jump list can go to.
+ * One place navigate can go to.
  *
  * @property label - the name shown (`project demo`, `settings`).
  * @property path - where the place is, read like a path (`projects/demo/settings`); it
@@ -28,12 +29,15 @@ import { Bright, Panel, useTheme } from "./theme.js"
  * @property kind - a short word shown muted after the name (`project`, `setting`).
  * @property screens - the screens to open above the first one, from the lowest; the last
  *     is shown. `ctrl+x` then goes to the one below, as usual.
+ * @property focus - the row to select on each of those screens (see [[useFocus]]), so the
+ *     cursor is on the thing that was found, not on the first row.
  */
-export type JumpEntry = {
+export type NavigateEntry = {
     label: string
     path: string
     kind: string
     screens: () => ReactElement[]
+    focus?: readonly Focus[]
 }
 
 /** The rows of the popup that are not list entries: border, key row and the input row. */
@@ -46,38 +50,42 @@ const maxRows = 12
  * The popup: an input over a list of the places that match it.
  *
  * @param props.entries - every place, the ones to show first first (ties keep this order).
- * @param props.onJump - called with the screens of the place that Enter took.
- * @param props.onClose - called when the popup is left (Esc, or the jump key again).
+ * @param props.onGo - called with the screens of the place that Enter took.
+ * @param props.onClose - called when the popup is left (Esc, or the key again).
  * @returns the popup box, to be placed over the screen.
  */
-export function JumpList(props: {
-    entries: readonly JumpEntry[]
-    onJump: (screens: ReactElement[]) => void
+export function Navigate(props: {
+    entries: readonly NavigateEntry[]
+    onGo: (screens: ReactElement[]) => void
     onClose: () => void
 }): ReactNode {
     return (
         <Bright>
-            <JumpPopup {...props} />
+            <NavigatePopup {...props} />
         </Bright>
     )
 }
 
 /** The popup itself, read under [[Bright]]. */
-function JumpPopup({
+function NavigatePopup({
     entries,
-    onJump,
+    onGo,
     onClose,
 }: {
-    entries: readonly JumpEntry[]
-    onJump: (screens: ReactElement[]) => void
+    entries: readonly NavigateEntry[]
+    onGo: (screens: ReactElement[]) => void
     onClose: () => void
 }): ReactNode {
     const theme = useTheme()
     const { columns, rows } = useTerminalSize()
     const input = useTextBuffer()
     // the entry waiting for the answer to "discard the unsaved changes?"
-    const [asking, setAsking] = useState<{ entry: JumpEntry; changes: number }>()
+    const [asking, setAsking] = useState<{ entry: NavigateEntry; changes: number }>()
     const query = input.buffer.text
+    const go = (entry: NavigateEntry): void => {
+        setFocus(entry.focus)
+        onGo(entry.screens())
+    }
     const found = useMemo(
         () => rankMatches(entries, query, (e) => `${e.label} ${e.path} ${e.kind}`),
         [entries, query]
@@ -94,15 +102,15 @@ function JumpPopup({
         if (asking !== undefined) {
             const answer = answerOf(press, false)
             if (answer === "no") setAsking(undefined)
-            else if (answer === "yes") onJump(asking.entry.screens())
+            else if (answer === "yes") go(asking.entry)
             return
         }
-        if (press.is(keys.escape) || press.is(keys.jumpList)) onClose()
+        if (press.is(keys.escape) || press.is(keys.navigate)) onClose()
         else if (press.is(keys.enter)) {
             const entry = found[cursor.index]
             if (entry === undefined) return
             const changes = unsavedChanges()
-            if (changes === 0) onJump(entry.screens())
+            if (changes === 0) go(entry)
             else setAsking({ entry, changes })
         } else if (press.is(keys.up)) cursor.move(-1)
         else if (press.is(keys.down)) cursor.move(1)
@@ -115,7 +123,7 @@ function JumpPopup({
         <Panel flexDirection="column" paddingX={1} width={width}>
             <Box justifyContent="center">
                 <Text color={theme.mt}>
-                    jump: {keys.enter.label}   close: {keys.escape.label}
+                    find: {keys.enter.label}   close: {keys.escape.label}
                 </Text>
             </Box>
             <Box columnGap={1}>

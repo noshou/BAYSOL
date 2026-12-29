@@ -12,4 +12,5 @@ export {
 export {
     ModelScreen,
     modelFacts,
+    modelOptions,
 } from "./screen.js"

@@ -5,11 +5,16 @@
 
 const ROOT = normpath(joinpath(@__DIR__, "..", ".."))
 const WIZARD_LOGO = joinpath(ROOT, "setup-wizard", "assets", "wizard-logo.txt")
+const WIZARD_LOGO_PLAIN =
+    joinpath(ROOT, "setup-wizard", "assets", "wizard-logo-plain.txt")
 const TUI_DIRS = ("logo", "menu-options", "menu-arrows")
 
-"Every asset: name (the file without `.txt`) => path, the wizard icon first."
+"Every asset: name (the file without `.txt`) => path, the wizard icons first."
 function assetFiles()
-    files = Pair{String,String}["wizard-logo"=>WIZARD_LOGO]
+    files = Pair{String,String}[
+        "wizard-logo"=>WIZARD_LOGO,
+        "wizard-logo-plain"=>WIZARD_LOGO_PLAIN,
+    ]
     for dir in TUI_DIRS
         folder = joinpath(ROOT, "tui", "assets", dir)
         for file in sort(readdir(folder))

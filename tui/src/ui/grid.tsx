@@ -22,6 +22,7 @@ import {
 } from "react"
 import { readAssetText } from "../core/environment.js"
 import { displayWidth, padWidth } from "../core/terminal.js"
+import { useFocus } from "./focus.js"
 import {
     arrowKeys,
     type Hotkey,
@@ -793,6 +794,8 @@ export type TaskbarItem = { label: string; key: Hotkey; onPress: () => void }
  * @property noticeIsError - the notice is a problem, drawn on the error background
  *     (true when left out); `false` for plain information.
  * @property overlayLegend - the keys of the open overlay, shown in place of the move hint.
+ * @property focusKind - the list of this menu for navigate (`useFocus`): the cursor
+ *     starts on the option it chose.
  * @property overlay - a prompt or dropdown over the grid. While one is given the menu
  *     takes no keys: the overlay listens.
  */
@@ -810,6 +813,7 @@ type GridMenuProps<N extends MenuOptions> = {
     noticeIsError?: boolean
     overlay?:  ReactNode
     overlayLegend?: LegendItem[]
+    focusKind?: string
 }
 
 /**
@@ -838,7 +842,10 @@ export function GridMenu<N extends MenuOptions>(props: GridMenuProps<N>): ReactN
     } = props
     const theme = useTheme()
     const nav = useNav()
-    const [selected, setSelected] = useState<N>(spec.names[0])
+    const wanted = useFocus(props.focusKind ?? "")
+    const [selected, setSelected] = useState<N>(
+        () => spec.names.find((n) => n === wanted) ?? spec.names[0],
+    )
     const [pending, setPending] = useState<N | null>(null)
     const legendText = typeof legend === "function" ? legend(selected) : legend
 

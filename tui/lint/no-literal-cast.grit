@@ -1,0 +1,16 @@
+language js
+
+// `{ ... } as T` and `[ ... ] as T` tell the checker that a literal has every property of
+// `T`, and it cannot say when one is missing. Type the variable (`const x: T = { ... }`) or
+// use `satisfies T`; `as const` is allowed.
+or {
+    `{ $body } as $type`,
+    `[$items] as $type`
+} where {
+    $type <: not r"const",
+    register_diagnostic(
+        span = $type,
+        message = "A cast of a literal hides a missing property; use `: T` or `satisfies T`.",
+        severity = "warn"
+    )
+}

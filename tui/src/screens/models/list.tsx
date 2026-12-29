@@ -257,7 +257,7 @@ export function ModelsScreen({
                 ? pickingNote
                 : note
     return (
-        <Frame
+        <Frame design="smooth"
             title="models"
             subtitle={project.id}
             legend={legend}

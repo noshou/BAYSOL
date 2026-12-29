@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The one matcher of every type-to-find list: the jump list, the pagers and the sheet
+// The one matcher of every type-to-find list: navigate, the pagers and the sheet
 // viewer. A line matches when each word of the query matches it. A word matches in four
 // ways, best first: `exact` (a whole word of the text), `prefix` (the start of a word
 // of the text), `contains` (anywhere in the text) and `fuzzy`. The first three are the
@@ -66,6 +66,89 @@ export function typoLimit(word: string): number {
     return Math.floor(word.length / 4)
 }
 
+/**
+ * The Greek letters: the lower case symbol, its name, and the Latin letters that it looks
+ * like (the first) or sounds like. A query word of any of them finds the symbol and the
+ * name, so `rho`, `p`, `r` and the symbol all find `ρ`.
+ */
+const GREEK: Record<string, readonly [name: string, ...letters: string[]]> = {
+    α: ["alpha", "a"],
+    β: ["beta", "b"],
+    γ: ["gamma", "y", "g"],
+    δ: ["delta", "d"],
+    ε: ["epsilon", "e"],
+    ζ: ["zeta", "z"],
+    η: ["eta", "n", "e", "h"],
+    θ: ["theta", "o", "th"],
+    ι: ["iota", "i"],
+    κ: ["kappa", "k"],
+    λ: ["lambda", "l"],
+    μ: ["mu", "u", "m"],
+    ν: ["nu", "n", "v"],
+    ξ: ["xi", "x", "ks"],
+    ο: ["omicron", "o"],
+    π: ["pi", "n", "p"],
+    ρ: ["rho", "p", "r"],
+    σ: ["sigma", "s"],
+    τ: ["tau", "t"],
+    υ: ["upsilon", "u", "y"],
+    φ: ["phi", "f", "ph"],
+    χ: ["chi", "x", "ch"],
+    ψ: ["psi", "y", "ps"],
+    ω: ["omega", "w", "o"],
+}
+
+/** Signs of the science texts and the words that find them. */
+const SIGNS: Record<string, string> = {
+    "\u00c5": " angstrom ",
+    "\u212b": " angstrom ",
+    "°": " degree deg ",
+    "±": " plusminus pm ",
+    "×": " times x ",
+    "∞": " infinity ",
+    "≤": " le ",
+    "≥": " ge ",
+    "≈": " approx ",
+    "→": " to ",
+}
+
+/** The text in a form that can be searched: no accent, lower case, subscripts as digits. */
+function plain(text: string): string {
+    // the signs first: `Å` would lose its ring in the decomposition
+    const signs = text.replace(/[\u00c5\u212b°±×∞≤≥≈→]/gu, (c) => SIGNS[c] ?? c)
+    return signs
+        .normalize("NFKD")
+        .replace(/\p{M}/gu, "")
+        .toLowerCase()
+        .replace(/ς/gu, "σ")
+}
+
+/**
+ * A text of the program as it is searched. A Greek letter in it adds its name, in place
+ * and again as a word, and the Latin letters it looks like (`ρₑ` adds `rhoe`, `rho`, `r`,
+ * `p`), so a query in any of the forms finds it. Accents go, subscripts and superscripts
+ * become digits and letters (`c₁` is `c1`), and the case is ignored.
+ *
+ * @param text - a text of the program.
+ * @returns the text to search.
+ */
+function foldText(text: string): string {
+    const lower = plain(text)
+    if (!/[α-ω]/u.test(lower)) return lower
+    const letters = new Set<string>()
+    const row = (c: string) => GREEK[c] ?? [c]
+    const spelled = lower.replace(/[α-ω]/gu, (c) => row(c)[0] as string)
+    // glued with the next letters: `pe` for `ρₑ`; each letter alone: `r`, `p`
+    const look = lower.replace(/[α-ω]/gu, (c) => row(c)[1] ?? c)
+    for (const c of lower) for (const x of GREEK[c] ?? []) letters.add(x)
+    return `${lower} ${spelled} ${look} ${[...letters].join(" ")}`
+}
+
+/** What the user typed, as it is matched: like [[foldText]], a Greek letter is its name. */
+function foldQuery(query: string): string {
+    return plain(query).replace(/[α-ω]/gu, (c) => GREEK[c]?.[0] ?? c)
+}
+
 /** The words of a text: runs of letters and digits, lower case. */
 function wordsOf(text: string): string[] {
     return text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w !== "")
@@ -111,10 +194,10 @@ function fuzzyScores(word: string, texts: readonly string[]): (number | undefine
  *     An empty query matches every text as `exact` with cost 0.
  */
 function matchTexts(query: string, texts: readonly string[]): (Match | null)[] {
-    const words = wordsOf(query)
+    const words = wordsOf(foldQuery(query))
     if (words.length === 0) return texts.map(() => ({ kind: "exact", fuzzy: 0, cost: 0 }))
-    const lowers = texts.map((t) => t.toLowerCase())
-    const tokens = texts.map((t) => wordsOf(t))
+    const lowers = texts.map(foldText)
+    const tokens = lowers.map(wordsOf)
     const results: (Match | null)[] = texts.map(() => ({
         kind: "exact",
         fuzzy: 0,
@@ -172,9 +255,9 @@ export function matchText(query: string, text: string): Match | null {
  * @returns `true` for a correct match, `false` for a typo match or none.
  */
 export function containsMatch(query: string, text: string): boolean {
-    const words = wordsOf(query)
-    const lower = text.toLowerCase()
-    const tokens = wordsOf(text)
+    const words = wordsOf(foldQuery(query))
+    const lower = foldText(text)
+    const tokens = wordsOf(lower)
     return words.every((w) => correctMatch(w, lower, tokens) !== null)
 }
 

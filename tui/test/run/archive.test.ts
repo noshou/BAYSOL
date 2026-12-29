@@ -586,7 +586,7 @@ test("a rebuilt workbook is a proper zip: [Content_Types].xml first", async () =
 function localEntries(
     zip: Buffer,
 ): { name: string; method: number; crc: number; data: Buffer }[] {
-    const out = []
+    const out: { name: string; method: number; crc: number; data: Buffer }[] = []
     let at = 0
     while (zip.readUInt32LE(at) === 0x04034b50) {
         const flags = zip.readUInt16LE(at + 6)

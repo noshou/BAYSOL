@@ -234,8 +234,8 @@ export class SixelPainter {
         this.original = original
         const self = this
         this.stream.write = function (this: unknown, ...args: unknown[]): boolean {
-            if (!self.writing) args = self.beside(args)
-            return (original as (...a: unknown[]) => boolean).apply(self.stream, args)
+            const passed = self.writing ? args : self.beside(args)
+            return (original as (...a: unknown[]) => boolean).apply(self.stream, passed)
         } as WriteFn
     }
 

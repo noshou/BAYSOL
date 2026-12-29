@@ -6,4 +6,4 @@
 
 export { DataImportScreen } from "./import.js"
 
-export { DataScreen, energyText, referenceFacts } from "./screen.js"
+export { DataScreen, dataOptions, energyText, referenceFacts } from "./screen.js"

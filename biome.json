@@ -1,6 +1,12 @@
 {
     "$schema": "https://biomejs.dev/schemas/2.6.4/schema.json",
-    "plugins": ["./tui/lint/no-double-cast.grit"],
+    "plugins": [
+        "./tui/lint/no-double-cast.grit",
+        "./tui/lint/no-enum.grit",
+        "./tui/lint/no-literal-cast.grit",
+        "./tui/lint/no-ts-directive.grit",
+        "./tui/lint/no-raw-key-compare.grit"
+    ],
     "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
     "files": {
         "includes": ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts", "!**/node_modules", "!docs/build"]
@@ -10,7 +16,11 @@
         "enabled": true,
         "rules": {
             "preset": "recommended",
-            "style": { "useNamingConvention": {
+            "suspicious": { "noExplicitAny": "error", "noConsole": "off", "noImplicitAnyLet": "error", "noEvolvingTypes": "error" },
+            "style": { "noRestrictedImports": { "level": "error", "options": { "paths": {
+                "frizbee": "Search through tui/src/ui/match.ts (rankMatches, matchText), the one matcher.",
+                "ink": { "importNames": ["useInput"], "message": "Read keys with useKeys and keys.* from ui/interaction.tsx." }
+            } } }, "noNonNullAssertion": "error", "noParameterAssign": "error", "useConsistentArrayType": { "level": "error", "options": { "syntax": "shorthand" } }, "useNamingConvention": {
                     "level": "error",
                     "options": {
                         "strictCase": false,
@@ -28,5 +38,15 @@
                     }
                 } }
         }
-    }
+    },
+    "overrides": [
+        {
+            "includes": ["tui/src/ui/match.ts", "tui/test/ui/match.test.ts"],
+            "linter": { "rules": { "style": { "noRestrictedImports": "off" } } }
+        },
+        {
+            "includes": ["tui/src/ui/interaction.tsx", "tui/test/**"],
+            "linter": { "rules": { "style": { "noRestrictedImports": "off" } } }
+        }
+    ]
 }

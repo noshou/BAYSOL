@@ -4,13 +4,13 @@ import { Box, Text, useApp, useWindowSize } from "ink"
 import { type ReactNode, useMemo, useRef, useState } from "react"
 import { CLOCK_MAX_CELLS, useClock } from "./core/clock.js"
 import { appDir } from "./core/environment.js"
+import { runSetupWizard } from "./core/file-system.js"
 import { displayWidth } from "./core/terminal.js"
-import { jumpEntries, MainMenu } from "./screens/menus/menus.js"
+import { MainMenu, navigateEntries } from "./screens/menus/menus.js"
 import { SheetViewerScreen } from "./screens/viewer/viewer.js"
 import { readThemeName, writeThemeName } from "./store/colour/colour.js"
 import { hasActiveRuns, quitAll } from "./store/run/run.js"
-import { FooterHintContext } from "./ui/footer-hint.js"
-import { ThemePicker } from "./ui/input.js"
+import { answerOf, ThemePicker, unsavedChanges } from "./ui/input.js"
 import {
     keys,
     minColumns,
@@ -19,10 +19,12 @@ import {
     NavProvider,
     useKeys,
 } from "./ui/interaction.js"
-import { JumpList } from "./ui/jump.js"
+import { Navigate } from "./ui/navigate.js"
 import {
     defaultTheme,
     Logo,
+    logoText,
+    Panel,
     type Theme,
     ThemeContext,
     themeByName,
@@ -46,44 +48,75 @@ function ClockText({ theme }: { theme: Theme }): ReactNode {
     return <Text color={theme.mt}>{useClock()}</Text>
 }
 
+/** The question before setup, when screens hold unsaved changes (setup can end the app). */
+function setupQuestion(changes: number): string {
+    const plural = changes === 1 ? "" : "s"
+    return (
+        `setup can end the program: ${changes} unsaved change${plural} would be lost. ` +
+        `${keys.enter.label} go on   ${keys.escape.label} keep`
+    )
+}
+
+/** The emoji after the setup item and after navigate item (two cells each). */
+const SETUP_EMOJI = "⚙️"
+const WAYFINDER_EMOJI = "🧭"
+
+/** The small bar between two items of the last row (one cell). */
+const DIVIDER = "▏"
+
+/** The small bar between two items of the last row. */
+function Bar({ theme }: { theme: Theme }): ReactNode {
+    return <Text color={theme.mt}>{DIVIDER}</Text>
+}
+
+/** The columns between two items of the last row. */
+const ITEM_GAP = 3
+
 /**
- * The last row of the screen: the hint at the left, `theme (^t): <name>` and the logo,
- * and at the right end the live clock ([[CLOCK_MAX_CELLS]] cells, fixed width, one
- * space of gap). The clock is dropped, never the theme switcher, when the row is too
- * narrow for the hint, the switcher and the clock. The row ends one column short
- * (`paddingRight`), so no glyph, a two-cell emoji above all, ever sits in the
- * bottom-right cell of the terminal (a wide glyph there is a weak spot of some
- * terminals); that cell stays a plain space in the theme background.
+ * The last row of the screen. At the left, the three things that work on every screen:
+ * `setup (^^)`, `navigate (^/)` and `theme (^t): <name>`, in this order, with a small bar
+ * (`DIVIDER`) between two of them and `ITEM_GAP` columns from one to the next. At the
+ * right end, the logo and the live clock ([[CLOCK_MAX_CELLS]] cells, fixed width, one
+ * space of gap). The clock is dropped, never the three items, when the
+ * row is too narrow. The row ends one column short (`paddingRight`), so no glyph, a
+ * two-cell emoji above all, ever sits in the bottom-right cell of the terminal (a wide
+ * glyph there is a weak spot of some terminals); that cell stays a plain space in the
+ * theme background.
  *
  * @param props.theme - the theme in use.
- * @param props.hint - a hint of the screen on top, shown at the left end.
  * @param props.columns - the terminal width, to decide whether the clock fits; no clock
  *     when absent.
  * @returns the row.
  */
 export function ThemeLine({
     theme,
-    hint,
     columns,
 }: {
     theme: Theme
-    hint?: string
     columns?: number
 }): ReactNode {
-    const switcher = `theme (${keys.theme.label}): ${theme.nm}`
-    const jump = `jump (${keys.jumpList.label})`
-    // paddings 2, hint, gap, switcher, gap, logo 2, gap, clock
-    const needed =
-        2 + displayWidth(hint ?? "") + 1 + displayWidth(switcher) + 3 + 1 + CLOCK_MAX_CELLS
+    // the theme comes last: its name changes in width, and nothing may move after it
+    const items = [
+        `setup (${keys.setup.label}) ${SETUP_EMOJI}`,
+        `navigate (${keys.navigate.label}) ${WAYFINDER_EMOJI}`,
+        `theme (${keys.theme.label}) ${logoText(theme.lg)} ${theme.nm}`,
+    ]
+    const texts = items.reduce((n, t) => n + displayWidth(t), 0)
+    const left = texts + ITEM_GAP * (items.length - 1)
+    // paddings 2, the items, a gap, the logo 2, a gap, the clock
+    const needed = 2 + left + 1 + 2 + 1 + CLOCK_MAX_CELLS
     const clock = columns !== undefined && columns >= needed
-    // the jump hint comes last: it is shown only when the clock and its gap also fit
-    const jumpHint = clock && columns >= needed + displayWidth(jump) + 1
     return (
         <Box flexGrow={1} justifyContent="space-between" paddingLeft={1} paddingRight={1}>
-            <Text color={theme.mt}>{hint ?? ""}</Text>
+            <Box columnGap={(ITEM_GAP - displayWidth(DIVIDER)) / 2}>
+                {items.flatMap((t, i) => [
+                    ...(i === 0 ? [] : [<Bar key={`bar${t}`} theme={theme} />]),
+                    <Text key={t} color={theme.mt}>
+                        {t}
+                    </Text>,
+                ])}
+            </Box>
             <Box columnGap={1}>
-                {jumpHint ? <Text color={theme.mt}>{jump}</Text> : null}
-                <Text color={theme.mt}>{switcher}</Text>
                 <Logo theme={theme} />
                 {clock ? <ClockText theme={theme} /> : null}
             </Box>
@@ -106,20 +139,51 @@ export function ThemeLine({
 export function App({ viewFile }: { viewFile?: string }): ReactNode {
     const [theme, setTheme] = useState<Theme>(savedTheme)
     const [picking, setPicking] = useState(false)
-    const [jumping, setJumping] = useState(false)
-    // the navigation lives inside `NavProvider`; the jump list reaches it through this ref
+    const [finding, setFinding] = useState(false)
+    // the navigation lives inside `NavProvider`; navigate reaches it through this ref
     const nav = useRef<Nav>(null)
-    const places = useMemo(() => (jumping ? jumpEntries() : []), [jumping])
-    const [hint, setHint] = useState<string>()
-    const { exit } = useApp()
+    const places = useMemo(() => (finding ? navigateEntries() : []), [finding])
+    // setup: the question about unsaved changes, and the problem the wizard could not start
+    const [settingUp, setSettingUp] = useState<{ changes: number }>()
+    const [setupProblem, setSetupProblem] = useState<string>()
+    const { exit, suspendTerminal } = useApp()
     const { columns, rows } = useWindowSize()
     const tooSmall = columns < minColumns || rows < minRows
 
-    // `^t` opens the picker; while it is open the picker is the only thing that listens
+    // the setup wizard of the packaged app takes the terminal until the user leaves it; it
+    // may end this program (an uninstall, an update), so unsaved changes are asked about
+    const runSetup = () => {
+        setSettingUp(undefined)
+        void suspendTerminal(async () => {
+            const { problem, uninstalled, updating } = runSetupWizard(process.env)
+            // the app is gone, or it is replaced after this program ends: quit
+            if (uninstalled || updating) nav.current?.quit()
+            else if (problem !== undefined) setSetupProblem(problem)
+        })
+    }
+
+    // `^t` opens the picker, `^/` navigate, `^^` the setup wizard; while one of the
+    // popups is open it is the only thing that listens
+    const asking = settingUp !== undefined || setupProblem !== undefined
+    const popup = picking || finding || asking
     useKeys((press) => {
         if (press.is(keys.theme)) setPicking(true)
-        else if (press.is(keys.jumpList) && !hasActiveRuns()) setJumping(true)
-    }, !picking && !jumping)
+        else if (press.is(keys.navigate) && !hasActiveRuns()) setFinding(true)
+        else if (press.is(keys.setup) && !hasActiveRuns()) {
+            const changes = unsavedChanges()
+            if (changes === 0) runSetup()
+            else setSettingUp({ changes })
+        }
+    }, !popup)
+
+    // the question and the problem of the setup wizard
+    useKeys((press) => {
+        if (settingUp !== undefined) {
+            const answer = answerOf(press, false)
+            if (answer === "yes") runSetup()
+            else if (answer === "no") setSettingUp(undefined)
+        } else if (press.is(keys.enter) || press.is(keys.escape)) setSetupProblem(undefined)
+    }, settingUp !== undefined || setupProblem !== undefined)
 
     // ^c and ^d (with `q` in the main menu the only exits; Esc never quits). While
     // a run is going the first press only stops the run (its Julia stopped, its status
@@ -151,7 +215,6 @@ export function App({ viewFile }: { viewFile?: string }): ReactNode {
 
     return (
         <ThemeContext.Provider value={theme}>
-            <FooterHintContext.Provider value={setHint}>
             <Box
                 width={columns}
                 height={rows}
@@ -173,14 +236,14 @@ export function App({ viewFile }: { viewFile?: string }): ReactNode {
                                 <SheetViewerScreen workbookPath={viewFile} />
                             )
                         }
-                        suspended={tooSmall || picking || jumping}
+                        suspended={tooSmall || popup}
                         navRef={nav}
                     />
                 </Box>
                 <Box display={tooSmall ? "none" : "flex"}>
-                    <ThemeLine theme={theme} hint={hint} columns={columns} />
+                    <ThemeLine theme={theme} columns={columns} />
                 </Box>
-                {jumping && !tooSmall ? (
+                {finding && !tooSmall ? (
                     <Box
                         position="absolute"
                         width={columns}
@@ -188,14 +251,31 @@ export function App({ viewFile }: { viewFile?: string }): ReactNode {
                         alignItems="center"
                         justifyContent="center"
                     >
-                        <JumpList
+                        <Navigate
                             entries={places}
-                            onJump={(screens) => {
-                                nav.current?.jump(screens)
-                                setJumping(false)
+                            onGo={(screens) => {
+                                nav.current?.goTo(screens)
+                                setFinding(false)
                             }}
-                            onClose={() => setJumping(false)}
+                            onClose={() => setFinding(false)}
                         />
+                    </Box>
+                ) : null}
+                {asking && !tooSmall ? (
+                    <Box
+                        position="absolute"
+                        width={columns}
+                        height={rows}
+                        alignItems="center"
+                        justifyContent="center"
+                    >
+                        <Panel paddingX={1}>
+                            <Text color={settingUp === undefined ? theme.er : theme.fg}>
+                                {settingUp === undefined
+                                    ? setupProblem
+                                    : setupQuestion(settingUp.changes)}
+                            </Text>
+                        </Panel>
                     </Box>
                 ) : null}
                 {picking && !tooSmall ? (
@@ -214,7 +294,6 @@ export function App({ viewFile }: { viewFile?: string }): ReactNode {
                     </Box>
                 ) : null}
             </Box>
-            </FooterHintContext.Provider>
         </ThemeContext.Provider>
     )
 }

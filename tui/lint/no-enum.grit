@@ -1,0 +1,11 @@
+language js
+
+// A TypeScript `enum` makes a runtime object and numbers that anything can pass.
+// Use a union of string literals: `type Mode = "menu" | "path"`.
+`enum $name { $body }` where {
+    register_diagnostic(
+        span = $name,
+        message = "Do not use `enum`; use a union of string literals.",
+        severity = "error"
+    )
+}

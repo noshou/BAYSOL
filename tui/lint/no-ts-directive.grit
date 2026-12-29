@@ -1,0 +1,12 @@
+language js
+
+// `// @ts-ignore` and `// @ts-nocheck` switch the checker off with no check that the
+// error is still there. Fix the type, or use `@ts-expect-error` with the reason.
+`$x` where {
+    $x <: r".*@ts-(ignore|nocheck).*",
+    register_diagnostic(
+        span = $x,
+        message = "Do not use @ts-ignore or @ts-nocheck; fix the type or use @ts-expect-error.",
+        severity = "error"
+    )
+}

@@ -19,6 +19,7 @@ The short version of the same steps is in the first guide of the main README.
 - Files on disk, with examples
 - Two copies at once
 - If something goes wrong
+- Rules for the code (lint)
 - For contributors: see the internals page
 
 ## Install and start
@@ -26,8 +27,8 @@ The short version of the same steps is in the first guide of the main README.
 **The packaged app** (a bundle with its own Julia, Node and a precompiled BAYSOL, made by `bysl pkg`) starts with its
 launcher, `baysol`. The launcher sets `BAYSOL_BUNDLE` (the folder of the app) and, from `install.json` in the per-user
 config folder, `BAYSOL_HOME`, `BAYSOL_CACHE` and `BAYSOL_THREADS` (a variable you set yourself wins). On the first start
-(no `install.json`, a terminal) it opens the **setup wizard**; later `baysol setup` opens it, and so does `shift+a` on
-the main menu. The wizard sets the projects folder, the caches, the threads per fit and the shortcuts (desktop entry,
+(no `install.json`, a terminal) it opens the **setup wizard**; later `baysol setup` opens it, and so does `^^` on
+any screen. The wizard sets the projects folder, the caches, the threads per fit and the shortcuts (desktop entry,
 PATH link), repairs the shortcuts and uninstalls (the app and caches, or everything including the projects, which asks
 for the word `delete`). Nothing is written until you apply; changes apply at the next start. After an uninstall the
 terminal interface quits (the wizard's exit status 22). After an update is staged the wizard exits with 24 and the interface quits too. The `help` page says the same.
@@ -105,31 +106,52 @@ Every other screen is smooth: the rounded logo, rounded panels, thin single-line
 - **`q`** on the main menu, **^c** and **^d** are the only ways to leave the program. ^c and ^d
   first stop a run that is going, then leave.
 - **^t** opens the theme list on any screen (also during a run).
-- **^/** opens the jump list on any screen but a run that is going: type a name and Enter goes
-  there (see "The jump list" below).
+- **^/** opens navigate on any screen but a run that is going: type a name and Enter goes
+  there, to the chosen row (see "Navigate" below).
+- The last row of every screen shows, at the left: `setup (^^) ⚙️`, `navigate (^/) 🧭` and
+  `theme (^t) <emoji> <name>`, with a small bar `▏` between them. They never move.
 - `^s`, `^q`, `^z` and `^y` are taken by the terminal; `^m`, `^i`, `^j` arrive as Enter, Tab and Enter.
 - **Unsaved changes ask** (`discard N changes?`: Enter discards, Esc keeps) when you leave a screen with
   unsaved changes. **Removing anything you made asks** (`delete X? this cannot be undone!`: Enter deletes,
   Esc keeps).
 
-### The jump list (`^/`)
+### Navigate (`^/`)
 
-`^/` opens one popup over any screen (most terminals send it as Ctrl and `_`). Type a few
-letters: the list narrows to the places that match, best first. Enter goes there; Esc or `^/`
-closes it. The list holds the main menu, help, every setting (it opens its sheet, in the open
-project, else in the global settings) and, for each project, its menu, models, buffer,
-settings, data and logs. The open project comes first. The jump replaces the screens above
-the main menu, so `^x` goes back to the project menu and then to the main menu. A screen with
-unsaved changes asks first (`discard N unsaved changes?`: Enter discards, Esc keeps). The
-list is not available while a run goes. The jump hint shows at the bottom only on a terminal
-wide enough for it.
+`^/` opens one popup over any screen. Most terminals send it as Ctrl and `_`. Type a few
+letters. The list narrows to the places that match, best first. Enter goes there. Esc or `^/`
+closes it.
 
-The words of a name go by exact word, start of a word, any part of the text and, last, a fuzzy
-match: the letters of the word in order, with one missing letter for each four letters of the
-word (none for a word of three letters or fewer). The fuzzy match is made by `frizbee`, a
-WebAssembly library; the program loads its file (`native/frizbee.wasm` in the packed program)
-at the start, and without it only the first three kinds work. Words may come in any order. The
-same matcher finds text in a pager (next and previous match stop on the correct matches,
+The list holds:
+
+- the main menu and help;
+- every setting, each one in its own sheet;
+- for each project: its menu, its models (each model and its settings), its buffer, its
+  settings (each setting), its data (each option), its logs (each run and each run option) and
+  its open runs (results and plots).
+
+The open project comes first. Enter opens the screen of the chosen place. It also puts the
+cursor on its row: the setting, option, run, model or result. Navigate replaces the
+screens above the main menu, so `^x` goes back one screen at a time. A screen with unsaved
+changes asks first (`discard N unsaved changes?`: Enter discards, Esc keeps). Navigate is
+not available while a run goes.
+
+**Matching.** The search ignores case and accents. Each word of the query matches on its own,
+in any order. A word matches in four ways, best first: a whole word, the start of a word, any
+part of the text and, last, a fuzzy match. A fuzzy match allows one typo for each four letters
+of the word. A word of three letters or fewer never matches fuzzily. The fuzzy match is made by
+`frizbee`, a WebAssembly library. The program loads its file (`native/frizbee.wasm` in the packed
+program) at the start. Without it, only the first three ways work.
+
+**Greek letters and signs.** Type a Greek letter as its name, as the Latin letter that looks like
+it, or as the symbol. `kappa`, `k` and `κ` find κ. `rho`, `p` and `ρ` find ρ. `delta`, `d` and `δ`
+find δ. `gamma`, `y` and `γ` find γ. This works for all 24 letters. `Å` matches `angstrom`, and
+`°` matches `degree`.
+
+**Subscripts.** A subscript is written as a literal (`ρₑ`), glued to its letter (`rhoe`, `pe`),
+with an underscore (`rho_e`) or with a space (`rho e`). The space and the underscore split the
+query into words, so all forms find the same text.
+
+The same matcher finds text in a pager (next and previous match stop on the correct matches,
 never on a fuzzy one).
 
 ### The theme list (`^t`)
@@ -138,7 +160,7 @@ All 20 themes at once, alphabetical, each with an emoji, four colour swatches an
 `arboreal`, `autumn`, `citron`, `graphite`, `holograph`, `invert`, `lavender`, `luxe`, `mate`, `onigiri`,
 `pamplemousse`, `parchment`, `rose`, `syrah`, `terracotta`, `tweedia`, `ultrapink`, `ursus`, `vt100` (ten light,
 ten dark). Arrows move, Enter picks, Esc or `^t` leaves. A damaged `theme.json` gives a note on the main menu and the default theme is used. The pick is saved by name in `theme.json` and is the
-theme of the next start; the bottom right of every screen reads `theme (^t): <name> <emoji>`.
+theme of the next start; the bottom right of every screen reads `theme (^t) <emoji> <name>`.
 The program only paints cells; it never changes your terminal's own colours.
 
 ### The main menu
@@ -945,10 +967,10 @@ or Space (mark); every other key is a Ctrl or a Shift key, and each key does one
 | arrows, Enter | move, select or edit; a letter on a menu picks its option |
 | `Esc` | closes what is open (prompt, list, question, pager); never quits |
 | `^x` | back one screen; never quits |
-| `shift+a` (main menu) | the setup wizard of the packaged app (paths, repair, uninstall) |
+| `^^` | the setup wizard of the packaged app (paths, repair, uninstall), on any screen; off while a run goes |
 | `q` (main menu), `^c`, `^d` | quit (`^c` and `^d` stop a running fit first) |
 | `^t` | the theme list |
-| `^/` | the jump list: go to a project, a screen or a setting by name |
+| `^/` | navigate: go to a project, a screen, a setting, a model, a run or a plot by name |
 | `^w` | save every change on the screen |
 | `^u` | undo (a removal mark, or the change under the cursor) |
 | `^r` | remove a buffer row (mark), delete a project, recipe, custom solute, model, reference curve or run (asks), reset a settings group (on a model's sheet: `inherit group`) |
@@ -1185,3 +1207,44 @@ takes a lock too, so two copies starting at the same instant cannot both win; a 
 | a setting was reset with a note | `settings.log` beside `settings.json` lists each wiped value and why |
 
 How the interface is built, the contracts of the files it shares with Julia (`settings.json`, `buffer.json`, the run folder) and how it is tested are on the [internals page](INTERNALS.md).
+
+## Rules for the code (lint)
+
+`biome.json` sets the rules. `bysl precommit` runs them (steps `ts-format` and `ts-unused`).
+Run `npx biome check .` in `tui/` to see them. The files in `tui/lint/` are GritQL plugins
+for the rules that Biome does not have. Each file holds one rule and its message.
+
+| Rule | Level | What it says |
+| --- | --- | --- |
+| `no-double-cast.grit` | error | Do not write `x as unknown as T`. Use a type guard. |
+| `no-enum.grit` | error | Do not use `enum`. Use a union of string literals. |
+| `no-ts-directive.grit` | error | Do not use `@ts-ignore` or `@ts-nocheck`. Fix the type. |
+| `no-raw-key-compare.grit` | error | Do not compare a key to a literal. Use `press.is(keys.<name>)`. |
+| `no-literal-cast.grit` | warning | Do not cast a literal (`{ ... } as T`). Use `: T` or `satisfies T`. |
+
+Restricted imports (rule `noRestrictedImports`, off only in `ui/interaction.tsx` and
+`ui/match.ts`): `useInput` of `ink` (read keys with `useKeys` and `keys.*`) and `frizbee`
+(search with `rankMatches` and `matchText` of `ui/match.ts`). Hotkeys can be made only in
+`ui/interaction.tsx`: the factories are not exported and the `Hotkey` constructor is private.
+
+Suppressions: Grit cannot see comments, so `test/lint-rules.test.ts` is the rule for
+`biome-ignore`. A new suppression fails it. An old one is in its list, and the list can only
+shrink. The tests of `test/interaction.test.ts` also check the key rules, as a second guard.
+
+Two guards cover what a lint rule cannot see:
+
+- `test/navigate-coverage.test.ts`: every screen that a menu pushes is in `navigateEntries`
+  (`screens/menus/menu-screens.tsx`) or is in the test's list with the reason why not. A new
+  screen that is in neither fails the test.
+- `test/screen-design.test.ts`: every `<Frame>` sets its design (`blocky` or `smooth`), and
+  only the listed files are blocky (the tables, the sheets, the logs pages). A screen that
+  changes design changes the list and the "Moving around" text above together.
+
+Biome rules turned on in `biome.json`: `noExplicitAny`, `noImplicitAnyLet`,
+`noEvolvingTypes`, `noNonNullAssertion`, `noParameterAssign` and `useConsistentArrayType`
+(`T[]`, not `Array<T>`).
+
+To add a rule, write a `.grit` file in `tui/lint/` and add its path to `plugins` in
+`biome.json`. A new rule must pass on the whole code, or it starts as a `warn`. Fix the
+warnings of `no-literal-cast.grit` when you touch the code around them, then raise it to
+`error`.

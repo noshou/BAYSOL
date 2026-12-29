@@ -40,6 +40,7 @@ import {
     warmRunWorkbooks,
     watchBuffer,
 } from "../../store/run/run.js"
+import { useFocus } from "../../ui/focus.js"
 import { cornerLabels, Frame, footerExtraLines } from "../../ui/frame.js"
 import {
     cursorMoves,
@@ -157,14 +158,17 @@ function conditionsDetail(facts: ReturnType<typeof bufferFacts>): string {
  * @param props.run - the run (its row of the list).
  * @returns the screen.
  */
-function LogsRun({ project, run }: { project: ProjectRef; run: RunRow }): ReactNode {
+export function LogsRun({ project, run }: { project: ProjectRef; run: RunRow }): ReactNode {
     const nav = useNav()
     const active = useScreenActive()
     const columns = useBodyColumns()
     const gone = useRunWatch(run.dir)
     const confirm = useConfirm()
     const [sizes, setSizes] = useState(() => runFileSizes(run.dir))
-    const [selected, setSelected] = useState(0)
+    const wantedOption = useFocus("run option")
+    const [selected, setSelected] = useState(() =>
+        Math.max(0, runItems.findIndex((it) => it.label === wantedOption)),
+    )
     const [offset, setOffset] = useState(0)
     const { note, say, clear } = useNote()
 
@@ -351,7 +355,10 @@ export function LogsRuns({ project }: { project: ProjectRef }): ReactNode {
     const confirm = useConfirm()
     const [runs, setRuns] = useState<RunRow[]>(() => listRuns(project.dir))
     // the highlighted run is kept by NAME, so a list that changes under it keeps the cursor
-    const [selectedId, setSelectedId] = useState<string | undefined>(runs[0]?.id)
+    const wantedRun = useFocus("run")
+    const [selectedId, setSelectedId] = useState<string | undefined>(
+        wantedRun ?? runs[0]?.id,
+    )
     const [offset, setOffset] = useState(0)
     // page 1 is the list, page 2 the statistics of the highlighted run (left and right
     // switch, as the groups of a settings sheet do)

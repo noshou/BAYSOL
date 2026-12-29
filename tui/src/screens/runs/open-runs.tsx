@@ -46,6 +46,7 @@ import {
     ownStems,
     unrenderedTex,
 } from "../../store/view/view.js"
+import { useFocus } from "../../ui/focus.js"
 import { cornerLabels, Frame, legendRoom } from "../../ui/frame.js"
 import {
     cursorMoves,
@@ -125,7 +126,7 @@ export function moveFileChoices(
 }
 
 /** The key of a selectable row: a model or the comparison of a run, or a run with none. */
-const rowKey = (row: OpenRow): string =>
+export const rowKey = (row: OpenRow): string =>
     row.kind === "run"
         ? row.run.id
         : `${row.run.id}/${row.kind === "compare" ? "\0" : ""}${row.model.name}`
@@ -192,7 +193,7 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
     const confirm = useConfirm()
     const [runs, setRuns] = useState<OpenRun[]>(() => listOpenRuns(project.dir))
     // the highlighted row is kept by NAME, so a list that changes under it keeps the cursor
-    const [selected, setSelected] = useState<string | undefined>()
+    const [selected, setSelected] = useState<string | undefined>(useFocus("open row"))
     const [offset, setOffset] = useState(0)
     const { note, say, clear } = useNote()
     // what a plots action is doing (`compiling plots...`); the keys wait while it does
@@ -501,7 +502,7 @@ export function OpenRuns({ project }: { project: ProjectRef }): ReactNode {
         (busy !== undefined ? { text: busy, error: false } : note) ??
         (runNotice === undefined ? undefined : { text: runNotice, error: true })
     return (
-        <Frame
+        <Frame design="smooth"
             title="open"
             subtitle="runs"
             corner={cornerLabels(project.id)}

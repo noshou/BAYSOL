@@ -22,6 +22,25 @@ export type LicenseTopic = keyof typeof SECTIONS | "licenses"
  */
 const THIRD_PARTY_FOLDERS = [["lib", "pytools", "licenses"], ["lib", "licenses"]]
 
+/** The folders of the third-party licenses of the package; none in a checkout. */
+function thirdPartyFolders(env: NodeJS.ProcessEnv): string[] {
+    const bundle = env.BAYSOL_BUNDLE
+    return bundle
+        ? THIRD_PARTY_FOLDERS.map((parts) => join(bundle, ...parts)).filter(existsSync)
+        : []
+}
+
+/**
+ * Whether the third-party licenses can be shown: only the packaged app has them. The
+ * screen of them is not opened without them; the main menu says so as an error.
+ *
+ * @param env - the environment; `BAYSOL_BUNDLE` (set by the launcher) names the package.
+ * @returns true when the package holds the license files.
+ */
+export function hasThirdPartyLicenses(env: NodeJS.ProcessEnv = process.env): boolean {
+    return thirdPartyFolders(env).length > 0
+}
+
 /**
  * The license files of the third-party programs in the package: `NOTICE.txt` first, then
  * every file of the folder under a line with its name. The build writes the folder
@@ -31,10 +50,7 @@ const THIRD_PARTY_FOLDERS = [["lib", "pytools", "licenses"], ["lib", "licenses"]
  * @returns the text, or a line that says why there is none (a checkout has no package).
  */
 export function thirdPartyText(env: NodeJS.ProcessEnv = process.env): string {
-    const bundle = env.BAYSOL_BUNDLE
-    const folders = bundle
-        ? THIRD_PARTY_FOLDERS.map((parts) => join(bundle, ...parts)).filter(existsSync)
-        : []
+    const folders = thirdPartyFolders(env)
     if (folders.length === 0) {
         return "The licenses of the third-party programs are in the package of BAYSOL,\n" +
             "in lib/pytools/licenses and lib/licenses. This is not a package.\n"

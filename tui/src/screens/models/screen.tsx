@@ -14,6 +14,7 @@ import {
     type ProjectRef,
 } from "../../store/projects/projects.js"
 import { modelOverrides, modelScope, modelStem } from "../../store/settings/settings.js"
+import { useFocus } from "../../ui/focus.js"
 import { Frame } from "../../ui/frame.js"
 import {
     cursorMoves,
@@ -35,12 +36,13 @@ import {
     useNav,
     useScreenActive,
 } from "../../ui/interaction.js"
+
 import { ErrorText, Panel, useTheme } from "../../ui/theme.js"
 import { SettingsMenu } from "../settings/settings.js"
 import { ModelsScreen } from "./list.js"
 
 /** The options of the screen, in order. */
-const modelOptions = [
+export const modelOptions = [
     { id: "load", label: "load a model" },
     { id: "change", label: "change a model" },
     { id: "remove", label: "remove a model" },
@@ -99,7 +101,7 @@ export function ModelScreen({ project }: { project: ProjectRef }): ReactNode {
     const columns = useBodyColumns()
     const { note, say, clear } = useNote()
     const [picking, setPicking] = useState(false)
-    const [current, setCurrent] = useState<string | undefined>()
+    const [current, setCurrent] = useState<string | undefined>(useFocus("model"))
     // true while the screen asks whether the current model is removed
     const [confirming, setConfirming] = useState(false)
     // bumped after a delete, to read the list again
@@ -117,7 +119,12 @@ export function ModelScreen({ project }: { project: ProjectRef }): ReactNode {
     )
     // the current model: the chosen one while it exists, else the first
     const file = current !== undefined && names.includes(current) ? current : names[0]
-    const cursor = useListCursor(modelOptions.length, modelOptions.length)
+    const wantedOption = useFocus("model option")
+    const cursor = useListCursor(
+        modelOptions.length,
+        modelOptions.length,
+        Math.max(0, modelOptions.findIndex((o) => o.id === wantedOption)),
+    )
     const chooser = useListCursor(names.length, Math.max(1, names.length))
     const facts = modelFacts(
         names.length,
@@ -203,7 +210,7 @@ export function ModelScreen({ project }: { project: ProjectRef }): ReactNode {
     else if (picking) hint = "enter takes the highlighted model"
 
     return (
-        <Frame
+        <Frame design="smooth"
             title="model"
             subtitle={project.id}
             legend={legend}

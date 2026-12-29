@@ -16,6 +16,7 @@ import {
     type SettingValue,sameValue, scopeTitle,
     visibleSheets
 } from "../../store/settings/settings.js"
+import { useFocus } from "../../ui/focus.js"
 import { Frame, footerExtraLines } from "../../ui/frame.js"
 import {
     cursorMoves,
@@ -139,7 +140,11 @@ export function SettingsSheet({ scope, sheetId }: SettingsSheetProps): ReactNode
     if (sheet === undefined) throw new Error(`there is no settings sheet ${sheetId}`)
     const groups = sheet.groups
 
-    const [group, setGroup] = useState(0)
+    // navigate opens the sheet on the group and the row of the setting it found
+    const wanted = useFocus("setting")
+    const [group, setGroup] = useState(() =>
+        Math.max(0, groups.findIndex((g) => g.settings.some((d) => d.name === wanted))),
+    )
     const [drafts, setDrafts] = useState<ReadonlyMap<string, SettingValue>>(new Map())
     const [errors, setErrors] = useState<ReadonlyMap<string, string>>(new Map())
     // notices of wiped settings that an edit has dealt with
@@ -181,7 +186,11 @@ export function SettingsSheet({ scope, sheetId }: SettingsSheetProps): ReactNode
     )
     // the ladder editor takes the whole body: its rungs and overrides scroll there
     const ladderRows = useBodyRows(footerExtra)
-    const cursor = useListCursor(defs.length, pageSize)
+    const cursor = useListCursor(
+        defs.length,
+        pageSize,
+        Math.max(0, defs.findIndex((d) => d.name === wanted)),
+    )
     const here = defs[cursor.index] as SettingDef
 
     const noticeOf = (name: string): string | undefined =>

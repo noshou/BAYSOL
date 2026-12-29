@@ -15,9 +15,9 @@ export {
 
 export {
     BufferLanding,
-    jumpEntries,
     MainMenu,
     mainMenuSpec,
+    navigateEntries,
     ProjectMenu,
     projectMenuSpec,
 } from "./menu-screens.js"

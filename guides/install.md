@@ -57,7 +57,7 @@ your real work: `BAYSOL_HOME=/tmp/baysol-try npm start`.
 
 If you have the packaged app instead of the source, start it with `baysol`. The first start opens a
 small **setup wizard** (projects folder, caches, threads per fit, menu entry, Desktop icon, taskbar pin (GNOME only) and PATH link; nothing is
-written until you choose Apply). It comes back with `baysol setup` or with **shift+a** on the main menu, and
+written until you choose Apply). It comes back with `baysol setup` or with **^^** on any screen, and
 also repairs the shortcuts and **uninstalls** (the app and caches, keeping your projects, or everything: type
 `delete` to confirm). The launcher passes the app's folder to the program as `BAYSOL_BUNDLE`.
 
@@ -228,7 +228,7 @@ manages can refuse it all the same.
 
 ## Update
 
-The setup wizard (`baysol setup`, or Shift+A in the terminal interface) shows an item
+The setup wizard (`baysol setup`, or ^^ on any screen in the terminal interface) shows an item
 `Update to vX.Y.Z` only when a newer release has an installer for your system. Offline, or
 when no newer release exists, the item does not appear. Choose it and answer Yes to start the
 update. The wizard checks the download against `SHA256SUMS`, then exits. A detached helper

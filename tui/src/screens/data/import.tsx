@@ -505,7 +505,7 @@ export function DataImportScreen(props: {
             : promptKeys
 
     return (
-        <Frame
+        <Frame design="smooth"
             title={reference ? "reference fit" : "data"}
             subtitle={`${project.id} · ${truncate(basename(path), 30)}${
                 units === undefined ? "" : ` · ${units}`

@@ -11,6 +11,7 @@ export {
     noWorkbookNote,
     OpenRuns,
     openRowText,
+    rowKey,
 } from "./open-runs.js"
 export {
     BASE_LEGEND_LINES,

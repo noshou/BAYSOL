@@ -247,10 +247,10 @@ bysl assets [NAME ...] [--all] [--dry-run]
 
 Lists the assets, or shows one in the terminal. It needs no window, and each file is read again at every run, so an edit shows at the next one.
 
-- **No argument** lists every asset by name with its folder: `wizard-logo` (`setup-wizard/assets/wizard-logo.txt`) and the text files of `tui/assets` (`logo-large`, `logo-small-blocky`, the menu options, the menu arrows).
+- **No argument** lists every asset by name with its folder: `wizard-logo` and `wizard-logo-plain` (`setup-wizard/assets/`) and the text files of `tui/assets` (`logo-large`, `logo-small-blocky`, the menu options, the menu arrows).
 - **`NAME`** shows one asset: the file name without `.txt`. The words may be separated by spaces: `bysl assets logo small blocky`, `bysl assets logo large`, `bysl assets wizard logo`.
 - **`--all`** shows every asset.
-- The wizard icon is drawn as the wizard draws it, in colour and plain. In `wizard-logo.txt` a line is a pixel row and its words are the pixels. A pixel is a colour name (`red`, `light_blue`, `gray`: those of Julia's `printstyled`), a number 0 to 255 (xterm), or hex (`#rrggbb`, `#rgb`). A `.` is an empty pixel, so the shape need not be a rectangle. The wizard reads the file when it is compiled.
+- The wizard icon is drawn as the wizard draws it, in colour and plain. The plain one (a box with the name, for a terminal with no colour) is the text file `wizard-logo-plain.txt`, one text row for each line. In `wizard-logo.txt` a line is a pixel row and its words are the pixels. A pixel is a colour name (`red`, `light_blue`, `gray`: those of Julia's `printstyled`), a number 0 to 255 (xterm), or hex (`#rrggbb`, `#rgb`). A `.` is an empty pixel, so the shape need not be a rectangle. The wizard reads the file when it is compiled.
 
 ## bysl unit, bysl test
 

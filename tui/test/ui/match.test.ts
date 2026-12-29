@@ -87,3 +87,52 @@ describe("the pager find", () => {
         assert.deepEqual(findLines(lines, ""), [])
     })
 })
+
+describe("Greek letters and signs", () => {
+    const hits = (query: string, text: string) => matchText(query, text) !== null
+    const all = (queries: string[], text: string) => {
+        for (const q of queries) assert.ok(hits(q, text), q)
+    }
+    it("finds a symbol by its name, its look-alike or the symbol, in any case", () => {
+        all(["kappa", "k", "κ", "Kappa", "Κ"], "κ the shape")
+        all(["rho", "p", "r", "ρ", "RHO"], "ρₑ electron density")
+        all(["phi", "f", "φ", "ϕ"], "φ angle")
+        all(["gamma", "y", "g", "γ"], "γ factor")
+        for (const q of ["delta", "d", "δ", "Δ"]) assert.ok(hits(q, "δρ₁ contrast"), q)
+    })
+    it("finds a spelled name by the symbol", () => {
+        assert.ok(hits("κ", "the kappa value"))
+        assert.ok(hits("ρ", "rho of the buffer"))
+    })
+    it("reads subscripts as digits and joins a name with the next letters", () => {
+        assert.ok(hits("c1", "c₁ the excluded volume"))
+        assert.ok(hits("rhoe", "ρₑ"))
+        assert.ok(hits("deltarho1", "δρ₁"))
+        assert.ok(hits("chi2", "χ² fit"))
+    })
+    it("drops accents and names the signs", () => {
+        assert.ok(hits("desoxyribonucleique", "désoxyribonucléique"))
+        assert.ok(hits("angstrom", "radius in Å"))
+        assert.ok(hits("degree", "25 °C"))
+    })
+    it("matches the symbol in a pager line too", () => {
+        assert.equal(containsMatch("sigma", "σ = 0.3"), true)
+        assert.equal(containsMatch("tau", "σ = 0.3"), false)
+    })
+})
+
+describe("subscripts: literal, glued, underscore or spaced", () => {
+    const hits = (query: string, text: string) => matchText(query, text) !== null
+    const all = (queries: string[], text: string) => {
+        for (const q of queries) assert.ok(hits(q, text), q)
+    }
+    it("finds ρₑ and δρ₁ by every way of writing the subscript", () => {
+        all(["ρₑ", "ρe", "rhoe", "rho_e", "rho e", "p_e", "pe", "ρ_e", "ρ e"],
+            "ρₑ electron density")
+        all(["δρ₁", "δρ1", "deltarho1", "delta_rho_1", "delta rho 1", "dp1", "δ_ρ_1"],
+            "δρ₁ contrast")
+    })
+    it("does not find another subscript", () => {
+        assert.equal(hits("rho_2", "δρ₁ contrast"), false)
+    })
+})

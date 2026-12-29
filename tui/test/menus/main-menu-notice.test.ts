@@ -56,14 +56,12 @@ function startApp() {
     return { app, input, frame }
 }
 
-test("at 80 x 24 a notice has its own row, the grid keeps its rows", async () => {
+test("at 80 x 24 a setup problem is a popup, the footer stays", async () => {
     const { app, input, frame } = startApp()
     await until(() => frame().some((line) => line.includes("setup (")), "the menu")
     const before = frame()
-    for (let i = 0; i < 3; i++) {
-        input.write("A")
-        await sleep(120)
-    }
+    input.write("\x1e")
+    await sleep(120)
     const noticed = () => frame().some((line) => line.includes("the setup wizard"))
     await until(noticed, "the notice")
     const after = frame()
@@ -75,8 +73,7 @@ test("at 80 x 24 a notice has its own row, the grid keeps its rows", async () =>
     // the corner row and the footer line stay at the bottom, the grid does not move
     assert.equal(rowOf(after, "warranty:"), 22)
     assert.equal(rowOf(after, "setup ("), 23)
-    assert.equal(after[15], before[15], "the last grid row is not overwritten")
-    assert.ok(after[16]?.includes("the setup wizard"), "the notice has its own row")
+    assert.ok(rowOf(after, "the setup wizard") >= 0, "the problem is shown")
 })
 
 test("the corner line names the three license keys, licenses in the middle", async () => {
@@ -112,5 +109,26 @@ test("the warranty pager is titled warranty, with no subtitle", async () => {
         assert.ok(!title.includes("license"), title)
     } finally {
         app.unmount()
+    }
+})
+
+test("the licenses of a checkout are an error, not a screen", async () => {
+    const saved = process.env.BAYSOL_BUNDLE
+    delete process.env.BAYSOL_BUNDLE
+    const { app, input, frame } = startApp()
+    try {
+        await until(() => frame().some((line) => line.includes("setup (")), "the menu")
+        for (const letter of "Show".split("").concat(["l"])) {
+            input.write(letter)
+            await sleep(60)
+        }
+        await until(
+            () => frame().some((line) => line.includes("belong to the packaged app")),
+            "the error",
+        )
+        assert.ok(!frame().some((line) => line.includes("third party")))
+    } finally {
+        app.unmount()
+        if (saved !== undefined) process.env.BAYSOL_BUNDLE = saved
     }
 })

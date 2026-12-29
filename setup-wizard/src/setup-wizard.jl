@@ -1902,7 +1902,7 @@ function nearest256(c::NTuple{3,Int})::Int
     return best
 end
 
-"The file of the icon, `setup-wizard/assets/wizard-logo.txt`."
+"The file of the icon in colour, `setup-wizard/assets/wizard-logo.txt`."
 const ICON_FILE_PATH = joinpath(@__DIR__, "..", "assets", "wizard-logo.txt")
 include_dependency(ICON_FILE_PATH)
 
@@ -1940,8 +1940,15 @@ on the terminal's own background, like an empty pixel (`.`).
 """
 const ICON_CELLS = parseIcon(read(ICON_FILE_PATH, String))
 
-"The icon without colour: a small box with the name (3 rows, 10 columns)."
-const ICON_PLAIN = ("+--------+", "| BAYSOL |", "+--------+")
+"The file of the icon without colour, `setup-wizard/assets/wizard-logo-plain.txt`."
+const ICON_PLAIN_FILE_PATH = joinpath(@__DIR__, "..", "assets", "wizard-logo-plain.txt")
+include_dependency(ICON_PLAIN_FILE_PATH)
+
+"""
+The icon without colour: a small box with the name, one text row for each line of
+[`ICON_PLAIN_FILE_PATH`](@ref), read when the package is compiled (3 rows, 10 columns).
+"""
+const ICON_PLAIN = Tuple(split(rstrip(read(ICON_PLAIN_FILE_PATH, String)), '\n'))
 
 """
     useColor(io, env) -> Bool

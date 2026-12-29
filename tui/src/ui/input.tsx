@@ -664,7 +664,7 @@ export function useDiscardGuard(
 ): Confirm & { leave: (action: () => void) => void } {
     const confirm = useConfirm()
     const id = useId()
-    // the jump list asks about the changes of every open screen before it leaves them
+    // navigate asks about the changes of every open screen before it leaves them
     useEffect(() => {
         unsaved.set(id, changes)
         return () => {
