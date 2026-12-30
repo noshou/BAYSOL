@@ -140,6 +140,7 @@ end
         write(joinpath(dir, "libscipy_openblas64_-1b7162d6.so"), "z")
         data = joinpath(dir, "openmm", "app", "data")
         mkpath(joinpath(data, "amber14"))
+        mkpath(joinpath(data, "amber19"))
         for n in ("charmm36_2024.xml", "charmm36.xml", "charmm_polar_2023.xml",
             "amoeba2018_gk.xml", "iamoeba.xml", "DOPC.pdb", "amber99sb.xml",
             "amber14-all.xml", joinpath("amber14", "GLYCAM_06j-1.xml"),

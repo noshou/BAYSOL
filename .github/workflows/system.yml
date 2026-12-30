@@ -54,11 +54,6 @@ jobs:
           # this job, and the jobs `trace` run the trace stage
           BAYSOL_CI_HANDOVER_AT: ${{ inputs.handover_at || 'pytools' }}
           DEFER: ${{ inputs.defer && '--defer-cleanroom' || '' }}
-          # the packages of `test` and `test/fitting_tests` compile side by side. Windows
-          # waits for the job `tools`, not for this one; macos-arm64 has only 7 GB of RAM
-          BAYSOL_PKG_JOBS: >-
-            ${{ (startsWith(inputs.name, 'linux-') || inputs.name == 'macos-x64')
-            && '2' || '1' }}
           # a full run builds here; the job `tests` runs the tests at the same time
           CI_ARGS: ${{ inputs.ci_args || '--only build' }}
         run: $BYSL ci-run --threads 4 --out gh-ci-out $DEFER $CI_ARGS
