@@ -7,7 +7,7 @@ const ROOT = normpath(joinpath(@__DIR__, "..", ".."))
 const WIZARD_LOGO = joinpath(ROOT, "setup-wizard", "assets", "wizard-logo.txt")
 const WIZARD_LOGO_PLAIN =
     joinpath(ROOT, "setup-wizard", "assets", "wizard-logo-plain.txt")
-const TUI_DIRS = ("logo", "menu-options", "menu-arrows")
+const TUI_DIRS = ("logo", "menu-options")
 
 "Every asset: name (the file without `.txt`) => path, the wizard icons first."
 function assetFiles()
