@@ -174,6 +174,29 @@ function placeIn(dir: string, name: string, file: Uint8Array | Payload): string 
 }
 
 /**
+ * The bytes of a native asset, inflated in memory. Nothing is written to disk: use it for
+ * a file that a program reads itself (the WebAssembly of `frizbee`), so a start leaves no
+ * file in the cache.
+ *
+ * @param key - the asset key, `native/<file name>`.
+ * @throws Error if the program is not the single executable or has no such asset.
+ */
+export function readNativeAsset(key: string): Uint8Array {
+    return nativePayload(key).read()
+}
+
+/** The compressed asset of a key as a [[Payload]]; throws if the program has none. */
+function nativePayload(key: string): Payload {
+    if (!inSingleExecutable())
+        throw new Error(`${key}: not running from the single executable`)
+    return unpackNative(
+        isSea()
+            ? new Uint8Array(getRawAsset(key))
+            : new Uint8Array(readFileSync(packedNative(key))),
+    )
+}
+
+/**
  * The path of a native asset on disk, written the first time (see the top of this file).
  *
  * @param key - the asset key, `native/<file name>`.
@@ -181,13 +204,7 @@ function placeIn(dir: string, name: string, file: Uint8Array | Payload): string 
  * @throws Error if the program is not the single executable or has no such asset.
  */
 export function extractNativeAsset(key: string): string {
-    if (!inSingleExecutable())
-        throw new Error(`${key}: not running from the single executable`)
-    const bytes = unpackNative(
-        isSea()
-            ? new Uint8Array(getRawAsset(key))
-            : new Uint8Array(readFileSync(packedNative(key))),
-    )
+    const bytes = nativePayload(key)
     return placeNative(
         () => join(cacheDir(), "native"),
         () => scratchFolder("native"),

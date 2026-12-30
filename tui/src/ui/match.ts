@@ -15,7 +15,7 @@
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import frizbee, { Haystacks, Matcher } from "frizbee"
-import { extractNativeAsset, inSingleExecutable } from "../core/native-assets.js"
+import { inSingleExecutable, readNativeAsset } from "../core/native-assets.js"
 
 /** The asset key of the WebAssembly file of `frizbee` in the single executable. */
 const FRIZBEE_WASM = "native/frizbee.wasm"
@@ -37,8 +37,8 @@ export function fuzzyProblem(): string | undefined {
 
 /**
  * Loads the WebAssembly of `frizbee`. Call it once before the first fuzzy match: it reads
- * the file from the cache of the natives in the packed program (the executable cannot hand
- * out its own bytes), else from the npm package.
+ * the bytes from the assets of the packed program (in memory: a start writes no file to
+ * the cache), else from the npm package.
  *
  * @returns once the matcher is ready; later calls return at once.
  * @throws if the file cannot be read or is not a WebAssembly module.
@@ -46,11 +46,13 @@ export function fuzzyProblem(): string | undefined {
 export async function initMatcher(): Promise<void> {
     if (ready) return
     try {
-        const file = inSingleExecutable()
-            ? extractNativeAsset(FRIZBEE_WASM)
-            : fileURLToPath(import.meta.resolve("frizbee/frizbee_wasm_bg.wasm"))
+        const bytes = inSingleExecutable()
+            ? readNativeAsset(FRIZBEE_WASM)
+            : readFileSync(
+                  fileURLToPath(import.meta.resolve("frizbee/frizbee_wasm_bg.wasm")),
+              )
         // biome-ignore lint/style/useNamingConvention: the option name of frizbee
-        await frizbee({ module_or_path: readFileSync(file) })
+        await frizbee({ module_or_path: bytes })
         ready = true
         failure = undefined
     } catch (error) {

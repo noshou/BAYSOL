@@ -9,7 +9,12 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 import { brotliCompressSync } from "node:zlib"
-import { placeInCache, placeNative, unpackNative } from "../src/core/native-assets.js"
+import {
+    placeInCache,
+    placeNative,
+    readNativeAsset,
+    unpackNative,
+} from "../src/core/native-assets.js"
 import { tempDir } from "./support/fixtures.js"
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -118,4 +123,8 @@ test("a reuse of an extracted file inflates nothing; a stale one does", () => {
     placeInCache(dir, "a.node", payload("abcd"), "v2")
     assert.equal(reads, 2)
     assert.equal(readFileSync(first, "utf-8"), "abcd")
+})
+
+test("an asset read in memory writes no file and needs the single executable", () => {
+    assert.throws(() => readNativeAsset("native/frizbee.wasm"), /single executable/)
 })
