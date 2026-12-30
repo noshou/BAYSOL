@@ -150,11 +150,10 @@ daemon status shows `polling` for the system until a machine runs its job. The s
 last try of each system and the run number of that try (and its draft release tag). After 24
 tries without a machine the system counts as failed, and the output says so.
 
-A job after the build (`continue`, `finish` or `clean`) that finds no machine does not start the
-system again: the finished build would be lost. When the whole run has ended (GitHub allows a
-rerun only then), the controller runs `gh run rerun <run> --job <job>` for that one job, in the
-same run, and watches the run again. The other jobs of the run do not run again, so a real
-failure of another system stays as it is. The same limit of 24 tries applies.
+A stage with no machine (`tools`, `tests`, `continue`, `finish` or `clean`) is a cancelled stage.
+A system cannot go on with a cancelled stage. The controller ends that system at once and runs
+it again, as described above. It does not wait for the other systems. GitHub refuses a rerun of
+one job while its run is active, so the new run holds the whole system.
 
 ## Rerun only what failed
 

@@ -413,7 +413,7 @@ end
     @test count(c -> starts(c, ["git", "push", "origin", "--delete"]), calls2) == 1
 end
 
-@testset "a later job with no runner runs again alone; the build is not run again" begin
+@testset "a cancelled later stage ends the system at once; it runs again in a new run" begin
     chain(cont, id) = [
         job("macos-arm64", "completed", "success"; id = 5),
         job("continue macos-arm64", "completed", cont; id = id),
@@ -421,32 +421,25 @@ end
         job("clean macos-arm64", "completed", cont == "success" ? "success" : "skipped"),
     ]
     lost = view_json("completed", "failure", chain("cancelled", 6))
-    again = view_json(
-        "in_progress",
-        nothing,
-        [
-            job("macos-arm64", "completed", "success"; id = 5),
-            job("continue macos-arm64", "in_progress", nothing; id = 8),
-        ],
-    )
     passed = view_json("completed", "success", chain("success", 8))
     note = "The job was not acquired by Runner of type hosted even after multiple attempts"
-    runner, calls = fake_runner([lost, again, passed]; notes = note)
+    runner, calls = fake_runner([lost, passed]; notes = note)
     io = IOBuffer()
     status = GhCi.control(["macos-arm64"]; runner, sleeper = noop, out = io, interval = 0)
     text = String(take!(io))
     @test status == 0
-    @test says(text, "no runner for a job of macos-arm64; only that job runs again",
+    @test says(text, "capacity: no runner for macos-arm64; it runs again",
         "released: macos-arm64")
-    @test ["gh", "run", "rerun", "7", "--job", "6"] in calls
-    # no second branch: the build stays
-    @test count(c -> startswith(get(c, 4, ""), "$COMMIT:refs/heads/gh-ci/"), calls) == 1
-    # a job that loses its machine on every try ends after MAX_TRIES
+    # no job is run again inside the old run: a new branch holds the whole system
+    @test !any(c -> starts(c, ["gh", "run", "rerun"]), calls)
+    @test count(c -> startswith(get(c, 4, ""), "$COMMIT:refs/heads/gh-ci/"), calls) == 2
+    # a stage that loses its machine on every try ends after MAX_TRIES
     runner2, calls2 = fake_runner([lost]; notes = note)
     status2 = GhCi.control(["macos-arm64"]; runner = runner2, sleeper = noop,
         out = devnull, interval = 0)
     @test status2 == 1
-    @test count(c -> starts(c, ["gh", "run", "rerun"]), calls2) == GhCi.MAX_TRIES - 1
+    @test count(c -> startswith(get(c, 4, ""), "$COMMIT:refs/heads/gh-ci/"), calls2) ==
+          GhCi.MAX_TRIES
 end
 
 @testset "one failed look at the run (a GitHub server error) is made again" begin
