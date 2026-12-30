@@ -238,6 +238,16 @@ function macos_scenario(root::AbstractString; installer::AbstractString,
                 m.captures[1] == "0" && return (false, "no binary checked")
             return m === nothing ? (false, "exit $c") : (true, "$(m.captures[1]) binaries")
         end, "")
+    # `du` counts the blocks a file takes (APFS
+    # compression included); `-A` the logical bytes
+    size = Step("installed size", "tester",
+        "echo \"DISK \$(du -sk " * sq(dest) * " | cut -f1)\"\n" *
+        "echo \"LOGICAL \$(du -skA " * sq(dest) * " | cut -f1)\"",
+        function (c, text)
+            note = size_note(text)
+            return c == 0 && !isempty(note) ? (true, lstrip(note, [';', ' '])) :
+                   (false, "the size was not measured")
+        end, "")
     version = Step("baysol version in an empty home", "tester",
         "for i in first next; do " * sq(dest * "/baysol") *
         " version; echo \"RC \$?\"; done",
@@ -274,7 +284,8 @@ function macos_scenario(root::AbstractString; installer::AbstractString,
         end, fit_skip)
     remove = Step("remove the install", "tester",
         "rm -rf " * sq(dest) * " && test ! -e " * sq(dest), want(0), "")
-    return [isolation, gatekeeper, keep, again, eject, signed, version, tui, fit, remove]
+    return [isolation, gatekeeper, keep, again, eject, signed, size, version, tui, fit,
+        remove]
 end
 
 """

@@ -49,7 +49,7 @@ function logged_name(repo, tag)
     prefix = tag * "-"
     for dir in readdir(logs)
         startswith(dir, prefix) && isdir(joinpath(logs, dir)) &&
-            return dir[(length(prefix) + 1):end]
+            return dir[(length(prefix)+1):end]
     end
     return ""
 end

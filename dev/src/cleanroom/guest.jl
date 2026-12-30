@@ -346,6 +346,9 @@ function scenario(t; installer::AbstractString, workload = nothing,
                 "  if [ -b \"\$f\" ] || [ -c \"\$f\" ] || [ -u \"\$f\" ] || " *
                 "[ -g \"\$f\" ]; then echo \"BAD \$f\"; fi",
                 "done",
+                # the installed folder takes its disk size; the image holds the logical one
+                "echo \"DISK \$(du -sk " * sq(dir * "/baysol") * " | cut -f1)\"",
+                "echo \"LOGICAL \$(du -sk " * sq(mnt) * " | cut -f1)\"",
                 "fusermount3 -u " * sq(mnt) * " && rmdir " * sq(mnt),
             ], "\n"),
         function (c, text)
@@ -356,7 +359,8 @@ function scenario(t; installer::AbstractString, workload = nothing,
                 return (false, "mounted with $(m.captures[1])")
             occursin("BAD ", text) &&
                 return (false, "a device or suid file in the image")
-            return c == 0 ? (true, "ro,nodev,nosuid") : (false, "exit $c")
+            c == 0 || return (false, "exit $c")
+            return (true, "ro,nodev,nosuid" * size_note(text))
         end, "")
     e = Step("(e) remove the install", "tester",
         "rm -rf " * sq(dir) * "\n" * listing_script(),
@@ -367,6 +371,20 @@ function scenario(t; installer::AbstractString, workload = nothing,
         end, "")
     install = t.manager === :unknown ? b_manual : b_install
     return [prep; copies; home_before; a; install; b; f; g; c; d_tui; fit; h; e]
+end
+
+"""
+    size_note(text) -> String
+
+The text `; N MiB on disk, M MiB logical` for the `DISK` and `LOGICAL` lines (KiB) of a
+step's output, or an empty string when a line is missing.
+"""
+function size_note(text::AbstractString)::String
+    d = match(r"DISK (\d+)", text)
+    l = match(r"LOGICAL (\d+)", text)
+    (d === nothing || l === nothing) && return ""
+    mib(m) = round(parse(Int, m.captures[1]) / 1024; digits = 1)
+    return "; $(mib(d)) MiB on disk, $(mib(l)) MiB logical"
 end
 
 """

@@ -46,6 +46,7 @@ function runner_script(copy::AbstractString, install::AbstractString,
                 "echo VERSION %errorlevel% >> \"$res\"",
                 "\"$tui\" --help > \"$result\\tui.txt\" 2>&1",
                 "echo TUI %errorlevel% >> \"$res\"",
+                size_cmd(install, result),
             ],
         )
         if workload !== nothing
@@ -177,6 +178,7 @@ function run_runner(installer::AbstractString, cache::AbstractString;
                 keep ? keep_result(text) :
                 sandbox_result(text; fit = workload !== nothing)
             println(io, good ? "ok      " : "FAIL    ", "runner: ", name, ": ", detail)
+            report_size(io, result)
             ok &= good
             println(io, "runner: ", runner_uninstall(install, location(), root))
         end

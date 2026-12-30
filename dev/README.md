@@ -600,7 +600,7 @@ tester's home, the `.run` without `--keep` is removed after the install (exit 0)
 another copy, `--keep` keeps it; (c) `baysol version` in an empty home runs twice, the first
 and the next time are reported; (d) `baysol tui --help` (Windows: `baysol-tui.exe --help`), then the short fit (`baysol run`, few
 draws) when `--workload` is given; (e) the install is removed and the home must list as
-before. A system BAYSOL cannot run on checks only that the `.run` stops, names glibc and unpacks
+before. Every run also reports the installed size: Linux (step (h)) the MiB on disk and the logical MiB, macOS the step `installed size` (`du`, APFS compression counted), Windows a `size` line with the totals of `compact /S`. A system BAYSOL cannot run on checks only that the `.run` stops, names glibc and unpacks
 nothing. The
 Windows Sandbox copies the `.exe` into a writable folder and runs that copy silently without
 `/KEEP`: the result must show `SELFDELETE 0` (the copy is gone, waited for up to 90 s). Then

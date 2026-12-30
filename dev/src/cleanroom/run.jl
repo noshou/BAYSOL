@@ -69,6 +69,7 @@ function run_sandbox(installer::AbstractString, work::AbstractString;
         (println(io, "FAIL    sandbox: no EXIT line in $timeout s"); return false)
     ok, detail = sandbox_result(read(file, String); fit)
     println(io, ok ? "ok      " : "FAIL    ", "sandbox: ", detail)
+    report_size(io, result)
     return ok
 end
 

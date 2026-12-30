@@ -46,11 +46,10 @@ export function fuzzyProblem(): string | undefined {
 export async function initMatcher(): Promise<void> {
     if (ready) return
     try {
+        const npm = import.meta.resolve("frizbee/frizbee_wasm_bg.wasm")
         const bytes = inSingleExecutable()
             ? readNativeAsset(FRIZBEE_WASM)
-            : readFileSync(
-                  fileURLToPath(import.meta.resolve("frizbee/frizbee_wasm_bg.wasm")),
-              )
+            : readFileSync(fileURLToPath(npm))
         // biome-ignore lint/style/useNamingConvention: the option name of frizbee
         await frizbee({ module_or_path: bytes })
         ready = true

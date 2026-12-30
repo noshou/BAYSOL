@@ -95,6 +95,7 @@ function sandbox_cmd(installer_name::AbstractString, project::AbstractString;
         "echo VERSION %errorlevel% >> \"$res\\result.txt\"",
         "\"$tui\" --help > \"$res\\tui.txt\" 2>&1",
         "echo TUI %errorlevel% >> \"$res\\result.txt\"",
+        size_cmd(SANDBOX_INSTALL, res),
     ]
     if fit
         append!(
@@ -110,6 +111,31 @@ function sandbox_cmd(installer_name::AbstractString, project::AbstractString;
     end
     push!(lines, "echo EXIT %errorlevel% >> \"$res\\result.txt\"", "")
     return join(lines, "\r\n")
+end
+
+"""
+    size_cmd(install, result) -> String
+
+The batch line that writes the size of the installed `baysol` folder into
+`<result>\\size.txt`. `compact /S` without `/C` changes nothing: its last line says how many
+bytes of data the files hold and how many bytes they take on disk (the NTFS compression).
+"""
+size_cmd(install, result) =
+    "compact /S:\"" * install * "\\baysol\" > \"" * result * "\\size.txt\" 2>&1"
+
+"""
+    report_size(io, result)
+
+Prints the totals line of `<result>\\size.txt` (see [`size_cmd`](@ref)) as a `size` line.
+Nothing is printed when the file or the line is missing.
+"""
+function report_size(io::IO, result::AbstractString)
+    file = joinpath(result, "size.txt")
+    isfile(file) || return
+    for l in split(read(file, String), r"\r?\n")
+        occursin("total bytes of data are stored in", l) &&
+            println(io, "size    ", strip(l))
+    end
 end
 
 """
