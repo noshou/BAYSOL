@@ -2,15 +2,23 @@
 
 # The trace stage: the workload fits run at build time, on the built program's code.
 
-"The workload folder: `bysl fits export` of the entries of [`WORKLOAD`](@ref)."
-function workload_folder(work, given)
+"""
+    workload_folder(work, given; ids = WORKLOAD) -> String
+
+The workload folder: `bysl fits export` of the entries `ids` (default: every entry of
+[`WORKLOAD`](@ref)). Only the projects that the folder lacks are exported. A project whose
+fit did not run here cannot be exported: that is an error, so a build never goes on with a
+part of the workload.
+"""
+function workload_folder(work, given; ids = WORKLOAD)
     given === nothing || return given
     dir = joinpath(work, "workload")
-    isdir(dir) ||
+    missing_ids = [id for id in ids if !isdir(joinpath(dir, id))]
+    isempty(missing_ids) ||
         need(
             run_step(
                 false,
-                ["bysl", "fits", "export", WORKLOAD..., "--out", dir,
+                ["bysl", "fits", "export", missing_ids..., "--out", dir,
                     "--from", joinpath(work, "trace", "results")],
             ),
             "export of the workload projects")
@@ -158,7 +166,8 @@ function trace_output_variants(work, dir, julia, env)
     isfile(joinpath(out, "outputs.done")) && return nothing
     project = joinpath(mkpath(joinpath(dir, "projects")), "outputs")
     rm(project; recursive = true, force = true)
-    cp(joinpath(workload_folder(work, nothing), first(WORKLOAD)), project)
+    id = first(WORKLOAD)
+    cp(joinpath(workload_folder(work, nothing; ids = [id]), id), project)
     unpack_references(project)
     models = joinpath(project, "models")
     first_model = joinpath(models, only(filter(endswith(".pdb"), readdir(models))))
@@ -212,7 +221,7 @@ function trace_project_runs(work, dir, julia, env; mine = _ -> true)
         copy = joinpath(projects, name)
         rm(copy; recursive = true, force = true)
         # made when a run needs it: a job that merges the traces of the others has no fits
-        cp(joinpath(workload_folder(work, nothing), id), copy)
+        cp(joinpath(workload_folder(work, nothing; ids = [id]), id), copy)
         how == "cli" && unpack_references(copy)  # the interface reads the archive itself
         ok = step("$how run $id",
             () -> if how == "cli"
@@ -259,7 +268,8 @@ function trace_scaffold_run(work, dir, julia, env; mine = _ -> true)::Vector{Str
     time_for("trace-run", "scaffold run") || return String[]
     project = joinpath(mkpath(joinpath(dir, "projects")), "scaffold")
     rm(project; recursive = true, force = true)
-    cp(joinpath(workload_folder(work, nothing), SCAFFOLD_TRACE_PROJECT), project)
+    id = SCAFFOLD_TRACE_PROJECT
+    cp(joinpath(workload_folder(work, nothing; ids = [id]), id), project)
     unpack_references(project)
     models = joinpath(project, "models")
     rm(models; recursive = true, force = true)
@@ -307,56 +317,121 @@ function trace_part(env::AbstractDict = ENV)::Union{Nothing,Tuple{Int,Int}}
     return (k, n)
 end
 
-"""
-The seconds of the slow trace units, read from the build LOGs of run 184 (the slowest
-system of each). They set only how the units are shared, never what runs. A fit of
-`TRACE_FITS` takes 300 s, a synthetic fit 10 s, a project run 100 s, a TUI test 60 s and
-the output variants 300 s unless a name is here.
-"""
-const UNIT_SECONDS = Dict(
-    "cli run SASDVA2" => 3300.0,
-    "tui run SASDVA2" => 3000.0,
-    "fit SASDUX3" => 650.0,
-)
+"The systems of the columns of [`UNIT_SECONDS`](@ref), as `(system, arm64)`."
+const UNIT_SYSTEMS = ((:linux, false), (:linux, true), (:windows, false),
+    (:macos, false), (:macos, true))
 
 """
-    trace_units(root = Common.root()) -> Vector{Tuple{String,Float64}}
+The seconds of the slow trace units on each system (columns: [`UNIT_SYSTEMS`](@ref)), from
+the job logs of run 193 (macos-arm64: the build LOG of 0.7.0). They set only how the units
+are shared, never what runs. The systems differ much: `fit SASDVA2` takes 4 min on Linux
+and 69 min on macos-x64. A fit of `TRACE_FITS` takes 40 s, a synthetic fit 10 s and every
+other unit 60 s unless its name is here.
+"""
+const UNIT_SECONDS = Dict(
+    "fit SASDAN8" => (85, 105, 35, 140, 20),
+    "fit SASDVA2" => (270, 165, 270, 4160, 1040),
+    "fit SASDMC6" => (660, 315, 245, 965, 380),
+    "fit SASDUX3" => (780, 535, 680, 1435, 720),
+    "fit SASDX52" => (90, 75, 40, 125, 75),
+    "fit SASDP74" => (195, 195, 115, 325, 80),
+    "fit SASDAP8" => (35, 125, 350, 40, 20),
+    "fit SASDT65" => (300, 280, 270, 385, 240),
+    "fit SASDTV4" => (1110, 755, 370, 1780, 980),
+    "fit SASDCE8" => (320, 260, 335, 665, 225),
+    "tui test cli.test.jl" => (70, 90, 65, 120, 60),
+    "tui test run-project.test.jl" => (170, 180, 155, 255, 130),
+    "cli run SASDAN8" => (115, 70, 100, 190, 40),
+    "tui run SASDAN8" => (115, 65, 95, 210, 45),
+    "cli run SASDVA2" => (800, 990, 3110, 620, 690),
+    "tui run SASDVA2" => (770, 1070, 3020, 825, 890),
+    "cli run SASDMC6" => (85, 330, 315, 150, 70),
+    "tui run SASDMC6" => (85, 455, 430, 135, 60),
+    "scaffold run" => (190, 130, 140, 230, 115),
+    "output variants" => (75, 75, 75, 125, 55),
+)
+
+"The expected seconds of the unit `name` on the system `sys`, or `default`."
+function unit_seconds(name::AbstractString, default::Real, sys)::Float64
+    i = findfirst(==(sys), UNIT_SYSTEMS)
+    (i === nothing || !haskey(UNIT_SECONDS, name)) && return Float64(default)
+    return Float64(UNIT_SECONDS[name][i])
+end
+
+"""
+    trace_units(root = Common.root(); sys) -> Vector{Tuple{String,Float64}}
 
 The units of the trace stage with their expected seconds: every fit (`fit <ID>`), every TUI
 test (`tui test <file>`), every project run (`cli run <ID>`, `tui run <ID>`), the scaffold
 run and the output variants. The names are those of the build steps.
 """
-function trace_units(root::AbstractString = Common.root())::Vector{Tuple{String,Float64}}
+function trace_units(root::AbstractString = Common.root();
+    sys = (Platform.os(), Platform.isarm64()))::Vector{Tuple{String,Float64}}
     units = Tuple{String,Float64}[]
+    add(name, default) = push!(units, (name, unit_seconds(name, default, sys)))
     for id in vcat(TRACE_FITS, Common.synthetic_ids())
-        name = "fit $id"
-        push!(units, (name, get(UNIT_SECONDS, name, id in TRACE_FITS ? 300.0 : 10.0)))
+        add("fit $id", id in TRACE_FITS ? 40 : 10)
     end
     for f in sort(filter(endswith(".test.jl"), readdir(joinpath(root, "tui", "test"))))
-        push!(units, ("tui test $f", 60.0))
+        add("tui test $f", 60)
     end
     for id in WORKLOAD, how in ("cli", "tui")
-        name = "$how run $id"
-        push!(units, (name, get(UNIT_SECONDS, name, 100.0)))
+        add("$how run $id", 60)
     end
-    push!(units, ("scaffold run", 100.0), ("output variants", 300.0))
+    add("scaffold run", 60)
+    add("output variants", 60)
     return units
+end
+
+"""
+    unit_need(name) -> Union{Nothing,String}
+
+The fit whose exported project the unit `name` copies (`fit SASDVA2` for `cli run
+SASDVA2`), or `nothing`. The fit runs in the same job before the unit.
+"""
+function unit_need(name::AbstractString)::Union{Nothing,String}
+    m = match(r"^(?:cli|tui) run (\S+)$", name)
+    m === nothing || return "fit $(m[1])"
+    name == "scaffold run" && return "fit $SCAFFOLD_TRACE_PROJECT"
+    name == "output variants" && return "fit $(first(WORKLOAD))"
+    return nothing
 end
 
 """
     split_units(units, n) -> Dict{String,Int}
 
 The number (1 to `n`) of the part of each unit: the slowest unit first, each to the part
-with the least seconds so far (a tie goes to the lower number), so the same input gives the
-same parts in every job.
+that ends first with it (a tie goes to the lower number), so the same input gives the same
+parts in every job. A unit that needs the project of a fit ([`unit_need`](@ref)) brings
+the seconds of that fit into a part that does not have it. Such a fit belongs to the first
+part that needs it.
 """
 function split_units(units::AbstractVector{<:Tuple}, n::Integer)::Dict{String,Int}
+    seconds = Dict{String,Float64}(units)
+    needed = Set(f for f in (unit_need(u[1]) for u in units) if f !== nothing)
     load = zeros(Float64, n)
+    fits = [Set{String}() for _ in 1:n]
     owner = Dict{String,Int}()
-    for (name, seconds) in sort(collect(units); by = u -> (-u[2], u[1]))
-        k = argmin(load)
+    need_seconds(name) = get(seconds, something(unit_need(name), ""), 0.0)
+    with(name, k) =
+        load[k] + seconds[name] +
+        (something(unit_need(name), "") in fits[k] ? 0.0 : need_seconds(name))
+    others = [u[1] for u in units if !(u[1] in needed)]
+    for name in sort(others; by = x -> (-seconds[x] - need_seconds(x), x))
+        ends = [with(name, k) for k in 1:n]
+        k = argmin(ends)
         owner[name] = k
-        load[k] += seconds
+        load[k] = ends[k]
+        fit = unit_need(name)
+        fit === nothing || push!(fits[k], fit)
+    end
+    for name in sort([u[1] for u in units if u[1] in needed])
+        k = findfirst(f -> name in f, fits)
+        if k === nothing
+            k = argmin(load)
+            load[k] += seconds[name]
+        end
+        owner[name] = k
     end
     return owner
 end
@@ -365,19 +440,32 @@ end
     part_owner(part; units = trace_units()) -> Function
 
 `name -> Bool`: whether the unit `name` is in the part `part` (`nothing`: every unit is).
-A name that is not a unit is an error, so a unit that is renamed cannot get lost. The fits
-of `WORKLOAD` are in every part: their workbooks make the project folders that the runs
-of the part copy (`workload_folder`), so each job needs them.
+A name that is not a unit is an error, so a unit that is renamed cannot get lost. A fit of
+`WORKLOAD` is also in each part that has a run of its project ([`unit_need`](@ref)): its
+workbook makes the project folder that the run copies (`workload_folder`).
 """
 function part_owner(part; units = trace_units())
     part === nothing && return _ -> true
     owner = split_units(units, part[2])
-    everywhere = Set("fit $id" for id in WORKLOAD)
+    needed = Set(unit_need(name) for (name, k) in owner if k == part[1])
     return name ->
-        name in everywhere ||
+        name in needed ||
         get(owner, name) do
             throw(ArgumentError("$WHO: $name is not a trace unit"))
         end == part[1]
+end
+
+"""
+    part_projects(part; units = trace_units()) -> Vector{String}
+
+The projects of `WORKLOAD` that the part `part` gives to the next job: those whose fit
+belongs to it in [`split_units`](@ref), so each project comes from exactly one part.
+`nothing` (no part) gives every project.
+"""
+function part_projects(part; units = trace_units())::Vector{String}
+    part === nothing && return copy(WORKLOAD)
+    owner = split_units(units, part[2])
+    return [id for id in WORKLOAD if owner["fit $id"] == part[1]]
 end
 
 """
@@ -518,10 +606,9 @@ function stage_trace(work)
             join(step_log.(broken), ", ") * ")", 1),
     )
     if part !== nothing    # a job of a part: no merge, no `trace.done`; the next job merges
-        # the exported projects of `WORKLOAD` go to the next job
-        # in part 1 (the stage `julia` compiles from them, and
-        # the next job has no fit results to export them from)
-        part[1] == 1 && workload_folder(work, nothing)
+        # the exported projects of the part go to the next job (the stage `julia` compiles
+        # from all of them, and that job has no fit results to export them from)
+        workload_folder(work, nothing; ids = part_projects(part))
         HANDED_OVER[] = "trace part $(part[1])/$(part[2])"
         return true
     end

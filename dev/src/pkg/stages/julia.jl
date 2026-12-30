@@ -223,6 +223,9 @@ function stage_julia(work, workload)
     # `juliac_threads`).
     env = Dict{String,Union{String,Nothing}}(
         "JULIA_CPU_TARGET" => CPU_TARGET, "BAYSOL_WORKLOAD" => workload,
+        # none of them in a folder of the caller: every project runs both ways
+        "BAYSOL_WORKLOAD_CLI" => join(intersect(WORKLOAD_CLI, readdir(workload)), ','),
+        "BAYSOL_BUILD_STARTED" => string(time()),
         "BAYSOL_PYTOOLS" => pytools,
         "JULIA_LOAD_PATH" =>
             write_jll_preferences(joinpath(work, "jll-preferences"), libs),
@@ -239,6 +242,7 @@ function stage_julia(work, workload)
     # `juliac.jl` splits `JULIA_CC` like a shell would: quote the path
     Platform.islinux() && (env["JULIA_CC"] = "\"" * link_wrapper(work) * "\"")
     threads > 1 && (env["BAYSOL_JULIAC_THREADS"] = string(threads))
+    note("  juliac: $threads thread(s) in the build process")
     log = joinpath(work, "julia.log")
     ok = step("juliac (precompile, workload fits, compile, link)",
         () -> guarded(
@@ -247,11 +251,12 @@ function stage_julia(work, workload)
             $(juliac_flags()) $entry`;
             env, dir, log,
         ); pattern = r"^ERROR|Failed to|Exception")
-    # what the build-time workload and the compiler said, from the juliac log
+    # what the build-time workload and the compiler said, with the times of its parts, from
+    # the juliac log
     failures = String[]
     if isfile(log)
         for l in eachline(log)
-            occursin(r"^statements:", l) && note("  juliac: $l")
+            occursin(r"^(statements|timing):", l) && note("  juliac: $l")
         end
         failures = workload_failures(eachline(log))
         foreach(l -> note("  workload: $l"), failures)

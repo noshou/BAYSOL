@@ -420,18 +420,41 @@ end
     load = [sum(s for (n, s) in units if owner[n] == k) for k in 1:2]
     @test abs(load[1] - load[2]) <= 2.0
     @test P.split_units(units, 1) == Dict(n => 1 for (n, _) in units)
+    # a unit brings the fit that it needs, and that fit belongs to one part
+    dep = [("cli run X", 9.0), ("tui run X", 8.0), ("fit X", 5.0), ("fit Y", 1.0)]
+    @test P.unit_need("cli run X") == "fit X" && P.unit_need("fit X") === nothing
+    @test P.split_units(dep, 2) ==
+          Dict("cli run X" => 1, "tui run X" => 2, "fit X" => 1, "fit Y" => 2)
+    @test [P.part_owner((k, 2); units = dep)("fit X") for k in 1:2] == [true, true]
     # the real units: every one is in exactly one part, except the workload fits
-    real = P.trace_units()
+    real = P.trace_units(; sys = (:linux, false))
     names = first.(real)
     @test length(unique(names)) == length(names)
     @test "cli run SASDVA2" in names && "tui run SASDVA2" in names
     @test "scaffold run" in names && "output variants" in names
     @test any(startswith("tui test "), names) && any(startswith("fit "), names)
     parts = [P.part_owner((k, P.TRACE_PARTS); units = real) for k in 1:P.TRACE_PARTS]
-    everywhere = Set("fit $id" for id in P.WORKLOAD)
-    for n in names
-        @test count(f -> f(n), parts) == (n in everywhere ? P.TRACE_PARTS : 1)
+    for sys in P.UNIT_SYSTEMS
+        units_of = P.trace_units(; sys)
+        owners =
+            [P.part_owner((k, P.TRACE_PARTS); units = units_of) for k in 1:P.TRACE_PARTS]
+        for n in names
+            fit = chopprefix(n, "fit ")
+            in_parts = count(f -> f(n), owners)
+            @test fit in P.WORKLOAD ? in_parts >= 1 : in_parts == 1
+            # the fit whose project a unit copies runs in the part of the unit
+            f = P.unit_need(n)
+            @test f === nothing || all(o -> !o(n) || o(f), owners)
+        end
+        # every workload project comes from exactly one part, and that part has its fit
+        ks = 1:P.TRACE_PARTS
+        given = [P.part_projects((k, P.TRACE_PARTS); units = units_of) for k in ks]
+        @test sort(reduce(vcat, given)) == sort(P.WORKLOAD)
+        @test all(owners[k]("fit $id") for k in 1:P.TRACE_PARTS for id in given[k])
     end
+    @test P.part_projects(nothing) == P.WORKLOAD
+    # every name of the seconds table is a unit
+    @test all(n -> n in names, keys(P.UNIT_SECONDS))
     # the two slow project runs are in two parts, so neither waits for the other
     @test findfirst(f -> f("cli run SASDVA2"), parts) !=
           findfirst(f -> f("tui run SASDVA2"), parts)

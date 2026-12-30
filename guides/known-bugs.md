@@ -153,8 +153,8 @@ now (SASDX52 converges at the fourth ladder attempt, so it stays near the gate).
   maximum settings, which is probably single-threaded; not checked). For the next version: fits
   and runs that do not depend on each other could go in parallel (limited by memory, a fit
   needs 2 to 6 GB), the thread count could follow the machine, and the archive could use a faster
-  setting or a multi-threaded method. The julia stage (juliac, which runs the five workload fits
-  of the build twice) is the worst case, and it is single-threaded by Julia itself: `juliac.jl`
+  setting or a multi-threaded method. The julia stage (juliac, which ran the five workload fits
+  of the build twice; the two slowest now run once) is the worst case, and it is single-threaded by Julia itself: `juliac.jl`
   of Julia 1.12.7 starts the process that runs the workload with `JULIA_NUM_THREADS=1` and
   `OPENBLAS_NUM_THREADS=1` (its line 171), so a thread count in the environment of `stage_julia`
   is overridden; one was tried (4) and the process had 1 (measured). A Windows x86_64 build

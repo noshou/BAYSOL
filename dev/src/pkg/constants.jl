@@ -153,6 +153,14 @@ end
 "The entries compiled into `baysol` at build time (the `workload` rows of `TRACE_ENTRIES`)."
 const WORKLOAD = [e.id for e in TRACE_ENTRIES if e.workload]
 
+"""
+The `WORKLOAD` entries that the build process of the image runs a second time, through the
+command line. SASDVA2 and SASDMC6 (the c1 kink) run there only as the interface runs them:
+their second pass took 1286 of the 4355 s of the stage on linux-arm64. The trace stage still
+runs every entry both ways, and the image compiles the statements of those runs.
+"""
+const WORKLOAD_CLI = ["SASDMJ9", "SASDAN8", "SASDAH5"]
+
 "The entries the trace stage fits (every row of `TRACE_ENTRIES`), besides the synthetic."
 const TRACE_FITS = [e.id for e in TRACE_ENTRIES]
 

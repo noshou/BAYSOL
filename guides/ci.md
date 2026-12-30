@@ -36,8 +36,8 @@ a commit, and the developer runs it on the developer's own machine.
   The Windows and macOS runners add `--defer-cleanroom`: their clean room does not run here.
   When the command passes, the job uploads the installer to a draft release.
 - **clean** runs for each chosen system among `windows-x64`, `macos-arm64` and
-  `macos-x64`. It starts after the `build`, `continue` and `finish` jobs of its own system, and it
-  runs even when one of them failed. Each
+  `macos-x64`. It starts after the `build`, `continue` and `finish` jobs of its own system. It
+  does not run when that chain made no installer. Each
   clean job downloads the installer of its own system from the draft release, runs
   `bysl ci-run --clean clean-in`, and uploads the marker file `FILE.clean-ok` to the same
   release. An empty matrix skips the job. A run with `--fit` and no `build` makes no installer,
@@ -52,7 +52,8 @@ The result of a marginal fit depends on the code that Julia compiles and on the 
 The CI thus gives every x86-64 job the same two settings:
 
 - `JULIA_CPU_TARGET=haswell`, so a compiled package of the cache does not depend on the CPU
-  of the runner that made it. The name of the cache holds the target.
+  of the runner that made it. The cache holds the depot of the developer tool only. The job
+  `build` saves it and the later jobs of the same run restore it. No other run uses it.
 - `OPENBLAS_CORETYPE=Haswell`, so OpenBLAS uses one kernel.
 
 `bysl fits run` and `bysl fits diagnose` set them too and start Julia with `-C haswell`.
@@ -240,7 +241,8 @@ The clean job runs `bysl ci-run --clean DIR`. The mode runs four steps:
 
 1. **packages**: instantiates the Julia packages of `dev` and `test/fitting_tests`.
 2. **workload**: runs the fit SASDMJ9 and exports its input files. The clean room runs this
-   fit with the installed program.
+   fit with the installed program. After a full build the job gives `--parts DIR`: the
+   project then comes from the trace parts, and `packages` and `workload` do not run.
 3. **cleanroom**: `bysl cleanroom --installer FILE --workload <folder>`. The folder DIR must hold
    exactly one installer of this system.
 4. **marker**: writes `FILE.clean-ok` next to the installer. It runs only when every step
@@ -266,7 +268,10 @@ with `BAYSOL_TRACE_PART=<k>/4`:
 - A unit is a fit, a TUI test, a project run (`cli`/`tui`), the scaffold run or the output
   variants. `split_units` gives each unit to one part, by the expected seconds of the unit,
   and the result is the same in every job.
-- The fits of `WORKLOAD` run in every part: their projects are the input of the runs.
+  The seconds are a table with one column for each system (`UNIT_SECONDS`).
+- A run copies the project of its fit, so that fit runs in the same part first
+  (`unit_need`). A fit of `WORKLOAD` thus runs only in the parts that need it. The first of
+  these parts gives the exported project to the next jobs (`part_projects`).
 - A part saves its traces and its markers (`trace-part.tar.zst`) as an artifact.
 
 The job `continue <system>` waits for the four jobs, adds their files to the unpacked build

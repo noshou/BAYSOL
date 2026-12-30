@@ -142,9 +142,15 @@ end
 # Windows: the daemon is created by the WMI service, so it is not a child of this terminal,
 # of an ssh session or of a Claude session. A process that stays a child loses its console
 # when the session ends and then every command it starts fails with status 0xC0000142.
+# WMI gives the process the environment of the user, not that of this client: the code
+# target and the Julia program go into the command line. Without them the daemon compiles
+# the dev package again (2 min in each CI job).
 function start_detached_windows(pkg, expr, idle)
+    exe = get(ENV, "JULIA", joinpath(Sys.BINDIR, "julia.exe"))
+    target = get(ENV, "JULIA_CPU_TARGET", "")
+    set = isempty(target) ? "" : "set \"JULIA_CPU_TARGET=$target\"&& "
     line =
-        "cmd.exe /c \"\"$JULIA_EXE\" --startup-file=no --project=\"$pkg\" -e \"$expr\" " *
+        "cmd.exe /c \"$set\"$exe\" --startup-file=no --project=\"$pkg\" -e \"$expr\" " *
         "\"$STATE_DIR\" \"$SOCKET\" $idle > \"$LOG_FILE\" 2>&1\""
     ps =
         "Invoke-CimMethod -ClassName Win32_Process -MethodName Create " *

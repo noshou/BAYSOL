@@ -24,13 +24,15 @@ runs:
     - uses: julia-actions/setup-julia@v2
       with:
         version: '1.12'
-    - uses: julia-actions/cache@v2
+    # the depot of the developer tool: the job `build` of this run saves it, and the jobs
+    # after it (`trace`, `continue`, `finish`) restore it. The key names the run, so nothing
+    # of another run is used. The build has a cold depot of its own, which is never here.
+    - name: Restore the depot of the developer tool (of this run)
+      id: tool
+      uses: actions/cache/restore@v4
       with:
-        # a new name for each code target: no depot of another target is restored
-        cache-name: >-
-          julia-cache;workflow=${{ github.workflow }};job=${{ github.job }};target=${{
-          runner.arch == 'X64' && 'haswell' ||
-          (runner.os == 'Linux' && 'neoverse-n1' || 'native') }}
+        path: ~/.julia
+        key: dev-tool-${{ github.run_id }}-${{ runner.os }}-${{ runner.arch }}
     - uses: actions/setup-node@v4
       with:
         node-version: '24'
@@ -93,3 +95,11 @@ runs:
           Pkg.instantiate()
           Pkg.precompile()
           using Dev'
+    - name: Save the depot of the developer tool for the later jobs of this run
+      if: github.job == 'build' && steps.tool.outputs.cache-hit != 'true'
+      # a later job without the depot makes it again
+      continue-on-error: true
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.julia
+        key: dev-tool-${{ github.run_id }}-${{ runner.os }}-${{ runner.arch }}

@@ -152,8 +152,11 @@ end
 """
     execute_plan(runs, installer, cache; workload, project, host, io, ...) -> Int
 
-Runs the planned runs in order. A skipped run prints `FAILED (skipped)` with its reason and
-counts as a failure, as does a run that fails. Returns 0 when every run passed, else 1.
+Runs the planned runs in order. The runs in user namespaces are independent (each has a
+root file system of its own), so [`USERNS_JOBS`](@ref) of them run at the same time; each
+one prints its lines together, in the order of the plan. A skipped run prints
+`FAILED (skipped)` with its reason and counts as a failure, as does a run that fails.
+Returns 0 when every run passed, else 1.
 The runners are arguments, so the tests need no VM.
 """
 function execute_plan(runs::Vector{Run}, installer::AbstractString, cache::AbstractString;
@@ -161,6 +164,10 @@ function execute_plan(runs::Vector{Run}, installer::AbstractString, cache::Abstr
     io::IO = stdout, wsl_run = run_wsl, sandbox_run = run_sandbox,
     userns_run = run_userns, macos_run = run_macos, runner_run = run_runner)::Int
     failed = false
+    guests = [r.target for r in runs if r.kind === :userns && isempty(r.skip)]
+    passed = userns_results(guests, io) do name, out
+        userns_run(target_named(name), installer, cache; workload, project, io = out)
+    end
     for r in runs
         if !isempty(r.skip)
             println(io, "FAILED (skipped): ", r.target, ": ", r.skip)
@@ -170,8 +177,7 @@ function execute_plan(runs::Vector{Run}, installer::AbstractString, cache::Abstr
                 !wsl_run(target_named(r.target), installer, cache;
                     workload, project, host, io)
         elseif r.kind === :userns
-            failed |=
-                !userns_run(target_named(r.target), installer, cache; workload, project, io)
+            failed |= !passed[r.target]
         elseif r.kind === :macos
             failed |= !macos_run(installer, cache; workload, project, io)
         elseif r.kind === :sandbox
@@ -184,6 +190,39 @@ function execute_plan(runs::Vector{Run}, installer::AbstractString, cache::Abstr
         end
     end
     return failed ? 1 : 0
+end
+
+"""
+How many targets run in user namespaces at the same time. A target waits for the network
+and a package manager most of the time, and its one fit takes about 2 GiB.
+"""
+const USERNS_JOBS = 4
+
+"""
+    userns_results(run, names, io; jobs = USERNS_JOBS) -> Dict{String,Bool}
+
+Calls `run(name, out)` for each of `names`, at most `jobs` at once, and prints what each
+wrote to `out` in the order of `names`. The value of a name is what `run` returned. A
+`run` that throws does not stop the others; its error is thrown after all of them ended.
+"""
+function userns_results(run, names, io::IO; jobs::Integer = USERNS_JOBS)
+    errors = Dict{String,Any}()
+    texts = Dict(n => IOBuffer() for n in names)
+    ended = asyncmap(names; ntasks = jobs) do name
+        try
+            run(name, texts[name]) === true
+        catch e
+            errors[name] = e
+            false
+        end
+    end
+    for n in names
+        write(io, take!(texts[n]))
+        haskey(errors, n) && println(io, "FAIL    ", n, ": ",
+            sprint(showerror, errors[n]))
+    end
+    isempty(errors) || throw(first(values(errors)))
+    return Dict{String,Bool}(zip(names, ended))
 end
 
 """

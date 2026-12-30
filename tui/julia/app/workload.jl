@@ -6,6 +6,14 @@
 # compiled into the executable instead of at the first run of a user. The lines of
 # `BAYSOL_STATEMENTS` (a file of `precompile(...)` statements from `--trace-compile`)
 # cover code the projects do not reach.
+#
+# Every project runs once as the interface runs it. The projects of `BAYSOL_WORKLOAD_CLI`
+# (names with commas between them; not set: every project) run once more through the
+# command line: that pass differs only in how it prints and draws, and the slow fits have
+# no code there that the statements do not name.
+#
+# The lines `timing: <what> <seconds>` go to the build LOG. The first counts from
+# `BAYSOL_BUILD_STARTED` (Unix seconds, the start of `juliac`).
 
 # The build process is already past its exit hooks, and a fit registers some of its own
 # (`atexit` puts a new hook at the FRONT of the list): allow that while the workload runs,
@@ -24,18 +32,31 @@ for m in Base.loaded_modules_order
 end
 LinearAlgebra.__init__()
 
+_timing(what, t0) =
+    println(Core.stderr, "timing: ", what, " ", round(time() - t0; digits = 1), " s")
+
+let t = tryparse(Float64, get(ENV, "BAYSOL_BUILD_STARTED", ""))
+    t === nothing || _timing("packages loaded after", t)
+end
+
 try
     root = ENV["BAYSOL_WORKLOAD"]
+    cli = split(get(ENV, "BAYSOL_WORKLOAD_CLI", ""), ','; keepempty = false)
     ENV["BAYSOL_CACHE"] = mktempdir()
     failed = String[]
     for name in sort(readdir(root))
         project = joinpath(root, name)
         isdir(project) || continue
         try
+            t0 = time()
             BAYSOLRun.runProject(project; temperature = 20.0, ui = :tui, watchStdin = false,
                 runDir = mkpath(joinpath(mktempdir(), "run")))
+            _timing("$name (interface)", t0)
+            isempty(cli) || name in cli || continue
+            t0 = time()
             BAYSOLRun.runProjectCli([project, "--temperature", "20", "--run-dir",
                 mkpath(joinpath(mktempdir(), "cli"))])
+            _timing("$name (command line)", t0)
         catch e
             msg = sprint(showerror, e, catch_backtrace())
             push!(failed, "workload $name failed: $msg")
@@ -52,6 +73,7 @@ try
                 :(const $(Symbol(id.name)) = $m))
         end
         good = bad = 0
+        t0 = time()
         for line in eachline(statements)
             startswith(line, "precompile(") || continue
             try
@@ -61,6 +83,7 @@ try
             end
         end
         println(Core.stderr, "statements: $good compiled, $bad not")
+        _timing("statements", t0)
     end
 catch e
     println(Core.stderr, "workload aborted: ", sprint(showerror, e, catch_backtrace()))
@@ -100,3 +123,8 @@ Core.eval(Base, :(global active_repl_backend = nothing))
 empty!(Base.atexit_hooks)
 append!(Base.atexit_hooks, _HOOKS)
 Core.eval(Base, :(global _atexit_hooks_finished = true))
+
+# what follows is the compilation of the image and the link
+let t = tryparse(Float64, get(ENV, "BAYSOL_BUILD_STARTED", ""))
+    t === nothing || _timing("workload ended after", t)
+end

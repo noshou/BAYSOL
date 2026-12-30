@@ -115,6 +115,11 @@ end
     @test threaded[2].commands[1] == ["bysl", "fits", "run", "SASDMJ9", "--threads", "4"]
     @test threaded[3].commands == [["bysl", "cleanroom", "--installer", "x.exe",
         "--workload", joinpath("", "workload"), "--threads", "4"]]
+    # the workload of the build: no project to install and no fit
+    given = CiRun.clean_steps(; installer = "x.exe", workload = "w")
+    @test [s.name for s in given] == ["cleanroom", "marker"]
+    @test given[1].commands == [["bysl", "cleanroom", "--installer", "x.exe",
+        "--workload", "w"]]
 end
 
 @testset "the machine line names the CPU model and its threads" begin
@@ -506,7 +511,9 @@ end
     @test "trace/runs/A-cli.done" in files && "trace/outputs/outputs.jl" in files
     @test !any(contains("results"), files) && !any(contains("projects"), files)
     @test !any(startswith("workload"), files)
-    @test "workload/A/data.dat" in CiRun.part_files(work; workload = true)
+    write(joinpath(mkpath(joinpath(work, "workload", "B")), "data.dat"), "x")
+    given = CiRun.part_files(work; workload = ["A"])
+    @test "workload/A/data.dat" in given && !("workload/B/data.dat" in given)
     ran = Vector{String}[]
     runner = c -> (push!(ran, c); true)
     @test CiRun.pack_part(out; base, runner)

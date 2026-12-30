@@ -21,7 +21,8 @@ of the installers it made. With --clean, the clean room of one downloaded instal
     bysl ci-run [--out DIR] [--skip-build | --defer-cleanroom] [--dry-run] [--threads N]
                 [--only STEP,...] [--fit ID,...] [--seeds S,...]
     bysl ci-run --continue DIR [--parts DIR] [--defer-cleanroom] [--out DIR] [--threads N]
-    bysl ci-run --clean DIR [--dry-run] [--threads N] [--only STEP,...] [--fit ID,...]
+    bysl ci-run --clean DIR [--parts DIR] [--dry-run] [--threads N] [--only STEP,...]
+                [--fit ID,...]
 
 Steps, in order. The run stops at the first failed step; the steps after it are skipped
 and the exit status is 1:
@@ -48,7 +49,9 @@ and the exit status is 1:
     --parts DIR        with --continue: first adds the traces of the trace parts in DIR (one
                         `trace-part.tar.zst` for each of the parts) to the unpacked build.
                         A job with BAYSOL_TRACE_PART=<k>/<n> runs only its part of the trace
-                        units and packs them into `trace-part.tar.zst` in --out
+                        units and packs them into `trace-part.tar.zst` in --out.
+                        With --clean: takes the workload project from the parts, and the
+                        steps packages and workload do not run
     --dry-run           print the steps, run nothing
     --threads N         Julia threads (4, auto, 4,1); default one
 
@@ -288,33 +291,43 @@ function tools_steps(; out::AbstractString = "gh-ci-out",
     ]
 end
 
+"The project of `WORKLOAD` whose short fit the clean room runs."
+const CLEAN_PROJECT = "SASDMJ9"
+
 """
-    clean_steps(; installer, threads = nothing, julia = "julia") -> Vector{Step}
+    clean_steps(; installer, threads = nothing, julia = "julia", workload = nothing)
+        -> Vector{Step}
 
 The steps of the `--clean` mode for the installer file `installer`, in order. A pure
 function: it runs nothing and reads no environment. The clean room of a GitHub runner
-uses the runner target by itself (see `bysl cleanroom --help`).
+uses the runner target by itself (see `bysl cleanroom --help`). `workload` is a folder that
+holds the exported project already (the build made it): the steps `packages` and
+`workload`, which only make that project, are then not in the list.
 """
 function clean_steps(; installer::AbstractString,
-    threads::Union{Nothing,AbstractString} = nothing, julia::AbstractString = "julia")
+    threads::Union{Nothing,AbstractString} = nothing, julia::AbstractString = "julia",
+    workload::Union{Nothing,AbstractString} = nothing)
     th = threads === nothing ? String[] : ["--threads", String(threads)]
     bysl(args...) = ["bysl", args..., th...]
     file = String(installer)
+    made = something(workload, joinpath(dirname(file), "workload"))
+    last_steps = [
+        Step("cleanroom",
+            [bysl("cleanroom", "--installer", file, "--workload", made)],
+            nothing, :commands),
+        Step("marker", Vector{String}[], nothing, :marker, file),
+    ]
+    workload === nothing || return last_steps
     # the clean room runs a short fit of one project, made here (export needs a fit)
-    project = "SASDMJ9"
-    workload = joinpath(dirname(file), "workload")
     needed = (("dev",), ("test", "fitting_tests"))
     return [
         Step("packages", [instantiate_command(julia, p...) for p in needed], nothing,
             :commands),
         Step("workload",
-            [bysl("fits", "run", project),
-                ["bysl", "fits", "export", project, "--out", workload]],
+            [bysl("fits", "run", CLEAN_PROJECT),
+                ["bysl", "fits", "export", CLEAN_PROJECT, "--out", made]],
             nothing, :commands),
-        Step("cleanroom",
-            [bysl("cleanroom", "--installer", file, "--workload", workload)],
-            nothing, :commands),
-        Step("marker", Vector{String}[], nothing, :marker, file),
+        last_steps...,
     ]
 end
 
@@ -499,7 +512,7 @@ function execute(all_steps::Vector{Step}, out::AbstractString, system::Symbol;
             elseif PkgTool.trace_part(env) === nothing
                 pack_handover(out, env)
             else
-                pack_part(out; workload = PkgTool.trace_part(env)[1] == 1)
+                pack_part(out; workload = PkgTool.part_projects(PkgTool.trace_part(env)))
             end
         elseif s.kind === :marker
             marker_step(s.file, env)
@@ -555,7 +568,17 @@ function run(argv::Vector{String})::Int
             return 1
         end
         file = dry && length(found) != 1 ? joinpath(dir, "<installer>") : Base.only(found)
-        return execute(clean_steps(; installer = file, threads, julia), dir, system; dry)
+        workload = nothing
+        if haskey(opts, "--parts")
+            workload = joinpath(part_work(dir), "workload")
+            dry || overlay_parts(abspath(opts["--parts"]); base = dir) || return 1
+            if !dry && !isdir(joinpath(workload, CLEAN_PROJECT))
+                println("FAILED: no project ", CLEAN_PROJECT, " in the trace parts")
+                return 1
+            end
+        end
+        plan = clean_steps(; installer = file, threads, julia, workload)
+        return execute(plan, dir, system; dry)
     end
     if "--skip-build" in args.flags && (only !== nothing || !isempty(fit))
         fail(WHO, "--skip-build is exclusive with --only and --fit")
@@ -570,7 +593,7 @@ function run(argv::Vector{String})::Int
     all_steps = steps(system; out, threads, julia, defer, fits = fit, seeds)
     all_steps = selected(all_steps; only, fit = !isempty(fit))
     haskey(opts, "--parts") && !haskey(opts, "--continue") &&
-        fail(WHO, "--parts needs --continue")
+        fail(WHO, "--parts needs --continue or --clean")
     haskey(opts, "--tools-from") && !haskey(opts, "--continue") &&
         fail(WHO, "--tools-from needs --continue")
     if haskey(opts, "--continue")

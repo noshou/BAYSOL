@@ -54,6 +54,11 @@ jobs:
           # this job, and the jobs `trace` run the trace stage
           BAYSOL_CI_HANDOVER_AT: ${{ inputs.handover_at || 'pytools' }}
           DEFER: ${{ inputs.defer && '--defer-cleanroom' || '' }}
+          # the packages of `test` and `test/fitting_tests` compile side by side. Windows
+          # waits for the job `tools`, not for this one; macos-arm64 has only 7 GB of RAM
+          BAYSOL_PKG_JOBS: >-
+            ${{ (startsWith(inputs.name, 'linux-') || inputs.name == 'macos-x64')
+            && '2' || '1' }}
           # a full run builds here; the job `tests` runs the tests at the same time
           CI_ARGS: ${{ inputs.ci_args || '--only build' }}
         run: $BYSL ci-run --threads 4 --out gh-ci-out $DEFER $CI_ARGS
@@ -305,13 +310,18 @@ jobs:
   clean:
     name: clean ${{ inputs.name }}
     needs: [build, trace, continue, finish]
+    # only when the chain made an installer: a failed build must not take a machine here
     if: >-
       ${{ !cancelled() && inputs.has_clean == 'true'
-      && (inputs.builds == 'true' || inputs.clean_tag != '') }}
+      && (inputs.clean_tag != '' || (inputs.builds == 'true'
+      && needs.build.result == 'success'
+      && (needs.build.outputs.handed != 'true' || needs.continue.result == 'success')
+      && (needs.continue.outputs.handed != 'true' || needs.finish.result == 'success'))) }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 120
     permissions:
       contents: write
+      actions: read
     defaults:
       run:
         shell: bash
@@ -325,7 +335,6 @@ jobs:
       - uses: julia-actions/setup-julia@v2
         with:
           version: '1.12'
-      - uses: julia-actions/cache@v2
       - uses: astral-sh/setup-uv@v5   # the workload fit uses pdb2pqr
       - name: Install and precompile the developer tool
         run: |
@@ -339,11 +348,20 @@ jobs:
           mkdir -p clean-in
           gh release download "$TAG" --pattern "*-${{ inputs.name }}.${{ inputs.ext }}" \
             --dir clean-in
+      # the build exported the workload project already; a run of the clean rooms alone
+      # (`clean_tag`) has no trace parts and makes the project itself
+      - name: Download the workload project (in the trace parts)
+        if: needs.trace.result == 'success'
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --pattern "trace-${{ inputs.name }}-*" --dir trace-parts
       - name: applesauce for the macOS clean room (the installer's default compressor)
         if: runner.os == 'macOS'
         run: brew install Dr-Emann/homebrew-tap/applesauce
       - name: Clean room of the downloaded installer (writes the marker)
-        run: $BYSL ci-run --clean clean-in --threads 4 $CI_ARGS
+        env:
+          PARTS: ${{ needs.trace.result == 'success' && '--parts trace-parts' || '' }}
+        run: $BYSL ci-run --clean clean-in $PARTS --threads 4 $CI_ARGS
       - name: Daemon diagnostics
         if: failure()
         run: |

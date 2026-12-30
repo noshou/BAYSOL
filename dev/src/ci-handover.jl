@@ -110,10 +110,11 @@ part_work(base::AbstractString = Platform.cache_dir()) =
 
 The files of a trace part that the job after it needs, relative to `work`: the trace files
 (`.jl`) and the markers (`.done`, `.part`) in the folders `fits`, `tests`, `runs` and
-`outputs` of `work/trace`, and with `workload` the exported projects (`work/workload`).
+`outputs` of `work/trace`, and the exported projects `workload` (in `work/workload`).
 Nothing else goes: not the fit results, not the project copies.
 """
-function part_files(work::AbstractString; workload::Bool = false)::Vector{String}
+function part_files(work::AbstractString;
+    workload::Vector{String} = String[])::Vector{String}
     found = String[]
     for part in ("fits", "tests", "runs", "outputs")
         dir = joinpath(work, "trace", part)
@@ -123,11 +124,8 @@ function part_files(work::AbstractString; workload::Bool = false)::Vector{String
             push!(found, "trace/$part/$f")
         end
     end
-    if workload
-        top = joinpath(work, "workload")
-        for (d, _, fs) in walkdir(top), f in fs
-            push!(found, replace(relpath(joinpath(d, f), work), '\\' => '/'))
-        end
+    for id in workload, (d, _, fs) in walkdir(joinpath(work, "workload", id)), f in fs
+        push!(found, replace(relpath(joinpath(d, f), work), '\\' => '/'))
     end
     return found
 end
@@ -135,11 +133,11 @@ end
 """
     pack_part(out; base, runner, workload) -> Bool
 
-Packs the files of [`part_files`](@ref) (with `workload`: the part 1) of the
+Packs the files of [`part_files`](@ref) (with the projects `workload`) of the
 build in `base` into `out/PART_FILE`. False when there is none or `tar` fails.
 """
 function pack_part(out::AbstractString; base::AbstractString = Platform.cache_dir(),
-    runner = run_command, workload::Bool = false)::Bool
+    runner = run_command, workload::Vector{String} = String[])::Bool
     work = part_work(base)
     files = part_files(work; workload)
     if isempty(files)

@@ -46,7 +46,6 @@ import sys
 
 USAGE = "usage: baysol-pytools propka3|pdb2pqr|tacoxdna|oxdna|ox2cif|check ARGS...\n"
 
-
 def main() -> int:
     here = os.path.dirname(os.path.abspath(sys.argv[0]))
     # OpenMM looks for its plugins (the CPU and OpenCL platforms) beside the library it
@@ -860,7 +859,8 @@ function _build_pytools_native(work)
             ])
     end
     need(rc(`cmake -S $oxdna -B $build $flags`), "cmake of oxpy failed")
-    need(rc(`cmake --build $build --config Release --target core`), "oxpy failed")
+    cmake = `cmake --build $build --config Release --target core --parallel`
+    need(rc(`$cmake $(logical_cores())`), "oxpy failed")
     site = strip(
         read(
             `$py -c "import sysconfig; print(sysconfig.get_paths()['purelib'])"`, String,

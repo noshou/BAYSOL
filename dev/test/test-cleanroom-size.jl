@@ -28,3 +28,28 @@ const C = Dev.Cleanroom
     C.report_size(io, mktempdir())
     @test isempty(take!(io))
 end
+
+@testset "the user-namespace runs overlap; the output keeps the order of the plan" begin
+    names = ["a", "b", "c", "d", "e", "f"]
+    now, most = Ref(0), Ref(0)
+    function work(name, out)
+        most[] = max(most[], now[] += 1)
+        println(out, "start ", name)
+        sleep(name == "a" ? 0.4 : 0.1)
+        println(out, "end ", name)
+        now[] -= 1
+        return name != "c"
+    end
+    io = IOBuffer()
+    passed = C.userns_results(work, names, io; jobs = 3)
+    @test most[] == 3
+    @test String(take!(io)) == join("start $n\nend $n\n" for n in names)
+    @test passed == Dict(n => n != "c" for n in names)
+    # a run that throws: the others end first, then the error comes out
+    ran = String[]
+    bad = (n, out) -> (n == "a" && error("no network"); push!(ran, n); true)
+    @test_throws ErrorException C.userns_results(bad, names, io)
+    @test ran == names[2:end]
+    @test occursin("FAIL    a: no network", String(take!(io)))
+    @test isempty(C.userns_results(bad, String[], io))
+end

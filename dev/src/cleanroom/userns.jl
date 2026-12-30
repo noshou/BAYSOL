@@ -156,6 +156,9 @@ function userns_remove(dir::AbstractString)
     rm(dir; recursive = true, force = true)
 end
 
+"The lock of the downloads of [`run_userns`](@ref)."
+const LAYERS_LOCK = ReentrantLock()
+
 """
     run_userns(t, installer, work; workload, project, io) -> Bool
 
@@ -167,7 +170,8 @@ folders are bound into the root file system, see `USERNS_HOST`).
 function run_userns(t, installer::AbstractString, work::AbstractString;
     workload = nothing, project::AbstractString = "SASDMJ9", io::IO = stdout)::Bool
     t = for_arch(t)
-    layers = ensure_layers(t, work)
+    # one download at a time: two targets that run together may need the same file
+    layers = lock(() -> ensure_layers(t, work), LAYERS_LOCK)
     root = joinpath(work, "root-" * t.name)
     userns_remove(root)
     mkpath(root)
