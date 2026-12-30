@@ -60,7 +60,8 @@ try
         try
             t0 = time()
             interface(kw...) = BAYSOLRun.runProject(project; temperature = 20.0, ui = :tui,
-                watchStdin = false, runDir = mkpath(joinpath(mktempdir(), "run")), kw...)
+                watchStdin = false, runDir = mkpath(joinpath(mktempdir(), "run")), kw...,
+            )
             if name in short
                 try
                     interface(; nAdapt = SHORT_ADAPT, nSamples = SHORT_ADAPT + SHORT_DRAWS,

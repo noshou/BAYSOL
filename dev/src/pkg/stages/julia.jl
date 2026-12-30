@@ -225,7 +225,8 @@ function stage_julia(work, workload)
         "JULIA_CPU_TARGET" => CPU_TARGET, "BAYSOL_WORKLOAD" => workload,
         # none of them in a folder of the caller: every project runs both ways
         "BAYSOL_WORKLOAD_CLI" => join(intersect(WORKLOAD_CLI, readdir(workload)), ','),
-        "BAYSOL_WORKLOAD_SHORT" => join(intersect(WORKLOAD_SHORT, readdir(workload)), ','),
+        "BAYSOL_WORKLOAD_SHORT" =>
+            join(intersect(WORKLOAD_SHORT, readdir(workload)), ','),
         "BAYSOL_BUILD_STARTED" => string(time()),
         "BAYSOL_PYTOOLS" => pytools,
         "JULIA_LOAD_PATH" =>
