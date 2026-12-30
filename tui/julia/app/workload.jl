@@ -12,6 +12,12 @@
 # command line: that pass differs only in how it prints and draws, and the slow fits have
 # no code there that the statements do not name.
 #
+# The projects of `BAYSOL_WORKLOAD_SHORT` (SASDVA2, SASDMC6) run their first pass short:
+# `SHORT_ADAPT` warm-up and `SHORT_DRAWS` draws, no retry. Their time is the sampler.
+# The trace stage already ran the full fits: its statements cover the code that a long run
+# reaches. The short run still reaches the check of the c1 kink (after 200 draws). A short
+# run that fails runs again in full, and the build LOG says so.
+#
 # The lines `timing: <what> <seconds>` go to the build LOG. The first counts from
 # `BAYSOL_BUILD_STARTED` (Unix seconds, the start of `juliac`).
 
@@ -32,6 +38,9 @@ for m in Base.loaded_modules_order
 end
 LinearAlgebra.__init__()
 
+const SHORT_ADAPT = 100
+const SHORT_DRAWS = 250
+
 _timing(what, t0) =
     println(Core.stderr, "timing: ", what, " ", round(time() - t0; digits = 1), " s")
 
@@ -42,6 +51,7 @@ end
 try
     root = ENV["BAYSOL_WORKLOAD"]
     cli = split(get(ENV, "BAYSOL_WORKLOAD_CLI", ""), ','; keepempty = false)
+    short = split(get(ENV, "BAYSOL_WORKLOAD_SHORT", ""), ','; keepempty = false)
     ENV["BAYSOL_CACHE"] = mktempdir()
     failed = String[]
     for name in sort(readdir(root))
@@ -49,9 +59,24 @@ try
         isdir(project) || continue
         try
             t0 = time()
-            BAYSOLRun.runProject(project; temperature = 20.0, ui = :tui, watchStdin = false,
-                runDir = mkpath(joinpath(mktempdir(), "run")))
-            _timing("$name (interface)", t0)
+            interface(kw...) = BAYSOLRun.runProject(project; temperature = 20.0, ui = :tui,
+                watchStdin = false, runDir = mkpath(joinpath(mktempdir(), "run")), kw...)
+            if name in short
+                try
+                    interface(; nAdapt = SHORT_ADAPT, nSamples = SHORT_ADAPT + SHORT_DRAWS,
+                        retry = false)
+                    _timing("$name (interface, short)", t0)
+                catch e
+                    println(Core.stderr, "timing: the short run of $name did not end, ",
+                        "it runs in full (", first(split(sprint(showerror, e), '\n')), ")")
+                    t0 = time()
+                    interface()
+                    _timing("$name (interface)", t0)
+                end
+            else
+                interface()
+                _timing("$name (interface)", t0)
+            end
             isempty(cli) || name in cli || continue
             t0 = time()
             BAYSOLRun.runProjectCli([project, "--temperature", "20", "--run-dir",

@@ -466,6 +466,9 @@ end
     # the real runs' projects are traced too
     @test all(in(P.TRACE_FITS), P.WORKLOAD)
     @test !isempty(P.WORKLOAD_CLI) && all(in(P.WORKLOAD), P.WORKLOAD_CLI)
+    # a short run of the image process and a second pass exclude each other
+    @test !isempty(P.WORKLOAD_SHORT) && all(in(P.WORKLOAD), P.WORKLOAD_SHORT)
+    @test isempty(intersect(P.WORKLOAD_SHORT, P.WORKLOAD_CLI))
     @test P.TRACE_FITS == [e.id for e in P.TRACE_ENTRIES]
     @test length(P.TRACE_FITS) < length(Dev.Common.ids()) ÷ 10
     @test Meta.parse("begin\n" * P.OUTPUT_DRIVER * "\nend") isa Expr

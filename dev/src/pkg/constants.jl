@@ -161,6 +161,15 @@ runs every entry both ways, and the image compiles the statements of those runs.
 """
 const WORKLOAD_CLI = ["SASDMJ9", "SASDAN8", "SASDAH5"]
 
+"""
+The `WORKLOAD` entries whose run in the build process of the image is short: 100 warm-up and
+250 draws, with no retry (`tui/julia/app/workload.jl`). Their time is the sampler, not the
+compiler, and SASDVA2 and SASDMC6 took 1268 of the 2257 s of the stage on linux-x64. The
+code of the full fits is in the statements of the trace stage, which still fits them in
+full. A short run that fails runs again in full.
+"""
+const WORKLOAD_SHORT = ["SASDVA2", "SASDMC6"]
+
 "The entries the trace stage fits (every row of `TRACE_ENTRIES`), besides the synthetic."
 const TRACE_FITS = [e.id for e in TRACE_ENTRIES]
 
