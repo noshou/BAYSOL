@@ -645,16 +645,24 @@ const RUNTIME_SKIP = Regex(
 )
 
 """
-Files of the frozen Python tools that propka and pdb2pqr never load, as paths relative to
-`lib/pytools`: `numpy/random` is imported lazily and neither tool imports it (checked on
-1CRN with the propka titration, the result is byte-identical without it). Neither imports
-`numpy/fft` (propka, and pdb2pqr with `--with-ph`, CHARMM/PARSE/AMBER ran without it). The
-numpy BLAS
-(`libscipy_openblas64_*`) is NOT here: `numpy/_core/_multiarray_umath.so` needs it, and
-pdb2pqr fails to import numpy without it (checked). `numpy/_core/_*_tests` are numpy's own
-test modules (0.3 MiB, only `numpy.testing` imports them; both tools ran without).
+Files of the frozen Python tools that propka and pdb2pqr never load, as paths relative
+to `lib/pytools`: `numpy/random` is imported lazily and neither tool imports it
+(checked on 1CRN with the propka titration, the result is byte-identical without it).
+Neither imports `numpy/fft` (propka, and pdb2pqr with `--with-ph`, CHARMM/PARSE/AMBER
+ran without it). The numpy BLAS (`libscipy_openblas64_*`) is NOT here:
+`numpy/_core/_multiarray_umath.so` needs it, and pdb2pqr fails to import numpy without
+it (checked). `numpy/_core/_*_tests` are numpy's own test modules (0.3 MiB, only
+`numpy.testing` imports them; both tools ran without). OpenMM's data folder holds
+force fields and lipid templates that BAYSOL never loads (`ox2cif` asks for
+`amber14/DNA.OL15.xml`, `amber14/RNA.OL3.xml` and `implicit/obc2.xml` only): the
+CHARMM and AMOEBA files and the seven lipid `.pdb` templates of `Modeller.addMembrane`
+(about 50 MiB before compression). The hydrogen, residue and water files stay.
 """
-const PYTOOLS_SKIP = r"^numpy/((random|fft)/[^/]+|_core/_[a-z]+_tests)\.(so|dylib|pyd)$"
+const PYTOOLS_SKIP = Regex(
+    "^(numpy/((random|fft)/[^/]+|_core/_[a-z]+_tests)\\.(so|dylib|pyd)" *
+    "|openmm/app/data/(charmm36(_2024)?|charmm_polar_\\d+|i?amoeba\\d*(_gk)?)\\.xml" *
+    "|openmm/app/data/(DLPC|DLPE|DMPC|DOPC|DPPC|POPC|POPE)\\.pdb)\$",
+)
 
 """
     prune_pytools(dir) -> Int

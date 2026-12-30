@@ -138,13 +138,33 @@ end
         write(joinpath(dir, "numpy", "_core", "_multiarray_umath.so"), "y")
         write(joinpath(dir, "numpy", "_core", "_multiarray_tests.so"), "abc")
         write(joinpath(dir, "libscipy_openblas64_-1b7162d6.so"), "z")
-        @test P.prune_pytools(dir) == 12
+        data = joinpath(dir, "openmm", "app", "data")
+        mkpath(joinpath(data, "amber14"))
+        for n in ("charmm36_2024.xml", "charmm36.xml", "charmm_polar_2023.xml",
+            "amoeba2018_gk.xml", "iamoeba.xml", "DOPC.pdb")
+            write(joinpath(data, n), "12345")
+        end
+        for n in ("hydrogens.xml", "residues.xml", "tip3p.xml", "tip3p.pdb",
+            joinpath("amber14", "DNA.OL15.xml"))
+            write(joinpath(data, n), "keep")
+        end
+        @test P.prune_pytools(dir) == 12 + 6 * 5
         @test !isfile(joinpath(dir, "numpy", "fft", "_pocketfft_umath.pyd"))
         @test !isfile(joinpath(dir, "numpy", "_core", "_multiarray_tests.so"))
         @test !isfile(joinpath(dir, "numpy", "random", "mtrand.so"))
         @test isfile(joinpath(dir, "numpy", "random", "note.txt"))
         @test isfile(joinpath(dir, "numpy", "_core", "_multiarray_umath.so"))
         @test isfile(joinpath(dir, "libscipy_openblas64_-1b7162d6.so"))
+        @test !isfile(joinpath(data, "charmm36_2024.xml"))
+        @test !isfile(joinpath(data, "DOPC.pdb"))
+        @test all(
+            isfile,
+            joinpath.(
+                data,
+                ["hydrogens.xml", "residues.xml", "tip3p.xml",
+                    "tip3p.pdb", joinpath("amber14", "DNA.OL15.xml")],
+            ),
+        )
     end
 end
 
