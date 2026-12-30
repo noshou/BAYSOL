@@ -6,14 +6,16 @@
 # branch, every version folder gets the current theme stylesheets and fonts and the pages
 # are switched to them with the same two functions docs/make.jl uses (register-themes.jl,
 # theme-toggle.jl), so an old release offers the same four themes and the same cycling
-# button as a fresh build. Nothing here runs in CI or touches the remote: the owner commits
-# and pushes the checkout.
+# button as a fresh build. A release whose sidebar label is a bare tag (a lightweight tag)
+# gets its name from `dev/build-logs` (`relabel_versions`). Nothing here runs in CI or
+# touches the remote: the owner commits and pushes the checkout.
 #
 #     git archive origin/gh-pages | tar -x -C /path/to/empty/folder   # or a gh-pages clone
 #     julia docs/patch-versions.jl /path/to/that/folder
 
 include(joinpath(@__DIR__, "register-themes.jl"))
 include(joinpath(@__DIR__, "theme-toggle.jl"))
+include(joinpath(@__DIR__, "release-label.jl"))
 
 "A folder of a deployed version: a release (`v0.4.0`) or `dev`; `stable`, `v0.4` are links."
 is_version_folder(site, name) =
@@ -53,8 +55,46 @@ function patch_versions(site; themes_dir = joinpath(@__DIR__, "src", "assets", "
     return changed
 end
 
+"""
+    relabel_versions(site, repo) -> Dict{String,Int}
+
+Replaces a bare tag in the sidebar label (`<span class="docs-release">v0.6.1</span>`) of
+every release folder of `site` with the tag and its name from `dev/build-logs` of `repo`
+(`v0.6.1-manegre`). A label that has a name, and a release with no logged name, stay as
+they are. A second run changes nothing.
+
+# Returns
+- `Dict{String,Int}`: for each release folder, the number of pages changed.
+
+# Exceptions
+- `SystemError` when a page cannot be read or written.
+"""
+function relabel_versions(site, repo)
+    changed = Dict{String,Int}()
+    for version in filter(n -> is_version_folder(site, n), readdir(site))
+        label = named_tag(repo, version)
+        label == version && continue
+        bare = "<span class=\"docs-release\">" * version * "</span>"
+        named = "<span class=\"docs-release\">" * label * "</span>"
+        count = 0
+        for (root, _, files) in walkdir(joinpath(site, version)), file in files
+            endswith(file, ".html") || continue
+            path = joinpath(root, file)
+            html = read(path, String)
+            occursin(bare, html) || continue
+            write(path, replace(html, bare => named))
+            count += 1
+        end
+        changed[version] = count
+    end
+    return changed
+end
+
 if abspath(PROGRAM_FILE) == @__FILE__
     length(ARGS) == 1 || error("usage: julia docs/patch-versions.jl <gh-pages checkout>")
+    for (version, n) in sort!(collect(relabel_versions(ARGS[1], dirname(@__DIR__))))
+        println(version, ": ", n, " labels changed")
+    end
     for (version, n) in sort!(collect(patch_versions(ARGS[1])))
         println(version, ": ", n, " pages changed")
     end

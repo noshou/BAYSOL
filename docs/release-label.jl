@@ -10,9 +10,10 @@
     release_label(repo; env = ENV) -> String
 
 The label for the docs being built: on a tag build in GitHub Actions
-(`GITHUB_REF_TYPE` is `tag`), the tag joined to its message's subject line by `-`, or the
-bare tag when it is a lightweight tag or its message is empty; otherwise `dev` (a push to
-master, or a local build).
+(`GITHUB_REF_TYPE` is `tag`), the tag joined to its release name by `-`; otherwise `dev` (a
+push to master, or a local build). The name is the subject line of an annotated tag. A
+lightweight tag has no message, so the name comes from the folder
+`dev/build-logs/<tag>-<name>` (see `logged_name`). The bare tag is the last resort.
 
 # Returns
 - `String`: the label, not yet HTML-escaped.
@@ -30,7 +31,37 @@ function release_label(repo; env = ENV)
         limit = 2)
     kind = first(parts)
     name = length(parts) == 2 ? strip(parts[2]) : ""
-    return kind == "tag" && !isempty(name) ? tag * "-" * name : tag
+    kind == "tag" && !isempty(name) && return tag * "-" * name
+    return named_tag(repo, tag)
+end
+
+"""
+    logged_name(repo, tag) -> String
+
+The release name of `tag` from the build-log folder `dev/build-logs/<tag>-<name>` of `repo`.
+
+# Returns
+- `String`: the name, or an empty string when no such folder exists.
+"""
+function logged_name(repo, tag)
+    logs = joinpath(repo, "dev", "build-logs")
+    isdir(logs) || return ""
+    prefix = tag * "-"
+    for dir in readdir(logs)
+        startswith(dir, prefix) && isdir(joinpath(logs, dir)) &&
+            return dir[(length(prefix) + 1):end]
+    end
+    return ""
+end
+
+"""
+    named_tag(repo, tag) -> String
+
+`tag` joined to its name from `logged_name` by `-`, or the bare `tag` when it has no name.
+"""
+function named_tag(repo, tag)
+    name = logged_name(repo, tag)
+    return isempty(name) ? tag : tag * "-" * name
 end
 
 """
