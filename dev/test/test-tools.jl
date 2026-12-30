@@ -10,7 +10,7 @@ using Test
 
 module TCli
 using Test
-using Dev: Platform
+using Dev: Platform, Assets
 using Dev.Common: ids, specs_of
 using .Main.Helpers
 
@@ -45,6 +45,9 @@ end
     @test dry[1] == 0 && says(dry[2], "listAssets()")
     @test run_tool("assets", "--dry-run", "--all")[1] == 0
     @test run_tool("assets", "--bogus")[1] == 2
+    # the path is quoted as Julia text: a Windows path has backslashes before letters
+    cmd = Assets.command("julia", "listAssets()")
+    @test !any(e -> e isa Expr && e.head === :error, Meta.parseall(cmd[end]).args)
 end
 
 @testset "render-plots command line" begin

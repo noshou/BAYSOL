@@ -22,7 +22,7 @@ edit shows at the next one. Needs no window.
 
 "The Julia command line of the call `call` in `scripts/assets-preview.jl`."
 command(julia, call) = [julia, "--startup-file=no", "-e",
-    "include(\"" * in_root("dev", "scripts", "assets-preview.jl") * "\"); " * call]
+    "include($(repr(in_root("dev", "scripts", "assets-preview.jl")))); " * call]
 
 "The tool's main program for the argument list `argv`; returns the exit status."
 function run(argv::Vector{String})::Int
