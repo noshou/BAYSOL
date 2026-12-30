@@ -661,12 +661,19 @@ it (checked). `numpy/_core/_*_tests` are numpy's own test modules (0.3 MiB, only
 force fields and lipid templates that BAYSOL never loads (`ox2cif` asks for
 `amber14/DNA.OL15.xml`, `amber14/RNA.OL3.xml` and `implicit/obc2.xml` only): the
 CHARMM and AMOEBA files and the seven lipid `.pdb` templates of `Modeller.addMembrane`
-(about 50 MiB before compression). The hydrogen, residue and water files stay.
+(about 50 MiB before compression). The older protein force fields (`amber03`, `amber10`,
+`amber96`, `amber99*`, `amberfb15`, `amber19*`, `amber14-all`) and the GLYCAM, lipid and
+protein files of `amber14` and `amber19` go too: `ForceField` reads a file only by name.
+The Windows import libraries (`OpenMM.libs/lib/*.lib`) are for linking, not for running.
+The hydrogen, residue, water and implicit-solvent files and the C++ headers stay.
 """
 const PYTOOLS_SKIP = Regex(
     "^(numpy/((random|fft)/[^/]+|_core/_[a-z]+_tests)\\.(so|dylib|pyd)" *
     "|openmm/app/data/(charmm36(_2024)?|charmm_polar_\\d+|i?amoeba\\d*(_gk)?)\\.xml" *
-    "|openmm/app/data/(DLPC|DLPE|DMPC|DOPC|DPPC|POPC|POPE)\\.pdb)\$",
+    "|openmm/app/data/(DLPC|DLPE|DMPC|DOPC|DPPC|POPC|POPE)\\.pdb" *
+    "|openmm/app/data/(amber(03|10|96|99|fb15|19)[A-Za-z0-9_-]*|amber14-all)\\.xml" *
+    "|openmm/app/data/amber(14|19)/(GLYCAM_06j-1|lipid\\d+|protein\\.[A-Za-z0-9]+)\\.xml" *
+    "|OpenMM\\.libs/lib/[^/]+\\.lib)\$",
 )
 
 """

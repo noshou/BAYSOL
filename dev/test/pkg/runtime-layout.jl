@@ -141,14 +141,19 @@ end
         data = joinpath(dir, "openmm", "app", "data")
         mkpath(joinpath(data, "amber14"))
         for n in ("charmm36_2024.xml", "charmm36.xml", "charmm_polar_2023.xml",
-            "amoeba2018_gk.xml", "iamoeba.xml", "DOPC.pdb")
+            "amoeba2018_gk.xml", "iamoeba.xml", "DOPC.pdb", "amber99sb.xml",
+            "amber14-all.xml", joinpath("amber14", "GLYCAM_06j-1.xml"),
+            joinpath("amber14", "protein.ff14SB.xml"), joinpath("amber19", "lipid21.xml"))
             write(joinpath(data, n), "12345")
         end
+        mkpath(joinpath(dir, "OpenMM.libs", "lib"))
+        write(joinpath(dir, "OpenMM.libs", "lib", "OpenMM.lib"), "12345")
+        write(joinpath(dir, "OpenMM.libs", "lib", "OpenMM.dll"), "keep")
         for n in ("hydrogens.xml", "residues.xml", "tip3p.xml", "tip3p.pdb",
             joinpath("amber14", "DNA.OL15.xml"))
             write(joinpath(data, n), "keep")
         end
-        @test P.prune_pytools(dir) == 12 + 6 * 5
+        @test P.prune_pytools(dir) == 12 + 12 * 5
         @test !isfile(joinpath(dir, "numpy", "fft", "_pocketfft_umath.pyd"))
         @test !isfile(joinpath(dir, "numpy", "_core", "_multiarray_tests.so"))
         @test !isfile(joinpath(dir, "numpy", "random", "mtrand.so"))
@@ -157,6 +162,9 @@ end
         @test isfile(joinpath(dir, "libscipy_openblas64_-1b7162d6.so"))
         @test !isfile(joinpath(data, "charmm36_2024.xml"))
         @test !isfile(joinpath(data, "DOPC.pdb"))
+        @test !isfile(joinpath(data, "amber14", "GLYCAM_06j-1.xml"))
+        @test !isfile(joinpath(dir, "OpenMM.libs", "lib", "OpenMM.lib"))
+        @test isfile(joinpath(dir, "OpenMM.libs", "lib", "OpenMM.dll"))
         @test all(
             isfile,
             joinpath.(
