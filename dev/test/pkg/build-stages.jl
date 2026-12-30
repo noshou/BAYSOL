@@ -469,6 +469,9 @@ end
     # a short run of the image process and a second pass exclude each other
     @test !isempty(P.WORKLOAD_SHORT) && all(in(P.WORKLOAD), P.WORKLOAD_SHORT)
     @test isempty(intersect(P.WORKLOAD_SHORT, P.WORKLOAD_CLI))
+    # the short run passes keywords: a positional closure fell back to the full run
+    wl = read(Dev.Common.in_root("tui", "julia", "app", "workload.jl"), String)
+    @test occursin("interface(; kw...) =", wl)
     @test P.TRACE_FITS == [e.id for e in P.TRACE_ENTRIES]
     @test length(P.TRACE_FITS) < length(Dev.Common.ids()) ÷ 10
     @test Meta.parse("begin\n" * P.OUTPUT_DRIVER * "\nend") isa Expr
