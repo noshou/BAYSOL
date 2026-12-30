@@ -36,6 +36,15 @@ export function fuzzyProblem(): string | undefined {
 }
 
 /**
+ * The WebAssembly file of the npm package. `import.meta.resolve` does not exist in the
+ * packed program, so this runs only outside it.
+ */
+function npmWasm(): Uint8Array {
+    const file = import.meta.resolve("frizbee/frizbee_wasm_bg.wasm")
+    return readFileSync(fileURLToPath(file))
+}
+
+/**
  * Loads the WebAssembly of `frizbee`. Call it once before the first fuzzy match: it reads
  * the bytes from the assets of the packed program (in memory: a start writes no file to
  * the cache), else from the npm package.
@@ -46,10 +55,7 @@ export function fuzzyProblem(): string | undefined {
 export async function initMatcher(): Promise<void> {
     if (ready) return
     try {
-        const npm = import.meta.resolve("frizbee/frizbee_wasm_bg.wasm")
-        const bytes = inSingleExecutable()
-            ? readNativeAsset(FRIZBEE_WASM)
-            : readFileSync(fileURLToPath(npm))
+        const bytes = inSingleExecutable() ? readNativeAsset(FRIZBEE_WASM) : npmWasm()
         // biome-ignore lint/style/useNamingConvention: the option name of frizbee
         await frizbee({ module_or_path: bytes })
         ready = true

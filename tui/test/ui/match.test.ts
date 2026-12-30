@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { before, describe, it } from "node:test"
 import {
     containsMatch,
@@ -142,4 +143,12 @@ describe("the matcher status", () => {
     it("has no problem once it is loaded", () => {
         assert.equal(fuzzyProblem(), undefined)
     })
+})
+
+it("import.meta.resolve is called only outside the packed program", () => {
+    // the single executable has no import.meta.resolve: a call before the branch breaks it
+    const source = readFileSync(new URL("../../src/ui/match.ts", import.meta.url), "utf-8")
+    const calls = source.split("import.meta.resolve(").length - 1
+    assert.equal(calls, 1)
+    assert.match(source, /function npmWasm\(\)[^}]*import\.meta\.resolve\(/)
 })
