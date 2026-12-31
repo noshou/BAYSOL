@@ -1,455 +1,455 @@
-datetime        	2026-12-31 03:26:19 +0000
+datetime        	2026-12-31 23:51:08 +0000
 version 	v0.7.0 acide_désoxyribonucléique
 archive 	baysol-0.7.0-macos-arm64.dmg
-revision        	6bbc603
+revision        	45e1821
 julia   	1.12.7
 juliacStrip     	metadata
-bundleBytes     	1011779171
-archiveBytes    	199214733
+bundleBytes     	1015169635
+archiveBytes    	202134725
 macosDeploymentTarget   	14.0
 node    	26.13.1
 python  	3.12
 system  	darwin-arm64, Darwin
 archiver        	hdiutil (ULMO)
 buildPathStrings        	1
-minFreeDisk     	35544 MiB
+minFreeDisk     	35531 MiB
 juliacDebugInfo 	--debug-info=0
 
 --- stages ---
 (the runs before the last one of this build, then the last run)
-julia packages tui/julia (cold depot) ok       674.4 s   footprint 44636 MiB (sum of per-process peaks: over 469 processes, RAM+compressed), resident 3548 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
-julia packages test (cold depot) ok       487.4 s   footprint 39492 MiB (sum of per-process peaks: over 340 processes, RAM+compressed), resident 3860 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
-julia packages test/fitting_tests (cold depot) ok       332.2 s   footprint 10717 MiB (sum of per-process peaks: over 53 processes, RAM+compressed), resident 3898 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
-stage tui  ok        54.4 s   footprint 1593 MiB (sum of per-process peaks: over 14 processes, RAM+compressed), resident 822 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
+julia packages tui/julia (cold depot) ok       667.6 s   footprint 44800 MiB (sum of per-process peaks: over 471 processes, RAM+compressed), resident 3468 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
+julia packages test (cold depot) ok       474.7 s   footprint 39521 MiB (sum of per-process peaks: over 347 processes, RAM+compressed), resident 3884 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
+julia packages test/fitting_tests (cold depot) ok       262.3 s   footprint 10559 MiB (sum of per-process peaks: over 45 processes, RAM+compressed), resident 3770 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
+stage tui  ok        50.3 s   footprint 1604 MiB (sum of per-process peaks: over 14 processes, RAM+compressed), resident 819 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
 handover: stopped before pytools; a second job continues
 --- last run ---
-memory monitor ready: 10 ms tick (achieved p50 10.1 ms, p99 24.1 ms)
+memory monitor ready: 10 ms tick (achieved p50 10.1 ms, p99 10.2 ms)
 tui        skipped (done before)
 pytools    skipped (done before)
   trace: 0 fits to run
-  trace: 2140 merged statements
-stage trace ok         1.2 s   
+  trace: 2142 merged statements
+stage trace ok         1.0 s   
   juliac: 1 thread(s) in the build process
-  juliac (precompile, workload fits, compile, link) ok      2581.1 s   footprint 56984 MiB (sum of per-process peaks: over 406 processes, RAM+compressed), resident 4932 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
-  juliac: timing: packages loaded after 724.3 s
-  juliac: timing: SASDAH5 (interface) 23.6 s
-  juliac: timing: SASDAH5 (command line) 11.3 s
-  juliac: timing: SASDAN8 (interface) 35.8 s
-  juliac: timing: SASDAN8 (command line) 36.1 s
-  juliac: timing: SASDMC6 (interface, short) 71.1 s
-  juliac: timing: SASDMJ9 (interface) 7.4 s
-  juliac: timing: SASDMJ9 (command line) 3.0 s
-  juliac: timing: SASDVA2 (interface, short) 26.9 s
-  juliac: statements: 2129 compiled, 11 not
-  juliac: timing: statements 8.0 s
-  juliac: timing: workload ended after 947.7 s
+  juliac (precompile, workload fits, compile, link) ok      2188.4 s   footprint 57496 MiB (sum of per-process peaks: over 403 processes, RAM+compressed), resident 4959 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
+  juliac: timing: packages loaded after 669.6 s
+  juliac: timing: SASDAH5 (interface) 19.4 s
+  juliac: timing: SASDAH5 (command line) 6.4 s
+  juliac: timing: SASDAN8 (interface) 30.0 s
+  juliac: timing: SASDAN8 (command line) 29.4 s
+  juliac: timing: SASDMC6 (interface, short) 73.8 s
+  juliac: timing: SASDMJ9 (interface) 7.2 s
+  juliac: timing: SASDMJ9 (command line) 2.7 s
+  juliac: timing: SASDVA2 (interface, short) 24.4 s
+  juliac: statements: 2131 compiled, 11 not
+  juliac: timing: statements 9.1 s
+  juliac: timing: workload ended after 872.1 s
   build paths: 898 strings overwritten in 1 file(s)
-stage julia ok      2588.9 s   footprint 56984 MiB (sum of per-process peaks: over 406 processes, RAM+compressed), resident 4932 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
+stage julia ok      2197.5 s   footprint 57496 MiB (sum of per-process peaks: over 403 processes, RAM+compressed), resident 4959 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
   runtime: 0.9 MiB of second copies linked
-  strip: 42 libraries, 1 executables, 884.2 MiB -> 864.9 MiB (saved 19.3 MiB)
-  build paths: 88 strings overwritten in 77 file(s)
-  strip: 76 libraries, 2 executables, 108.7 MiB -> 98.0 MiB (saved 10.7 MiB)
-stage bundle ok        52.2 s   footprint 4088 MiB (sum of per-process peaks: over 377 processes, RAM+compressed), resident 1340 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
+  strip: 42 libraries, 1 executables, 884.8 MiB -> 865.5 MiB (saved 19.3 MiB)
+  build paths: 88 strings overwritten in 86 file(s)
+  strip: 85 libraries, 2 executables, 111.5 MiB -> 100.4 MiB (saved 11.1 MiB)
+stage bundle ok        50.9 s   footprint 4119 MiB (sum of per-process peaks: over 397 processes, RAM+compressed), resident 1340 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
 size (bundle) ok         0.2 s   
-  build paths: 1 strings with a build path (home, work folder or repository) in the bundle (787 files read)
+  build paths: 1 strings with a build path (home, work folder or repository) in the bundle (796 files read)
       1 x lib/pytools/OpenMM.libs/include/swig/OpenMMSwigHeaders.i
              generated by /Users/runner/work/openmm-build-wheels/openmm-build-wheels/openmm/build/python/src/swig_doxygen/swigInputBuilder.
-build paths ok         7.7 s   
-archive    ok       250.5 s   footprint 46 MiB (sum of per-process peaks: over 7 processes, RAM+compressed), resident 73 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
-unpack (shipped archive) ok        20.2 s   footprint 27 MiB (sum of per-process peaks: over 5 processes, RAM+compressed), resident 35 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
-smoke (baysol version) ok         3.2 s   footprint 784 MiB (sum of per-process peaks: over 3 processes, RAM+compressed), resident 671 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
-  smoke protein: ok (15.7 s)
-  smoke dna: ok (12.8 s)
-  smoke protein-dna: ok (10.0 s)
-  smoke recipe-sec: ok (7.6 s)
-  smoke recipe-everything: ok (10.5 s)
-  smoke recipe-customs: ok (6.7 s)
-  smoke custom-solutes: ok (13.0 s)
-  smoke sigma-1: ok (10.7 s)
-  smoke sigma-3-seed-fresh: ok (9.3 s)
-  smoke chains-thickness: ok (9.6 s)
-  smoke retry-ladder: ok (9.4 s)
-  smoke plots-tex-sizes: ok (10.7 s)
-smoke fits ok       127.1 s   footprint 21610 MiB (sum of per-process peaks: over 30 processes, RAM+compressed), resident 3511 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
-smoke (frozen tools) ok        19.2 s   footprint 148 MiB (sum of per-process peaks: over 5 processes, RAM+compressed), resident 89 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
+build paths ok         8.8 s   
+archive    ok       254.6 s   footprint 46 MiB (sum of per-process peaks: over 7 processes, RAM+compressed), resident 69 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
+unpack (shipped archive) ok        19.1 s   footprint 25 MiB (sum of per-process peaks: over 5 processes, RAM+compressed), resident 36 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
+smoke (baysol version) ok         2.3 s   footprint 790 MiB (sum of per-process peaks: over 3 processes, RAM+compressed), resident 670 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
+  smoke protein: ok (14.8 s)
+  smoke dna: ok (14.0 s)
+  smoke protein-dna: ok (9.0 s)
+  smoke recipe-sec: ok (8.4 s)
+  smoke recipe-everything: ok (7.7 s)
+  smoke recipe-customs: ok (6.2 s)
+  smoke custom-solutes: ok (14.2 s)
+  smoke sigma-1: ok (10.6 s)
+  smoke sigma-3-seed-fresh: ok (10.9 s)
+  smoke chains-thickness: ok (7.3 s)
+  smoke retry-ladder: ok (7.9 s)
+  smoke plots-tex-sizes: ok (9.5 s)
+smoke fits ok       121.9 s   footprint 22730 MiB (sum of per-process peaks: over 30 processes, RAM+compressed), resident 3444 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
+smoke (frozen tools) ok        20.4 s   footprint 149 MiB (sum of per-process peaks: over 5 processes, RAM+compressed), resident 90 MiB (sampled 10 ms: concurrent), swap-outs 0 MiB (partial: machine-wide swap-out volume)
 clean room: deferred (run bysl cleanroom --installer FILE on a fresh system)
-total      51.2 min
+total      44.6 min
 
 --- step: julia packages tui/julia (cold depot) ---
 Precompiling packages...
- 125008.1 ms  ✓ Pkg (serial)
-  1 dependency successfully precompiled in 125 seconds
+ 148993.6 ms  ✓ Pkg (serial)
+  1 dependency successfully precompiled in 149 seconds
   Installing known registries into `~/Library/Caches/baysol/baysol-pkg-work/depot`
        Added `General` registry to ~/Library/Caches/baysol/baysol-pkg-work/depot/registries
-   Installed BioGenerics ───────────────── v0.1.6
-   Installed SIMD ──────────────────────── v3.8.2
    Installed Crayons ───────────────────── v4.2.0
    Installed InputBuffers ──────────────── v1.1.1
-   Installed FiniteDiff ────────────────── v2.33.0
    Installed ColorTypes ────────────────── v0.12.5
+   Installed BioGenerics ───────────────── v0.1.6
+   Installed FiniteDiff ────────────────── v2.33.0
    Installed SQLite ────────────────────── v1.11.0
-   Installed IrrationalConstants ───────── v0.2.7
-   Installed Adapt ─────────────────────── v4.8.0
+   Installed SIMD ──────────────────────── v3.8.2
    Installed AdvancedHMC ───────────────── v0.8.8
+   Installed IrrationalConstants ───────── v0.2.7
    Installed dlfcn_win32_jll ───────────── v1.4.2+0
    Installed Rmath ─────────────────────── v0.9.0
-   Installed ArgCheck ──────────────────── v2.5.0
-   Installed ZipArchives ───────────────── v2.6.1
    Installed HypergeometricFunctions ───── v0.3.31
+   Installed ArgCheck ──────────────────── v2.5.0
    Installed ConsoleProgressMonitor ────── v0.1.2
-   Installed DiffRules ─────────────────── v1.18.0
-   Installed Bumper ────────────────────── v0.7.2
    Installed JSON ──────────────────────── v1.13.4
-   Installed AbstractMCMC ──────────────── v5.18.0
+   Installed Adapt ─────────────────────── v4.8.0
+   Installed DiffRules ─────────────────── v1.18.0
    Installed JSON3 ─────────────────────── v1.14.4
+   Installed AbstractMCMC ──────────────── v5.18.0
    Installed StatsFuns ─────────────────── v2.3.1
+   Installed ZipArchives ───────────────── v2.6.1
+   Installed Bumper ────────────────────── v0.7.2
    Installed PGFPlotsX ─────────────────── v1.6.2
-   Installed Preferences ───────────────── v1.6.1
-   Installed TensorCore ────────────────── v0.1.1
-   Installed Accessors ─────────────────── v0.1.46
    Installed PtrArrays ─────────────────── v1.4.0
+   Installed TensorCore ────────────────── v0.1.1
    Installed TableTraits ───────────────── v1.0.1
    Installed LoggingExtras ─────────────── v1.2.0
+   Installed Accessors ─────────────────── v0.1.46
+   Installed Preferences ───────────────── v1.6.1
    Installed DiffResults ───────────────── v1.1.0
    Installed PositiveFactorizations ────── v0.2.4
    Installed ProgressLogging ───────────── v0.1.6
-   Installed SpecialFunctions ──────────── v2.9.2
+   Installed ADTypes ───────────────────── v1.24.0
    Installed Parsers ───────────────────── v2.8.11
    Installed XML ───────────────────────── v0.4.10
 ... 155 lines left out ...
-    735.7 ms  ✓ AliasTables
-    500.7 ms  ✓ XML → XMLAbstractTreesExt
-   8080.0 ms  ✓ SparseArrays
-    945.0 ms  ✓ CodecZlib
-   1312.6 ms  ✓ CodecInflate64
-    778.6 ms  ✓ WeakRefStrings
-    725.2 ms  ✓ LogExpFunctions
-   2577.7 ms  ✓ ArrayInterface
-   4077.8 ms  ✓ ColorTypes
-    531.1 ms  ✓ DiffResults
-    457.1 ms  ✓ ConstructionBase → ConstructionBaseLinearAlgebraExt
-   2356.4 ms  ✓ Missings
-    713.8 ms  ✓ DefaultApplication
-    459.2 ms  ✓ ConsoleProgressMonitor
-    416.3 ms  ✓ ProgressMeter → ProgressMeterDistributedExt
-    489.7 ms  ✓ JLLWrappers
-    490.3 ms  ✓ PrecompileTools
-    463.3 ms  ✓ StructUtils → StructUtilsStaticArraysCoreExt
-    553.0 ms  ✓ LogDensityProblemsAD
-   3161.3 ms  ✓ Tables
-    823.6 ms  ✓ SortingAlgorithms
-   1211.5 ms  ✓ TerminalLoggers
-    584.3 ms  ✓ SuiteSparse
-    699.3 ms  ✓ FillArrays → FillArraysSparseArraysExt
-    722.9 ms  ✓ Statistics → SparseArraysExt
-    732.7 ms  ✓ Adapt → AdaptSparseArraysExt
-    371.5 ms  ✓ LogExpFunctions → LogExpFunctionsInverseFunctionsExt
-    709.5 ms  ✓ Distances → DistancesSparseArraysExt
-   2539.9 ms  ✓ QuadGK
-    366.3 ms  ✓ ArrayInterface → ArrayInterfaceFillArraysExt
-    737.5 ms  ✓ ArrayInterface → ArrayInterfaceSparseArraysExt
-   1022.7 ms  ✓ Gamma
-    392.9 ms  ✓ ArrayInterface → ArrayInterfaceStaticArraysCoreExt
-    545.5 ms  ✓ ColorTypes → StyledStringsExt
-   1058.8 ms  ✓ Setfield
-   4369.9 ms  ✓ ColorVectorSpace
-    831.6 ms  ✓ dlfcn_win32_jll
-    710.4 ms  ✓ Rmath_jll
-   4702.6 ms  ✓ Accessors
-    883.2 ms  ✓ OpenSpecFun_jll
-   7418.2 ms  ✓ Colors
-   1309.6 ms  ✓ ADTypes
-   2713.5 ms  ✓ RecipesBase
-    643.8 ms  ✓ CommonSolve
-   1825.2 ms  ✓ BioSymbols
-   5337.2 ms  ✓ SIMD
-  14760.1 ms  ✓ StaticArrays
-    611.9 ms  ✓ StructUtils → StructUtilsTablesExt
-  11664.4 ms  ✓ ZipArchives
-  15814.7 ms  ✓ Parsers
-   1501.2 ms  ✓ PDMats
-   7169.4 ms  ✓ PGFPlotsX
-   1613.8 ms  ✓ FiniteDiff
-   2629.5 ms  ✓ HypergeometricFunctions
-   1384.2 ms  ✓ SQLite_jll
-   1447.6 ms  ✓ Rmath
-   1200.6 ms  ✓ Accessors → LinearAlgebraExt
-   6861.7 ms  ✓ StatsBase
-   4069.2 ms  ✓ SpecialFunctions
-    493.9 ms  ✓ ADTypes → ADTypesConstructionBaseExt
-   2786.0 ms  ✓ DifferentiationInterface
-    608.7 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADADTypesExt
-    797.7 ms  ✓ Peaks
-    681.7 ms  ✓ StaticArrays → StaticArraysStatisticsExt
-    803.6 ms  ✓ FillArrays → FillArraysStaticArraysExt
-    746.3 ms  ✓ Adapt → AdaptStaticArraysExt
-    734.2 ms  ✓ ConstructionBase → ConstructionBaseStaticArraysExt
-   5906.0 ms  ✓ ColorSchemes
-    477.4 ms  ✓ StructUtils → StructUtilsDBInterfaceExt
-    798.4 ms  ✓ Accessors → StaticArraysExt
-    495.6 ms  ✓ InlineStrings → ParsersExt
-   6989.2 ms  ✓ MarchingCubes
-  16716.7 ms  ✓ JSON3
-   1381.5 ms  ✓ FillArrays → FillArraysPDMatsExt
-    928.2 ms  ✓ PGFPlotsX → ContourExt
-    965.6 ms  ✓ PGFPlotsX → ColorsExt
-    774.5 ms  ✓ FiniteDiff → FiniteDiffSparseArraysExt
-    815.6 ms  ✓ FiniteDiff → FiniteDiffStaticArraysExt
-  25124.1 ms  ✓ JSON
-   3658.4 ms  ✓ SQLite
-   1374.5 ms  ✓ BangBang
-   1268.6 ms  ✓ PDMats → StatsBaseExt
-   1480.8 ms  ✓ PGFPlotsX → StatsBaseExt
-    818.2 ms  ✓ DiffRules
-    866.2 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
-   6675.8 ms  ✓ Roots
-    950.1 ms  ✓ DifferentiationInterface → DifferentiationInterfaceStaticArraysExt
-    888.7 ms  ✓ DifferentiationInterface → DifferentiationInterfaceFiniteDiffExt
-   3828.1 ms  ✓ StatsFuns
-   1007.0 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADDifferentiationInterfaceExt
-   1485.3 ms  ✓ DifferentiationInterface → DifferentiationInterfaceSparseArraysExt
-    722.5 ms  ✓ Peaks → PlotsExt
-   9324.7 ms  ✓ NearestNeighbors
-   1122.6 ms  ✓ JSON → JSONSerializationExt
-  97445.1 ms  ✓ REPL
-   1116.4 ms  ✓ BangBang → BangBangStaticArraysExt
-   5185.1 ms  ✓ AbstractMCMC
-   1164.4 ms  ✓ BangBang → BangBangTablesExt
-  19121.5 ms  ✓ BioStructures
-   8791.0 ms  ✓ ForwardDiff
-   3512.0 ms  ✓ NLSolversBase
-   1237.6 ms  ✓ StatsFuns → InverseFunctionsExt
-   2557.1 ms  ✓ MCMCDiagnosticTools
-   7290.4 ms  ✓ AdvancedHMC
-   1699.5 ms  ✓ ForwardDiff → ForwardDiffStaticArraysExt
-   1041.9 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADForwardDiffExt
-   3168.6 ms  ✓ DifferentiationInterface → DifferentiationInterfaceForwardDiffExt
-   1486.8 ms  ✓ Roots → RootsForwardDiffExt
-  20514.4 ms  ✓ SetupWizard
-   4514.5 ms  ✓ LineSearches
-   2924.7 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
-  10899.4 ms  ✓ Distributions
-   7142.6 ms  ✓ Optim
- 141881.2 ms  ✓ XLSX
-   1479.7 ms  ✓ XLSX → StyledStringsSstsExt
- 126844.3 ms  ✓ UnicodePlots
- 284458.1 ms  ✓ BAYSOL
-  13798.8 ms  ✓ BAYSOLRun
-  185 dependencies successfully precompiled in 538 seconds. 19 already precompiled.
+    634.2 ms  ✓ XML → XMLAbstractTreesExt
+    731.1 ms  ✓ AliasTables
+   8763.1 ms  ✓ SparseArrays
+    842.9 ms  ✓ CodecZlib
+   1164.9 ms  ✓ CodecInflate64
+    886.9 ms  ✓ WeakRefStrings
+   4574.3 ms  ✓ ColorTypes
+   1191.2 ms  ✓ LogExpFunctions
+    539.8 ms  ✓ ConstructionBase → ConstructionBaseLinearAlgebraExt
+   2952.5 ms  ✓ ArrayInterface
+    707.4 ms  ✓ DiffResults
+   2646.0 ms  ✓ Missings
+    729.8 ms  ✓ ConsoleProgressMonitor
+    944.5 ms  ✓ DefaultApplication
+   1056.5 ms  ✓ ProgressMeter → ProgressMeterDistributedExt
+   1489.7 ms  ✓ JLLWrappers
+   1998.5 ms  ✓ PrecompileTools
+   1499.9 ms  ✓ StructUtils → StructUtilsStaticArraysCoreExt
+    885.3 ms  ✓ LogDensityProblemsAD
+   1103.3 ms  ✓ TerminalLoggers
+   5631.4 ms  ✓ Tables
+    886.7 ms  ✓ SortingAlgorithms
+   1261.3 ms  ✓ SuiteSparse
+   1274.7 ms  ✓ FillArrays → FillArraysSparseArraysExt
+   1128.2 ms  ✓ Statistics → SparseArraysExt
+   1058.4 ms  ✓ Adapt → AdaptSparseArraysExt
+   1165.8 ms  ✓ Distances → DistancesSparseArraysExt
+   3672.1 ms  ✓ QuadGK
+    739.4 ms  ✓ ColorTypes → StyledStringsExt
+    635.5 ms  ✓ LogExpFunctions → LogExpFunctionsInverseFunctionsExt
+   1553.0 ms  ✓ Gamma
+   1865.3 ms  ✓ Setfield
+   6036.4 ms  ✓ ColorVectorSpace
+   1107.6 ms  ✓ ArrayInterface → ArrayInterfaceSparseArraysExt
+    650.3 ms  ✓ ArrayInterface → ArrayInterfaceFillArraysExt
+    651.5 ms  ✓ ArrayInterface → ArrayInterfaceStaticArraysCoreExt
+    761.0 ms  ✓ dlfcn_win32_jll
+    800.5 ms  ✓ Rmath_jll
+   9366.0 ms  ✓ Colors
+    998.0 ms  ✓ OpenSpecFun_jll
+   5876.6 ms  ✓ Accessors
+   1408.7 ms  ✓ ADTypes
+    829.8 ms  ✓ CommonSolve
+   3081.7 ms  ✓ RecipesBase
+   2090.8 ms  ✓ BioSymbols
+   5853.1 ms  ✓ SIMD
+  15175.8 ms  ✓ StaticArrays
+    513.5 ms  ✓ StructUtils → StructUtilsTablesExt
+  10947.2 ms  ✓ ZipArchives
+  15272.8 ms  ✓ Parsers
+   6285.8 ms  ✓ PGFPlotsX
+   1297.4 ms  ✓ PDMats
+    986.2 ms  ✓ FiniteDiff
+   1663.1 ms  ✓ HypergeometricFunctions
+    900.2 ms  ✓ SQLite_jll
+    836.8 ms  ✓ Rmath
+   4805.2 ms  ✓ StatsBase
+    587.9 ms  ✓ Accessors → LinearAlgebraExt
+   3520.8 ms  ✓ SpecialFunctions
+    430.6 ms  ✓ ADTypes → ADTypesConstructionBaseExt
+   2815.7 ms  ✓ DifferentiationInterface
+    666.0 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADADTypesExt
+   6010.5 ms  ✓ ColorSchemes
+    882.1 ms  ✓ StaticArrays → StaticArraysStatisticsExt
+   1119.1 ms  ✓ Peaks
+    753.7 ms  ✓ Adapt → AdaptStaticArraysExt
+    851.5 ms  ✓ FillArrays → FillArraysStaticArraysExt
+    733.8 ms  ✓ ConstructionBase → ConstructionBaseStaticArraysExt
+    525.9 ms  ✓ StructUtils → StructUtilsDBInterfaceExt
+    881.5 ms  ✓ Accessors → StaticArraysExt
+    514.4 ms  ✓ InlineStrings → ParsersExt
+   6059.7 ms  ✓ MarchingCubes
+  13775.8 ms  ✓ JSON3
+    790.0 ms  ✓ PGFPlotsX → ContourExt
+    666.9 ms  ✓ PGFPlotsX → ColorsExt
+    690.6 ms  ✓ FillArrays → FillArraysPDMatsExt
+    659.9 ms  ✓ FiniteDiff → FiniteDiffSparseArraysExt
+    646.5 ms  ✓ FiniteDiff → FiniteDiffStaticArraysExt
+  21196.8 ms  ✓ JSON
+   3729.1 ms  ✓ SQLite
+   1503.5 ms  ✓ PDMats → StatsBaseExt
+   2245.9 ms  ✓ PGFPlotsX → StatsBaseExt
+   1203.5 ms  ✓ BangBang
+    780.6 ms  ✓ DiffRules
+    629.6 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
+   2990.0 ms  ✓ StatsFuns
+   5590.7 ms  ✓ Roots
+    867.4 ms  ✓ DifferentiationInterface → DifferentiationInterfaceStaticArraysExt
+    799.2 ms  ✓ DifferentiationInterface → DifferentiationInterfaceFiniteDiffExt
+    721.4 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADDifferentiationInterfaceExt
+    965.7 ms  ✓ DifferentiationInterface → DifferentiationInterfaceSparseArraysExt
+    699.8 ms  ✓ Peaks → PlotsExt
+   9501.7 ms  ✓ NearestNeighbors
+    717.5 ms  ✓ JSON → JSONSerializationExt
+  94907.5 ms  ✓ REPL
+   1154.8 ms  ✓ BangBang → BangBangStaticArraysExt
+   5052.1 ms  ✓ AbstractMCMC
+   1134.6 ms  ✓ BangBang → BangBangTablesExt
+  19408.1 ms  ✓ BioStructures
+   8460.7 ms  ✓ ForwardDiff
+   1029.2 ms  ✓ StatsFuns → InverseFunctionsExt
+   2317.0 ms  ✓ MCMCDiagnosticTools
+   2605.0 ms  ✓ NLSolversBase
+   6255.7 ms  ✓ AdvancedHMC
+   1269.8 ms  ✓ ForwardDiff → ForwardDiffStaticArraysExt
+    781.3 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADForwardDiffExt
+   2605.0 ms  ✓ DifferentiationInterface → DifferentiationInterfaceForwardDiffExt
+    969.1 ms  ✓ Roots → RootsForwardDiffExt
+  16935.6 ms  ✓ SetupWizard
+   2780.1 ms  ✓ LineSearches
+   7848.7 ms  ✓ Distributions
+   1403.3 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
+   3807.8 ms  ✓ Optim
+ 122091.8 ms  ✓ XLSX
+   1551.9 ms  ✓ XLSX → StyledStringsSstsExt
+ 110048.0 ms  ✓ UnicodePlots
+ 272555.4 ms  ✓ BAYSOL
+  13844.4 ms  ✓ BAYSOLRun
+  185 dependencies successfully precompiled in 507 seconds. 19 already precompiled.
   19 dependencies precompiled but different versions are currently loaded (ArgTools, Base64, Dates, Downloads, JuliaSyntaxHighlighting, LibCURL, LibCURL_jll,...
 
 --- step: julia packages test (cold depot) ---
-   Installed Compiler ───────────────── v0.1.1
-   Installed HypergeometricFunctions ── v0.3.30
    Installed OffsetArrays ───────────── v1.17.0
-   Installed Preferences ────────────── v1.6.0
-   Installed BioGenerics ────────────── v0.1.5
-   Installed StatsFuns ──────────────── v2.2.1
-   Installed StatisticalTraits ──────── v3.5.0
+   Installed Compiler ───────────────── v0.1.1
    Installed Accessors ──────────────── v0.1.45
-   Installed InlineStrings ──────────── v1.4.6
+   Installed StatsFuns ──────────────── v2.2.1
+   Installed Preferences ────────────── v1.6.0
+   Installed HypergeometricFunctions ── v0.3.30
+   Installed BioGenerics ────────────── v0.1.5
    Installed AbstractMCMC ───────────── v5.16.0
    Installed ProgressMeter ──────────── v1.11.0
-   Installed AllocCheck ─────────────── v0.2.6
-   Installed Tracy ──────────────────── v0.1.6
-   Installed Pidfile ────────────────── v1.3.0
-   Installed CEnum ──────────────────── v0.5.0
-   Installed Roots ──────────────────── v3.0.8
+   Installed InlineStrings ──────────── v1.4.6
    Installed StaticArrays ───────────── v1.9.22
+   Installed Pidfile ────────────────── v1.3.0
+   Installed Tracy ──────────────────── v0.1.6
+   Installed StatisticalTraits ──────── v3.5.0
+   Installed CEnum ──────────────────── v0.5.0
+   Installed AllocCheck ─────────────── v0.2.6
    Installed LibTracyClient_jll ─────── v0.13.1+0
-   Installed ExplicitImports ────────── v1.15.0
-   Installed LegendrePolynomials ────── v0.4.5
    Installed CodeTracking ───────────── v3.0.2
-   Installed ColorSchemes ───────────── v3.31.0
-   Installed Missings ───────────────── v1.2.0
-   Installed SIMD ───────────────────── v3.7.2
-   Installed IrrationalConstants ────── v0.2.6
+   Installed LegendrePolynomials ────── v0.4.5
    Installed LogDensityProblemsAD ───── v1.13.1
    Installed Gamma ──────────────────── v1.2.0
+   Installed Roots ──────────────────── v3.0.8
+   Installed ExplicitImports ────────── v1.15.0
+   Installed Missings ───────────────── v1.2.0
    Installed CondaPkg ───────────────── v0.2.36
-   Installed micromamba_jll ─────────── v2.3.1+0
+   Installed IrrationalConstants ────── v0.2.6
    Installed SpecialFunctions ───────── v2.9.0
    Installed JuliaSyntax ────────────── v1.0.2
-   Installed StaticArraysCore ───────── v1.4.4
+   Installed micromamba_jll ─────────── v2.3.1+0
+   Installed ColorSchemes ───────────── v3.31.0
+   Installed SIMD ───────────────────── v3.7.2
    Installed NaNMath ────────────────── v1.1.4
    Installed LoweredCodeUtils ───────── v3.9.0
-   Installed LLVM ───────────────────── v9.13.2
    Installed JSON ───────────────────── v1.8.1
+   Installed StaticArraysCore ───────── v1.4.4
    Installed Revise ─────────────────── v3.17.1
+   Installed DBInterface ────────────── v2.7.0
    Installed MCMCDiagnosticTools ────── v0.3.19
-   Installed ExprTools ──────────────── v0.1.11
-   Installed Compat ─────────────────── v4.18.1
+   Installed WeakRefStrings ─────────── v2.0.0
+   Installed LLVM ───────────────────── v9.13.2
 ... 85 lines left out ...
-    347.3 ms  ✓ OffsetArrays → OffsetArraysAdaptExt
-    438.7 ms  ✓ ArrayInterface → ArrayInterfaceFillArraysExt
-    391.5 ms  ✓ DiffResults
-    327.7 ms  ✓ ArrayInterface → ArrayInterfaceStaticArraysCoreExt
-    339.8 ms  ✓ ConstructionBase → ConstructionBaseLinearAlgebraExt
-    520.6 ms  ✓ LogDensityProblemsAD
-    502.2 ms  ✓ SortingAlgorithms
-    358.4 ms  ✓ ConsoleProgressMonitor
-   9058.0 ms  ✓ Pkg → REPLExt
-    503.4 ms  ✓ JLLWrappers
-    346.2 ms  ✓ PrecompileTools
-   2139.0 ms  ✓ QuadGK
-    486.0 ms  ✓ StatisticalTraits
-    474.2 ms  ✓ StructUtils → StructUtilsTablesExt
-    369.0 ms  ✓ StructUtils → StructUtilsStaticArraysCoreExt
-   2662.0 ms  ✓ ColorTypes
-    481.4 ms  ✓ Compat → CompatLinearAlgebraExt
-    504.0 ms  ✓ LogExpFunctions → LogExpFunctionsInverseFunctionsExt
-    397.6 ms  ✓ Pidfile
-   1285.2 ms  ✓ Gamma
-    906.6 ms  ✓ InverseFunctions → InverseFunctionsTestExt
-   2292.0 ms  ✓ AbstractFFTs → AbstractFFTsTestExt
-   1446.5 ms  ✓ Setfield
-   3956.6 ms  ✓ Accessors
-  33470.4 ms  ✓ JuliaSyntax
-    594.9 ms  ✓ dlfcn_win32_jll
-    716.6 ms  ✓ Rmath_jll
-   4563.0 ms  ✓ StatsBase
-    824.3 ms  ✓ LibTracyClient_jll
-   1950.9 ms  ✓ LLVMExtra_jll
-   1692.7 ms  ✓ micromamba_jll
-   1653.6 ms  ✓ pixi_jll
-    881.4 ms  ✓ OpenSpecFun_jll
-   1191.3 ms  ✓ ADTypes
-    644.5 ms  ✓ CommonSolve
-   2561.0 ms  ✓ RecipesBase
-  14813.1 ms  ✓ JuliaInterpreter
-   2215.7 ms  ✓ BioSymbols
-  12516.0 ms  ✓ StaticArrays
-   8914.2 ms  ✓ ZipArchives
-   1272.4 ms  ✓ MLJModelInterface
-  13038.2 ms  ✓ Parsers
-    444.1 ms  ✓ ColorTypes → StyledStringsExt
-   4223.5 ms  ✓ ColorVectorSpace
-  16416.8 ms  ✓ SIMD
-   1454.9 ms  ✓ HypergeometricFunctions
-    575.7 ms  ✓ Accessors → LinearAlgebraExt
-   3061.9 ms  ✓ Aqua
-    633.1 ms  ✓ Accessors → TestExt
-    705.4 ms  ✓ SQLite_jll
-    753.1 ms  ✓ Rmath
-    965.8 ms  ✓ PDMats → StatsBaseExt
-   1407.8 ms  ✓ PGFPlotsX → StatsBaseExt
-    916.3 ms  ✓ Tracy
-   7101.4 ms  ✓ Colors
-   2550.1 ms  ✓ MicroMamba
-   3818.3 ms  ✓ SpecialFunctions
-    415.1 ms  ✓ ADTypes → ADTypesConstructionBaseExt
-   2817.2 ms  ✓ DifferentiationInterface
-    631.6 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADADTypesExt
-  12764.8 ms  ✓ LLVM
-    881.7 ms  ✓ StaticArrays → StaticArraysStatisticsExt
-   1150.2 ms  ✓ FillArrays → FillArraysStaticArraysExt
-    731.3 ms  ✓ Adapt → AdaptStaticArraysExt
-    586.6 ms  ✓ ConstructionBase → ConstructionBaseStaticArraysExt
-  12395.9 ms  ✓ BioStructures
-    566.8 ms  ✓ FiniteDiff → FiniteDiffStaticArraysExt
-    594.5 ms  ✓ Accessors → StaticArraysExt
-  14664.8 ms  ✓ LoweredCodeUtils
-   4914.0 ms  ✓ MarchingCubes
-    426.5 ms  ✓ InlineStrings → ParsersExt
-   1695.4 ms  ✓ Peaks
-    814.3 ms  ✓ BangBang
-   4840.6 ms  ✓ Roots
-   9704.9 ms  ✓ JSON
-   3185.0 ms  ✓ SQLite
-  13010.2 ms  ✓ JSON3
-    876.6 ms  ✓ PGFPlotsX → ColorsExt
-    738.3 ms  ✓ LegendrePolynomials
-    785.3 ms  ✓ DiffRules
-    724.8 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
-   2985.4 ms  ✓ StatsFuns
-   5794.7 ms  ✓ ColorSchemes
-    639.4 ms  ✓ DifferentiationInterface → DifferentiationInterfaceStaticArraysExt
-    547.7 ms  ✓ DifferentiationInterface → DifferentiationInterfaceFiniteDiffExt
-    788.4 ms  ✓ DifferentiationInterface → DifferentiationInterfaceSparseArraysExt
-    535.8 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADDifferentiationInterfaceExt
-   5716.4 ms  ✓ NearestNeighbors
-  61710.2 ms  ✓ ExplicitImports
-   1133.8 ms  ✓ Peaks → PlotsExt
-    675.7 ms  ✓ BangBang → BangBangStaticArraysExt
-   2735.2 ms  ✓ AbstractMCMC
-    392.3 ms  ✓ BangBang → BangBangTablesExt
-   2500.4 ms  ✓ CondaPkg
-   6384.9 ms  ✓ ForwardDiff
-    546.9 ms  ✓ StatsFuns → StatsFunsInverseFunctionsExt
-  24136.1 ms  ✓ Revise
-   3286.1 ms  ✓ NLSolversBase
-   5990.7 ms  ✓ AdvancedHMC
-   1431.4 ms  ✓ ForwardDiff → ForwardDiffStaticArraysExt
-   1119.4 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADForwardDiffExt
-   3336.3 ms  ✓ DifferentiationInterface → DifferentiationInterfaceForwardDiffExt
-   1223.0 ms  ✓ Roots → RootsForwardDiffExt
-   8279.0 ms  ✓ Distributions
-   1439.3 ms  ✓ Revise → DistributedExt
-  85310.2 ms  ✓ GPUCompiler
-   3461.5 ms  ✓ LineSearches
- 100505.4 ms  ✓ XLSX
-   2521.2 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
-   2715.6 ms  ✓ Distributions → DistributionsTestExt
-   3413.4 ms  ✓ MCMCDiagnosticTools
-   2449.7 ms  ✓ AllocCheck
-    939.5 ms  ✓ XLSX → StyledStringsSstsExt
-   3823.4 ms  ✓ Optim
- 101316.0 ms  ✓ UnicodePlots
- 123836.0 ms  ✓ JET
- 252965.4 ms  ✓ BAYSOL
-  156 dependencies successfully precompiled in 481 seconds. 86 already precompiled.
+    983.8 ms  ✓ Adapt → AdaptSparseArraysExt
+    583.1 ms  ✓ ArrayInterface → ArrayInterfaceFillArraysExt
+    513.6 ms  ✓ DiffResults
+    493.2 ms  ✓ ArrayInterface → ArrayInterfaceStaticArraysCoreExt
+    455.5 ms  ✓ ConstructionBase → ConstructionBaseLinearAlgebraExt
+    715.4 ms  ✓ SortingAlgorithms
+    784.2 ms  ✓ LogDensityProblemsAD
+  11279.0 ms  ✓ Pkg → REPLExt
+    600.8 ms  ✓ ConsoleProgressMonitor
+    596.0 ms  ✓ JLLWrappers
+   3233.1 ms  ✓ QuadGK
+    719.5 ms  ✓ PrecompileTools
+    711.4 ms  ✓ StructUtils → StructUtilsTablesExt
+    569.7 ms  ✓ StructUtils → StructUtilsStaticArraysCoreExt
+    641.2 ms  ✓ Compat → CompatLinearAlgebraExt
+    815.7 ms  ✓ StatisticalTraits
+    423.2 ms  ✓ LogExpFunctions → LogExpFunctionsInverseFunctionsExt
+   4062.3 ms  ✓ ColorTypes
+   1142.2 ms  ✓ Gamma
+    613.6 ms  ✓ Pidfile
+    711.3 ms  ✓ InverseFunctions → InverseFunctionsTestExt
+   1951.5 ms  ✓ AbstractFFTs → AbstractFFTsTestExt
+   1514.2 ms  ✓ Setfield
+  37741.2 ms  ✓ JuliaSyntax
+   4415.3 ms  ✓ Accessors
+    652.2 ms  ✓ dlfcn_win32_jll
+    774.6 ms  ✓ Rmath_jll
+   4773.5 ms  ✓ StatsBase
+    882.6 ms  ✓ LibTracyClient_jll
+   2073.5 ms  ✓ micromamba_jll
+   2540.4 ms  ✓ LLVMExtra_jll
+   2140.9 ms  ✓ pixi_jll
+    975.7 ms  ✓ OpenSpecFun_jll
+   1157.2 ms  ✓ ADTypes
+    500.7 ms  ✓ CommonSolve
+   2387.8 ms  ✓ RecipesBase
+  15074.2 ms  ✓ JuliaInterpreter
+   1643.7 ms  ✓ BioSymbols
+  13388.8 ms  ✓ StaticArrays
+  10647.3 ms  ✓ ZipArchives
+   3254.3 ms  ✓ Aqua
+   1278.4 ms  ✓ MLJModelInterface
+  14963.6 ms  ✓ Parsers
+    597.3 ms  ✓ ColorTypes → StyledStringsExt
+  18379.2 ms  ✓ SIMD
+   2175.8 ms  ✓ HypergeometricFunctions
+    700.1 ms  ✓ Accessors → LinearAlgebraExt
+   5632.8 ms  ✓ ColorVectorSpace
+    925.6 ms  ✓ Accessors → TestExt
+    823.2 ms  ✓ SQLite_jll
+    932.5 ms  ✓ Rmath
+    959.0 ms  ✓ PDMats → StatsBaseExt
+   1259.3 ms  ✓ PGFPlotsX → StatsBaseExt
+    831.1 ms  ✓ Tracy
+   8507.7 ms  ✓ Colors
+   2717.0 ms  ✓ MicroMamba
+   3402.0 ms  ✓ SpecialFunctions
+    483.1 ms  ✓ ADTypes → ADTypesConstructionBaseExt
+   2902.0 ms  ✓ DifferentiationInterface
+    635.4 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADADTypesExt
+  14182.1 ms  ✓ LLVM
+    746.4 ms  ✓ StaticArrays → StaticArraysStatisticsExt
+   1230.3 ms  ✓ FillArrays → FillArraysStaticArraysExt
+   1077.0 ms  ✓ Adapt → AdaptStaticArraysExt
+    727.4 ms  ✓ ConstructionBase → ConstructionBaseStaticArraysExt
+  16036.8 ms  ✓ BioStructures
+    775.0 ms  ✓ FiniteDiff → FiniteDiffStaticArraysExt
+    827.1 ms  ✓ Accessors → StaticArraysExt
+  18680.3 ms  ✓ LoweredCodeUtils
+   6715.1 ms  ✓ MarchingCubes
+    527.2 ms  ✓ InlineStrings → ParsersExt
+   1929.4 ms  ✓ Peaks
+    933.4 ms  ✓ BangBang
+   5470.1 ms  ✓ Roots
+  11122.6 ms  ✓ JSON
+   2750.4 ms  ✓ SQLite
+    792.0 ms  ✓ PGFPlotsX → ColorsExt
+  14394.5 ms  ✓ JSON3
+    787.9 ms  ✓ LegendrePolynomials
+    725.1 ms  ✓ DiffRules
+    621.7 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
+   3051.6 ms  ✓ StatsFuns
+   6069.5 ms  ✓ ColorSchemes
+    647.0 ms  ✓ DifferentiationInterface → DifferentiationInterfaceStaticArraysExt
+    704.3 ms  ✓ DifferentiationInterface → DifferentiationInterfaceFiniteDiffExt
+    939.6 ms  ✓ DifferentiationInterface → DifferentiationInterfaceSparseArraysExt
+    558.4 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADDifferentiationInterfaceExt
+   7389.4 ms  ✓ NearestNeighbors
+  70961.1 ms  ✓ ExplicitImports
+   1674.2 ms  ✓ Peaks → PlotsExt
+    975.6 ms  ✓ BangBang → BangBangStaticArraysExt
+   3838.0 ms  ✓ AbstractMCMC
+    886.7 ms  ✓ BangBang → BangBangTablesExt
+   2970.1 ms  ✓ CondaPkg
+   6326.1 ms  ✓ ForwardDiff
+    597.2 ms  ✓ StatsFuns → StatsFunsInverseFunctionsExt
+  27457.0 ms  ✓ Revise
+   2485.1 ms  ✓ NLSolversBase
+   5161.9 ms  ✓ AdvancedHMC
+   1527.4 ms  ✓ ForwardDiff → ForwardDiffStaticArraysExt
+    905.4 ms  ✓ LogDensityProblemsAD → LogDensityProblemsADForwardDiffExt
+   2262.0 ms  ✓ DifferentiationInterface → DifferentiationInterfaceForwardDiffExt
+    696.7 ms  ✓ Roots → RootsForwardDiffExt
+   7407.2 ms  ✓ Distributions
+   1284.6 ms  ✓ Revise → DistributedExt
+  87916.8 ms  ✓ GPUCompiler
+   3260.4 ms  ✓ LineSearches
+   1948.7 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
+ 102770.8 ms  ✓ XLSX
+   2293.0 ms  ✓ Distributions → DistributionsTestExt
+   2792.4 ms  ✓ MCMCDiagnosticTools
+   2427.5 ms  ✓ AllocCheck
+   1507.3 ms  ✓ XLSX → StyledStringsSstsExt
+   4919.8 ms  ✓ Optim
+  99480.7 ms  ✓ UnicodePlots
+ 127978.9 ms  ✓ JET
+ 223494.7 ms  ✓ BAYSOL
+  156 dependencies successfully precompiled in 468 seconds. 86 already precompiled.
   24 dependencies precompiled but different versions are currently loaded (ArgTools, Base64, Dates, Downloads, JuliaSyntaxHighlighting, LibCURL, LibCURL_jll,...
   1 dependency had output during precompilation:
 
 --- step: julia packages test/fitting_tests (cold depot) ---
-   Installed ColorTypes ───── v0.12.1
    Installed DelimitedFiles ─ v1.9.1
+   Installed AbstractMCMC ─── v5.17.0
+   Installed ColorTypes ───── v0.12.1
    Installed JSON ─────────── v1.9.0
    Installed Colors ───────── v0.13.1
-   Installed AbstractMCMC ─── v5.17.0
 Precompiling packages...
-   1542.0 ms  ✓ DelimitedFiles
-   3646.6 ms  ✓ ColorTypes
-   1492.5 ms  ✓ ColorTypes → StyledStringsExt
-   5393.6 ms  ✓ AbstractMCMC
-   7120.6 ms  ✓ ColorVectorSpace
-    877.8 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
-   6015.5 ms  ✓ AdvancedHMC
-   1199.5 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
-   8193.4 ms  ✓ Colors
-   1181.2 ms  ✓ PGFPlotsX → ColorsExt
-  14602.5 ms  ✓ JSON
-   3981.5 ms  ✓ CondaPkg
-   6413.3 ms  ✓ ColorSchemes
-  72880.0 ms  ✓ XLSX
-   1400.3 ms  ✓ XLSX → StyledStringsSstsExt
-  80912.7 ms  ✓ UnicodePlots
- 226007.8 ms  ✓ BAYSOL
-  17 dependencies successfully precompiled in 328 seconds. 202 already precompiled.
+    982.1 ms  ✓ DelimitedFiles
+   2672.8 ms  ✓ ColorTypes
+    725.6 ms  ✓ ColorTypes → StyledStringsExt
+   3396.0 ms  ✓ AbstractMCMC
+   4723.8 ms  ✓ ColorVectorSpace
+   1108.0 ms  ✓ ColorVectorSpace → SpecialFunctionsExt
+   5433.2 ms  ✓ AdvancedHMC
+   1245.9 ms  ✓ AdvancedHMC → AdvancedHMCADTypesExt
+   7509.3 ms  ✓ Colors
+   1108.8 ms  ✓ PGFPlotsX → ColorsExt
+  12105.0 ms  ✓ JSON
+   2205.6 ms  ✓ CondaPkg
+   4534.7 ms  ✓ ColorSchemes
+  57229.8 ms  ✓ XLSX
+   1145.9 ms  ✓ XLSX → StyledStringsSstsExt
+  63646.9 ms  ✓ UnicodePlots
+ 178919.8 ms  ✓ BAYSOL
+  17 dependencies successfully precompiled in 259 seconds. 202 already precompiled.
   24 dependencies precompiled but different versions are currently loaded (ArgTools, Base64, Dates, Downloads, JuliaSyntaxHighlighting, LibCURL, LibCURL_jll,...
 
 --- step: size (bundle) ---
-bundle 964.9 MiB in 787 files
+bundle 968.1 MiB in 796 files
 
 --- step: smoke (baysol version) ---
 v0.7.0 acide_désoxyribonucléique
 
 --- size ---
-total	bundle	1011779171
-archive	compressed	199214733
-component	baysol (Julia code, compiled in)	688299024
-component	Node and TUI (baysol-tui)	118447872
-component	Python tools (lib/pytools)	104111246
+total	bundle	1015169635
+archive	compressed	202134725
+component	baysol (Julia code, compiled in)	688200064
+component	Node and TUI (baysol-tui)	119223936
+component	Python tools (lib/pytools)	106824606
 component	libLLVM	50950720
 component	Julia runtime and JLL libraries (julia/)	48988112
 component	other (launcher, icon, licence)	982056
 component	artifact markers (share/)	141
-kind	executable	856463968
-kind	shared library	136771168
+kind	executable	857141072
+kind	shared library	139484528
 kind	other	18541457
 kind	data (.json/.tsv/.7z/...)	2578
-largest	baysol	688299024
-largest	baysol-tui	118447872
+largest	baysol	688200064
+largest	baysol-tui	119223936
 largest	julia/julia/libLLVM.dylib	50950720
 largest	lib/pytools/baysol-pytools	49717072
 largest	julia/julia/libopenblas64_.dylib	19757552
@@ -484,7 +484,7 @@ artifact	artifacts/ea4bf9fb77c9fa58344c73804186714b77e3d637	47
 pyPackage	(files in lib/pytools)	73187568
 pyPackage	OpenMM.libs	13398552
 pyPackage	openmm	6938270
-pyPackage	numpy	3701744
+pyPackage	numpy	6415104
 pyPackage	oxpy	2308144
 pyPackage	zstandard	1511120
 pyPackage	oxDNA_analysis_tools	1468799
