@@ -112,23 +112,17 @@ test("the warranty pager is titled warranty, with no subtitle", async () => {
     }
 })
 
-test("the licenses of a checkout are an error, not a screen", async () => {
-    const saved = process.env.BAYSOL_BUNDLE
-    delete process.env.BAYSOL_BUNDLE
+test("the licenses open as a list in a checkout", async () => {
     const { app, input, frame } = startApp()
     try {
         await until(() => frame().some((line) => line.includes("setup (")), "the menu")
-        for (const letter of "Show".split("").concat(["l"])) {
+        for (const letter of "Showl") {
             input.write(letter)
-            await sleep(60)
+            await sleep(120)
         }
-        await until(
-            () => frame().some((line) => line.includes("licenses are only available")),
-            "the error",
-        )
-        assert.ok(!frame().some((line) => line.includes("third party")))
+        await until(() => frame().some((line) => line.includes("oxDNA and oxpy")),
+            "the list")
     } finally {
         app.unmount()
-        if (saved !== undefined) process.env.BAYSOL_BUNDLE = saved
     }
 })

@@ -29,7 +29,7 @@
       },
       {
        "name": "TARGET_ACCEPT",
-       "description": "NUTS target acceptance, in percent (default 95; Stan uses 80). Higher gives smaller steps: fewer divergences, about 1.3x the work. Lower is faster but may diverge."
+       "description": "NUTS target acceptance, in percent (default 95; Stan uses 80). Higher gives smaller steps: fewer divergences, about 1.3x the work. Lower is faster but may diverge. Not recommended to change."
       }
      ]
     },
@@ -51,11 +51,11 @@
       },
       {
        "name": "CHAIN_START_RADII",
-       "description": "Distance of each mirrored chain pair's start from the MAP, in standard deviations (default 4, 10, 20); the last repeats. Far starts find second modes; a draw is ~2 away."
+       "description": "Distance of each mirrored chain pair's start from the MAP, in standard deviations (default 4, 10, 20); the last repeats. Far starts find second modes; a draw is ~2 away. Not recommended to change."
       },
       {
        "name": "OPTIMUM_CHAIN_CAP",
-       "description": "Most extra chains started at optima that have too few chains (default 6, see OPTIMUM_MIN_CHAINS). It limits the added run time when there are many optima."
+       "description": "Most extra chains started at optima that have too few chains (default 6, see OPTIMUM_MIN_CHAINS). It limits the added run time when there are many optima. Not recommended to change."
       },
       {
        "name": "OPTIMUM_MIN_CHAINS",
@@ -63,11 +63,11 @@
       },
       {
        "name": "OPTIMUM_CHAIN_RADIUS",
-       "description": "How close a draw must be to a posterior peak to count as sitting on it, in standard deviations of that peak (4 holds 99 % of a Gaussian). Sets which chains are at which peak."
+       "description": "How close a draw must be to a posterior peak to count as sitting on it, in standard deviations of that peak (4 holds 99 % of a Gaussian). Sets which chains are at which peak. Not recommended to change."
       },
       {
        "name": "OPTIMUM_CHAIN_FRACTION",
-       "description": "Share of a chain's draws (default 0.5) that must lie within OPTIMUM_CHAIN_RADIUS of an optimum for the chain to count as being at it. Higher is stricter."
+       "description": "Share of a chain's draws (default 0.5) that must lie within OPTIMUM_CHAIN_RADIUS of an optimum for the chain to count as being at it. Higher is stricter. Not recommended to change."
       }
      ]
     },
@@ -76,19 +76,19 @@
      "settings": [
       {
        "name": "MAP_MAX_ITER",
-       "description": "Most L-BFGS optimizer steps per start of the MAP search (default 500). A start stops earlier when converged; too low can stop it short of the peak."
+       "description": "Most L-BFGS optimizer steps per start of the MAP search (default 500). A start stops earlier when converged; too low can stop it short of the peak. Not recommended to change."
       },
       {
        "name": "MAP_N_STARTS",
-       "description": "Number of L-BFGS starts of the MAP search (default 64): the initial point plus prior draws. More starts miss fewer small basins, at a cost of milliseconds each."
+       "description": "Number of L-BFGS starts of the MAP search (default 64): the initial point plus prior draws. More starts miss fewer small basins, at a cost of milliseconds each. Not recommended to change."
       },
       {
        "name": "MAP_STOP_ITERS",
-       "description": "A start ends when the negative log posterior improves by under 1e-6 for this many iterations in a row (default 3). Higher is stricter and slower."
+       "description": "A start ends when the negative log posterior improves by under 1e-6 for this many iterations in a row (default 3). Higher is stricter and slower. Not recommended to change."
       },
       {
        "name": "MAP_OPTIMA_KEPT",
-       "description": "How many of the best optima found (lowest negative log posterior, default 8) are compared by Laplace mass to choose where to whiten and are known to the sampler."
+       "description": "How many of the best optima found (lowest negative log posterior, default 8) are compared by Laplace mass to choose where to whiten and are known to the sampler. Not recommended to change."
       }
      ]
     },
@@ -97,19 +97,19 @@
      "settings": [
       {
        "name": "MAP_JITTER_RADII",
-       "description": "Distances from an optimum, in standard deviations (default 3, 6, 12), of the extra L-BFGS restarts that look for neighbouring optima. Larger reaches farther."
+       "description": "Distances from an optimum, in standard deviations (default 3, 6, 12), of the extra L-BFGS restarts that look for neighbouring optima. Larger reaches farther. Not recommended to change."
       },
       {
        "name": "MAP_JITTER_DIRECTIONS",
-       "description": "Random directions tried at each jitter radius (default 2). More directions find more neighbouring optima; each is one extra L-BFGS start."
+       "description": "Random directions tried at each jitter radius (default 2). More directions find more neighbouring optima; each is one extra L-BFGS start. Not recommended to change."
       },
       {
        "name": "MAP_JITTER_MAX_OPTIMA",
-       "description": "Jitter around at most this many distinct optima (default 4), lowest negative log posterior first. Higher costs more starts and may find more optima."
+       "description": "Jitter around at most this many distinct optima (default 4), lowest negative log posterior first. Higher costs more starts and may find more optima. Not recommended to change."
       },
       {
        "name": "MAP_JITTER_WITHIN_NATS",
-       "description": "Only optima within this many nats (default 15) of the lowest negative log posterior are jittered around; worse ones are too improbable to matter."
+       "description": "Only optima within this many nats (default 15) of the lowest negative log posterior are jittered around; worse ones are too improbable to matter. Not recommended to change."
       }
      ]
     },
@@ -118,15 +118,15 @@
      "settings": [
       {
        "name": "BASIN_RESTART_NATS",
-       "description": "If a sampled draw beats the MAP's log posterior by more than this (default 2 nats), a better basin was missed: re-whiten there and rerun the chains. Lower restarts more."
+       "description": "If a sampled draw beats the MAP's log posterior by more than this (default 2 nats), a better basin was missed: re-whiten there and rerun the chains. Lower restarts more. Not recommended to change."
       },
       {
        "name": "HARVEST_COVER",
-       "description": "After the first round, run L-BFGS from this many well-spread draws (default 16) to find optima the chains visited but the starts missed. More finds more, costs more."
+       "description": "After the first round, run L-BFGS from this many well-spread draws (default 16) to find optima the chains visited but the starts missed. More finds more, costs more. Not recommended to change."
       },
       {
        "name": "HARVEST_DIVERGENT",
-       "description": "Also run L-BFGS from up to this many divergent draws (default 8), spread out as above. Divergences often sit near a missed optimum or narrow ridge."
+       "description": "Also run L-BFGS from up to this many divergent draws (default 8), spread out as above. Divergences often sit near a missed optimum or narrow ridge. Not recommended to change."
       }
      ]
     }
@@ -220,7 +220,7 @@
      "settings": [
       {
        "name": "EXCL_VOL_CORR_BOUNDS",
-       "description": "Hard limits (low, high) on the excluded-volume correction c1. Hitting a bound is intended: c1 cannot absorb model misspecification."
+       "description": "Hard limits (low, high) on the excluded-volume correction c1. Hitting a bound is intended: c1 cannot absorb model misspecification. Not recommended to change."
       },
       {
        "name": "EXCL_VOL_CORR_PAD",

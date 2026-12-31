@@ -653,10 +653,10 @@ const RUNTIME_SKIP = Regex(
 
 """
 Files of the frozen Python tools that propka and pdb2pqr never load, as paths relative
-to `lib/pytools`: `numpy/random` is imported lazily and neither tool imports it
-(checked on 1CRN with the propka titration, the result is byte-identical without it).
-Neither imports `numpy/fft` (propka, and pdb2pqr with `--with-ph`, CHARMM/PARSE/AMBER
-ran without it). The numpy BLAS (`libscipy_openblas64_*`) is NOT here:
+to `lib/pytools`. The tacoxDNA converters of the scaffold chain (cadnano, rpoly, XYZ)
+import `numpy/random` at run time, so it stays. Neither propka nor pdb2pqr imports
+`numpy/fft` (propka, and pdb2pqr with `--with-ph`, CHARMM/PARSE/AMBER ran without it).
+The numpy BLAS (`libscipy_openblas64_*`) is NOT here:
 `numpy/_core/_multiarray_umath.so` needs it, and pdb2pqr fails to import numpy without
 it (checked). `numpy/_core/_*_tests` are numpy's own test modules (0.3 MiB, only
 `numpy.testing` imports them; both tools ran without). OpenMM's data folder holds
@@ -670,7 +670,7 @@ The Windows import libraries (`OpenMM.libs/lib/*.lib`) are for linking, not for 
 The hydrogen, residue, water and implicit-solvent files and the C++ headers stay.
 """
 const PYTOOLS_SKIP = Regex(
-    "^(numpy/((random|fft)/[^/]+|_core/_[a-z]+_tests)\\.(so|dylib|pyd)" *
+    "^(numpy/(fft/[^/]+|_core/_[a-z]+_tests)\\.(so|dylib|pyd)" *
     "|openmm/app/data/(charmm36(_2024)?|charmm_polar_\\d+|i?amoeba\\d*(_gk)?)\\.xml" *
     "|openmm/app/data/(DLPC|DLPE|DMPC|DOPC|DPPC|POPC|POPE)\\.pdb" *
     "|openmm/app/data/(amber(03|10|96|99|fb15|19)[A-Za-z0-9_-]*|amber14-all)\\.xml" *

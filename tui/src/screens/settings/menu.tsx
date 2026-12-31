@@ -10,7 +10,7 @@ import { truncateStart } from "../../core/terminal.js"
 import { readRecipes, recipesFile } from "../../store/buffer.js"
 import { type Scope, scopeTitle } from "../../store/settings/settings.js"
 import { customFile, readCustomSolutes } from "../../store/solutes/solutes.js"
-import { GridMenu, MenuHeader, MenuSpec } from "../../ui/grid.js"
+import { GridMenu, MenuHeader, MenuSpec, useNoticeTimeout } from "../../ui/grid.js"
 import { type Confirm, useConfirm } from "../../ui/input.js"
 import { type KeyInput, keys, useNav } from "../../ui/interaction.js"
 import { CustomSolutesTable, RecipesTable } from "../solutes/solutes.js"
@@ -73,6 +73,7 @@ export function SettingsMenu({ scope }: { scope: Scope }): ReactNode {
     const setMessage = useCallback((text?: string, error = true) => {
         setShownMessage(text === undefined ? undefined : { text, error })
     }, [])
+    useNoticeTimeout(message, shownMessage?.error === true, () => setMessage(undefined))
     // the files are read again whenever a table closes or a file is reset
     const [resets, setResets] = useState(0)
     const reset = useResetFile(confirm, setMessage, () => setResets((n) => n + 1))

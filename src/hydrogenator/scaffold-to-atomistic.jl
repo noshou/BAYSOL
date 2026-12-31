@@ -280,11 +280,41 @@ function _formatArgs(
     format === :cadnano && return [_cadnanoLattice(read(input, String), lattice)]
     format === :pdb && return ["53"]
     format === :xyz && return ["--dsDNA", "--open"]
-    if format === :tiamat
-        rna = occursin(r"\"molecule\"\s*:\s*\"RNA\"", read(input, String))
-        return ["--molecule=$(rna ? "RNA" : "DNA")", "--tiamat-version=2"]
-    end
+    format === :tiamat &&
+        return ["--molecule=$(_tiamatMolecule(input))", "--tiamat-version=2"]
     return String[]
+end
+
+"""
+The molecule class of the Tiamat file `input`: `"RNA"` when a base says so, else `"DNA"`.
+
+# Returns
+`"DNA"` or `"RNA"`.
+
+# Exceptions
+- `SystemError`: the file cannot be read.
+"""
+_tiamatMolecule(input::AbstractString)::String =
+    occursin(r"\"molecule\"\s*:\s*\"RNA\"", read(input, String)) ? "RNA" : "DNA"
+
+"""
+Writes every `U` base of the topology `top` as `T`. A Tiamat DNA design may label bases
+Uracil, which tacoxDNA writes as `U`: the oxDNA step and the atomistic step would then take
+the design for a DNA/RNA hybrid. oxDNA reads `U` as `T`.
+
+# Returns
+Nothing.
+
+# Exceptions
+- `SystemError`: the file cannot be read or written.
+"""
+function _uracilToThymine(top::AbstractString)::Nothing
+    lines = readlines(top; keep = true)
+    for i in 2:length(lines)
+        lines[i] = replace(lines[i], r"^(\d+) U " => s"\1 T ")
+    end
+    write(top, join(lines))
+    return nothing
 end
 
 """
@@ -464,14 +494,14 @@ function relaxScaffold(
 end
 
 """
-    ox2cif(tools, top, conf, cif; platform, threads) -> String
+    ox2cif(tools, top, conf, cif; platform, threads, iterations) -> String
 
 Write the minimized atomistic mmCIF of the oxDNA configuration `conf` to `cif`.
 `platform` is the OpenMM platform: `"auto"` (OpenCL when a context opens on it, else CPU),
 `"OpenCL"`, `"CPU"` or `"CUDA"`. `threads` is the number of CPU threads of OpenMM
 (`OPENMM_CPU_THREADS`): 0 is automatic, the CPU threads minus one (at least 1); with 1 the
 same input gives the same file on every run, with more it does not. A GPU platform
-ignores it.
+ignores it. `iterations` caps the energy minimization.
 
 # Returns
 `cif`.
@@ -486,6 +516,7 @@ function ox2cif(
     cif::AbstractString;
     platform::AbstractString = "auto",
     threads::Integer = 0,
+    iterations::Integer = MINIMIZE_ITERATIONS,
     stage::Function = name -> nothing,
 )::String
     threads >= 0 || throw(ScaffoldError("threads must not be negative: $threads"))
@@ -494,7 +525,7 @@ function ox2cif(
     mkpath(dirname(out))
     args = [
         abspath(top), abspath(conf), out, string(MINIMIZE_TOLERANCE),
-        string(MINIMIZE_ITERATIONS), String(platform),
+        string(iterations), String(platform),
     ]
     cmd = _ox2cifCommand(tools, args)
     _runStep(
@@ -567,7 +598,7 @@ _scaffoldTag(inputs::Vector{String}, settings::Vector{String}) =
 
 """
     buildScaffold(tools, input, dir; topology, format, lattice, platform, threads,
-                temperature, salt, steps, report) -> Vector{String}
+                temperature, salt, steps, iterations, report) -> Vector{String}
 
 The atomistic mmCIF files of `input` in `dir`, one for each configuration.
 
@@ -598,6 +629,7 @@ function buildScaffold(
     temperature::Real = RELAX_TEMPERATURE,
     salt::Real = RELAX_SALT,
     steps::Integer = RELAX_MD_STEPS,
+    iterations::Integer = MINIMIZE_ITERATIONS,
     report::Function = line -> println("scaffold: ", line),
 )::Vector{String}
     topology === nothing && format === nothing &&
@@ -611,7 +643,7 @@ function buildScaffold(
     args = format === nothing ? String[] : _formatArgs(format, input, lattice)
     settings = string.([
         format, args..., temperature, salt, RELAX_MIN_STEPS, steps,
-        RELAX_BACKBONE_FORCE, MINIMIZE_TOLERANCE, MINIMIZE_ITERATIONS,
+        RELAX_BACKBONE_FORCE, MINIMIZE_TOLERANCE, iterations,
     ])
     tag = _scaffoldTag(inputs, settings)
     base = joinpath(dir, "$(stem)_$tag")
@@ -622,6 +654,8 @@ function buildScaffold(
             report("convert: $(basename(input)) to oxDNA files")
             madeTop, made = convertScaffold(tools, format, input, work; args)
             report("relax: oxDNA relaxation")
+            format === :tiamat && _tiamatMolecule(input) == "DNA" &&
+                _uracilToThymine(madeTop)
             relaxed = relaxScaffold(
                 tools, madeTop, made, joinpath(work, "relax"); temperature, salt, steps,
             )
@@ -640,7 +674,7 @@ function buildScaffold(
             write(one, frame)
             made = ox2cif(
                 tools, top, one, joinpath(work, "frame.cif"); platform, threads,
-                stage,
+                iterations, stage,
             )
             mv(made, cif; force = true)
         end

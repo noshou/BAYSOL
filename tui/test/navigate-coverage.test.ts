@@ -14,7 +14,8 @@ import { fileURLToPath } from "node:url"
 /** The screens that navigate does not open, and why. */
 const notReachable: [name: string, reason: string][] = [
     ["DataImportScreen", "it opens on a file that the user chose"],
-    ["LicenseScreen", "it works only in the packaged app; the main menu keys open it"],
+    ["LicenseScreen", "a page of the license text: the main menu keys open it"],
+    ["LicenseList", "the third-party licenses: the main menu keys open it"],
     ["ModelsScreen", "it is the load flow of a model file; the model screen is reachable"],
     ["NotesEditor", "it edits one note that the notes list chose"],
     ["NotesList", "it is a panel of the project menu with its own state"],

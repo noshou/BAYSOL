@@ -144,8 +144,10 @@ baysol-pkg-report.txt
 *.tbz2
 *.7z
 *.zip
-# the one exception: the packed SASBDB experiments the fitting tests read (bysl fixtures)
+# the exceptions: the packed SASBDB experiments the fitting tests read, and the packed
+# scaffold formats the scaffold test reads (bysl fixtures)
 !test/fixtures/experiments/*.7z
+!test/fixtures/scaffold/*.7z
 
 # the installers and the log of `bysl gh-ci` (the CI run on a runner, see guides/ci.md)
 gh-ci-out/

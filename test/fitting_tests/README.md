@@ -742,6 +742,10 @@ julia --project=test/fitting_tests test/fitting_tests/SASDF42/SASDF42.jl
 
 Fits a SASREF rigid-body model of HSA with two growth-hormone (somapacitan) copies, 6.3 mg/mL total, pH 6.5, 100 mM MES + 140 mM NaCl, q ≤ 0.5 Å⁻¹, lMax 73. **Unique:** a three-chain complex of two different proteins (the proteins are not buffer solutes, see above). Compared against the deposited fit column of the SASBDB `.fit` file, whose header quotes `ChiExp = 1.45`; recomputed from the file's own columns that is χ, i.e. χ² = 2.10.
 
+### SASDKT2: wild-type dENE RNA (nucleic acid)
+
+No reference fit: SASBDB lists no fit and no model. The model is chain B of the cryo-EM structure 7LJY, a related but different construct (76 nt against 72 nt; the script header gives the difference). Only short smoke runs were made, so the entry is not in the Results table. The curve file is in Å⁻¹, although the SASBDB page labels the axis nm⁻¹.
+
 ### SASDMJ9: feline coronavirus Nsp7 (validation case)
 
 ```

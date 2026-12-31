@@ -12,11 +12,10 @@
 import { join } from "node:path"
 import {
     appDir,
-    cacheFolder,
     ensureDir,
     lazy,
+    ownCacheFolder,
     readAssetJson,
-    readSystem,
     version,
 } from "./environment.js"
 import { readJson, writeAtomic, writeJson } from "./file-system.js"
@@ -277,7 +276,7 @@ async function runRealCheck(): Promise<string | undefined> {
         const data = updateData()
         const user = readJson(join(appDir(), UPDATE_SETTINGS_FILE), undefined)
         const wanted = checkWanted(data, process.env, user)
-        const dir = cacheFolder(readSystem())
+        const dir = ownCacheFolder()
         const file = join(dir, UPDATE_CACHE_FILE)
         return await checkForUpdate(
             version,

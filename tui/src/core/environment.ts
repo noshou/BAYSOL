@@ -329,6 +329,43 @@ export function structureCache(system: System): string {
  */
 export const tmpFolder = (base: string = tmpdir()): string => join(base, "baysol")
 
+/**
+ * Points the data and cache folders of a source checkout at `baysol-dev` in the system
+ * temporary folder, so it never touches an installed BAYSOL. A set `BAYSOL_HOME` or
+ * `BAYSOL_CACHE` stays, unless an installed BAYSOL set it: with `BAYSOL_BUNDLE` (a shell
+ * of that app) every variable of its launcher is dropped. It makes no folder: each one is
+ * made on first use, so the system
+ * can clear them at any time.
+ *
+ * @param entry - the URL of the entry module. Only the source is a `.tsx` file: a package
+ *   runs the built JavaScript, and nothing changes there.
+ */
+export function setCheckoutFolders(entry: string): void {
+    if (!entry.endsWith(".tsx")) return
+    if (process.env.BAYSOL_BUNDLE) for (const name of launcherVars) delete process.env[name]
+    const dev = join(tmpdir(), "baysol-dev")
+    checkoutCache = join(dev, "cache")
+    process.env[homeVar] ||= join(dev, "data")
+    process.env[cacheVar] ||= join(dev, "cache")
+}
+
+/** What the launcher of an installed BAYSOL sets (`tui/julia/app/bundle.jl`). */
+const launcherVars = [
+    "BAYSOL_BUNDLE",
+    "BAYSOL_HOME",
+    "BAYSOL_CACHE",
+    "BAYSOL_PYTOOLS",
+    "BAYSOL_REVISION",
+    "BAYSOL_THREADS",
+    "BAYSOL_NOTICE_SECONDS",
+]
+
+/** The cache folder of a source checkout; `undefined` in a package. */
+let checkoutCache: string | undefined
+
+/** The folder of the own cache files: that of a checkout, else [[cacheFolder]]. */
+export const ownCacheFolder = (): string => checkoutCache ?? cacheFolder(readSystem())
+
 /** The folder of one process below [[tmpFolder]] (`Platform.tmp_process_dir`). */
 export const tmpProcessFolder = (pid: number, base: string = tmpdir()): string =>
     join(tmpFolder(base), String(pid))

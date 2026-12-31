@@ -8,7 +8,7 @@ include(joinpath(@__DIR__, "..", "..", "dev", "test", "shell-tools.jl"))
 using SetupWizard: launcherDir
 using SetupWizard: targets, defaultThreads, desktopDir, desktopEntry, _pinned, _unpinned,
     bundleIcons, iconFiles, hicolorDir, ICON_FILE, readManifest, manifestFile,
-    _installMacApp!, _installWindows!
+    _installMacApp!, _installWindows!, parseNotice, noticeText, noticeInput
 
 # a stand-in PNG (signature and header only) of px x px pixels
 function fakePng(px)
@@ -119,6 +119,34 @@ winOr(win, other) = Platform.iswindows() ? win : other
         @test parseThreads("6", 4) == 6 && parseThreads("", 4) == 4
         @test parseThreads("x", 4) == 4 && parseThreads("0", 4) == 1
         @test parseThreads("9999", 4) == 256
+        # the error message time: never (0), or 1.5 s and more, to the millisecond
+        @test parseNotice("never", 5) == 0 && parseNotice(" NEVER ", 5) == 0
+        @test parseNotice("1.5", 5) == 1.5 && parseNotice("45", 5) == 45
+        @test parseNotice("2.1254", 5) == 2.125 && parseNotice("", 5) == 5
+        for bad in ("1", "1.499", "-5", "10 s", "few", "0", "NaN", "Inf", "1e9")
+            @test parseNotice(bad, 5) === nothing
+        end
+        @test noticeText(5.0) == "5 s" && noticeText(1.5) == "1.5 s"
+        @test noticeText(0) == "never" && noticeInput(2.125) == "2.125"
+    end
+    @testset "error message time: the question asks again until valid" begin
+        io = IOBuffer()
+        function ask(lines)
+            l = copy(lines)
+            return SetupWizard._askNotice(
+                io,
+                5;
+                ask = (io, q, d) -> begin
+                    @test q == "Error messages (seconds, or never)" && d == "5"
+                    popfirst!(l)
+                end,
+            )
+        end
+        @test ask(["1", "abc", "7.25"]) == 7.25
+        @test count("Please type a number of 1.5 or more, or never.",
+            String(take!(io))) == 2
+        @test ask(["never"]) == 0
+        @test ask([""]) == 5
     end
     @testset "describeInstall and startNow" begin
         i = Install(; home = "/h", structureCache = "/s", threads = 3, desktop = true,
@@ -127,6 +155,9 @@ winOr(win, other) = Platform.iswindows() ? win : other
         describeInstall(io, i; os = :linux)
         out = String(take!(io))
         @test occursin("/h", out) && occursin("threads     3", out)
+        @test occursin("error messages  5 s", out)
+        describeInstall(io, SetupWizard._copy(i; noticeSeconds = 0); os = :linux)
+        @test occursin("error messages  never", String(take!(io)))
         @test occursin("application menu entry", out) && occursin("PATH link", out)
         @test !occursin("Desktop icon", out)
         # the start question: Yes starts what `opens` says, No starts nothing
@@ -758,13 +789,6 @@ winOr(win, other) = Platform.iswindows() ? win : other
         io = IOBuffer()
         S.describeInstall(io, old; os = :linux, env = kde)
         @test !occursin("taskbar pin", String(take!(io)))
-        # the flow says where to pin by hand when the desktop has no method
-        io = IOBuffer()
-        S._pinAdvice(io, kde, :linux)
-        @test occursin(S.NO_PIN_NOTE, String(take!(io)))
-        S._pinAdvice(io, Dict("XDG_CURRENT_DESKTOP" => "GNOME"), :linux)
-        S._pinAdvice(io, kde, :macos)
-        @test isempty(take!(io))
     end
     @testset "PATH link is offered except on Windows" begin
         gnome = Dict("XDG_CURRENT_DESKTOP" => "GNOME")
@@ -1268,6 +1292,30 @@ winOr(win, other) = Platform.iswindows() ? win : other
             i = readInstall(f)
             @test i !== nothing && i.opens == "cli" && i.threads == 4 && i.desktop
             @test isempty(i.deps)
+            # the error message time: absent or invalid reads as 10; 0 is never
+            @test i.noticeSeconds == 5
+            for bad in ("1", "1.4", "-4", "\"10\"", "true", "null")
+                write(
+                    f,
+                    "{\"home\": \"/h\", \"structureCache\": \"/s\", " *
+                    "\"noticeSeconds\": $bad}",
+                )
+                @test readInstall(f).noticeSeconds == 5
+            end
+            for good in (0, 1.5, 2.125, 45)
+                write(
+                    f,
+                    "{\"home\": \"/h\", \"structureCache\": \"/s\", " *
+                    "\"noticeSeconds\": $good}",
+                )
+                @test readInstall(f).noticeSeconds == good
+            end
+            # written as a key, and read back as the same value
+            for n in (0, 1.5, 45)
+                writeInstall(f, SetupWizard._copy(i; noticeSeconds = n))
+                @test occursin("\"noticeSeconds\": $(n)", read(f, String))
+                @test readInstall(f).noticeSeconds == n
+            end
             out = joinpath(d, "out.json")
             writeInstall(out, i)
             @test readInstall(out) == i
@@ -1494,7 +1542,7 @@ winOr(win, other) = Platform.iswindows() ? win : other
                     os = :windows, favorites = _ -> String[], setFavorites = nowrite),
             )
             @test occursin(
-                "no taskbar pin here",
+                "taskbar pin skipped",
                 S._pin!(Function[], xfce;
                     os = :linux, favorites = _ -> String[], setFavorites = nowrite),
             )
@@ -1503,12 +1551,12 @@ winOr(win, other) = Platform.iswindows() ? win : other
                 env = Dict("XDG_CURRENT_DESKTOP" => name)
                 @test !S.pinSupported(env; os = :linux)
                 @test S._pin!(Function[], env; os = :linux, favorites = _ -> String[],
-                    setFavorites = nowrite) == S.NO_PIN_NOTE
+                    setFavorites = nowrite) == "taskbar pin skipped"
             end
             @test !S.pinSupported(Dict{String,String}(); os = :linux)
             # an old saved `taskbarPin = true` on KDE: the install goes on, with a line
             kde = Dict("XDG_CURRENT_DESKTOP" => "KDE")
-            @test occursin("menu entry", S._pin!(Function[], kde; os = :linux))
+            @test S._pin!(Function[], kde; os = :linux) == "taskbar pin skipped"
             # the table: GNOME, in any place of the list, in any case
             @test S.pinSupported(Dict("XDG_CURRENT_DESKTOP" => "ubuntu:GNOME"); os = :linux)
             @test S.pinSupported(Dict("XDG_CURRENT_DESKTOP" => "gnome-classic:gnome");

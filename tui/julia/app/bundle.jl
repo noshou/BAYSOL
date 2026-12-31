@@ -144,6 +144,7 @@ function prepareEnvironment(bundle::AbstractString)::Nothing
         setDefault("BAYSOL_HOME", i.home)
         setDefault("BAYSOL_CACHE", i.structureCache)
         setDefault("BAYSOL_THREADS", string(i.threads))
+        setDefault("BAYSOL_NOTICE_SECONDS", SetupWizard.noticeNumber(i.noticeSeconds))
     end
     return nothing
 end

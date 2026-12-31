@@ -3,7 +3,13 @@
 import { render } from "ink"
 import { App } from "./app.js"
 import { helpRequested, helpText, versionRequested } from "./core/cli-help.js"
-import { appDir, projectsDir, readSystem, version } from "./core/environment.js"
+import {
+    appDir,
+    projectsDir,
+    readSystem,
+    setCheckoutFolders,
+    version,
+} from "./core/environment.js"
 import { startScratch } from "./core/scratch.js"
 import {
     hasTerminal,
@@ -20,6 +26,10 @@ import { installScreenRefresh } from "./ui/screen-refresh.js"
 // The entry point: in a terminal the program runs here; with no terminal (started from a
 // launcher) it opens a terminal emulator that runs the program again, and the copy that was
 // opened for that never opens a second one.
+
+// A source checkout (`npm start`) keeps its data and caches in the temporary folder, so it
+// never touches those of an installed BAYSOL. `BAYSOL_HOME` and `BAYSOL_CACHE` still win.
+setCheckoutFolders(import.meta.url)
 const system = readSystem()
 // `--view FILE`: open a workbook or table in the viewer instead of the main menu
 const viewAt = process.argv.indexOf("--view")

@@ -18,6 +18,7 @@ import {
     useCallback,
     useContext,
     useEffect,
+    useRef,
     useState,
 } from "react"
 import { readAssetText } from "../core/environment.js"
@@ -631,6 +632,53 @@ const marginRows = 2
 
 /** The row reserved for a notice under the grid. */
 const noticeRows = 1
+
+/** The seconds an error notice stays when `BAYSOL_NOTICE_SECONDS` is absent or invalid. */
+const defaultNoticeSeconds = 5
+
+/** The shortest timeout: a shorter one becomes this. */
+const minNoticeSeconds = 1.5
+
+/** The longest timeout, one day: a longer timer of Node would fire at once. */
+const maxNoticeSeconds = 86400
+
+/**
+ * The seconds an error notice stays. The launcher copies `noticeSeconds` of
+ * `install.json` into `BAYSOL_NOTICE_SECONDS`.
+ *
+ * @param value - the text of `BAYSOL_NOTICE_SECONDS`, or `undefined`.
+ * @returns 0 for never, else seconds from 1.5 to 86400.
+ */
+export function noticeSeconds(value: string | undefined): number {
+    const text = value?.trim() ?? ""
+    const seconds = /^\d+(\.\d+)?$/.test(text) ? Number(text) : defaultNoticeSeconds
+    if (seconds === 0) return 0
+    return Math.min(Math.max(seconds, minNoticeSeconds), maxNoticeSeconds)
+}
+
+/**
+ * Clears an error notice after its timeout. A new notice restarts the timer, and the
+ * timer is cleared on unmount. Only a problem expires: information lines stay. The
+ * keys that dismiss a notice still work.
+ *
+ * @param notice - the notice on screen, or `undefined`.
+ * @param isError - `true` for a problem (the notice expires), `false` for information.
+ * @param clear - removes the notice from the state of the caller.
+ */
+export function useNoticeTimeout(
+    notice: string | undefined,
+    isError: boolean,
+    clear: () => void,
+): void {
+    const clearRef = useRef(clear)
+    clearRef.current = clear
+    useEffect(() => {
+        const seconds = noticeSeconds(process.env.BAYSOL_NOTICE_SECONDS)
+        if (notice === undefined || !isError || seconds === 0) return
+        const timer = setTimeout(() => clearRef.current(), seconds * 1000)
+        return () => clearTimeout(timer)
+    }, [notice, isError])
+}
 
 /** How long a hotkey waits, in milliseconds, before it chooses its option. */
 const hotkeyDelay = 50

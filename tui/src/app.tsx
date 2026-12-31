@@ -10,6 +10,7 @@ import { MainMenu, navigateEntries } from "./screens/menus/menus.js"
 import { SheetViewerScreen } from "./screens/viewer/viewer.js"
 import { readThemeName, writeThemeName } from "./store/colour/colour.js"
 import { hasActiveRuns, quitAll } from "./store/run/run.js"
+import { useNoticeTimeout } from "./ui/grid.js"
 import { answerOf, ThemePicker, unsavedChanges } from "./ui/input.js"
 import {
     keys,
@@ -143,6 +144,7 @@ export function App({ viewFile }: { viewFile?: string }): ReactNode {
     // setup: the question about unsaved changes, and the problem the wizard could not start
     const [settingUp, setSettingUp] = useState<{ changes: number }>()
     const [setupProblem, setSetupProblem] = useState<string>()
+    useNoticeTimeout(setupProblem, true, () => setSetupProblem(undefined))
     const { exit, suspendTerminal } = useApp()
     const { columns, rows } = useWindowSize()
     const tooSmall = columns < minColumns || rows < minRows

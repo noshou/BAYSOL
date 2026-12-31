@@ -33,6 +33,8 @@ PATH link), repairs the shortcuts and uninstalls (the app and caches, or everyth
 for the word `delete`). Nothing is written until you apply; changes apply at the next start. After an uninstall the
 terminal interface quits (the wizard's exit status 22). After an update is staged the wizard exits with 24 and the interface quits too. The `help` page says the same.
 
+An error notice under a menu clears by itself after `noticeSeconds` of `install.json` (the launcher passes it as `BAYSOL_NOTICE_SECONDS`): 5 seconds by default, `0` never, and a time under 1.5 seconds counts as 1.5. Fractions count to the millisecond. A new error restarts the timer. The keys that clear a notice still work.
+
 The rest of this section is the source checkout.
 
 You need **Julia 1.12**, **Node.js 24 or newer** (`node --version`) and a BAYSOL folder that contains `tui/`.
@@ -70,8 +72,13 @@ the repository's `Project.toml`.
 | Windows | `%LOCALAPPDATA%\baysol` | `%LOCALAPPDATA%\baysol-cache\_structures` (a sibling of the data folder: Windows has one folder for both, and a cache inside the data folder would be swept up with the work) |
 
 A relative path in an environment variable is ignored. The folders are made on first use. The cache can be
-deleted at any time; it is rebuilt when needed. To try the program without touching your real work, start it as
-`BAYSOL_HOME=/tmp/baysol-try BAYSOL_CACHE=/tmp/baysol-try-cache npm start`.
+deleted at any time; it is rebuilt when needed.
+
+A source checkout (`npm start`) does not use these folders. It keeps its data and caches in `baysol-dev` in the
+temporary folder of the system (`$TMPDIR` or `/tmp`, `%TEMP%` on Windows), so it never touches an installed BAYSOL.
+The first start makes the folder, and later starts load it. **By design, `npm start` is not persistent**: the data
+stays only until the operating system clears its temporary folder (Windows does not do that on its own by default). `BAYSOL_HOME` and `BAYSOL_CACHE` still win, if you set them. A shell that the installed app opened sets these for the
+installed copy, so there `npm start` ignores them.
 
 The interface has been run on Linux and on Windows 11. The macOS parts (the desktop file chooser, also of the references, opening a folder in the file manager) are written from the system's documentation and are **untested**. The rest behaves the same everywhere. The one place that reads the operating system is `src/core/environment.ts` (see [the internals](INTERNALS.md)).
 
@@ -211,7 +218,7 @@ own settings can then differ. A name that is taken, or a folder that cannot be m
 
 ### The licenses
 
-BAYSOL is free software (GPL-3.0-or-later). On the main menu, press `shift+show+w`, `shift+show+c` or `shift+show+l`. `shift+show+w` shows the warranty (sections 15 to 17 of the license, then the list of programs of other authors: oxDNA, OAT, tacoxDNA, OpenMM, Nuitka, propka, pdb2pqr, numpy, zstandard, scadnano, Julia and its libraries, with the note that each has its own license; the list is in a checkout too), `shift+show+c` the conditions (sections 0 to 14) and `shift+show+l` the licenses of the third-party programs in the package. The last one reads `lib/pytools/licenses` of the package: `NOTICE.txt` first (what each part is and where the source of its GPL parts is), then the license files of oxDNA, tacoxDNA, OAT, propka, pdb2pqr, OpenMM and the Python packages. The build refuses a package that lacks the files of a part. A source checkout has no such folder, and the screen says so. The pager scrolls, finds with `/` and closes with `^x`.
+BAYSOL is free software (GPL-3.0-or-later). On the main menu, press `shift+show+w`, `shift+show+c` or `shift+show+l`. `shift+show+w` shows the warranty (sections 15 to 17 of the license, then the list of programs of other authors, each with its own license). `shift+show+c` shows the conditions (sections 0 to 14). `shift+show+l` shows a plain list of the third-party programs. Select a program to read its copyright and its full license text. Select a group to open the list of its programs. The texts are in `assets/data/licenses.json`, so they show in a source checkout too. The pager scrolls, finds with `/` and closes with `^x`.
 
 The program `baysol` prints the same texts: `baysol show w` (warranty), `baysol show c` (conditions) and `baysol show l` (the third-party licenses: `NOTICE.txt` first, then the files of `lib/pytools/licenses` and `lib/licenses`). `bysl pkg` runs `baysol show l` on the built program and fails the build when it prints no `NOTICE.txt`.
 
@@ -266,6 +273,20 @@ new ones, `esc` cancels. The setting `SCAFFOLD_FRAMES` gives one fit for the mea
 fit for each frame (`individual`). While a run builds them, a line on the run screen shows the stages: `convert` and `relax`
 (scaffold files only), `hydrogens`, `minimize`, `fit`. This needs the scaffold tools (in development). A packaged BAYSOL has no
 CUDA platform for OpenMM, so `OPENMM_PLATFORM` there can be `auto` (the default: it tries `OpenCL`, which needs an OpenCL driver, and falls back to `CPU`), `OpenCL` or `CPU`.
+
+**If a fit of a design file fails with `C1SaturatedError`.** The excluded-volume correction
+`c1` is at a limit, and you cannot trust the result. For DNA, `c1` can change much with small
+differences in the model. In a test with one 28 bp DNA duplex, the deposited model gave `c1`
+1.16, and most models that BAYSOL built from a design gave 1.2 to 1.3. The upper limit is 1.3.
+Thus a correct design can also fail.
+
+1. Make sure that the design is the molecule that you measured. A cadnano file and an `.xyz`
+   file have no sequence: BAYSOL uses random bases for them.
+2. Examine the buffer, the energy, the `q` units and the data.
+3. If you have an all-atom model of the molecule (PDB or mmCIF, from an experiment or a
+   simulation), fit that model instead of the design.
+
+Do not increase `EXCL_VOL_CORR_BOUNDS` to get a result.
 
 | Key | Does |
 | :-- | :-- |

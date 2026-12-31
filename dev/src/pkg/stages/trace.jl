@@ -290,6 +290,35 @@ function trace_scaffold_run(work, dir, julia, env; mine = _ -> true)::Vector{Str
     return String[]
 end
 
+"""
+    trace_scaffold_formats(dir, julia, env; mine = _ -> true) -> Vector{String}
+
+Runs the scaffold test file `test/unit-tests/units/test-scaffold-real.jl` with the frozen
+tools (`env`, which sets `BAYSOL_PYTOOLS`): every format of the scaffold chain on a real
+file, through the app project (`tui/julia`). It has no `--trace-compile`. The
+`scaffold-formats.done` marker in `<dir>/runs` marks a test that passed.
+
+# Returns
+The name of the unit when it failed, else nothing in the vector.
+
+# Exceptions
+File errors.
+"""
+function trace_scaffold_formats(dir, julia, env; mine = _ -> true)::Vector{String}
+    runs = mkpath(joinpath(dir, "runs"))
+    mine("scaffold formats") || return String[]
+    isfile(joinpath(runs, "scaffold-formats.done")) && return String[]
+    time_for("trace-run", "scaffold formats") || return String[]
+    root = Common.root()
+    test = joinpath(root, "test", "unit-tests", "units", "test-scaffold-real.jl")
+    app = joinpath(root, "tui", "julia")
+    ok = step("scaffold formats",
+        () -> run_env(`$julia --startup-file=no --project=$app $test`, env))
+    ok || return ["scaffold formats"]
+    write(joinpath(runs, "scaffold-formats.done"), "")
+    return String[]
+end
+
 "The variable that gives a CI job its part of the trace units: `<k>/<n>`."
 const PART_ENV = "BAYSOL_TRACE_PART"
 
@@ -363,7 +392,8 @@ end
 
 The units of the trace stage with their expected seconds: every fit (`fit <ID>`), every TUI
 test (`tui test <file>`), every project run (`cli run <ID>`, `tui run <ID>`), the scaffold
-run and the output variants. The names are those of the build steps.
+run, the scaffold formats (`scaffold formats`, 300 s unless [`UNIT_SECONDS`](@ref) has it)
+and the output variants. The names are those of the build steps.
 """
 function trace_units(root::AbstractString = Common.root();
     sys = (Platform.os(), Platform.isarm64()))::Vector{Tuple{String,Float64}}
@@ -379,6 +409,7 @@ function trace_units(root::AbstractString = Common.root();
         add("$how run $id", 60)
     end
     add("scaffold run", 60)
+    add("scaffold formats", 300)
     add("output variants", 60)
     return units
 end
@@ -497,7 +528,8 @@ synthetic fit (`bysl fits run --scratch <work>/trace/results`, so their workbook
 and plots land in the scratch folder and the repository's stay untouched), the Julia tests
 of the TUI, then every project of `WORKLOAD` once through the command line and once
 through the interface's run code (`trace_project_runs`), a scaffold model
-(`trace_scaffold_run`), and the output variants (`trace_output_variants`). A fit that fails
+(`trace_scaffold_run`), the scaffold test with the frozen tools (`trace_scaffold_formats`),
+and the output variants (`trace_output_variants`). A fit that fails
 is reported and does not stop the stage, but the stage ends in an error after everything
 ran unless every failed fit ended with a saturated c1 ([`trace_failures`](@ref), a
 warning). A TUI test or a project run that fails also ends the stage in an error. A fit
@@ -572,6 +604,7 @@ function stage_trace(work)
     time_for("trace-step", "trace-projects") || return true
     append!(broken, trace_project_runs(work, dir, julia, env; mine))
     append!(broken, trace_scaffold_run(work, dir, julia, env; mine))
+    append!(broken, trace_scaffold_formats(dir, julia, env; mine))
     # a run that did not fit before the deadline stops the stage here, for a second job
     isempty(HANDED_OVER[]) || return true
     time_for("trace-step", "trace-variants") || return true
@@ -581,6 +614,8 @@ function stage_trace(work)
         for (d, _, fs) in walkdir(dir), f in fs
             endswith(f, ".jl") && append!(lines, eachline(joinpath(d, f)))
         end
+        extra = joinpath(Common.root(), "tui", "julia", "app", "extra-statements.txt")
+        append!(lines, eachline(extra))
         statements = merge_statements(lines; allowed = app_modules())
         write(joinpath(work, "statements.jl"), join(statements, "\n") * "\n")
         note("  trace: $(length(statements)) merged statements")

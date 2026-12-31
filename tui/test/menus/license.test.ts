@@ -3,14 +3,15 @@
 // Tests of the license texts (`core/license.ts`) and of the key sequences that open them.
 
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
+import { repoRoot } from "../../src/core/environment.js"
 import {
+    licenseRows,
     licenseText,
+    programText,
     THIRD_PARTY_PROGRAMS,
-    thirdPartyText,
 } from "../../src/core/license.js"
 import { advanceSequence, KeyInput, keys } from "../../src/ui/interaction.js"
 
@@ -59,28 +60,42 @@ test("a press outside a sequence is left to the menu", () => {
     assert.equal(type("ShShoww").hit, keys.showWarranty, "a new start")
 })
 
-test("the third-party licenses are the notice, then every file under its name", () => {
-    const bundle = mkdtempSync(join(tmpdir(), "baysol-licenses-"))
-    try {
-        const folder = join(bundle, "lib", "pytools", "licenses")
-        mkdirSync(join(folder, "numpy-2.5.5"), { recursive: true })
-        writeFileSync(join(folder, "NOTICE.txt"), "the notice\r\n")
-        writeFileSync(join(folder, "oxDNA.txt"), "GNU GENERAL PUBLIC LICENSE\n")
-        writeFileSync(join(folder, "numpy-2.5.5", "LICENSE.txt"), "BSD\n")
-        const text = thirdPartyText({ BAYSOL_BUNDLE: bundle })
-        assert.ok(text.startsWith("======== NOTICE.txt ========\n\nthe notice"))
-        assert.ok(text.indexOf("numpy-2.5.5/LICENSE.txt") > text.indexOf("NOTICE.txt"))
-        assert.match(text, /======== oxDNA\.txt ========\n\nGNU GENERAL PUBLIC LICENSE/)
-        assert.ok(!text.includes("\r"))
-    } finally {
-        rmSync(bundle, { recursive: true, force: true })
+test("the list has the main programs, and one row per group of libraries", () => {
+    const top = licenseRows()
+    for (const name of ["oxDNA and oxpy", "tacoxDNA", "numpy", "Julia", "Node.js"])
+        assert.ok(top.some((row) => row.component?.name === name), name)
+    const groups = top.flatMap((row) => row.group ?? [])
+    for (const name of ["Julia packages", "npm packages", "Python packages"])
+        assert.ok(groups.includes(name), name)
+    for (const group of groups) assert.ok(licenseRows(group).length > 0, group)
+})
+
+/** Every program of the list, the grouped ones too. */
+const programs = licenseRows()
+    .flatMap((row) => (row.group === undefined ? [row] : licenseRows(row.group)))
+    .flatMap((row) => row.component ?? [])
+
+test("every program has a full license text", () => {
+    for (const program of programs) {
+        const text = programText(program)
+        assert.ok(!text.includes("(no text "), program.name)
+        assert.ok(text.length > 200, program.name)
+        assert.ok(THIRD_PARTY_PROGRAMS.includes(program.group ?? program.name))
     }
 })
 
-test("without a package there are no third-party files, and the text says so", () => {
-    assert.match(thirdPartyText({}), /not a package/)
-    assert.match(thirdPartyText({ BAYSOL_BUNDLE: join(tmpdir(), "no-such-baysol") }),
-        /not a package/)
+test("the list covers the packages of the interface and of the Julia program", () => {
+    const names = new Set(programs.map((program) => program.name))
+    const read = (path: string) => readFileSync(join(repoRoot() ?? "", path), "utf8")
+    const npm = Object.keys(JSON.parse(read("tui/package.json")).dependencies)
+    const own = ["BAYSOL", "BAYSOLRun", "SetupWizard"]
+    const project = read("tui/julia/Project.toml").split("[deps]")[1].split("\n[")[0]
+    const julia = [...project.matchAll(/^(\w+) = "/gm)].map((found) => found[1])
+        .filter((name) => !own.includes(name))
+    const standard = ["Dates", "Printf", "Random", "Statistics", "LinearAlgebra", "TOML",
+        "Sockets", "Logging", "Test", "Pkg", "UUIDs", "SHA", "Downloads", "REPL"]
+    for (const name of [...npm, ...julia])
+        assert.ok(names.has(name) || standard.includes(name), name)
 })
 
 test("shift+show+l opens the third-party licenses", () => {

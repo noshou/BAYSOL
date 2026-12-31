@@ -12,14 +12,14 @@ It needs a terminal for its questions. Without one it exits with status 1.
 
 ## Questions
 
-Every question is **Yes** or **No** (`Yes/No`, the default in brackets, Enter takes it; `y` and `n` work, anything else is asked again). The only other inputs are the folders and the number of threads (a printed default that Enter takes or that you edit) and one checklist of shortcuts (Enter ticks, `d` finishes). There are no "Not now", "Never ask again" or "Install now" variants. What the wizard cannot install (it needs administrator rights, for example TeX Live) is a printed note, not a question.
+Every question is **Yes** or **No** (`Yes/No`, the default in brackets, Enter takes it; `y` and `n` work, anything else is asked again). The only other inputs are the folders, the number of threads and the error message time (a printed default that Enter takes or that you edit; `never` or a number of 3 or more) and one checklist of shortcuts (Enter ticks, `d` finishes). There are no "Not now", "Never ask again" or "Install now" variants. What the wizard cannot install (it needs administrator rights, for example TeX Live) is a printed note, not a question.
 
 ### First run
 
 A short linear flow:
 
-1. The settings as plain lines (projects folder, cache folder, threads, what the icon opens, the shortcuts that are on).
-2. `Change any of these? (Yes/No)` [No]. Yes asks for the projects folder, the cache folder, the threads and the shortcut checklist; No takes the defaults.
+1. The settings as plain lines (projects folder, cache folder, threads, error messages, what the icon opens, the shortcuts that are on).
+2. `Change any of these? (Yes/No)` [No]. Yes asks for the projects folder, the cache folder, the threads, the error messages and the shortcut checklist; No takes the defaults.
 3. `Apply? (Yes/No)` [Yes]. Nothing is written before it.
 4. `Start BAYSOL now? (Yes/No)` [Yes]: starts what the icon opens (the terminal interface by default).
 
@@ -53,6 +53,7 @@ Later visits (`baysol setup`, or Shift+A in the interface) show a menu of four (
 - **Projects folder** (the BAYSOL folder). An existing one is detected and used; only one can exist.
 - **Cache folder**: the one cache of BAYSOL, which the launcher exports as `BAYSOL_CACHE`. It holds only what must last: the structures that later runs reuse, the font list and the native files of the app. The temporary files of the terminal interface are not in it (they are in the temporary folder of the system, `<tmp>/baysol`, and are cleared when the interface starts and quits). Nothing clears the cache but this wizard (**Clear cache**, **Uninstall**); the terminal interface and the app never do.
 - **Threads per fit** (default: the machine's, at most 8, one per chain).
+- **Error messages** (default 5 s): how long an error message of the terminal interface stays on screen. `never` is the behaviour without a timeout. The minimum is 1.5 s; fractions count to the millisecond.
 - **What the launcher opens** (Advanced): the terminal interface (`tui`) or a shell with the command line ready (`cli`). `baysol` and the icon both start whichever you chose here.
 - **The terminal of the icon** (macOS, Advanced; stored as `terminal`): automatic (the first of them that is installed when the icon is opened, else Terminal), one of them, or Terminal.
 - **Shortcuts** (the checklist; macOS offers `~/Applications/BAYSOL.app`, a Desktop icon that links to it, and the PATH link; the Dock pin below): the entry in the application menu, an icon on the Desktop, a taskbar pin (only on a desktop of the table `PIN_DESKTOPS`: GNOME; KDE Plasma, XFCE, MATE and LXQt have none, because their panel needs a reload, and a reload of Plasma breaks the panel until a logout; there the item is not offered and the entry can be pinned by hand: open the menu entry, right click, pin it) or the Dock (macOS; Windows has no interface to pin: the wizard says so and the Start menu entry can be pinned by hand). Only GNOME among the Linux desktops has a method, and it is not tested on a real GNOME session either; the Dock, Windows and every other desktop are untested and a link on the `PATH` (Linux and macOS only: on Windows the item is not offered, because a link there needs a privilege and editing the user `PATH` in the registry from here (`setx` cuts it at 1024 characters and flattens `%VARS%`) could damage the whole variable; the Start Menu shortcut starts BAYSOL instead).
@@ -118,7 +119,7 @@ The wizard proposes these folders for the projects and the cache (an existing `i
 
 Uninstall deletes the bundle folder only if it is an absolute folder holding `baysol`/`baysol.exe`, and it does not contain the home, projects, cache or configuration folder. Otherwise the folder is kept, and the log says why. On Windows a bundle that is in use is removed by a detached PowerShell after BAYSOL exits (the path is passed in an environment variable, never in the script text).
 
-It records `home`, `structureCache` (the cache folder), `desktop`, `desktopIcon`, `taskbarPin`,  `pathLink`, `threads`, `opens`, `packageManager` (the preferred package manager, absent when none was chosen) and the answers about the optional dependencies (`dep.<name>`). The launcher turns it into `BAYSOL_HOME`, `BAYSOL_CACHE` and `BAYSOL_THREADS`, unless those are already set (a variable you set wins). A change takes effect the next time BAYSOL starts. The wizard also puts the shortcuts in place from the files of the bundle: the icon of this system (`baysol.icns`, or `baysol.ico` on Windows) and the launcher script (`baysol.sh`, `BAYSOL.command` or `baysol.cmd`).
+It records `home`, `structureCache` (the cache folder), `desktop`, `desktopIcon`, `taskbarPin`,  `pathLink`, `threads`, `noticeSeconds` (`0` for never; absent or invalid reads as 5), `opens`, `packageManager` (the preferred package manager, absent when none was chosen) and the answers about the optional dependencies (`dep.<name>`). The launcher turns it into `BAYSOL_HOME`, `BAYSOL_CACHE` and `BAYSOL_THREADS`, unless those are already set (a variable you set wins). A change takes effect the next time BAYSOL starts. The wizard also puts the shortcuts in place from the files of the bundle: the icon of this system (`baysol.icns`, or `baysol.ico` on Windows) and the launcher script (`baysol.sh`, `BAYSOL.command` or `baysol.cmd`).
 
 ### The icon
 

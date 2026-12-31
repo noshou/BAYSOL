@@ -161,7 +161,7 @@ jobs:
 
   # The trace stage in four jobs at the same time. The build stopped before it and packed
   # its work folder. Each job here unpacks that, runs its part of the trace units (the
-  # fits, the interface tests, the project runs, the scaffold run and the output variants,
+  # fits, the interface tests, the project runs, the scaffold runs and the output variants,
   # shared by their expected seconds, see `split_units`), and saves the traces and markers
   # of its part. A job that fails fails the system: `continue` does not run then. A run
   # with its own options (`handover_at`) keeps the old chain and has no such jobs.

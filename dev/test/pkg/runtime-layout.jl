@@ -154,10 +154,11 @@ end
             joinpath("amber14", "DNA.OL15.xml"))
             write(joinpath(data, n), "keep")
         end
-        @test P.prune_pytools(dir) == 12 + 12 * 5
+        @test P.prune_pytools(dir) == 7 + 12 * 5
         @test !isfile(joinpath(dir, "numpy", "fft", "_pocketfft_umath.pyd"))
         @test !isfile(joinpath(dir, "numpy", "_core", "_multiarray_tests.so"))
-        @test !isfile(joinpath(dir, "numpy", "random", "mtrand.so"))
+        # the tacoxDNA converters import numpy.random: it stays
+        @test isfile(joinpath(dir, "numpy", "random", "mtrand.so"))
         @test isfile(joinpath(dir, "numpy", "random", "note.txt"))
         @test isfile(joinpath(dir, "numpy", "_core", "_multiarray_umath.so"))
         @test isfile(joinpath(dir, "libscipy_openblas64_-1b7162d6.so"))
@@ -440,7 +441,8 @@ end
     names = first.(real)
     @test length(unique(names)) == length(names)
     @test "cli run SASDVA2" in names && "tui run SASDVA2" in names
-    @test "scaffold run" in names && "output variants" in names
+    @test "scaffold run" in names && "scaffold formats" in names
+    @test "output variants" in names
     @test any(startswith("tui test "), names) && any(startswith("fit "), names)
     parts = [P.part_owner((k, P.TRACE_PARTS); units = real) for k in 1:P.TRACE_PARTS]
     for sys in P.UNIT_SYSTEMS

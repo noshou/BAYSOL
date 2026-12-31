@@ -32,7 +32,6 @@ import {
     saveErrorNote,
     UnusableFileError,
 } from "../../core/file-system.js"
-import { hasThirdPartyLicenses } from "../../core/license.js"
 import { formatNumber } from "../../core/terminal.js"
 import { updateNoticeOnStart } from "../../core/update-check.js"
 import {
@@ -122,6 +121,7 @@ import {
     MenuSpec,
     moveLegend,
     type TaskbarItem,
+    useNoticeTimeout,
 } from "../../ui/grid.js"
 import {
     type Choice,
@@ -175,7 +175,7 @@ import {
 } from "../settings/settings.js"
 import { CustomSolutesTable, RecipesTable, SolutesTable } from "../solutes/solutes.js"
 import { HelpScreen } from "./help-screen.js"
-import { LicenseScreen } from "./license-screen.js"
+import { LicenseList, LicenseScreen } from "./license-screen.js"
 import { LogsRun, LogsRuns } from "./logs-menu.js"
 
 // ========================================================================================
@@ -627,6 +627,7 @@ export function ProjectMenu({ project }: { project: ProjectRef }): ReactNode {
         }
     }, [project])
     const [notice, setNotice] = useState<string | undefined>(() => settingsNotice(project))
+    useNoticeTimeout(notice, true, () => setNotice(undefined))
     // the `open` dropdown (only with a run in the project) and its keys
     const { suspendTerminal } = useApp()
     const [choosing, setChoosing] = useState(false)
@@ -863,6 +864,7 @@ export function MainMenu(): ReactNode {
     const [notice, setNotice] = useState<string | undefined>(startNotice)
     // every notice is a problem but the confirmation of a deletion
     const [noticeIsError, setNoticeIsError] = useState(true)
+    useNoticeTimeout(notice, noticeIsError, () => setNotice(undefined))
     const [newLegend, setNewLegend] = useState<LegendItem[]>([])
     // the letters of `shift+show+w` or `shift+show+c` typed so far
     const typed = useRef("")
@@ -996,14 +998,10 @@ export function MainMenu(): ReactNode {
                     typed.current, press,
                 )
                 typed.current = step.typed
-                if (step.hit) {
-                    const topic = step.hit === keys.showWarranty ? "warranty"
-                        : step.hit === keys.showConditions ? "conditions" : "licenses"
-                    if (topic === "licenses" && !hasThirdPartyLicenses()) {
-                        setNoticeIsError(true)
-                        setNotice("licenses are only available through the packaged app")
-                    } else nav.push(<LicenseScreen topic={topic} />)
-                }
+                if (step.hit === keys.showLicenses) nav.push(<LicenseList />)
+                else if (step.hit)
+                    nav.push(<LicenseScreen topic={step.hit === keys.showWarranty
+                        ? "warranty" : "conditions"} />)
                 return step.taken
             }}
             onChoose={choose}

@@ -8,6 +8,7 @@ using Test
 using BAYSOL.Hydrogenator: scaffoldFormat, scaffoldFrames, scaffoldTopology,
     isScaffoldInput,
     _interaction, _relaxInput, _splitFrames, _scaffoldManifest, _scaffoldTag,
+    _tiamatMolecule, _uracilToThymine,
     _cadnanoLattice, _cpuThreads, _formatArgs, _SCAFFOLD_SCRIPTS, convertScaffold,
     buildScaffold, ox2cif, ScaffoldTools, ScaffoldError
 using BAYSOL.Scattering: ForwardCache, _meanCache, intensityTerms
@@ -43,6 +44,16 @@ using BAYSOL.Scattering: ForwardCache, _meanCache, intensityTerms
         @test _interaction(file("dna.top", "2 1\n1 A -1 1\n1 T 0 -1\n")) == "DNA2"
         @test _interaction(file("rna.top", "2 1\n1 A -1 1\n1 U 0 -1\n")) == "RNA2"
         @test _interaction(file("mix.top", "2 1\n1 T -1 1\n1 U 0 -1\n")) == "NA"
+        # a Tiamat DNA design may label bases Uracil: they become T
+        uracil = file("u.top", "2 1\n1 U -1 1\n123 U 0 -1\n")
+        _uracilToThymine(uracil)
+        @test read(uracil, String) == "2 1\n1 T -1 1\n123 T 0 -1\n"
+        # a Tiamat DNA file may label bases Uracil
+        tiamat = file("u.dnajson", "{\"molecule\": \"DNA\", \"type\": \"Uracil\"}")
+        @test _tiamatMolecule(tiamat) == "DNA"
+        @test _formatArgs(:tiamat, tiamat, "auto") ==
+              ["--molecule=DNA", "--tiamat-version=2"]
+        @test _tiamatMolecule(file("rna.dnajson", "{\"molecule\": \"RNA\"}")) == "RNA"
     end
     text = _relaxInput(:min, "t.top", "c.dat", "l.dat"; interaction = "DNA2")
     @test occursin("sim_type = min\n", text)

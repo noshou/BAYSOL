@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Statements that no run of the trace stage makes: the build adds them to the traced ones.
+# test/unit-tests/units/test-scaffold-real.jl checks that each one still compiles.
+precompile(Tuple{typeof(BAYSOL.Hydrogenator._hasList), JSON3.Object{Base.CodeUnits{UInt8, String}, Array{UInt64, 1}}, String})
+precompile(Tuple{typeof(Core.kwcall), NamedTuple{(:temperature, :salt, :steps), Tuple{Float64, Float64, Int64}}, typeof(BAYSOL.Hydrogenator.relaxScaffold), BAYSOL.Hydrogenator.ScaffoldTools, String, String, String})

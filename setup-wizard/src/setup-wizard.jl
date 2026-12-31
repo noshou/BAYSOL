@@ -58,6 +58,26 @@ const CONFIRM_WORD = "delete"
 const MAX_THREADS = 8
 defaultThreads() = clamp(Sys.CPU_THREADS, 1, MAX_THREADS)
 
+"How long an error message of the terminal interface stays, in seconds, by default."
+const DEFAULT_NOTICE = 5.0
+"The shortest time an error message can stay (`0` is never)."
+const MIN_NOTICE = 1.5
+"The longest time that is not `never`: one day."
+const MAX_NOTICE = 86400.0
+
+"True when `n` seconds is a time a message can stay: `0` (never) or in the limits."
+validNotice(n::Real) = n == 0 || MIN_NOTICE <= n <= MAX_NOTICE
+"`n` seconds as a plain number, to the millisecond: `5`, `1.5`, `2.125`."
+function noticeNumber(n::Real)
+    r = round(Float64(n); digits = 3)
+    return isinteger(r) ? string(Int(r)) : string(r)
+end
+
+"The text of a notice time in the settings: `never` or the seconds."
+noticeText(n::Real) = n == 0 ? "never" : "$(noticeNumber(n)) s"
+"The text of a notice time as the question shows it: `never` or the number."
+noticeInput(n::Real) = n == 0 ? "never" : noticeNumber(n)
+
 """
 The sixel terminals of macOS that the icon can open, in order of preference: the id in
 `install.json`, the name, the app, and the arguments of `open` after `-a <app>` that run
@@ -79,6 +99,7 @@ wizard calls it the cache folder, the JSON key is `structureCache`); `desktop` s
 the entry in the application menu is made, `desktopIcon` whether the launcher is also put
 on the Desktop, `taskbarPin` whether it is pinned to the taskbar or dock, and `pathLink`
 whether the link on the PATH is made; `threads` is the default number of threads of a fit;
+`noticeSeconds` is how long an error message of the terminal interface stays (`0`: never);
 `opens` says what the launcher (the icon, or `baysol` alone) starts: `"tui"` (the terminal
 interface) or `"cli"` (a shell with the command line ready). `packageManager` is the
 package manager the user prefers
@@ -96,6 +117,7 @@ Base.@kwdef struct Install
     taskbarPin::Bool = false
     pathLink::Bool = false
     threads::Int = defaultThreads()
+    noticeSeconds::Float64 = DEFAULT_NOTICE
     opens::String = "tui"
     terminal::String = "auto"
     packageManager::String = ""
@@ -107,7 +129,8 @@ Base.:(==)(a::Install, b::Install) =
     a.home == b.home && a.structureCache == b.structureCache &&
     a.desktop == b.desktop && a.desktopIcon == b.desktopIcon &&
     a.taskbarPin == b.taskbarPin && a.pathLink == b.pathLink &&
-    a.threads == b.threads && a.opens == b.opens && a.terminal == b.terminal &&
+    a.threads == b.threads && a.noticeSeconds == b.noticeSeconds &&
+    a.opens == b.opens && a.terminal == b.terminal &&
     a.packageManager == b.packageManager && a.deps == b.deps
 
 # ---- the folders of the system (XDG on Linux, the usual ones elsewhere) ---------------
@@ -185,7 +208,9 @@ function writeInstall(file::AbstractString, i::Install)
         "structureCache" => _quote(i.structureCache),
         "desktop" => string(i.desktop), "desktopIcon" => string(i.desktopIcon),
         "taskbarPin" => string(i.taskbarPin), "pathLink" => string(i.pathLink),
-        "threads" => string(i.threads), "opens" => _quote(i.opens),
+        "threads" => string(i.threads),
+        "noticeSeconds" => noticeNumber(i.noticeSeconds),
+        "opens" => _quote(i.opens),
         "terminal" => _quote(i.terminal),
     ]
     isempty(i.packageManager) || push!(rows, "packageManager" => _quote(i.packageManager))
@@ -203,13 +228,32 @@ end
 const DAMAGED_INSTALL = "install.json is damaged"
 
 """
+    _notice(v) -> Float64
+
+The `noticeSeconds` of an `install.json` value `v`, to the millisecond: `0` (never) or a
+number from [`MIN_NOTICE`](@ref) to [`MAX_NOTICE`](@ref). Any other value, or none
+(`nothing`), reads as [`DEFAULT_NOTICE`](@ref).
+
+# Returns
+The seconds, `0` for never.
+
+# Exceptions
+None.
+"""
+function _notice(v)::Float64
+    ok = v isa Real && !(v isa Bool) && validNotice(v)
+    return ok ? round(Float64(v); digits = 3) : DEFAULT_NOTICE
+end
+
+"""
     readInstall(file) -> Union{Install, Nothing}
 
 Reads an `install.json` written by [`writeInstall`](@ref).
 
 # Returns
 The [`Install`](@ref), or `nothing` if the file is missing. A key that is missing takes its
-default, except `home` and `structureCache`, which must be there.
+default, except `home` and `structureCache`, which must be there. A `noticeSeconds` out of
+range (see [`_notice`](@ref)) reads as [`DEFAULT_NOTICE`](@ref).
 
 # Exceptions
 - `ArgumentError` that names the file and the reason, when the file is not a JSON object,
@@ -258,6 +302,7 @@ function readInstall(file::AbstractString)
             field("threads", isCount, "a whole number of 1 or more",
                 defaultThreads()),
         ),
+        noticeSeconds = _notice(get(obj, "noticeSeconds", nothing)),
         opens = String(
             field("opens", v -> v in ("tui", "cli"), "\"tui\" or \"cli\"",
                 "tui"),
@@ -559,17 +604,6 @@ end
 "`list` without `id`."
 _unpinned(list, id) = filter(!=(id), list)
 
-"What the wizard says on a Linux desktop with no safe pin method."
-const NO_PIN_NOTE = "no taskbar pin here: open the menu entry, right click, pin it"
-
-"""
-Prints [`NO_PIN_NOTE`](@ref) on a Linux desktop with no pin method (nothing elsewhere).
-"""
-function _pinAdvice(io::IO, env, os::Symbol)
-    os == :linux && !pinSupported(env; os) && println(io, NO_PIN_NOTE, ".")
-    return nothing
-end
-
 "What the wizard says about the taskbar on Windows, which has no interface to pin."
 const WINDOWS_PIN_NOTE =
     "taskbar pin skipped (Windows has no interface for it; BAYSOL is in the Start " *
@@ -577,7 +611,7 @@ const WINDOWS_PIN_NOTE =
 
 """
 Pins the entry to the taskbar of the system `os` and says what was done. Linux: the
-favourites of a desktop in [`PIN_DESKTOPS`](@ref); another desktop is told to pin by hand.
+favourites of a desktop in [`PIN_DESKTOPS`](@ref); another desktop gets no pin.
 macOS: `BAYSOL.app` at `app` goes into the Dock ([`_pinDock!`](@ref)). Windows: no pin is
 made, the line says so.
 """
@@ -592,7 +626,7 @@ function _pin!(journal, env; os::Symbol = Platform.os(), favorites = _favorites,
         return "taskbar pin skipped (not supported on this system)"
     end
     method = _pinMethod(env)
-    method === nothing && return NO_PIN_NOTE
+    method === nothing && return "taskbar pin skipped"
     old = favorites(method)
     old === nothing && return "taskbar pin skipped (gsettings is not available)"
     if _pinned(old, PIN_ID) == old  # there once: nothing to add, nothing to change
@@ -2392,7 +2426,7 @@ The entries of the shortcuts menu for the system `os`: the field of
 [`Install`](@ref) each one sets and its text. The pin is offered only where
 `pinSupported` is true: a desktop of `PIN_DESKTOPS` (GNOME) on Linux, and the Dock
 on macOS. Windows has no interface to pin (`WINDOWS_PIN_NOTE` says so) and a desktop
-with no method gets `NO_PIN_NOTE`. Windows has no PATH link: a link is a symlink (a
+with no method gets no pin. Windows has no PATH link: a link is a symlink (a
 privilege there), and editing the user's `PATH` in the registry from here would risk
 the whole variable (`setx` cuts it at 1024 characters and turns `%VARS%` into fixed
 text), so the item is not offered; the Start Menu shortcut starts BAYSOL instead.
@@ -2504,6 +2538,29 @@ function parseYesNo(text::AbstractString, default::Bool)::Union{Bool,Nothing}
 end
 
 """
+    parseNotice(text, default) -> Union{Float64,Nothing}
+
+The error message time typed by the user: `never` (0) or a number of seconds from
+[`MIN_NOTICE`](@ref) to [`MAX_NOTICE`](@ref), fractions to the millisecond. An empty
+line takes `default`.
+
+# Returns
+The seconds, `0` for never, or `nothing` when `text` is anything else (the caller asks
+again).
+
+# Exceptions
+None.
+"""
+function parseNotice(text::AbstractString, default::Real)::Union{Float64,Nothing}
+    t = lowercase(strip(text))
+    isempty(t) && return Float64(default)
+    t == "never" && return 0.0
+    n = tryparse(Float64, t)
+    ok = n !== nothing && n != 0 && validNotice(n)
+    return ok ? round(n; digits = 3) : nothing
+end
+
+"""
     parseThreads(text, default) -> Int
 
 The threads per fit typed by the user: a whole number, at most 256 (and at least 1); an
@@ -2572,6 +2629,7 @@ function describeInstall(io::IO, i::Install; os::Symbol = Platform.os(),
     println(io, "  projects    ", i.home)
     println(io, "  cache       ", i.structureCache)
     println(io, "  threads     ", i.threads)
+    println(io, "  error messages  ", noticeText(i.noticeSeconds))
     println(io, "  icon opens  ", uppercase(i.opens))
     if os == :macos && !isempty(found)
         ts = Dict(_terminalChoices(found))
@@ -2588,14 +2646,38 @@ function describeInstall(io::IO, i::Install; os::Symbol = Platform.os(),
 end
 
 """
+    _askNotice(io, cur; ask) -> Float64
+
+Asks `Error messages (seconds, or never)` with the current time as the default. Anything
+that [`parseNotice`](@ref) refuses is asked again.
+
+# Returns
+The seconds, `0` for never.
+
+# Exceptions
+`InterruptException` on ^c.
+"""
+function _askNotice(io::IO, cur::Real; ask = _ask)::Float64
+    while true
+        text = ask(io, "Error messages (seconds, or never)", noticeInput(cur))
+        n = parseNotice(text, cur)
+        n === nothing || return n
+        println(
+            io,
+            "Please type a number of $(noticeNumber(MIN_NOTICE)) or more, or never.",
+        )
+    end
+end
+
+"""
     editInstall(io, cur; lockHome, home, env, os) -> Install
 
 The only inputs of the wizard that are not Yes or No: the folders (the printed default is
-taken on Enter), the threads (a number, the default on Enter) and one checklist of
-shortcuts with the current ones ticked. `lockHome` skips the projects folder (an existing
-BAYSOL folder was found: only one can exist). What the icon opens and the terminal are
-not asked here (Advanced). The pin item is offered only where [`pinSupported`](@ref) is true
-for `env` and `os`.
+taken on Enter), the threads and the error message time (a number or `never`, the default
+on Enter) and one checklist of shortcuts with the current ones ticked. `lockHome` skips
+the projects folder (an existing BAYSOL folder was found: only one can exist). What the
+icon opens and the terminal are not asked here (Advanced). The pin item is offered only
+where [`pinSupported`](@ref) is true for `env` and `os`.
 
 # Returns
 The edited [`Install`](@ref).
@@ -2612,6 +2694,7 @@ function editInstall(io::IO, cur::Install; lockHome::Bool = false, home = homedi
     end
     s = cleanPath(ask(io, "Cache folder", cur.structureCache); home)
     n = parseThreads(ask(io, "Threads per fit", string(cur.threads)), cur.threads)
+    notice = _askNotice(io, cur.noticeSeconds; ask)
     choices = shortcutChoices(os; env)
     ticked = [k for (k, c) in enumerate(choices) if getfield(cur, first(c))]
     picked = pick("Shortcuts (Enter ticks, then d):",
@@ -2620,7 +2703,7 @@ function editInstall(io::IO, cur::Install; lockHome::Bool = false, home = homedi
     offered = first.(choices)
     keep(f) = f in offered ? f in on : getfield(cur, f)  # not offered here: unchanged
     return _copy(cur; home = h, structureCache = s, threads = n,
-        desktop = keep(:desktop), desktopIcon = keep(:desktopIcon),
+        noticeSeconds = notice, desktop = keep(:desktop), desktopIcon = keep(:desktopIcon),
         taskbarPin = keep(:taskbarPin), pathLink = keep(:pathLink))
 end
 
@@ -2647,7 +2730,6 @@ function setupFlow(io::IO, cur::Install, bundle::AbstractString; lockHome::Bool 
     println(io, "Settings:")
     describeInstall(io, cur; os, env)
     os == :windows && println(io, "Windows: Start menu shortcut; no taskbar pin.")
-    _pinAdvice(io, env, os)
     i = cur
     if _askYesNo(io, "Change any of these?", false)
         i = editInstall(io, cur; lockHome, home, env, os)
@@ -2744,10 +2826,11 @@ as plain lines, `Change any of these? (Yes/No)`, `Apply? (Yes/No)`, `Start BAYSO
 (Yes/No)`; the dependency check does not run). Later visits show a menu of four: Set up
 (or Change), Advanced (repair, dependencies, folders, what the icon opens and the
 terminal), Uninstall, Quit; it comes back after each step until Quit. Every question is
-Yes or No; the only other inputs are the folders and threads (a default that Enter
-takes) and one checklist of shortcuts. `advanced` opens the Advanced menu first. With
-`launch` it asks `Start BAYSOL now?` after a setup or a repair. With `clock` (on a terminal
-of at least 10 x 60, not `TERM=dumb`) a live clock ticks in the last row, stopped on every
+Yes or No; the only other inputs are the folders, the threads and the error message time (a
+default that Enter takes) and one checklist of shortcuts. `advanced` opens the Advanced
+menu first. With `launch` it asks `Start BAYSOL now?` after a setup or a repair. With
+`clock` (on a terminal of at least 10 x 60, not `TERM=dumb`) a live clock ticks in the last
+row, stopped on every
 exit path; it is paused where a subprocess owns the terminal.
 
 With `installer` (`baysol setup --installer`, what an installer runs after it unpacked)

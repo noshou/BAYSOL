@@ -4,9 +4,12 @@
 // the executable name.
 
 import assert from "node:assert/strict"
+import { existsSync, mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import {
+    appDir,
     bundleProgram,
     cacheFolder,
     defaultCache,
@@ -15,8 +18,10 @@ import {
     isLinux,
     isMac,
     isWindows,
+    ownCacheFolder,
     readSystem,
     type System,
+    setCheckoutFolders,
     structureCache,
     tmpFolder,
     tmpProcessFolder,
@@ -102,4 +107,40 @@ test("the temporary root is one baysol folder with one folder per process", () =
     assert.equal(slashes(tmpFolder("/t")), "/t/baysol")
     assert.equal(slashes(tmpProcessFolder(4242, "/t")), "/t/baysol/4242")
     assert.equal(slashes(tmpFolder("/var/folders/x/T")), "/var/folders/x/T/baysol")
+})
+
+test("a checkout keeps its folders in the temporary folder, made on first use", () => {
+    const names = ["BAYSOL_HOME", "BAYSOL_CACHE", "BAYSOL_BUNDLE", "TMPDIR", "TEMP", "TMP"]
+    const saved = names.map((name) => [name, process.env[name]] as const)
+    const base = mkdtempSync(join(tmpdir(), "baysol-checkout-"))
+    try {
+        for (const name of names) delete process.env[name]
+        process.env.TMPDIR = process.env.TEMP = process.env.TMP = base
+        // a built package changes nothing
+        setCheckoutFolders("file:///opt/baysol/tui/main.js")
+        assert.equal(process.env.BAYSOL_HOME, undefined)
+        assert.equal(process.env.BAYSOL_CACHE, undefined)
+        setCheckoutFolders("file:///src/tui/src/main.tsx")
+        const dev = join(base, "baysol-dev")
+        assert.equal(process.env.BAYSOL_HOME, join(dev, "data"))
+        assert.equal(process.env.BAYSOL_CACHE, join(dev, "cache"))
+        assert.equal(ownCacheFolder(), join(dev, "cache"))
+        assert.equal(existsSync(dev), false, "no folder before the first use")
+        assert.equal(appDir(), join(dev, "data"))
+        assert.equal(existsSync(join(dev, "data")), true)
+        // a folder that the user names stays
+        process.env.BAYSOL_HOME = join(base, "mine")
+        setCheckoutFolders("file:///src/tui/src/main.tsx")
+        assert.equal(process.env.BAYSOL_HOME, join(base, "mine"))
+        // but not one that the launcher of an installed app set
+        process.env.BAYSOL_BUNDLE = join(base, "app")
+        setCheckoutFolders("file:///src/tui/src/main.tsx")
+        assert.equal(process.env.BAYSOL_BUNDLE, undefined)
+        assert.equal(process.env.BAYSOL_HOME, join(dev, "data"))
+    } finally {
+        for (const [name, value] of saved)
+            if (value === undefined) delete process.env[name]
+            else process.env[name] = value
+        rmSync(base, { recursive: true, force: true })
+    }
 })

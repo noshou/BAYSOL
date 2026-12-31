@@ -264,8 +264,8 @@ as the artifact `tools-<system>`. Then four jobs `trace <system> <k>` run at the
 one unpacks the build, adds the tools (`--tools-from DIR`) and runs its part of the trace units
 with `BAYSOL_TRACE_PART=<k>/4`:
 
-- A unit is a fit, a TUI test, a project run (`cli`/`tui`), the scaffold run or the output
-  variants. `split_units` gives each unit to one part, by the expected seconds of the unit,
+- A unit is a fit, a TUI test, a project run (`cli`/`tui`), the scaffold run, the scaffold
+  formats or the output variants. `split_units` gives each unit to one part, by the expected seconds of the unit,
   and the result is the same in every job.
   The seconds are a table with one column for each system (`UNIT_SECONDS`).
 - A run copies the project of its fit, so that fit runs in the same part first
