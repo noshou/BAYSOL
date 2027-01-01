@@ -8,7 +8,7 @@ using Test
 using BAYSOL.Hydrogenator: scaffoldFormat, scaffoldFrames, scaffoldTopology,
     isScaffoldInput,
     _interaction, _relaxInput, _splitFrames, _scaffoldManifest, _scaffoldTag,
-    _tiamatMolecule, _uracilToThymine,
+    _tiamatMolecule, _uracilToThymine, _retryNaN,
     _cadnanoLattice, _cpuThreads, _formatArgs, _SCAFFOLD_SCRIPTS, convertScaffold,
     buildScaffold, ox2cif, ScaffoldTools, ScaffoldError
 using BAYSOL.Scattering: ForwardCache, _meanCache, intensityTerms
@@ -108,6 +108,19 @@ end
         write(dna, "{\"molecule\": \"DNA\"}")
         @test _formatArgs(:tiamat, dna, "auto")[1] == "--molecule=DNA"
     end
+end
+
+@testset "scaffold chain: a NaN coordinate of OpenMM runs the step again" begin
+    nan = ScaffoldError("openmm.OpenMMException: Particle coordinate is NaN.")
+    runs = Ref(0)
+    @test _retryNaN(() -> (runs[] += 1) < 2 ? throw(nan) : "ok") == "ok"
+    @test runs[] == 2
+    runs[] = 0
+    @test_throws ScaffoldError _retryNaN(() -> (runs[] += 1; throw(nan)))
+    @test runs[] == 3
+    runs[] = 0
+    @test_throws ScaffoldError _retryNaN(() -> (runs[] += 1; throw(ScaffoldError("no"))))
+    @test runs[] == 1
 end
 
 @testset "scaffold chain: the CPU threads of OpenMM" begin

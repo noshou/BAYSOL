@@ -38,6 +38,11 @@ A script file shows what the converter reads. It does not show what the design t
 
 ## Limits
 
+- The vHelix file is an ideal B duplex with the sequence of SASDQ69, not the deposited shape.
+  The converter reads the helix axis from the pair centres, and uneven centres give a duplex
+  that falls apart.
+- A Tiamat position is near the outside of the helix: paired bases are 1.91 apart. The oxDNA
+  nucleotide centres (1.11 apart) give a duplex that falls apart.
 - A cadnano file and an XYZ centerline hold no sequence. The converters then take random
   bases. The shape is the same.
 - An rpoly design is always a closed ring, so it cannot hold a linear duplex. The file gives

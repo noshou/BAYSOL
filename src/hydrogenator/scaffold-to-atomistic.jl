@@ -528,14 +528,35 @@ function ox2cif(
         string(iterations), String(platform),
     ]
     cmd = _ox2cifCommand(tools, args)
-    _runStep(
-        addenv(cmd, "OPENMM_CPU_THREADS" => string(_cpuThreads(threads))),
-        dirname(out),
-        basename(out) * ".log";
-        line = text -> startswith(text, "stage: ") && stage(chopprefix(text, "stage: ")),
-    )
+    _retryNaN() do
+        _runStep(
+            addenv(cmd, "OPENMM_CPU_THREADS" => string(_cpuThreads(threads))),
+            dirname(out),
+            basename(out) * ".log";
+            line = text ->
+                startswith(text, "stage: ") && stage(chopprefix(text, "stage: ")),
+        )
+    end
     isfile(out) || throw(ScaffoldError("no mmCIF was written"))
     return out
+end
+
+"""
+Runs `step`, and runs it again when it fails because OpenMM got a NaN coordinate, up to
+[`OX2CIF_ATTEMPTS`](@ref) runs in total. OpenMM does this now and then for a structure that
+passes on the next run. Any other error is thrown at once.
+"""
+function _retryNaN(step::Function)
+    for attempt in 1:OX2CIF_ATTEMPTS
+        try
+            return step()
+        catch err
+            nan =
+                err isa ScaffoldError &&
+                occursin("coordinate is NaN", sprint(showerror, err))
+            (nan && attempt < OX2CIF_ATTEMPTS) || rethrow()
+        end
+    end
 end
 
 """

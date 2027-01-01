@@ -191,7 +191,7 @@ A scaffold file or an oxDNA configuration becomes atomistic `.cif` files. `runPr
 | CanDo, rpoly, vHelix, LAMMPS, XYZ | `.cndo`, `.rpoly`, `.ma`, `.lammps`, `.lmp`, `.xyz` | the same |
 | oxDNA, oxRNA, oxNA | `.dat`, `.oxdna`, `.conf`, each with its `.top` of the same name | ox2cif step only |
 
-The ox2cif step uses OAT and OpenMM: it adds the hydrogens, minimizes with AMBER14 and implicit solvent, and writes mmCIF. Circular strands are closed. The files are `<stem>_<tag>_frame0001.cif` in the structure cache; the tag is of the inputs, the settings and the program, so an existing file is reused. `SCAFFOLD_FRAMES` says how the frames of a trajectory are fitted.
+The ox2cif step uses OAT and OpenMM: it adds the hydrogens, minimizes with AMBER14 and implicit solvent, and writes mmCIF. OpenMM sometimes stops with a NaN coordinate for a structure that passes on the next run: the step then runs again, at most three times. Circular strands are closed. The files are `<stem>_<tag>_frame0001.cif` in the structure cache; the tag is of the inputs, the settings and the program, so an existing file is reused. `SCAFFOLD_FRAMES` says how the frames of a trajectory are fitted.
 
 The programs come from `BAYSOL_SCAFFOLD_PYTHON` (a Python with oxpy, the Python binding of oxDNA, OpenMM, OAT, numpy, zstandard and, for scadnano, scadnano) and `BAYSOL_TACOXDNA`. The packaged app holds all of them in `baysol-pytools` (`BAYSOL_PYTOOLS`, set by the launcher), which also runs propka and pdb2pqr: its subcommands are `tacoxdna`, `oxdna`, `ox2cif` and `check`. There is no separate oxDNA program.
 

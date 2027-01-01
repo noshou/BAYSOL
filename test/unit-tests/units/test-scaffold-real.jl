@@ -52,8 +52,36 @@ const TEMPERATURE_C = 24.9
 const TEST_DRAWS, TEST_ADAPT = 300, 150
 # the duplex fits the curve at χ² 0.97 to 1.05; above this the structure is wrong
 const MAX_CHI2 = 2.0
-# the radius of gyration of a duplex output, against the deposited model
-const RG_TOLERANCE = 0.05
+# A duplex output against the deposited model: the radius of gyration, and the share of the
+# base pairs that are still paired. Over 10 to 12 runs, intact duplexes gave a size of 0.95
+# to 1.07 and 20 to 28 of 28 pairs; a duplex that fell apart gave 1 to 13 pairs.
+const RG_TOLERANCE = 0.10
+const MIN_PAIRED = 0.6
+# the largest distance (Å) from the N1 of a purine to the N3 of its partner
+const PAIR_DISTANCE = 3.6
+
+"""
+The share of the purines of the `_atom_site` rows that have a pyrimidine of another chain
+within [`PAIR_DISTANCE`](@ref) (N1 to N3).
+"""
+function _paired(header, rows)
+    column(name) = _column(header, name)
+    chain, residue, atom = column("auth_asym_id"), column("label_comp_id"),
+    column("label_atom_id")
+    xyz = (column("Cartn_x"), column("Cartn_y"), column("Cartn_z"))
+    purines, pyrimidines = Tuple{String,NTuple{3,Float64}}[],
+    Tuple{String,NTuple{3,Float64}}[]
+    for f in _fields.(rows)
+        name, base = strip(f[atom], '"'), f[residue]
+        at = () -> (String(f[chain]), ntuple(k -> parse(Float64, f[xyz[k]]), 3))
+        name == "N1" && base in ("DA", "DG") && push!(purines, at())
+        name == "N3" && base in ("DC", "DT") && push!(pyrimidines, at())
+    end
+    paired = count(purines) do (c, p)
+        any(((d, q),) -> d != c && sum(abs2, p .- q) < PAIR_DISTANCE^2, pyrimidines)
+    end
+    return paired / length(purines)
+end
 
 "The radius of gyration (Å) of the points `xyz`."
 function _radius(xyz::Vector{NTuple{3,Float64}})
@@ -235,7 +263,12 @@ else
                     ])
                     chi2, c1 = _fitChi2(first(cifs))
                     ratio = radius / _depositedRadius()
-                    println("fit $(case.format): chi2 $chi2, c1 $c1, size $ratio")
+                    paired = _paired(header, rows)
+                    println(
+                        "fit $(case.format): chi2 $chi2, c1 $c1, size $ratio, " *
+                        "paired $paired",
+                    )
+                    @test paired >= MIN_PAIRED
                     @test abs(ratio - 1) < RG_TOLERANCE
                     @test chi2 < MAX_CHI2
                 end
